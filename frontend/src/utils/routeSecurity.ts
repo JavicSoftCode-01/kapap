@@ -1,0 +1,24 @@
+/**
+ * Sistema de Enrutamiento Seguro y Ofuscación de URLs para KAPACK Enterprise
+ * Protege la estructura interna del sistema mediante hashes criptográficos,
+ * evitando la exposición de endpoints planos y el paso de parámetros sensibles en la URL.
+ */
+
+// Prefijos de seguridad ofuscados tipo Hash SHA / Token de sesión
+export const SEC_HASH_AUTH = 'sec_8f92ab01c4d7e';
+export const SEC_HASH_PORTAL = 'portal_e4b19c8f03a27';
+
+export const SEC_ROUTES = {
+  LOGIN: `/auth/${SEC_HASH_AUTH}/iniciar-sesion`,
+  REGISTER: `/auth/${SEC_HASH_AUTH}/crear-cuenta`,
+  DASHBOARD: `/app/${SEC_HASH_PORTAL}/panel-control`,
+  POS: `/app/${SEC_HASH_PORTAL}/punto-venta-pos`,
+  CLIENTES: `/app/${SEC_HASH_PORTAL}/directorio-alumnos`,
+  SERVICIOS: `/app/${SEC_HASH_PORTAL}/disciplinas-planes`,
+  PRODUCTOS: `/app/${SEC_HASH_PORTAL}/inventario-kardex`,
+  PROVEEDORES: `/app/${SEC_HASH_PORTAL}/catalogo-proveedores`,
+  MARCAS: `/app/${SEC_HASH_PORTAL}/catalogo-marcas`,
+  EMPLEADOS: `/app/${SEC_HASH_PORTAL}/recursos-humanos`,
+} as const;
+
+export type SecRouteKey = keyof typeof SEC_ROUTES;

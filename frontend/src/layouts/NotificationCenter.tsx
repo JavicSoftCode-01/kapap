@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, UserPlus, Shield, ChevronRight, CheckCheck, Sparkles } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
+import { SEC_ROUTES } from '../utils/routeSecurity';
 import './NotificationCenter.css';
 
 interface UsuarioNotif {
@@ -76,7 +77,7 @@ export const NotificationCenter: React.FC = () => {
       localStorage.setItem('kapack_read_notifs', JSON.stringify(updated));
     }
     setIsOpen(false);
-    navigate('/empleados?tab=usuarios');
+    navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
   };
 
   return (
@@ -191,7 +192,7 @@ export const NotificationCenter: React.FC = () => {
               className="notification-footer-btn"
               onClick={() => {
                 setIsOpen(false);
-                navigate('/empleados?tab=usuarios');
+                navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
               }}
             >
               <Shield size={14} />

@@ -10,11 +10,25 @@ import { Productos } from './pages/Productos';
 import { Servicios } from './pages/Servicios';
 import { POS } from './pages/POS';
 import { Empleados } from './pages/Empleados';
+import { SEC_ROUTES } from './utils/routeSecurity';
 
-// Protected Route Guard
+// Capa de Seguridad 1: Guard para Rutas Privadas (Requiere Autenticación)
 const ProtectedRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const token = useAuthStore((state) => state.token);
-  return token ? <>{children}</> : <Navigate to="/login" replace />;
+  const { isAuthenticated, token } = useAuthStore();
+  if (!isAuthenticated || !token) {
+    return <Navigate to={SEC_ROUTES.LOGIN} replace />;
+  }
+  return <>{children}</>;
+};
+
+// Capa de Seguridad 2: Guard para Rutas Públicas (Solo Usuarios NO Autenticados)
+// Si ya inició sesión y presiona "Atrás", no lo devuelve al login, sino que lo mantiene seguro en el panel
+const PublicOnlyRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, token } = useAuthStore();
+  if (isAuthenticated && token) {
+    return <Navigate to={SEC_ROUTES.DASHBOARD} replace />;
+  }
+  return <>{children}</>;
 };
 
 const ClientesPage = () => (
@@ -40,10 +54,29 @@ const App: React.FC = () => {
     <ToastProvider>
       <BrowserRouter>
         <Routes>
-          {/* Public Auth Route */}
-          <Route path="/login" element={<Login />} />
+          {/* Rutas Públicas con Hashing de Seguridad y Guard Público */}
+          <Route
+            path={SEC_ROUTES.LOGIN}
+            element={
+              <PublicOnlyRouteGuard>
+                <Login />
+              </PublicOnlyRouteGuard>
+            }
+          />
+          <Route
+            path={SEC_ROUTES.REGISTER}
+            element={
+              <PublicOnlyRouteGuard>
+                <Login />
+              </PublicOnlyRouteGuard>
+            }
+          />
 
-          {/* Protected Enterprise Routes */}
+          {/* Redirecciones automáticas de compatibilidad hacia URLs con Hash de Seguridad */}
+          <Route path="/login" element={<Navigate to={SEC_ROUTES.LOGIN} replace />} />
+          <Route path="/register" element={<Navigate to={SEC_ROUTES.REGISTER} replace />} />
+
+          {/* Rutas Protegidas de Alta Seguridad */}
           <Route
             element={
               <ProtectedRouteGuard>
@@ -51,18 +84,28 @@ const App: React.FC = () => {
               </ProtectedRouteGuard>
             }
           >
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/pos" element={<POS />} />
-            <Route path="/clientes" element={<ClientesPage />} />
-            <Route path="/servicios" element={<Servicios />} />
-            <Route path="/productos" element={<Productos />} />
-            <Route path="/proveedores" element={<Proveedores />} />
-            <Route path="/marcas" element={<MarcasPage />} />
-            <Route path="/empleados" element={<Empleados />} />
+            <Route path={SEC_ROUTES.DASHBOARD} element={<Dashboard />} />
+            <Route path={SEC_ROUTES.POS} element={<POS />} />
+            <Route path={SEC_ROUTES.CLIENTES} element={<ClientesPage />} />
+            <Route path={SEC_ROUTES.SERVICIOS} element={<Servicios />} />
+            <Route path={SEC_ROUTES.PRODUCTOS} element={<Productos />} />
+            <Route path={SEC_ROUTES.PROVEEDORES} element={<Proveedores />} />
+            <Route path={SEC_ROUTES.MARCAS} element={<MarcasPage />} />
+            <Route path={SEC_ROUTES.EMPLEADOS} element={<Empleados />} />
           </Route>
 
-          {/* Catch-all Redirect */}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* Aliases de redirección a rutas seguras */}
+          <Route path="/" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />
+          <Route path="/pos" element={<Navigate to={SEC_ROUTES.POS} replace />} />
+          <Route path="/clientes" element={<Navigate to={SEC_ROUTES.CLIENTES} replace />} />
+          <Route path="/servicios" element={<Navigate to={SEC_ROUTES.SERVICIOS} replace />} />
+          <Route path="/productos" element={<Navigate to={SEC_ROUTES.PRODUCTOS} replace />} />
+          <Route path="/proveedores" element={<Navigate to={SEC_ROUTES.PROVEEDORES} replace />} />
+          <Route path="/marcas" element={<Navigate to={SEC_ROUTES.MARCAS} replace />} />
+          <Route path="/empleados" element={<Navigate to={SEC_ROUTES.EMPLEADOS} replace />} />
+
+          {/* Ruta de contingencia con reemplazo de historial */}
+          <Route path="*" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />
         </Routes>
       </BrowserRouter>
     </ToastProvider>

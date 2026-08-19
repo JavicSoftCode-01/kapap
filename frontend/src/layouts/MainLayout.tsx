@@ -12,12 +12,13 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Bell,
   Search,
   ShieldCheck,
 } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
 import { useAuthStore } from '../store/authStore';
+import { useToast } from '../components/ToastContext';
+import { SEC_ROUTES } from '../utils/routeSecurity';
 import './MainLayout.css';
 
 interface NavItem {
@@ -28,41 +29,44 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { path: '/',            label: 'Dashboard',   icon: LayoutDashboard },
-  { path: '/pos',         label: 'Punto de Venta (POS)', icon: ReceiptText },
-  { path: '/clientes',    label: 'Clientes & Membresías', icon: Users },
-  { path: '/servicios',   label: 'Servicios & Planes', icon: Dumbbell },
-  { path: '/productos',   label: 'Inventario (Kardex)', icon: Package },
-  { path: '/proveedores', label: 'Proveedores', icon: Truck },
-  { path: '/marcas',      label: 'Marcas',      icon: Tag },
-  { path: '/empleados',   label: 'RR.HH. & Nómina', icon: UserCheck, roles: ['ADMIN', 'GERENTE'] },
+  { path: SEC_ROUTES.DASHBOARD,   label: 'Dashboard',   icon: LayoutDashboard },
+  { path: SEC_ROUTES.POS,         label: 'Punto de Venta (POS)', icon: ReceiptText },
+  { path: SEC_ROUTES.CLIENTES,    label: 'Clientes & Membresías', icon: Users },
+  { path: SEC_ROUTES.SERVICIOS,   label: 'Servicios & Planes', icon: Dumbbell },
+  { path: SEC_ROUTES.PRODUCTOS,   label: 'Inventario (Kardex)', icon: Package },
+  { path: SEC_ROUTES.PROVEEDORES, label: 'Proveedores', icon: Truck },
+  { path: SEC_ROUTES.MARCAS,      label: 'Marcas',      icon: Tag },
+  { path: SEC_ROUTES.EMPLEADOS,   label: 'RR.HH. & Nómina', icon: UserCheck, roles: ['ADMIN', 'GERENTE'] },
 ];
 
 const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
-  '/': { title: 'Dashboard General', subtitle: 'Métricas, KPIs y estado operativo en tiempo real' },
-  '/pos': { title: 'Punto de Venta', subtitle: 'Cobro de ventas, membresías y gestión de caja' },
-  '/clientes': { title: 'Gestión de Clientes', subtitle: 'Directorio de alumnos, estados de membresía y asistencia' },
-  '/servicios': { title: 'Servicios & Horarios', subtitle: 'Configuración de disciplinas, planes y cupos por clase' },
-  '/productos': { title: 'Inventario & Kardex', subtitle: 'Control de existencias, costos, precios y movimientos' },
-  '/proveedores': { title: 'Catálogo de Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
-  '/marcas': { title: 'Catálogo de Marcas', subtitle: 'Marcas comerciales asociadas a productos' },
-  '/empleados': { title: 'Recursos Humanos', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
+  [SEC_ROUTES.DASHBOARD]:   { title: 'Dashboard General', subtitle: 'Métricas, KPIs y estado operativo en tiempo real' },
+  [SEC_ROUTES.POS]:         { title: 'Punto de Venta', subtitle: 'Cobro de ventas, membresías y gestión de caja' },
+  [SEC_ROUTES.CLIENTES]:    { title: 'Gestión de Clientes', subtitle: 'Directorio de alumnos, estados de membresía y asistencia' },
+  [SEC_ROUTES.SERVICIOS]:   { title: 'Servicios & Horarios', subtitle: 'Configuración de disciplinas, planes y cupos por clase' },
+  [SEC_ROUTES.PRODUCTOS]:   { title: 'Inventario & Kardex', subtitle: 'Control de existencias, costos, precios y movimientos' },
+  [SEC_ROUTES.PROVEEDORES]: { title: 'Catálogo de Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
+  [SEC_ROUTES.MARCAS]:      { title: 'Catálogo de Marcas', subtitle: 'Marcas comerciales asociadas a productos' },
+  [SEC_ROUTES.EMPLEADOS]:   { title: 'Recursos Humanos', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
 };
 
 export const MainLayout: React.FC = () => {
   const { user, logout } = useAuthStore();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
 
   const handleLogout = () => {
+    const username = user?.username ? `@${user.username}` : 'Usuario';
     logout();
-    navigate('/login');
+    navigate(SEC_ROUTES.LOGIN, { replace: true });
+    showToast(`Sesión cerrada correctamente. ¡Gracias por tu trabajo, ${username}!`, 'info');
   };
 
   const currentRouteMeta = ROUTE_TITLES[location.pathname] || {
     title: 'KAPACK',
-    subtitle: 'Sistema de Gestión',
+    subtitle: 'Sistema de Gestión y Seguridad',
   };
 
   const visibleItems = NAV_ITEMS.filter(
@@ -99,7 +103,6 @@ export const MainLayout: React.FC = () => {
               <NavLink
                 key={item.path}
                 to={item.path}
-                end={item.path === '/'}
                 className={({ isActive }) =>
                   `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
                 }

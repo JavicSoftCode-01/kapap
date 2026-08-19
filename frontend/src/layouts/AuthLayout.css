@@ -6,9 +6,10 @@
   overflow: hidden;
 }
 
-/* Left Visual Side */
+/* Left Visual Side (50% Split) */
 .auth-visual-side {
-  flex: 1.1;
+  flex: 1;
+  width: 50%;
   background: linear-gradient(135deg, #090D16 0%, #0F172A 50%, #172033 100%);
   border-right: 1px solid var(--color-border);
   padding: var(--space-10);
@@ -129,20 +130,62 @@
   color: var(--color-text-dim);
 }
 
-/* Right Form Side */
+/* Right Form Side with Translucent Thematic Background (50% Split) */
 .auth-form-side {
-  flex: 0.9;
+  flex: 1;
+  width: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--space-6);
-  background: var(--color-bg-deep);
+  background: #080C16;
   position: relative;
+  overflow: hidden;
+}
+
+/* Translucent Background Image Layer */
+.auth-form-bg-image {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  opacity: 0.90;
+  filter: contrast(1.1) brightness(0.90);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Cinematic Darkening & Vignette Overlay */
+.auth-form-bg-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at center, rgba(8, 12, 22, 0.4) 0%, rgba(8, 12, 22, 0.82) 100%),
+    linear-gradient(180deg, rgba(8, 12, 22, 0.3) 0%, rgba(8, 12, 22, 0.75) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Warm Ambient Glow behind the card */
+.auth-form-glow-spot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgba(255, 107, 0, 0.14) 0%, rgba(255, 107, 0, 0) 70%);
+  filter: blur(50px);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .auth-form-wrapper {
   width: 100%;
-  max-width: 440px;
+  max-width: 450px;
+  position: relative;
+  z-index: 5;
 }
 
 @media (max-width: 1024px) {
@@ -155,5 +198,8 @@
   .auth-form-side {
     min-height: 100vh;
     padding: var(--space-4);
+  }
+  .auth-form-bg-image {
+    opacity: 0.35;
   }
 }

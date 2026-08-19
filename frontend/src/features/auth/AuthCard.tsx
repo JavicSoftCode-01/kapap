@@ -1,11 +1,40 @@
-import React, { useState } from 'react';
+import React, { useRef, useLayoutEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, UserPlus } from 'lucide-react';
 import { LoginForm } from './LoginForm';
 import { RegisterForm } from './RegisterForm';
+import { SEC_ROUTES } from '../../utils/routeSecurity';
 import './AuthCard.css';
 
 export const AuthCard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isRegister = location.pathname.includes('crear-cuenta') || location.pathname.includes('register');
+  const activeTab = isRegister ? 'register' : 'login';
+
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    if (contentRef.current) {
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          setHeight(entry.contentRect.height);
+        }
+      });
+      observer.observe(contentRef.current);
+      return () => observer.disconnect();
+    }
+  }, [activeTab]);
+
+  const handleSwitchTab = (tab: 'login' | 'register') => {
+    if (tab === 'register') {
+      navigate(SEC_ROUTES.REGISTER);
+    } else {
+      navigate(SEC_ROUTES.LOGIN);
+    }
+  };
 
   return (
     <div className="auth-card-container">
@@ -18,14 +47,14 @@ export const AuthCard: React.FC = () => {
         </div>
       </div>
 
-      {/* Segmented Tab Switcher */}
+      {/* Segmented Tab Switcher with Route URL synchronization */}
       <div className="auth-tab-bar" role="tablist">
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'login'}
           className={`auth-tab-btn ${activeTab === 'login' ? 'auth-tab-btn--active' : ''}`}
-          onClick={() => setActiveTab('login')}
+          onClick={() => handleSwitchTab('login')}
         >
           <LogIn size={16} />
           <span>Iniciar Sesión</span>
@@ -36,20 +65,25 @@ export const AuthCard: React.FC = () => {
           role="tab"
           aria-selected={activeTab === 'register'}
           className={`auth-tab-btn ${activeTab === 'register' ? 'auth-tab-btn--active' : ''}`}
-          onClick={() => setActiveTab('register')}
+          onClick={() => handleSwitchTab('register')}
         >
           <UserPlus size={16} />
           <span>Registrarse</span>
         </button>
       </div>
 
-      {/* Tab Content */}
-      <div className="auth-tab-content">
-        {activeTab === 'login' ? (
-          <LoginForm onSwitchToRegister={() => setActiveTab('register')} />
-        ) : (
-          <RegisterForm onSwitchToLogin={() => setActiveTab('login')} />
-        )}
+      {/* Animated Height Container & Tab Crossfade */}
+      <div
+        className="auth-tab-content-wrapper"
+        style={{ height: height ? `${height}px` : 'auto' }}
+      >
+        <div ref={contentRef} className="auth-tab-content-inner" key={activeTab}>
+          {activeTab === 'login' ? (
+            <LoginForm onSwitchToRegister={() => handleSwitchTab('register')} />
+          ) : (
+            <RegisterForm onSwitchToLogin={() => handleSwitchTab('login')} />
+          )}
+        </div>
       </div>
     </div>
   );

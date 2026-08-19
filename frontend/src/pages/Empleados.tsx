@@ -25,10 +25,10 @@ interface UsuarioSistema {
 }
 
 export const Empleados: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = searchParams.get('tab');
+  const location = useLocation();
+  const stateTab = (location.state as any)?.tab;
   const [activeTab, setActiveTab] = useState<'empleados' | 'usuarios'>(
-    tabFromUrl === 'usuarios' ? 'usuarios' : 'empleados'
+    stateTab === 'usuarios' ? 'usuarios' : 'empleados'
   );
   const [empleadosData, setEmpleadosData] = useState<Empleado[]>([]);
   const [usuariosData, setUsuariosData] = useState<UsuarioSistema[]>([]);
@@ -36,14 +36,13 @@ export const Empleados: React.FC = () => {
   const { showToast } = useToast();
 
   useEffect(() => {
-    if (tabFromUrl === 'usuarios' || tabFromUrl === 'empleados') {
-      setActiveTab(tabFromUrl);
+    if (stateTab === 'usuarios' || stateTab === 'empleados') {
+      setActiveTab(stateTab);
     }
-  }, [tabFromUrl]);
+  }, [stateTab]);
 
   const handleTabChange = (tab: 'empleados' | 'usuarios') => {
     setActiveTab(tab);
-    setSearchParams({ tab });
   };
 
   const loadData = async () => {

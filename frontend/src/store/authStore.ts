@@ -9,19 +9,40 @@ interface User {
 interface AuthState {
   user: User | null;
   token: string | null;
+  isAuthenticated: boolean;
   setAuth: (user: User, token: string) => void;
   logout: () => void;
 }
 
+const getInitialUser = (): User | null => {
+  try {
+    const stored = localStorage.getItem('kapack_user');
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+};
+
+const getInitialToken = (): string | null => {
+  return localStorage.getItem('token');
+};
+
+const initialToken = getInitialToken();
+const initialUser = getInitialUser();
+
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
-  token: localStorage.getItem('token'),
+  user: initialToken ? initialUser : null,
+  token: initialToken,
+  isAuthenticated: !!initialToken,
   setAuth: (user, token) => {
     localStorage.setItem('token', token);
-    set({ user, token });
+    localStorage.setItem('kapack_user', JSON.stringify(user));
+    set({ user, token, isAuthenticated: true });
   },
   logout: () => {
     localStorage.removeItem('token');
-    set({ user: null, token: null });
+    localStorage.removeItem('kapack_user');
+    sessionStorage.clear();
+    set({ user: null, token: null, isAuthenticated: false });
   },
 }));

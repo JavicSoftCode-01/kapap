@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ToastContext';
 import { fetchApi } from '../../services/api';
 import { Button } from '../../components/Button';
+import { SEC_ROUTES } from '../../utils/routeSecurity';
 
 interface LoginFormProps {
   onSwitchToRegister: () => void;
@@ -38,7 +39,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
 
       setAuth(response.data.user, response.data.token);
       showToast(`¡Bienvenido de nuevo, ${response.data.user.username}!`, 'success');
-      navigate('/');
+      navigate(SEC_ROUTES.DASHBOARD, { replace: true });
     } catch (err: any) {
       showToast(err.message || 'Credenciales incorrectas', 'error');
     } finally {
