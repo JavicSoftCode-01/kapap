@@ -126,8 +126,12 @@
 }
 
 .auth-visual-footer {
-  font-size: 0.75rem;
-  color: var(--color-text-dim);
+  width: 100%;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  padding-top: var(--space-4);
+  transform: translateY(5px);
 }
 
 /* Right Form Side with Translucent Thematic Background (50% Split) */

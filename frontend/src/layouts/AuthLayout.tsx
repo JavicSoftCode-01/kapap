@@ -60,7 +60,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
         </div>
 
         <div className="auth-visual-footer">
-          <span>© {new Date().getFullYear()} KAPACK Combat & Fitness. Todos los derechos reservados.</span>
+          <span>© {new Date().getFullYear()} JSC JavicSoftCode - Todos los derechos reservados.</span>
         </div>
       </div>
 

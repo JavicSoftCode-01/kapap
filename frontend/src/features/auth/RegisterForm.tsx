@@ -18,6 +18,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [touched, setTouched] = useState({ username: false, password: false, confirm: false });
+  const [focused, setFocused] = useState({ username: false, password: false, confirm: false });
 
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -28,18 +29,18 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
-  // Estados de validez por campo (solo aplican si el usuario ha escrito algo)
+  // Estados de validez por campo
   const isUsernameValid = username.length > 0 && usernameValidation.isValid;
   const isUsernameInvalid = username.length > 0 && !usernameValidation.isValid;
-  const showUsernameError = touched.username && isUsernameInvalid;
+  const showUsernameError = touched.username && !focused.username && isUsernameInvalid;
 
   const isPasswordValid = password.length > 0 && passwordValidation.isValid;
   const isPasswordInvalid = password.length > 0 && !passwordValidation.isValid;
-  const showPasswordErrors = touched.password && isPasswordInvalid;
+  const showPasswordErrors = touched.password && !focused.password && isPasswordInvalid;
 
   const isConfirmValid = confirmPassword.length > 0 && passwordsMatch;
   const isConfirmInvalid = confirmPassword.length > 0 && passwordsMismatch;
-  const showConfirmError = touched.confirm && isConfirmInvalid;
+  const showConfirmError = touched.confirm && !focused.confirm && isConfirmInvalid;
 
   // Sanitiza el input de usuario en tiempo real (rechaza caracteres inválidos)
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -52,8 +53,9 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
     e.preventDefault();
     if (isLoading) return;
 
-    // Marcar todos como tocados para mostrar errores
+    // Marcar todos como tocados y desenfocados para mostrar errores si los hay
     setTouched({ username: true, password: true, confirm: true });
+    setFocused({ username: false, password: false, confirm: false });
 
     if (!username.trim() || !password || !confirmPassword) {
       showToast('Por favor completa todos los campos', 'warning');
@@ -96,6 +98,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
       setPassword('');
       setConfirmPassword('');
       setTouched({ username: false, password: false, confirm: false });
+      setFocused({ username: false, password: false, confirm: false });
       onSwitchToLogin();
     } catch (err: any) {
       showToast(err.message || 'Error al registrar usuario', 'error');
@@ -124,15 +127,19 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             type="text"
             className={`enterprise-input input-with-counter ${
               username.length > 0
-                ? usernameValidation.isValid
+                ? isUsernameValid
                   ? 'enterprise-input--valid'
-                  : (touched.username ? 'enterprise-input--invalid' : '')
+                  : 'enterprise-input--invalid'
                 : ''
             }`}
             placeholder="ej. carlos.admin"
             value={username}
             onChange={handleUsernameChange}
-            onBlur={() => setTouched((t) => ({ ...t, username: true }))}
+            onFocus={() => setFocused((f) => ({ ...f, username: true }))}
+            onBlur={() => {
+              setFocused((f) => ({ ...f, username: false }));
+              setTouched((t) => ({ ...t, username: true }));
+            }}
             disabled={isLoading}
             maxLength={20}
             autoComplete="username"
@@ -152,7 +159,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         </div>
         {showUsernameError && (
           <div className="field-error-msg">
-            <AlertCircle size={12} />
+            <AlertCircle size={15} />
             <span>{usernameValidation.error}</span>
           </div>
         )}
@@ -171,15 +178,19 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             type={showPassword ? 'text' : 'password'}
             className={`enterprise-input ${
               password.length > 0
-                ? passwordValidation.isValid
+                ? isPasswordValid
                   ? 'enterprise-input--valid'
-                  : (touched.password ? 'enterprise-input--invalid' : '')
+                  : 'enterprise-input--invalid'
                 : ''
             }`}
             placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value.slice(0, 12))}
-            onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+            onFocus={() => setFocused((f) => ({ ...f, password: true }))}
+            onBlur={() => {
+              setFocused((f) => ({ ...f, password: false }));
+              setTouched((t) => ({ ...t, password: true }));
+            }}
             disabled={isLoading}
             maxLength={12}
             autoComplete="new-password"
@@ -228,7 +239,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <div className="field-error-list">
             {passwordValidation.errors.map((err, i) => (
               <div key={i} className="field-error-msg">
-                <AlertCircle size={12} />
+                <AlertCircle size={15} />
                 <span>{err}</span>
               </div>
             ))}
@@ -246,15 +257,19 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             type={showConfirmPassword ? 'text' : 'password'}
             className={`enterprise-input ${
               confirmPassword.length > 0
-                ? passwordsMatch
+                ? isConfirmValid
                   ? 'enterprise-input--valid'
-                  : (touched.confirm ? 'enterprise-input--invalid' : '')
+                  : 'enterprise-input--invalid'
                 : ''
             }`}
             placeholder="••••••••"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value.slice(0, 12))}
-            onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+            onFocus={() => setFocused((f) => ({ ...f, confirm: true }))}
+            onBlur={() => {
+              setFocused((f) => ({ ...f, confirm: false }));
+              setTouched((t) => ({ ...t, confirm: true }));
+            }}
             disabled={isLoading}
             maxLength={12}
             autoComplete="new-password"
@@ -280,7 +295,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         </div>
         {showConfirmError && (
           <div className="field-error-msg">
-            <AlertCircle size={12} />
+            <AlertCircle size={15} />
             <span>Las contraseñas no coinciden</span>
           </div>
         )}

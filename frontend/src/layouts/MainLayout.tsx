@@ -183,6 +183,11 @@ export const MainLayout: React.FC = () => {
         <main className="main-page-content">
           <Outlet />
         </main>
+
+        {/* Global Footer */}
+        <footer className="main-viewport-footer">
+          <span>© {new Date().getFullYear()} JSC JavicSoftCode - Todos los derechos reservados.</span>
+        </footer>
       </div>
     </div>
   );
