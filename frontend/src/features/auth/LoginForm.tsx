@@ -22,6 +22,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+
     if (!username.trim() || !password) {
       showToast('Por favor completa todos los campos', 'warning');
       return;

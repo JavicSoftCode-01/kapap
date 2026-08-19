@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
-import { useAuthStore } from '../store/authStore';
-import { Button } from '../components/Button';
+import { TrendingUp, ShoppingCart, Users, UserCheck, DollarSign, AlertTriangle } from 'lucide-react';
 import './Dashboard.css';
 
 interface Resumen {
@@ -20,22 +19,28 @@ const KPICard = ({
   label,
   value,
   sub,
+  icon: Icon,
   color = 'var(--color-primary)',
 }: {
   label: string;
   value: string | number;
   sub?: string;
+  icon: React.ElementType;
   color?: string;
 }) => (
   <div className="kpi-card">
-    <span className="kpi-label">{label}</span>
+    <div className="kpi-card-header">
+      <span className="kpi-label">{label}</span>
+      <div className="kpi-icon-wrapper" style={{ color, background: `${color}15` }}>
+        <Icon size={18} />
+      </div>
+    </div>
     <span className="kpi-value" style={{ color }}>{value}</span>
     {sub && <span className="kpi-sub">{sub}</span>}
   </div>
 );
 
 export const Dashboard: React.FC = () => {
-  const { user, logout } = useAuthStore();
   const { showToast } = useToast();
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -55,69 +60,73 @@ export const Dashboard: React.FC = () => {
   }, []);
 
   return (
-    <div className="dashboard-page">
-      {/* Header */}
-      <header className="dashboard-header">
-        <div>
-          <h1 className="dashboard-title">KAPACK</h1>
-          <p className="dashboard-subtitle">Panel de Control</p>
-        </div>
-        <div className="dashboard-user">
-          <span>{user?.username} · <strong>{user?.rol}</strong></span>
-          <Button variant="secondary" onClick={logout}>Cerrar Sesión</Button>
-        </div>
-      </header>
-
-      {/* KPIs */}
+    <div className="dashboard-page animate-fade-in">
+      {/* KPIs Grid */}
       {isLoading ? (
-        <p style={{ padding: '1rem' }}>Cargando métricas...</p>
+        <div className="kpi-grid">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="kpi-card skeleton-loading" style={{ height: '120px' }}></div>
+          ))}
+        </div>
       ) : resumen ? (
         <>
           <section className="kpi-grid">
             <KPICard
               label="Ingresos del Mes"
               value={`$${Number(resumen.ingresos_mes).toFixed(2)}`}
-              sub="ventas + membresías"
+              sub="Ventas y suscripciones"
+              icon={TrendingUp}
               color="var(--color-primary)"
             />
             <KPICard
               label="Ventas Hoy"
               value={`$${Number(resumen.ingresos_hoy).toFixed(2)}`}
               sub={`${resumen.ventas_hoy_count} transacciones`}
+              icon={ShoppingCart}
               color="#22c55e"
             />
             <KPICard
               label="Membresías Activas"
               value={resumen.membresias_activas}
+              sub="Alumnos con acceso"
+              icon={Users}
               color="#818cf8"
             />
             <KPICard
-              label="Clientes"
+              label="Total Clientes"
               value={resumen.clientes}
+              sub="Registrados en base"
+              icon={Users}
               color="#38bdf8"
             />
             <KPICard
-              label="Empleados"
+              label="Staff / Empleados"
               value={resumen.empleados}
+              sub="Instructores activos"
+              icon={UserCheck}
               color="#f59e0b"
             />
             <KPICard
               label="Nómina Pendiente"
               value={`$${Number(resumen.nomina_pendiente).toFixed(2)}`}
-              sub="por pagar"
+              sub="Liquidaciones por pagar"
+              icon={DollarSign}
               color="#f87171"
             />
           </section>
 
-          {/* Stock bajo */}
+          {/* Stock bajo Alert */}
           {resumen.stock_bajo.length > 0 && (
             <section className="dashboard-alert">
-              <h3>⚠️ Productos con Stock Bajo</h3>
+              <div className="dashboard-alert-header">
+                <AlertTriangle size={18} className="alert-icon" />
+                <h3>Alerta de Inventario: Productos con Stock Crítico</h3>
+              </div>
               <div className="stock-bajo-list">
                 {resumen.stock_bajo.map((p) => (
                   <div key={p.id} className="stock-bajo-item">
                     <span>{p.nombre}</span>
-                    <strong style={{ color: 'var(--color-error)' }}>{p.stock} uds.</strong>
+                    <strong className="badge badge-error">{p.stock} disponibles</strong>
                   </div>
                 ))}
               </div>

@@ -16,6 +16,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import { NotificationCenter } from './NotificationCenter';
 import { useAuthStore } from '../store/authStore';
 import './MainLayout.css';
 
@@ -166,10 +167,7 @@ export const MainLayout: React.FC = () => {
               />
             </div>
 
-            <button className="topbar-icon-btn" title="Notificaciones">
-              <Bell size={18} />
-              <span className="notification-dot"></span>
-            </button>
+            <NotificationCenter />
 
             <div className="topbar-status-indicator">
               <span className="status-pulse-dot"></span>
