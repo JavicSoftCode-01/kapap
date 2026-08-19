@@ -71,7 +71,7 @@
 }
 
 .auth-visual-desc {
-  font-size: 1.05rem;
+  font-size: 1.1rem;
   line-height: 1.6;
   color: var(--color-text-muted);
   margin-bottom: var(--space-8);
@@ -114,14 +114,14 @@
 
 .auth-feature-card h4 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 1.06rem;
   font-weight: 600;
   color: var(--color-text-main);
 }
 
 .auth-feature-card p {
   margin: 0.15rem 0 0;
-  font-size: 0.8rem;
+  font-size: 1rem;
   color: var(--color-text-muted);
 }
 

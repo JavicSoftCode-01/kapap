@@ -15,7 +15,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
         <div className="auth-visual-glow"></div>
         <div className="auth-visual-content">
           <div className="auth-badge">
-            <Sparkles size={14} className="auth-badge-icon" />
+            <Sparkles size={18} className="auth-badge-icon" />
             <span>Sistema Integral de Gestión v1.0</span>
           </div>
 
@@ -29,7 +29,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
           <div className="auth-feature-list">
             <div className="auth-feature-card">
               <div className="auth-feature-icon-box">
-                <Shield size={20} />
+                <Shield size={28} />
               </div>
               <div>
                 <h4>Seguridad & Auditoría</h4>
@@ -39,7 +39,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
 
             <div className="auth-feature-card">
               <div className="auth-feature-icon-box">
-                <Zap size={20} />
+                <Zap size={28} />
               </div>
               <div>
                 <h4>Punto de Venta Ultrarrápido</h4>
@@ -49,7 +49,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
 
             <div className="auth-feature-card">
               <div className="auth-feature-icon-box">
-                <Award size={20} />
+                <Award size={28} />
               </div>
               <div>
                 <h4>Membresías & Aforos</h4>

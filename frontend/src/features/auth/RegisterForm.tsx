@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, Lock, Eye, EyeOff, CheckCircle2, ArrowRight, AlertCircle } from 'lucide-react';
+import { User, Lock, Eye, EyeOff, CheckCircle2, XCircle, ArrowRight, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastContext';
 import { fetchApi } from '../../services/api';
@@ -28,8 +28,18 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
-  const showUsernameError = touched.username && !usernameValidation.isValid;
-  const showPasswordErrors = touched.password && !passwordValidation.isValid;
+  // Estados de validez por campo (solo aplican si el usuario ha escrito algo)
+  const isUsernameValid = username.length > 0 && usernameValidation.isValid;
+  const isUsernameInvalid = username.length > 0 && !usernameValidation.isValid;
+  const showUsernameError = touched.username && isUsernameInvalid;
+
+  const isPasswordValid = password.length > 0 && passwordValidation.isValid;
+  const isPasswordInvalid = password.length > 0 && !passwordValidation.isValid;
+  const showPasswordErrors = touched.password && isPasswordInvalid;
+
+  const isConfirmValid = confirmPassword.length > 0 && passwordsMatch;
+  const isConfirmInvalid = confirmPassword.length > 0 && passwordsMismatch;
+  const showConfirmError = touched.confirm && isConfirmInvalid;
 
   // Sanitiza el input de usuario en tiempo real (rechaza caracteres inválidos)
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -104,11 +114,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
       {/* Username Field */}
       <div className="form-field-group">
         <div className="field-label-row">
-          <label className="field-label" htmlFor="register-username">Nombre de Usuario</label>
+          <label className="field-label" htmlFor="register-username">Usuario</label>
           <span className="field-hint">3-20 caracteres · Solo letras y números</span>
         </div>
         <div className="input-with-icon">
-          <User size={17} className="field-icon" />
+          <User size={20} className="field-icon" />
           <input
             id="register-username"
             type="text"
@@ -116,7 +126,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
               username.length > 0
                 ? usernameValidation.isValid
                   ? 'enterprise-input--valid'
-                  : 'enterprise-input--invalid'
+                  : (touched.username ? 'enterprise-input--invalid' : '')
                 : ''
             }`}
             placeholder="ej. carlos.admin"
@@ -129,8 +139,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             required
           />
           <div className="input-actions-right">
-            {usernameValidation.isValid && username.length > 0 && (
-              <CheckCircle2 size={15} className="input-success-icon" />
+            {isUsernameValid && (
+              <CheckCircle2 size={20} className="input-success-icon" />
+            )}
+            {isUsernameInvalid && (
+              <XCircle size={20} className="input-error-icon" />
             )}
             <span className={`input-char-counter ${username.length > 18 ? 'input-char-counter--warn' : ''}`}>
               {username.length}/20
@@ -143,7 +156,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             <span>{usernameValidation.error}</span>
           </div>
         )}
-
       </div>
 
       {/* Password Field */}
@@ -153,7 +165,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <span className="field-hint">8-12 caracteres · May. + min. + número</span>
         </div>
         <div className="input-with-icon">
-          <Lock size={17} className="field-icon" />
+          <Lock size={20} className="field-icon" />
           <input
             id="register-password"
             type={showPassword ? 'text' : 'password'}
@@ -161,7 +173,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
               password.length > 0
                 ? passwordValidation.isValid
                   ? 'enterprise-input--valid'
-                  : 'enterprise-input--invalid'
+                  : (touched.password ? 'enterprise-input--invalid' : '')
                 : ''
             }`}
             placeholder="••••••••"
@@ -174,8 +186,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             required
           />
           <div className="input-actions-right">
-            {passwordValidation.isValid && password.length > 0 && (
-              <CheckCircle2 size={15} className="input-success-icon" />
+            {isPasswordValid && (
+              <CheckCircle2 size={20} className="input-success-icon" />
+            )}
+            {isPasswordInvalid && (
+              <XCircle size={20} className="input-error-icon" />
             )}
             <button
               type="button"
@@ -184,7 +199,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
               title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
               aria-label="Toggle password visibility"
             >
-              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
           </div>
         </div>
@@ -225,7 +240,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
       <div className="form-field-group">
         <label className="field-label" htmlFor="register-confirm">Confirmar Contraseña</label>
         <div className="input-with-icon">
-          <Lock size={17} className="field-icon" />
+          <Lock size={20} className="field-icon" />
           <input
             id="register-confirm"
             type={showConfirmPassword ? 'text' : 'password'}
@@ -233,7 +248,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
               confirmPassword.length > 0
                 ? passwordsMatch
                   ? 'enterprise-input--valid'
-                  : 'enterprise-input--invalid'
+                  : (touched.confirm ? 'enterprise-input--invalid' : '')
                 : ''
             }`}
             placeholder="••••••••"
@@ -246,8 +261,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             required
           />
           <div className="input-actions-right">
-            {passwordsMatch && (
-              <CheckCircle2 size={16} className="input-success-icon" />
+            {isConfirmValid && (
+              <CheckCircle2 size={20} className="input-success-icon" />
+            )}
+            {isConfirmInvalid && (
+              <XCircle size={20} className="input-error-icon" />
             )}
             <button
               type="button"
@@ -256,11 +274,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
               title={showConfirmPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
               aria-label="Toggle confirm password visibility"
             >
-              {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
           </div>
         </div>
-        {passwordsMismatch && (
+        {showConfirmError && (
           <div className="field-error-msg">
             <AlertCircle size={12} />
             <span>Las contraseñas no coinciden</span>
@@ -274,7 +292,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         isLoading={isLoading}
       >
         <span>Crear Cuenta & Acceder</span>
-        {!isLoading && <ArrowRight size={16} />}
+        {!isLoading && <ArrowRight size={20} />}
       </Button>
 
       <div className="auth-footer-prompt">

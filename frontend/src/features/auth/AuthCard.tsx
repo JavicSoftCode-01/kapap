@@ -56,7 +56,7 @@ export const AuthCard: React.FC = () => {
           className={`auth-tab-btn ${activeTab === 'login' ? 'auth-tab-btn--active' : ''}`}
           onClick={() => handleSwitchTab('login')}
         >
-          <LogIn size={16} />
+          <LogIn size={20} />
           <span>Iniciar Sesión</span>
         </button>
 
@@ -67,7 +67,7 @@ export const AuthCard: React.FC = () => {
           className={`auth-tab-btn ${activeTab === 'register' ? 'auth-tab-btn--active' : ''}`}
           onClick={() => handleSwitchTab('register')}
         >
-          <UserPlus size={16} />
+          <UserPlus size={20} />
           <span>Registrarse</span>
         </button>
       </div>

@@ -36,14 +36,14 @@
 .brand-logo-name {
   display: flex;
   flex-direction: column;
-  font-size: 1.15rem;
+  font-size: 1.8rem;
   font-weight: 800;
   color: var(--color-text-main);
   letter-spacing: -0.02em;
 }
 
 .brand-badge-mini {
-  font-size: 0.65rem;
+  font-size: 0.8rem;
   color: var(--color-primary);
   letter-spacing: 0.08em;
   font-weight: 700;
@@ -69,7 +69,7 @@
   border: none;
   background: transparent;
   color: var(--color-text-muted);
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 600;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -127,7 +127,7 @@
 }
 
 .auth-form-title {
-  font-size: 1.35rem;
+  font-size: 1.50rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   margin: 0 0 0.25rem;
@@ -135,7 +135,7 @@
 }
 
 .auth-form-subtitle {
-  font-size: 0.825rem;
+  font-size: 0.95rem;
   color: var(--color-text-muted);
   margin: 0;
 }
@@ -147,7 +147,7 @@
 }
 
 .field-label {
-  font-size: 0.8rem;
+  font-size: 1.1rem;
   font-weight: 600;
   color: var(--color-text-secondary);
 }
@@ -159,7 +159,7 @@
 }
 
 .field-hint {
-  font-size: 0.725rem;
+  font-size: 0.85rem;
   color: var(--color-text-dim);
 }
 
@@ -181,11 +181,11 @@
   width: 100%;
   padding: 0.65rem 40px 0.65rem 38px;
   background: var(--color-bg-main);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   color: var(--color-text-main);
   font-family: var(--font-family);
-  font-size: 0.875rem;
+  font-size: 1rem;
   transition: all var(--duration-fast) var(--ease-out);
   box-sizing: border-box;
 }
@@ -252,6 +252,10 @@
   color: var(--color-success);
 }
 
+.input-error-icon {
+  color: var(--color-error);
+}
+
 /* Password Strength Indicator */
 .password-strength-bar {
   display: flex;
@@ -279,19 +283,19 @@
 .strength-step--active-4 { background: var(--color-success); }
 
 .strength-text {
-  font-size: 0.7rem;
+  font-size: 0.9rem;
   color: var(--color-text-muted);
 }
 
 /* Input Validation State Borders */
 .enterprise-input--valid {
   border-color: var(--color-success) !important;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15) !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
 }
 
 .enterprise-input--invalid {
   border-color: var(--color-error) !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12) !important;
 }
 
 /* Field Error Messages */
@@ -299,9 +303,9 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--color-error);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .field-error-list {
@@ -321,7 +325,7 @@
 }
 
 .input-char-counter {
-  font-size: 0.67rem;
+  font-size: 0.9rem;
   font-weight: 600;
   color: var(--color-text-dim);
   pointer-events: none;
@@ -341,7 +345,7 @@
   height: 44px;
   min-height: 44px;
   padding: 0 1rem;
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -364,7 +368,7 @@
   justify-content: center;
   gap: var(--space-2);
   margin-top: var(--space-2);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   color: var(--color-text-muted);
 }
 
@@ -373,7 +377,7 @@
   border: none;
   color: var(--color-primary);
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   cursor: pointer;
   padding: 0;
   text-decoration: underline;

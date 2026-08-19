@@ -55,9 +55,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
       </div>
 
       <div className="form-field-group">
-        <label className="field-label" htmlFor="login-username">Usuario o Alias</label>
+        <label className="field-label" htmlFor="login-username">Usuario</label>
         <div className="input-with-icon">
-          <User size={17} className="field-icon" />
+          <User size={20} className="field-icon" />
           <input
             id="login-username"
             type="text"
@@ -78,7 +78,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
           <span className="field-hint">Mínimo 6 caracteres</span>
         </div>
         <div className="input-with-icon">
-          <Lock size={17} className="field-icon" />
+          <Lock size={20} className="field-icon" />
           <input
             id="login-password"
             type={showPassword ? 'text' : 'password'}
@@ -97,7 +97,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
             title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
             aria-label="Toggle password visibility"
           >
-            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
           </button>
         </div>
       </div>
@@ -108,7 +108,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
         isLoading={isLoading}
       >
         <span>Entrar al Sistema</span>
-        {!isLoading && <ArrowRight size={16} />}
+        {!isLoading && <ArrowRight size={20} />}
       </Button>
 
       <div className="auth-footer-prompt">
