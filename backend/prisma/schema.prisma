@@ -1,0 +1,280 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Usuario {
+  id                  Int      @id @default(autoincrement())
+  username            String   @unique
+  password_hash       String
+  rol                 String
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  movimientos_inv MovimientoInventario[]
+  cajas           Caja[]
+}
+
+model Proveedor {
+  id                  Int      @id @default(autoincrement())
+  nombre_proveedor    String
+  nombre_empresa      String   @unique
+  ruc_cedula          String?  @unique
+  telefono_empresa    String   @unique
+  correo_empresa      String?  @unique
+  ubicacion_empresa   String   @unique
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
+model Cliente {
+  id                  Int      @id @default(autoincrement())
+  nombre              String
+  telefono            String
+  cedula              String   @unique
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  membresias Membresia[]
+  ventas     Venta[]
+}
+
+model Marca {
+  id                  Int      @id @default(autoincrement())
+  nombre              String   @unique
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
+model MetodoPago {
+  id                   Int      @id @default(autoincrement())
+  nombre               String   @unique
+  requiere_comprobante Boolean  @default(false)
+  calcula_vuelto       Boolean  @default(false)
+  activo               Boolean  @default(true)
+  eliminado            Boolean  @default(false)
+  fecha_creacion       DateTime @default(now())
+  fecha_actualizacion  DateTime @updatedAt
+
+  pagos Pago[]
+}
+
+model Producto {
+  id                  Int       @id @default(autoincrement())
+  nombre              String
+  marca_id            Int
+  proveedor_id        Int
+  precio_compra       Decimal
+  pvp                 Decimal
+  fecha_vencimiento   DateTime?
+  stock               Int       @default(0)
+  eliminado           Boolean   @default(false)
+  fecha_creacion      DateTime  @default(now())
+  fecha_actualizacion DateTime  @updatedAt
+
+  marca          Marca                  @relation(fields: [marca_id], references: [id])
+  proveedor      Proveedor              @relation(fields: [proveedor_id], references: [id])
+  movimientos    MovimientoInventario[]
+  detalles_venta DetalleVenta[]
+}
+
+model MovimientoInventario {
+  id             Int      @id @default(autoincrement())
+  producto_id    Int
+  tipo           String
+  cantidad       Int
+  motivo         String
+  usuario_id     Int
+  fecha_creacion DateTime @default(now())
+
+  producto Producto @relation(fields: [producto_id], references: [id])
+  usuario  Usuario  @relation(fields: [usuario_id], references: [id])
+}
+
+model Servicio {
+  id                  Int      @id @default(autoincrement())
+  nombre              String
+  descripcion         String?
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  planes   Plan[]
+  horarios Horario[]
+}
+
+model Plan {
+  id                  Int      @id @default(autoincrement())
+  servicio_id         Int
+  tipo_plan           String
+  precio              Decimal
+  matricula           Decimal?
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  servicio   Servicio    @relation(fields: [servicio_id], references: [id])
+  membresias Membresia[]
+}
+
+model Horario {
+  id                  Int      @id @default(autoincrement())
+  servicio_id         Int
+  dias                String
+  hora_inicio         String
+  hora_fin            String
+  cupo_maximo         Int
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  servicio   Servicio    @relation(fields: [servicio_id], references: [id])
+  membresias Membresia[]
+}
+
+model Caja {
+  id                  Int       @id @default(autoincrement())
+  usuario_id          Int
+  fecha_apertura      DateTime  @default(now())
+  fecha_cierre        DateTime?
+  monto_inicial       Decimal
+  eliminado           Boolean   @default(false)
+  fecha_creacion      DateTime  @default(now())
+  fecha_actualizacion DateTime  @updatedAt
+
+  usuario     Usuario          @relation(fields: [usuario_id], references: [id])
+  ventas      Venta[]
+  movimientos MovimientoCaja[]
+}
+
+model MovimientoCaja {
+  id             Int      @id @default(autoincrement())
+  caja_id        Int
+  tipo           String
+  monto          Decimal
+  motivo         String
+  eliminado      Boolean  @default(false)
+  fecha_creacion DateTime @default(now())
+
+  caja Caja @relation(fields: [caja_id], references: [id])
+}
+
+model Membresia {
+  id                  Int       @id @default(autoincrement())
+  cliente_id          Int
+  plan_id             Int
+  horario_id          Int?
+  fecha_inicio        DateTime
+  fecha_fin           DateTime?
+  estado              String
+  eliminado           Boolean   @default(false)
+  fecha_creacion      DateTime  @default(now())
+  fecha_actualizacion DateTime  @updatedAt
+
+  cliente Cliente  @relation(fields: [cliente_id], references: [id])
+  plan    Plan     @relation(fields: [plan_id], references: [id])
+  horario Horario? @relation(fields: [horario_id], references: [id])
+  ventas  Venta[]
+}
+
+model Venta {
+  id                  Int      @id @default(autoincrement())
+  cliente_id          Int?
+  caja_id             Int
+  membresia_id        Int?
+  total               Decimal
+  tipo_venta          String
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  cliente   Cliente?       @relation(fields: [cliente_id], references: [id])
+  caja      Caja           @relation(fields: [caja_id], references: [id])
+  membresia Membresia?     @relation(fields: [membresia_id], references: [id])
+  detalles  DetalleVenta[]
+  pagos     Pago[]
+}
+
+model DetalleVenta {
+  id              Int     @id @default(autoincrement())
+  venta_id        Int
+  producto_id     Int?
+  cantidad        Int
+  precio_unitario Decimal
+  subtotal        Decimal
+
+  venta    Venta     @relation(fields: [venta_id], references: [id])
+  producto Producto? @relation(fields: [producto_id], references: [id])
+}
+
+model Pago {
+  id              Int      @id @default(autoincrement())
+  venta_id        Int
+  metodo_pago_id  Int
+  monto           Decimal
+  vuelto          Decimal  @default(0)
+  comprobante_url String?
+  fecha_creacion  DateTime @default(now())
+
+  venta       Venta      @relation(fields: [venta_id], references: [id])
+  metodo_pago MetodoPago @relation(fields: [metodo_pago_id], references: [id])
+}
+
+model Empleado {
+  id                  Int      @id @default(autoincrement())
+  nombre              String
+  cedula              String   @unique
+  telefono            String?
+  cargo               String
+  tipo_pago           String   // FIJO | POR_HORA
+  salario_base        Decimal
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  asistencias    Asistencia[]
+  pagos          PagoEmpleado[]
+}
+
+model Asistencia {
+  id             Int      @id @default(autoincrement())
+  empleado_id    Int
+  fecha          DateTime @default(now())
+  hora_entrada   String?
+  hora_salida    String?
+  horas_trabajadas Decimal @default(0)
+  observacion    String?
+
+  empleado       Empleado @relation(fields: [empleado_id], references: [id])
+}
+
+model PagoEmpleado {
+  id             Int      @id @default(autoincrement())
+  empleado_id    Int
+  periodo        String   // ej: "2025-08"
+  horas          Decimal?
+  monto_base     Decimal
+  bonos          Decimal  @default(0)
+  deducciones    Decimal  @default(0)
+  total          Decimal
+  estado         String   @default("PENDIENTE") // PENDIENTE | PAGADO
+  fecha_pago     DateTime?
+  fecha_creacion DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  empleado       Empleado @relation(fields: [empleado_id], references: [id])
+}

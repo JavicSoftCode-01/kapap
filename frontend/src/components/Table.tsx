@@ -1,0 +1,54 @@
+import React from 'react';
+import './Table.css';
+
+export interface Column<T> {
+  key: keyof T | string;
+  header: string;
+  render?: (row: T) => React.ReactNode;
+}
+
+interface TableProps<T> {
+  columns: Column<T>[];
+  data: T[];
+  onRowClick?: (row: T) => void;
+  isLoading?: boolean;
+}
+
+export function Table<T>({ columns, data, onRowClick, isLoading }: TableProps<T>) {
+  if (isLoading) {
+    return <div className="table-loading">Cargando...</div>;
+  }
+
+  if (!data || data.length === 0) {
+    return <div className="table-empty">No hay datos para mostrar</div>;
+  }
+
+  return (
+    <div className="table-container">
+      <table className="table">
+        <thead>
+          <tr>
+            {columns.map((col, index) => (
+              <th key={String(col.key) + index}>{col.header}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((row, rowIndex) => (
+            <tr 
+              key={rowIndex} 
+              onClick={() => onRowClick && onRowClick(row)}
+              className={onRowClick ? 'clickable' : ''}
+            >
+              {columns.map((col, colIndex) => (
+                <td key={String(col.key) + colIndex}>
+                  {col.render ? col.render(row) : (row as any)[col.key]}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
