@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Column } from '../components/Table';
+import { Table } from '../components/Table';
+import type { Column } from '../components/Table';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';

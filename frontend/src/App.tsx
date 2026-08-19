@@ -1,8 +1,8 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastProvider } from './components/ToastContext';
 import { useAuthStore } from './store/authStore';
-import { Sidebar } from './components/Sidebar';
+import { MainLayout } from './layouts/MainLayout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Proveedores } from './pages/Proveedores';
@@ -11,46 +11,57 @@ import { Servicios } from './pages/Servicios';
 import { POS } from './pages/POS';
 import { Empleados } from './pages/Empleados';
 
-/* Stub pages for catalogs that share the same pattern */
-const ClientesPage = () => <div style={{ padding: '2rem' }}><h2>Clientes</h2><p>Vista de clientes (usa el mismo patrón de Proveedores)</p></div>;
-const MarcasPage   = () => <div style={{ padding: '2rem' }}><h2>Marcas</h2><p>Vista de marcas</p></div>;
-
-// Layout protegido con sidebar
-const ProtectedLayout = () => {
+// Protected Route Guard
+const ProtectedRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const token = useAuthStore((state) => state.token);
-  if (!token) return <Navigate to="/login" replace />;
-
-  return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <Sidebar />
-      <main style={{ flex: 1, overflow: 'auto' }}>
-        <Outlet />
-      </main>
-    </div>
-  );
+  return token ? <>{children}</> : <Navigate to="/login" replace />;
 };
 
-const App = () => {
+const ClientesPage = () => (
+  <div className="glass-panel" style={{ padding: '2rem' }}>
+    <h2>Directorio de Clientes & Alumnos</h2>
+    <p style={{ color: 'var(--color-text-muted)' }}>
+      Gestión de clientes, historial de asistencia, registro de huella/cédula y suscripciones activas.
+    </p>
+  </div>
+);
+
+const MarcasPage = () => (
+  <div className="glass-panel" style={{ padding: '2rem' }}>
+    <h2>Catálogo de Marcas</h2>
+    <p style={{ color: 'var(--color-text-muted)' }}>
+      Marcas comerciales registradas para productos de venta en tienda y artes marciales.
+    </p>
+  </div>
+);
+
+const App: React.FC = () => {
   return (
     <ToastProvider>
       <BrowserRouter>
         <Routes>
-          {/* Ruta pública */}
+          {/* Public Auth Route */}
           <Route path="/login" element={<Login />} />
 
-          {/* Rutas protegidas bajo layout con sidebar */}
-          <Route element={<ProtectedLayout />}>
-            <Route path="/"            element={<Dashboard />} />
-            <Route path="/clientes"    element={<ClientesPage />} />
-            <Route path="/servicios"   element={<Servicios />} />
-            <Route path="/productos"   element={<Productos />} />
+          {/* Protected Enterprise Routes */}
+          <Route
+            element={
+              <ProtectedRouteGuard>
+                <MainLayout />
+              </ProtectedRouteGuard>
+            }
+          >
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/pos" element={<POS />} />
+            <Route path="/clientes" element={<ClientesPage />} />
+            <Route path="/servicios" element={<Servicios />} />
+            <Route path="/productos" element={<Productos />} />
             <Route path="/proveedores" element={<Proveedores />} />
-            <Route path="/marcas"      element={<MarcasPage />} />
-            <Route path="/pos"         element={<POS />} />
-            <Route path="/empleados"   element={<Empleados />} />
+            <Route path="/marcas" element={<MarcasPage />} />
+            <Route path="/empleados" element={<Empleados />} />
           </Route>
 
-          {/* Fallback */}
+          {/* Catch-all Redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

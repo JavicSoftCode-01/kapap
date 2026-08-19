@@ -1,5 +1,13 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { Toast, ToastType } from './Toast';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  type ReactNode,
+} from 'react';
+
+import { Toast } from './Toast';
+import type { ToastType } from './Toast';
 import './Toast.css';
 
 interface ToastMessage {
