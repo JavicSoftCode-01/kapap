@@ -235,14 +235,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         )}
 
         {/* Password Rule Errors */}
-        {showPasswordErrors && passwordValidation.errors.length > 0 && (
-          <div className="field-error-list">
-            {passwordValidation.errors.map((err, i) => (
-              <div key={i} className="field-error-msg">
-                <AlertCircle size={15} />
-                <span>{err}</span>
-              </div>
-            ))}
+        {showPasswordErrors && passwordValidation.error && (
+          <div className="field-error-msg">
+            <AlertCircle size={15} />
+            <span>{passwordValidation.error}</span>
           </div>
         )}
       </div>

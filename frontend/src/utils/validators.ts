@@ -2,6 +2,7 @@ export interface PasswordValidationResult {
   isValid: boolean;
   score: number; // 0 to 4
   feedback: string;
+  error: string | null;
   errors: string[];
 }
 
@@ -45,21 +46,42 @@ export const validateUsername = (username: string): UsernameValidationResult => 
 
 export const validatePassword = (password: string): PasswordValidationResult => {
   if (!password) {
-    return { isValid: false, score: 0, feedback: 'Ingresa una contraseña', errors: [] };
+    return { isValid: false, score: 0, feedback: 'Ingresa una contraseña', error: null, errors: [] };
   }
 
-  const errors: string[] = [];
+  const hasMinLength = password.length >= 8;
+  const hasMaxLength = password.length <= 12;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
 
-  if (password.length < 8) errors.push('Mínimo 8 caracteres');
-  if (password.length > 12) errors.push('Máximo 12 caracteres');
-  if (!/[A-Z]/.test(password)) errors.push('Al menos una mayúscula');
-  if (!/[a-z]/.test(password)) errors.push('Al menos una minúscula');
-  if (!/[0-9]/.test(password)) errors.push('Al menos un número');
+  let errorMessage: string | null = null;
 
+  if (!hasMinLength) {
+    errorMessage = 'Mínimo 8 caracteres';
+  } else if (!hasMaxLength) {
+    errorMessage = 'Máximo 12 caracteres';
+  } else {
+    // Si la longitud es válida (8-12), detectar qué combinaciones de requisitos faltan
+    const missing: string[] = [];
+    if (!hasUpper) missing.push('una mayúscula');
+    if (!hasLower) missing.push('una minúscula');
+    if (!hasNumber) missing.push('un número');
+
+    if (missing.length === 3) {
+      errorMessage = 'Falta al menos una mayúscula, una minúscula y un número';
+    } else if (missing.length === 2) {
+      errorMessage = `Falta al menos ${missing[0]} y ${missing[1]}`;
+    } else if (missing.length === 1) {
+      errorMessage = `Falta al menos ${missing[0]}`;
+    }
+  }
+
+  // Cálculo de nivel de seguridad para la barra interactiva
   let score = 0;
-  if (password.length >= 8 && password.length <= 12) score++;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
-  if (/[0-9]/.test(password)) score++;
+  if (hasMinLength && hasMaxLength) score++;
+  if (hasUpper && hasLower) score++;
+  if (hasNumber) score++;
   if (/[^A-Za-z0-9]/.test(password)) score++;
 
   let feedback = 'Muy débil';
@@ -67,9 +89,10 @@ export const validatePassword = (password: string): PasswordValidationResult => 
   if (score === 3) feedback = 'Buena';
   if (score === 4) feedback = 'Excelente';
 
-  const isValid = errors.length === 0;
+  const isValid = hasMinLength && hasMaxLength && hasUpper && hasLower && hasNumber;
+  const errors = errorMessage ? [errorMessage] : [];
 
-  return { isValid, score, feedback, errors };
+  return { isValid, score, feedback, error: errorMessage, errors };
 };
 
 export const validateCedulaEcuador = (cedula: string): boolean => {
