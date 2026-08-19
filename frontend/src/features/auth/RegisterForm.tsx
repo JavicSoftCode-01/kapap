@@ -108,7 +108,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   };
 
   return (
-    <form className="auth-form" onSubmit={handleSubmit} noValidate>
+    <form className="auth-form" onSubmit={handleSubmit} noValidate autoComplete="off">
       <div className="auth-form-header">
         <h2 className="auth-form-title">Crear Cuenta</h2>
         <p className="auth-form-subtitle">Registra tu usuario para acceder al sistema</p>
@@ -124,6 +124,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <User size={20} className="field-icon" />
           <input
             id="register-username"
+            name="new_account_user"
             type="text"
             className={`enterprise-input input-with-counter ${
               username.length > 0
@@ -142,7 +143,13 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }}
             disabled={isLoading}
             maxLength={20}
-            autoComplete="username"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
             required
           />
           <div className="input-actions-right">
@@ -175,8 +182,9 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <Lock size={20} className="field-icon" />
           <input
             id="register-password"
-            type={showPassword ? 'text' : 'password'}
-            className={`enterprise-input ${
+            name="new_account_password"
+            type="text"
+            className={`enterprise-input ${!showPassword ? 'enterprise-input-masked' : ''} ${
               password.length > 0
                 ? isPasswordValid
                   ? 'enterprise-input--valid'
@@ -193,7 +201,13 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }}
             disabled={isLoading}
             maxLength={12}
-            autoComplete="new-password"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
             required
           />
           <div className="input-actions-right">
@@ -250,8 +264,9 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           <Lock size={20} className="field-icon" />
           <input
             id="register-confirm"
-            type={showConfirmPassword ? 'text' : 'password'}
-            className={`enterprise-input ${
+            name="new_account_password_confirm"
+            type="text"
+            className={`enterprise-input ${!showConfirmPassword ? 'enterprise-input-masked' : ''} ${
               confirmPassword.length > 0
                 ? isConfirmValid
                   ? 'enterprise-input--valid'
@@ -268,7 +283,13 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }}
             disabled={isLoading}
             maxLength={12}
-            autoComplete="new-password"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
+            data-form-type="other"
             required
           />
           <div className="input-actions-right">

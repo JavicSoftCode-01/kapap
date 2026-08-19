@@ -144,7 +144,7 @@
 .form-field-group {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
 }
 
 .field-label {
@@ -189,6 +189,11 @@
   font-size: 1rem;
   transition: all var(--duration-fast) var(--ease-out);
   box-sizing: border-box;
+}
+
+.enterprise-input-masked {
+  -webkit-text-security: disc !important;
+  text-security: disc !important;
 }
 
 .enterprise-input:focus {
