@@ -42,7 +42,7 @@ export const AuthCard: React.FC = () => {
       <div className="auth-card-brand">
         <div className="brand-logo-icon">K</div>
         <div className="brand-logo-name">
-          <span>KAPACK</span>
+          <span>KAPAP</span>
           <span className="brand-badge-mini">POS & ACADEMY</span>
         </div>
       </div>

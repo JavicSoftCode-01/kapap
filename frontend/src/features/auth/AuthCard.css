@@ -283,6 +283,58 @@
   color: var(--color-text-muted);
 }
 
+/* Input Validation State Borders */
+.enterprise-input--valid {
+  border-color: var(--color-success) !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15) !important;
+}
+
+.enterprise-input--invalid {
+  border-color: var(--color-error) !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12) !important;
+}
+
+/* Field Error Messages */
+.field-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--color-error);
+  margin-top: 2px;
+}
+
+.field-error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.field-char-counter {
+  margin-top: 2px;
+}
+
+/* Inline Character Counter inside Input */
+.input-with-counter {
+  padding-right: 80px !important;
+}
+
+.input-char-counter {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--color-text-dim);
+  pointer-events: none;
+  white-space: nowrap;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  transition: color 0.15s ease;
+}
+
+.input-char-counter--warn {
+  color: var(--color-warning);
+}
+
 /* Submit Button */
 .auth-submit-btn {
   width: 100%;

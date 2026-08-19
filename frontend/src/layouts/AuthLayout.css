@@ -150,7 +150,7 @@
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  opacity: 0.90;
+  opacity: 0.70;
   filter: contrast(1.1) brightness(0.90);
   pointer-events: none;
   z-index: 1;

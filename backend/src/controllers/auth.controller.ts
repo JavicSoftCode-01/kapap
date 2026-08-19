@@ -7,10 +7,22 @@ import { AuthRequest } from '../middlewares/auth.middleware';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
 
+// Regex de usuario: solo letras, números, punto y guion bajo. Sin iniciar/terminar con ellos ni repetirlos.
+const usernameRegex = /^[a-zA-Z0-9][a-zA-Z0-9._]{1,18}[a-zA-Z0-9]$/;
+
 const registerSchema = z.object({
-  username: z.string().min(3),
-  password: z.string().min(6),
-  rol: z.string().min(2).default('ADMIN')
+  username: z.string()
+    .min(3, 'El usuario debe tener al menos 3 caracteres')
+    .max(20, 'El usuario no puede superar los 20 caracteres')
+    .regex(/^[a-zA-Z0-9._]+$/, 'El usuario solo puede contener letras, números, punto (.) y guion bajo (_)')
+    .refine((u) => !/^[._]|[._]$/.test(u), 'No puede iniciar ni terminar con punto o guion bajo')
+    .refine((u) => !/[._]{2,}/.test(u), 'No puede tener puntos o guiones bajos consecutivos'),
+  password: z.string()
+    .min(8, 'La contraseña debe tener al menos 8 caracteres')
+    .max(12, 'La contraseña no puede superar los 12 caracteres')
+    .regex(/[A-Z]/, 'La contraseña debe tener al menos una letra mayúscula')
+    .regex(/[a-z]/, 'La contraseña debe tener al menos una letra minúscula')
+    .regex(/[0-9]/, 'La contraseña debe tener al menos un número'),
 });
 
 const loginSchema = z.object({

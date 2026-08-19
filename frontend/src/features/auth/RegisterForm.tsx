@@ -1,11 +1,9 @@
-import React, { useState } from 'react';
-import { User, Lock, Eye, EyeOff, CheckCircle2, ArrowRight } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { User, Lock, Eye, EyeOff, CheckCircle2, ArrowRight, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ToastContext';
 import { fetchApi } from '../../services/api';
-import { validatePassword } from '../../utils/validators';
-import { USER_ROLES } from '../../utils/constants';
+import { validatePassword, validateUsername } from '../../utils/validators';
 import { Button } from '../../components/Button';
 
 interface RegisterFormProps {
@@ -19,26 +17,47 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [touched, setTouched] = useState({ username: false, password: false, confirm: false });
 
-  const setAuth = useAuthStore((state) => state.setAuth);
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const passwordValidation = validatePassword(password);
+  // Validaciones en tiempo real
+  const usernameValidation = useMemo(() => validateUsername(username), [username]);
+  const passwordValidation = useMemo(() => validatePassword(password), [password]);
   const passwordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+
+  const showUsernameError = touched.username && !usernameValidation.isValid;
+  const showPasswordErrors = touched.password && !passwordValidation.isValid;
+
+  // Sanitiza el input de usuario en tiempo real (rechaza caracteres inválidos)
+  const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Solo permite letras, números, punto y guion bajo
+    const sanitized = e.target.value.replace(/[^a-zA-Z0-9._]/g, '');
+    setUsername(sanitized);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
+
+    // Marcar todos como tocados para mostrar errores
+    setTouched({ username: true, password: true, confirm: true });
 
     if (!username.trim() || !password || !confirmPassword) {
       showToast('Por favor completa todos los campos', 'warning');
       return;
     }
 
-    if (password.length < 6) {
-      showToast('La contraseña debe tener al menos 6 caracteres', 'warning');
+    if (!usernameValidation.isValid) {
+      showToast(`Usuario inválido: ${usernameValidation.error}`, 'error');
+      return;
+    }
+
+    if (!passwordValidation.isValid) {
+      const firstError = passwordValidation.errors[0];
+      showToast(`Contraseña inválida: ${firstError}`, 'error');
       return;
     }
 
@@ -61,11 +80,12 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         '¡Registro enviado con éxito! Tu cuenta está a la espera de que el Administrador te asigne un rol de acceso.',
         'info'
       );
-      
+
       // Limpiar formulario y cambiar a la pestaña de Iniciar Sesión
       setUsername('');
       setPassword('');
       setConfirmPassword('');
+      setTouched({ username: false, password: false, confirm: false });
       onSwitchToLogin();
     } catch (err: any) {
       showToast(err.message || 'Error al registrar usuario', 'error');
@@ -75,57 +95,98 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   };
 
   return (
-    <form className="auth-form animate-fade-in" onSubmit={handleSubmit}>
+    <form className="auth-form animate-fade-in" onSubmit={handleSubmit} noValidate>
       <div className="auth-form-header">
         <h2 className="auth-form-title">Crear Cuenta</h2>
         <p className="auth-form-subtitle">Registra tu usuario para acceder al sistema</p>
       </div>
 
+      {/* Username Field */}
       <div className="form-field-group">
-        <label className="field-label" htmlFor="register-username">Nombre de Usuario</label>
+        <div className="field-label-row">
+          <label className="field-label" htmlFor="register-username">Nombre de Usuario</label>
+          <span className="field-hint">3-20 caracteres · Solo letras y números</span>
+        </div>
         <div className="input-with-icon">
           <User size={17} className="field-icon" />
           <input
             id="register-username"
             type="text"
-            className="enterprise-input"
+            className={`enterprise-input input-with-counter ${
+              username.length > 0
+                ? usernameValidation.isValid
+                  ? 'enterprise-input--valid'
+                  : 'enterprise-input--invalid'
+                : ''
+            }`}
             placeholder="ej. carlos.admin"
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={handleUsernameChange}
+            onBlur={() => setTouched((t) => ({ ...t, username: true }))}
             disabled={isLoading}
+            maxLength={20}
             autoComplete="username"
             required
           />
+          <div className="input-actions-right">
+            {usernameValidation.isValid && username.length > 0 && (
+              <CheckCircle2 size={15} className="input-success-icon" />
+            )}
+            <span className={`input-char-counter ${username.length > 18 ? 'input-char-counter--warn' : ''}`}>
+              {username.length}/20
+            </span>
+          </div>
         </div>
+        {showUsernameError && (
+          <div className="field-error-msg">
+            <AlertCircle size={12} />
+            <span>{usernameValidation.error}</span>
+          </div>
+        )}
+
       </div>
 
+      {/* Password Field */}
       <div className="form-field-group">
         <div className="field-label-row">
           <label className="field-label" htmlFor="register-password">Contraseña</label>
-          <span className="field-hint">Mínimo 6 caracteres</span>
+          <span className="field-hint">8-12 caracteres · May. + min. + número</span>
         </div>
         <div className="input-with-icon">
           <Lock size={17} className="field-icon" />
           <input
             id="register-password"
             type={showPassword ? 'text' : 'password'}
-            className="enterprise-input"
+            className={`enterprise-input ${
+              password.length > 0
+                ? passwordValidation.isValid
+                  ? 'enterprise-input--valid'
+                  : 'enterprise-input--invalid'
+                : ''
+            }`}
             placeholder="••••••••"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => setPassword(e.target.value.slice(0, 12))}
+            onBlur={() => setTouched((t) => ({ ...t, password: true }))}
             disabled={isLoading}
+            maxLength={12}
             autoComplete="new-password"
             required
           />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowPassword(!showPassword)}
-            title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-            aria-label="Toggle password visibility"
-          >
-            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
+          <div className="input-actions-right">
+            {passwordValidation.isValid && password.length > 0 && (
+              <CheckCircle2 size={15} className="input-success-icon" />
+            )}
+            <button
+              type="button"
+              className="password-toggle-btn"
+              onClick={() => setShowPassword(!showPassword)}
+              title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+              aria-label="Toggle password visibility"
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
         </div>
 
         {/* Live Password Strength Meter */}
@@ -146,8 +207,21 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             <span className="strength-text">Seguridad: {passwordValidation.feedback}</span>
           </div>
         )}
+
+        {/* Password Rule Errors */}
+        {showPasswordErrors && passwordValidation.errors.length > 0 && (
+          <div className="field-error-list">
+            {passwordValidation.errors.map((err, i) => (
+              <div key={i} className="field-error-msg">
+                <AlertCircle size={12} />
+                <span>{err}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
+      {/* Confirm Password Field */}
       <div className="form-field-group">
         <label className="field-label" htmlFor="register-confirm">Confirmar Contraseña</label>
         <div className="input-with-icon">
@@ -164,8 +238,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }`}
             placeholder="••••••••"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => setConfirmPassword(e.target.value.slice(0, 12))}
+            onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
             disabled={isLoading}
+            maxLength={12}
             autoComplete="new-password"
             required
           />
@@ -185,9 +261,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
           </div>
         </div>
         {passwordsMismatch && (
-          <span style={{ fontSize: '0.725rem', color: 'var(--color-error)' }}>
-            Las contraseñas no coinciden
-          </span>
+          <div className="field-error-msg">
+            <AlertCircle size={12} />
+            <span>Las contraseñas no coinciden</span>
+          </div>
         )}
       </div>
 
