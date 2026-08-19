@@ -21,12 +21,32 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Máximo 20 caracteres en usuario
+    setUsername(e.target.value.slice(0, 20));
+  };
+
+  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Máximo 12 caracteres en contraseña
+    setPassword(e.target.value.slice(0, 12));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
 
     if (!username.trim() || !password) {
       showToast('Por favor completa todos los campos', 'warning');
+      return;
+    }
+
+    if (username.trim().length > 20) {
+      showToast('El usuario no puede superar los 20 caracteres', 'warning');
+      return;
+    }
+
+    if (password.length > 12) {
+      showToast('La contraseña no puede superar los 12 caracteres', 'warning');
       return;
     }
 
@@ -48,14 +68,17 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
   };
 
   return (
-    <form className="auth-form animate-fade-in" onSubmit={handleSubmit}>
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="auth-form-header">
         <h2 className="auth-form-title">Iniciar Sesión</h2>
         <p className="auth-form-subtitle">Ingresa tus credenciales para acceder a tu panel</p>
       </div>
 
       <div className="form-field-group">
-        <label className="field-label" htmlFor="login-username">Usuario</label>
+        <div className="field-label-row">
+          <label className="field-label" htmlFor="login-username">Usuario</label>
+          <span className="field-hint">Máx. 20 caracteres</span>
+        </div>
         <div className="input-with-icon">
           <User size={20} className="field-icon" />
           <input
@@ -64,8 +87,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
             className="enterprise-input"
             placeholder="ej. admin"
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={handleUsernameChange}
             disabled={isLoading}
+            maxLength={20}
             autoComplete="username"
             required
           />
@@ -75,7 +99,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
       <div className="form-field-group">
         <div className="field-label-row">
           <label className="field-label" htmlFor="login-password">Contraseña</label>
-          <span className="field-hint">Mínimo 6 caracteres</span>
+          <span className="field-hint">Máx. 12 caracteres</span>
         </div>
         <div className="input-with-icon">
           <Lock size={20} className="field-icon" />
@@ -85,8 +109,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
             className="enterprise-input"
             placeholder="••••••••"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={handlePasswordChange}
             disabled={isLoading}
+            maxLength={12}
             autoComplete="current-password"
             required
           />

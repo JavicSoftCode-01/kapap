@@ -108,7 +108,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   };
 
   return (
-    <form className="auth-form animate-fade-in" onSubmit={handleSubmit} noValidate>
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="auth-form-header">
         <h2 className="auth-form-title">Crear Cuenta</h2>
         <p className="auth-form-subtitle">Registra tu usuario para acceder al sistema</p>
