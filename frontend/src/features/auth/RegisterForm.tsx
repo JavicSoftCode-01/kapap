@@ -176,7 +176,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
       <div className="form-field-group">
         <div className="field-label-row">
           <label className="field-label" htmlFor="register-password">Contraseña</label>
-          <span className="field-hint">8-12 caracteres · May. + min. + número</span>
+          <span className="field-hint">8-20 caracteres · May. + min. + número</span>
         </div>
         <div className="input-with-icon">
           <Lock size={20} className="field-icon" />
@@ -193,14 +193,14 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }`}
             placeholder="••••••••"
             value={password}
-            onChange={(e) => setPassword(e.target.value.slice(0, 12))}
+            onChange={(e) => setPassword(e.target.value.slice(0, 20))}
             onFocus={() => setFocused((f) => ({ ...f, password: true }))}
             onBlur={() => {
               setFocused((f) => ({ ...f, password: false }));
               setTouched((t) => ({ ...t, password: true }));
             }}
             disabled={isLoading}
-            maxLength={12}
+            maxLength={20}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"
@@ -275,14 +275,14 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
             }`}
             placeholder="••••••••"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value.slice(0, 12))}
+            onChange={(e) => setConfirmPassword(e.target.value.slice(0, 20))}
             onFocus={() => setFocused((f) => ({ ...f, confirm: true }))}
             onBlur={() => {
               setFocused((f) => ({ ...f, confirm: false }));
               setTouched((t) => ({ ...t, confirm: true }));
             }}
             disabled={isLoading}
-            maxLength={12}
+            maxLength={20}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"

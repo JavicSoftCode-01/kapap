@@ -49,10 +49,13 @@ const MarcasPage = () => (
   </div>
 );
 
+import { NavigationTracker } from './components/NavigationTracker';
+
 const App: React.FC = () => {
   return (
     <ToastProvider>
       <BrowserRouter>
+        <NavigationTracker />
         <Routes>
           {/* Rutas Públicas con Hashing de Seguridad y Guard Público */}
           <Route

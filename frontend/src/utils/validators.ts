@@ -82,7 +82,7 @@ export const validatePassword = (password: string): PasswordValidationResult => 
   }
 
   const hasMinLength = password.length >= 8;
-  const hasMaxLength = password.length <= 12;
+  const hasMaxLength = password.length <= 20;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
@@ -92,9 +92,9 @@ export const validatePassword = (password: string): PasswordValidationResult => 
   if (!hasMinLength) {
     errorMessage = 'Mínimo 8 caracteres';
   } else if (!hasMaxLength) {
-    errorMessage = 'Máximo 12 caracteres';
+    errorMessage = 'Máximo 20 caracteres';
   } else {
-    // Si la longitud es válida (8-12), detectar qué combinaciones de requisitos faltan
+    // Si la longitud es válida (8-20), detectar qué combinaciones de requisitos faltan
     const missing: string[] = [];
     if (!hasUpper) missing.push('una mayúscula');
     if (!hasLower) missing.push('una minúscula');

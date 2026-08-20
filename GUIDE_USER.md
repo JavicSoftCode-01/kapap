@@ -51,7 +51,7 @@ sequenceDiagram
    - Solo se permiten letras (`a-z`, `A-Z`), números (`0-9`), puntos (`.`) y guiones bajos (`_`).
    - El sistema sanitiza en tiempo real y cuenta los caracteres (`ej: 7/20`).
 3. **Contraseña y Confirmación**:
-   - Longitud de **8 a 12 caracteres**.
+   - Longitud de **8 a 20 caracteres**.
    - Debe contener al menos **una letra mayúscula**, **una minúscula** y **un número**.
    - El sistema muestra una barra interactiva de seguridad y valida dinámicamente si faltan requisitos.
 4. Al hacer clic en **"Crear Cuenta & Acceder"**:
@@ -75,7 +75,7 @@ sequenceDiagram
 
 ### Paso 3: Inicio de Sesión
 1. El usuario aprobado va a la pestaña **"Iniciar Sesión"**.
-2. Ingresa su nombre de usuario y contraseña (máximo 20 y 12 caracteres respectivamente).
+2. Ingresa su nombre de usuario y contraseña (máximo 20 caracteres en ambos campos).
 3. Si el usuario aún no ha sido aprobado, el sistema le informará que su cuenta sigue pendiente de asignación de rol.
 4. Al autenticarse correctamente, el sistema emite un token de sesión seguro y lo redirige automáticamente al **Dashboard**.
 

@@ -5,7 +5,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const app = express();
-const port = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3000;
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 import authRoutes from './routes/auth.routes';
 import proveedoresRoutes from './routes/proveedores.routes';
@@ -20,31 +21,49 @@ import ventasRoutes from './routes/ventas.routes';
 import empleadosRoutes from './routes/empleados.routes';
 import nominaRoutes from './routes/nomina.routes';
 import reportesRoutes from './routes/reportes.routes';
+import telemetryRoutes from './routes/telemetry.routes';
 
+import { requestLogger }    from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
 
-app.use(cors());
+// CORS — solo acepta peticiones del frontend configurado en .env
+app.use(cors({ origin: FRONTEND_URL, credentials: true }));
 app.use(express.json());
+
+// Middleware: Logger de peticiones (antes de todo para capturar tiempos reales)
+app.use(requestLogger);
+
+// Middleware: Protección Anti-SQLi global
 app.use(antiSqlInjection);
 
-app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/auth',        authRoutes);
 app.use('/api/v1/proveedores', proveedoresRoutes);
-app.use('/api/v1/clientes', clientesRoutes);
-app.use('/api/v1/marcas', marcasRoutes);
-app.use('/api/v1/metodos-pago', metodosPagoRoutes);
-app.use('/api/v1/productos', productosRoutes);
-app.use('/api/v1/kardex', kardexRoutes);
-app.use('/api/v1/servicios', serviciosRoutes);
-app.use('/api/v1/cajas', cajasRoutes);
-app.use('/api/v1/ventas', ventasRoutes);
-app.use('/api/v1/empleados', empleadosRoutes);
-app.use('/api/v1/nomina', nominaRoutes);
-app.use('/api/v1/reportes', reportesRoutes);
+app.use('/api/v1/clientes',    clientesRoutes);
+app.use('/api/v1/marcas',      marcasRoutes);
+app.use('/api/v1/metodos-pago',metodosPagoRoutes);
+app.use('/api/v1/productos',   productosRoutes);
+app.use('/api/v1/kardex',      kardexRoutes);
+app.use('/api/v1/servicios',   serviciosRoutes);
+app.use('/api/v1/cajas',       cajasRoutes);
+app.use('/api/v1/ventas',      ventasRoutes);
+app.use('/api/v1/empleados',   empleadosRoutes);
+app.use('/api/v1/nomina',      nominaRoutes);
+app.use('/api/v1/reportes',    reportesRoutes);
+app.use('/api/v1/telemetry',   telemetryRoutes);
 
 app.get('/api/v1/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
+app.listen(PORT, () => {
+  console.log('\x1b[1m\x1b[36m');
+  console.log('┌─────────────────────────────────────────────┐');
+  console.log('│  🥋  KAPAP POS & ACADEMY — Servidor Activo  │');
+  console.log('├─────────────────────────────────────────────┤');
+  console.log(`│  Backend  →  http://localhost:${PORT}            │`);
+  console.log(`│  Frontend →  ${FRONTEND_URL}         │`);
+  console.log('├─────────────────────────────────────────────┤');
+  console.log('│  Escuchando peticiones entrantes...         │');
+  console.log('└─────────────────────────────────────────────┘');
+  console.log('\x1b[0m');
 });

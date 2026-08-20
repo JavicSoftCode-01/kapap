@@ -30,8 +30,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
   };
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Máximo 12 caracteres en contraseña
-    setPassword(e.target.value.slice(0, 12));
+    // Máximo 20 caracteres en contraseña
+    setPassword(e.target.value.slice(0, 20));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,8 +53,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
       return;
     }
 
-    if (password.length > 12) {
-      showToast('La contraseña no puede superar los 12 caracteres', 'warning');
+    if (password.length > 20) {
+      showToast('La contraseña no puede superar los 20 caracteres', 'warning');
       return;
     }
 
@@ -107,7 +107,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
       <div className="form-field-group">
         <div className="field-label-row">
           <label className="field-label" htmlFor="login-password">Contraseña</label>
-          <span className="field-hint">Máx. 12 caracteres</span>
+          <span className="field-hint">Máx. 20 caracteres</span>
         </div>
         <div className="input-with-icon">
           <Lock size={20} className="field-icon" />
@@ -119,7 +119,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
             value={password}
             onChange={handlePasswordChange}
             disabled={isLoading}
-            maxLength={12}
+            maxLength={20}
             autoComplete="current-password"
             required
           />

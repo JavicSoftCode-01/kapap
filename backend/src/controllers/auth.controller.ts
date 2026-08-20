@@ -19,7 +19,7 @@ const registerSchema = z.object({
     .refine((u) => !/[._]{2,}/.test(u), 'No puede tener puntos o guiones bajos consecutivos'),
   password: z.string()
     .min(8, 'La contraseña debe tener al menos 8 caracteres')
-    .max(12, 'La contraseña no puede superar los 12 caracteres')
+    .max(20, 'La contraseña no puede superar los 20 caracteres')
     .regex(/[A-Z]/, 'La contraseña debe tener al menos una letra mayúscula')
     .regex(/[a-z]/, 'La contraseña debe tener al menos una letra minúscula')
     .regex(/[0-9]/, 'La contraseña debe tener al menos un número'),
