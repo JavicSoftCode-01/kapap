@@ -22,19 +22,85 @@ import './MainLayout.css';
 interface NavItem {
   path: string;
   label: string;
+  desc: string;
   icon: React.ElementType;
   roles?: string[];
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { path: SEC_ROUTES.DASHBOARD,   label: 'Dashboard',             icon: LayoutDashboard },
-  { path: SEC_ROUTES.POS,         label: 'Punto de Venta (POS)',  icon: ReceiptText },
-  { path: SEC_ROUTES.CLIENTES,    label: 'Clientes & Membresías', icon: Users },
-  { path: SEC_ROUTES.SERVICIOS,   label: 'Servicios & Planes',    icon: Dumbbell },
-  { path: SEC_ROUTES.PRODUCTOS,   label: 'Inventario (Kardex)',   icon: Package },
-  { path: SEC_ROUTES.PROVEEDORES, label: 'Proveedores',           icon: Truck },
-  { path: SEC_ROUTES.MARCAS,      label: 'Marcas',                icon: Tag },
-  { path: SEC_ROUTES.EMPLEADOS,   label: 'RR.HH. & Nómina',       icon: UserCheck, roles: ['ADMIN', 'GERENTE'] },
+interface NavGroup {
+  category?: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    items: [
+      {
+        path: SEC_ROUTES.DASHBOARD,
+        label: 'Dashboard',
+        desc: 'Métricas, KPIs y estado operativo',
+        icon: LayoutDashboard,
+      },
+    ],
+  },
+  {
+    category: 'VENTAS & ALUMNOS',
+    items: [
+      {
+        path: SEC_ROUTES.POS,
+        label: 'Punto de Venta (POS)',
+        desc: 'Cobro de ventas y caja activa',
+        icon: ReceiptText,
+      },
+      {
+        path: SEC_ROUTES.CLIENTES,
+        label: 'Clientes & Membresías',
+        desc: 'Directorio, planes y asistencias',
+        icon: Users,
+      },
+      {
+        path: SEC_ROUTES.SERVICIOS,
+        label: 'Servicios & Planes',
+        desc: 'Disciplinas, cupos y horarios',
+        icon: Dumbbell,
+      },
+    ],
+  },
+  {
+    category: 'CATÁLOGO & LOGÍSTICA',
+    items: [
+      {
+        path: SEC_ROUTES.PRODUCTOS,
+        label: 'Inventario (Kardex)',
+        desc: 'Stock, costos y movimientos',
+        icon: Package,
+      },
+      {
+        path: SEC_ROUTES.PROVEEDORES,
+        label: 'Proveedores',
+        desc: 'Contactos y abastecimiento',
+        icon: Truck,
+      },
+      {
+        path: SEC_ROUTES.MARCAS,
+        label: 'Marcas',
+        desc: 'Líneas y firmas comerciales',
+        icon: Tag,
+      },
+    ],
+  },
+  {
+    category: 'ADMINISTRACIÓN',
+    items: [
+      {
+        path: SEC_ROUTES.EMPLEADOS,
+        label: 'RR.HH. & Nómina',
+        desc: 'Staff, horas trabajadas y pagos',
+        icon: UserCheck,
+        roles: ['ADMIN', 'GERENTE'],
+      },
+    ],
+  },
 ];
 
 const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
@@ -100,24 +166,44 @@ export const MainLayout: React.FC = () => {
           </button>
         </div>
 
-        {/* Navegación Principal */}
+        {/* Navegación Principal Categorizada */}
         <nav className="sidebar-nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                className={({ isActive }) =>
-                  `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
-                }
-                title={collapsed ? item.label : undefined}
-              >
-                <Icon size={20} className="sidebar-nav-icon" />
-                {!collapsed && <span className="sidebar-nav-text">{item.label}</span>}
-              </NavLink>
-            );
-          })}
+          {NAV_GROUPS.map((group, gIdx) => (
+            <div key={gIdx} className="sidebar-nav-group">
+              {group.category && !collapsed && (
+                <div className="sidebar-nav-category-header">
+                  <span className="sidebar-nav-category-title">{group.category}</span>
+                  <div className="sidebar-nav-category-line" />
+                </div>
+              )}
+              {group.category && collapsed && (
+                <div className="sidebar-nav-category-divider-collapsed" />
+              )}
+              <div className="sidebar-nav-group-items">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      className={({ isActive }) =>
+                        `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
+                      }
+                      title={collapsed ? `${item.label} — ${item.desc}` : undefined}
+                    >
+                      <Icon size={20} className="sidebar-nav-icon" />
+                      {!collapsed && (
+                        <div className="sidebar-nav-text-container">
+                          <span className="sidebar-nav-label">{item.label}</span>
+                          <span className="sidebar-nav-desc">{item.desc}</span>
+                        </div>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
       </aside>
 

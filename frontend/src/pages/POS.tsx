@@ -19,6 +19,7 @@ import {
   Printer,
   X,
   ArrowRight,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import './POS.css';
@@ -371,6 +372,7 @@ export const POS: React.FC = () => {
       setLastVentaTicket({
         venta: res.data,
         cliente: selectedCliente?.nombre || 'Consumidor Final',
+        clienteObj: selectedCliente ? { ...selectedCliente } : null,
         items: [...cart],
         total: totalPagar,
         pagado: numRecibido > totalPagar ? numRecibido : totalPagar,
@@ -389,6 +391,44 @@ export const POS: React.FC = () => {
     } finally {
       setIsSubmittingVenta(false);
     }
+  };
+
+  // 7. Enviar Comprobante a WhatsApp
+  const handleEnviarWhatsApp = () => {
+    if (!lastVentaTicket || !lastVentaTicket.clienteObj?.telefono) return;
+
+    const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
+    let cleanPhone = rawPhone.replace(/\D/g, '');
+
+    // Formatear a código de país de Ecuador (+593)
+    if (cleanPhone.startsWith('0')) {
+      cleanPhone = '593' + cleanPhone.slice(1);
+    } else if (!cleanPhone.startsWith('593')) {
+      cleanPhone = '593' + cleanPhone;
+    }
+
+    const itemsText = lastVentaTicket.items
+      .map(
+        (it: CartItem) =>
+          `• ${it.cantidad}x ${it.nombre} — $${(it.precio * it.cantidad).toFixed(2)}`
+      )
+      .join('\n');
+
+    const message =
+      `🥋 *KAPAP POS & ACADEMY*\n` +
+      `*Comprobante de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
+      `📅 *Fecha:* ${lastVentaTicket.fecha}\n\n` +
+      `👤 *Cliente:* ${lastVentaTicket.cliente}\n` +
+      `💳 *Método de Pago:* ${lastVentaTicket.metodo}\n\n` +
+      `📝 *Detalle de Compra:*\n` +
+      `${itemsText}\n\n` +
+      `💰 *TOTAL PAGADO:* $${lastVentaTicket.total.toFixed(2)}` +
+      (lastVentaTicket.vuelto > 0 ? `\n💵 *Vuelto:* $${lastVentaTicket.vuelto.toFixed(2)}` : '') +
+      `\n\n_¡Gracias por tu confianza y por entrenar en KAPAP Academy!_ 🥋🔥`;
+
+    const encoded = encodeURIComponent(message);
+    const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
+    window.open(waUrl, '_blank');
   };
 
   return (
@@ -869,6 +909,19 @@ export const POS: React.FC = () => {
             </div>
 
             <div className="pos-modal-footer">
+              {/* Botón Dinámico de WhatsApp (Solo si la venta fue a un cliente registrado con teléfono) */}
+              {lastVentaTicket.clienteObj && lastVentaTicket.clienteObj.telefono && (
+                <button
+                  type="button"
+                  className="btn-pos-whatsapp"
+                  onClick={handleEnviarWhatsApp}
+                  title={`Enviar comprobante a WhatsApp (+593 ${lastVentaTicket.clienteObj.telefono})`}
+                >
+                  <MessageCircle size={16} />
+                  <span>Enviar a WhatsApp</span>
+                </button>
+              )}
+
               <Button
                 variant="secondary"
                 onClick={() => {

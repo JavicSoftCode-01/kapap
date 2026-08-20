@@ -264,6 +264,7 @@ export const Clientes: React.FC = () => {
 
       // 2. Crear alumnos
       const demoAlumnos = [
+        { nombre: 'Eduardo Javier Quinteros Pacheco', cedula: '0940126212', telefono: '0995336523' },
         { nombre: 'Mateo Alejandro Vera', cedula: '0928345612', telefono: '0981122334' },
         { nombre: 'Valeria Nicole Morales', cedula: '1729485721', telefono: '0994455667' },
         { nombre: 'Esteban Javier Romero', cedula: '0103948572', telefono: '0978899001' },
