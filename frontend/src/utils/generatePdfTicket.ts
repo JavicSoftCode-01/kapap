@@ -31,7 +31,6 @@ interface TicketData {
  */
 export function generateTicketPdf(data: TicketData): jsPDF {
   const ticketWidth = 80; // 80mm ancho estándar POS
-  const contentWidth = ticketWidth - 14; // Margen izquierdo y derecho de 7mm (66mm útiles)
 
   // 1. Instancia temporal para medir alturas exactas de textos multilínea
   const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 300] });
