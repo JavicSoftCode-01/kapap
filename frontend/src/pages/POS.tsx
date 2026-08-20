@@ -22,6 +22,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { generateTicketPdf } from '../utils/generatePdfTicket';
 import './POS.css';
 
 interface Producto {
@@ -393,38 +394,39 @@ export const POS: React.FC = () => {
     }
   };
 
-  // 7. Enviar Comprobante a WhatsApp
+  // 7. Enviar Comprobante a WhatsApp y Descargar PDF
   const handleEnviarWhatsApp = () => {
     if (!lastVentaTicket || !lastVentaTicket.clienteObj?.telefono) return;
 
+    // 1. Descargar automáticamente el PDF oficial
+    try {
+      const doc = generateTicketPdf(lastVentaTicket);
+      const filename = `Comprobante_Venta_${lastVentaTicket.venta?.id || 'ticket'}.pdf`;
+      doc.save(filename);
+      showToast('Comprobante PDF descargado listo para adjuntar', 'success');
+    } catch (err) {
+      console.error('Error generando PDF para WhatsApp:', err);
+    }
+
+    // 2. Normalizar número de teléfono (Ecuador +593)
     const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
     let cleanPhone = rawPhone.replace(/\D/g, '');
 
-    // Formatear a código de país de Ecuador (+593)
     if (cleanPhone.startsWith('0')) {
       cleanPhone = '593' + cleanPhone.slice(1);
     } else if (!cleanPhone.startsWith('593')) {
       cleanPhone = '593' + cleanPhone;
     }
 
-    const itemsText = lastVentaTicket.items
-      .map(
-        (it: CartItem) =>
-          `• ${it.cantidad}x ${it.nombre} — $${(it.precio * it.cantidad).toFixed(2)}`
-      )
-      .join('\n');
-
+    // 3. Mensaje limpio sin emojis con símbolos rotos
     const message =
-      `🥋 *KAPAP POS & ACADEMY*\n` +
-      `*Comprobante de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
-      `📅 *Fecha:* ${lastVentaTicket.fecha}\n\n` +
-      `👤 *Cliente:* ${lastVentaTicket.cliente}\n` +
-      `💳 *Método de Pago:* ${lastVentaTicket.metodo}\n\n` +
-      `📝 *Detalle de Compra:*\n` +
-      `${itemsText}\n\n` +
-      `💰 *TOTAL PAGADO:* $${lastVentaTicket.total.toFixed(2)}` +
-      (lastVentaTicket.vuelto > 0 ? `\n💵 *Vuelto:* $${lastVentaTicket.vuelto.toFixed(2)}` : '') +
-      `\n\n_¡Gracias por tu confianza y por entrenar en KAPAP Academy!_ 🥋🔥`;
+      `*KAPAP POS & ACADEMY*\n` +
+      `*Comprobante Digital de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
+      `Fecha: ${lastVentaTicket.fecha}\n\n` +
+      `Cliente: ${lastVentaTicket.cliente}\n` +
+      `Total Pagado: $${lastVentaTicket.total.toFixed(2)} (${lastVentaTicket.metodo})\n\n` +
+      `*Te comparto tu comprobante oficial en formato PDF adjunto.*\n` +
+      `_¡Gracias por tu preferencia y por entrenar en KAPAP Academy!_`;
 
     const encoded = encodeURIComponent(message);
     const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
@@ -927,10 +929,12 @@ export const POS: React.FC = () => {
                 onClick={() => {
                   window.print();
                 }}
+                title="Imprimir ticket físico"
               >
                 <Printer size={16} />
                 <span>Imprimir Ticket</span>
               </Button>
+
               <Button onClick={() => setShowTicketModal(false)}>
                 <span>Nueva Venta</span>
                 <ArrowRight size={16} />
