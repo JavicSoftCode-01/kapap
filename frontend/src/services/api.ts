@@ -46,3 +46,42 @@ export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
     throw new Error(sanitizeErrorMessage(err.message));
   }
 };
+
+export const uploadFileApi = async (endpoint: string, file: File, fieldName: string = 'file') => {
+  const token = localStorage.getItem('token');
+  const formData = new FormData();
+  formData.append(fieldName, file);
+
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  try {
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    let data: any = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+
+    if (!response.ok) {
+      const cleanError = sanitizeErrorMessage(data.error || `Error en la subida (${response.status})`);
+      throw new Error(cleanError);
+    }
+
+    return data;
+  } catch (err: any) {
+    if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
+      throw new Error('No se pudo establecer conexión con el servidor.');
+    }
+    throw new Error(sanitizeErrorMessage(err.message));
+  }
+};
+

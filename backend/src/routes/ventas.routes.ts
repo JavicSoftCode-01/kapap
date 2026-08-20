@@ -68,7 +68,8 @@ router.post('/', async (req, res) => {
             venta_id: venta.id,
             metodo_pago_id: p.metodo_pago_id,
             monto: p.monto,
-            vuelto: p.vuelto || 0
+            vuelto: p.vuelto || 0,
+            comprobante_url: p.comprobante_url || null
           }
         });
       }

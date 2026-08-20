@@ -23,6 +23,8 @@ import nominaRoutes from './routes/nomina.routes';
 import reportesRoutes from './routes/reportes.routes';
 import telemetryRoutes from './routes/telemetry.routes';
 import auditoriaRoutes from './routes/auditoria.routes';
+import uploadRoutes from './routes/upload.routes';
+import path from 'path';
 
 import { requestLogger }    from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
@@ -30,6 +32,9 @@ import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
 // CORS — solo acepta peticiones del frontend configurado en .env
 app.use(cors({ origin: FRONTEND_URL, credentials: true }));
 app.use(express.json());
+
+// Servir archivos estáticos subidos (comprobantes de transferencias, etc.)
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Middleware: Logger de peticiones (antes de todo para capturar tiempos reales)
 app.use(requestLogger);
@@ -52,6 +57,7 @@ app.use('/api/v1/nomina',      nominaRoutes);
 app.use('/api/v1/reportes',    reportesRoutes);
 app.use('/api/v1/telemetry',   telemetryRoutes);
 app.use('/api/v1/auditoria',   auditoriaRoutes);
+app.use('/api/v1/uploads',     uploadRoutes);
 
 import { handleApiError } from './utils/errorHandler';
 

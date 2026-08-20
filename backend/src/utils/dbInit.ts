@@ -11,10 +11,22 @@ export async function initDatabaseDefaults() {
       console.log('⚡ Inicializando métodos de pago por defecto en la base de datos...');
       await prisma.metodoPago.createMany({
         data: [
-          { nombre: 'Efectivo' },
-          { nombre: 'Transferencia Bancaria' },
-          { nombre: 'Tarjeta de Débito / Crédito' },
+          { nombre: 'Efectivo', calcula_vuelto: true },
+          { nombre: 'Transferencia Bancaria', requiere_comprobante: true, calcula_vuelto: false },
         ],
+      });
+    } else {
+      // Desactivar tarjetas si existían previamente
+      await prisma.metodoPago.updateMany({
+        where: {
+          nombre: {
+            contains: 'Tarjeta',
+          },
+        },
+        data: {
+          activo: false,
+          eliminado: true,
+        },
       });
     }
   } catch (error) {

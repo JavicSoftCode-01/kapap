@@ -131,7 +131,7 @@ export function generateTicketPdf(data: TicketData): jsPDF {
   if (hasCedula && data.clienteObj?.cedula) {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(148, 163, 184);
-    doc.text('Cédula / RUC:', 7, y);
+    doc.text('Cédula:', 7, y);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(248, 250, 252);
     doc.text(data.clienteObj.cedula, ticketWidth - 7, y, { align: 'right' });

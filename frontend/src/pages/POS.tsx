@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { fetchApi } from '../services/api';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import {
   Search,
@@ -20,6 +20,9 @@ import {
   X,
   ArrowRight,
   MessageCircle,
+  Upload,
+  Image,
+  FileCheck2,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
@@ -94,12 +97,46 @@ export const POS: React.FC = () => {
   const [montoRecibido, setMontoRecibido] = useState<string>('');
   const [isSubmittingVenta, setIsSubmittingVenta] = useState(false);
 
+  // Transfer Receipt Upload State
+  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   // Modals
   const [showAbrirCajaModal, setShowAbrirCajaModal] = useState(false);
   const [showCerrarCajaModal, setShowCerrarCajaModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [lastVentaTicket, setLastVentaTicket] = useState<any>(null);
   const [montoAperturaInput, setMontoAperturaInput] = useState('100.00');
+
+  // Manejo de archivo de comprobante de transferencia
+  const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      if (!file.type.startsWith('image/')) {
+        showToast('Solo se permiten imágenes (JPG, PNG, WEBP)', 'warning');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showToast('La imagen no debe superar los 10MB', 'warning');
+        return;
+      }
+      setComprobanteFile(file);
+      setComprobantePreview(URL.createObjectURL(file));
+      showToast('Comprobante seleccionado correctamente', 'info');
+    }
+  };
+
+  const handleRemoveComprobante = () => {
+    setComprobanteFile(null);
+    if (comprobantePreview) {
+      URL.revokeObjectURL(comprobantePreview);
+      setComprobantePreview(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
 
   // 1. Cargar datos iniciales
   const loadPosData = async () => {
@@ -140,18 +177,26 @@ export const POS: React.FC = () => {
       const cliRes = await fetchApi('/clientes');
       setClientes(cliRes.data || []);
 
-      // Métodos de Pago
+      // Métodos de Pago (Solo Efectivo y Transferencia)
       try {
         const metRes = await fetchApi('/metodos-pago');
         if (metRes.data && Array.isArray(metRes.data) && metRes.data.length > 0) {
-          const mapped = metRes.data.map((m: any) => ({
-            id: m.id,
-            nombre: m.nombre,
-            calcula_vuelto: m.nombre.toLowerCase().includes('efectivo'),
-          }));
+          const mapped = metRes.data
+            .filter(
+              (m: any) =>
+                !m.nombre.toLowerCase().includes('tarjeta') &&
+                m.activo !== false &&
+                m.eliminado !== true
+            )
+            .map((m: any) => ({
+              id: m.id,
+              nombre: m.nombre,
+              calcula_vuelto: m.nombre.toLowerCase().includes('efectivo'),
+              requiere_comprobante: m.nombre.toLowerCase().includes('transferencia'),
+            }));
           setMetodosPago(mapped);
           if (!selectedMetodoPagoId || !mapped.some((m: any) => m.id === selectedMetodoPagoId)) {
-            setSelectedMetodoPagoId(mapped[0].id);
+            setSelectedMetodoPagoId(mapped[0]?.id || 1);
           }
         }
       } catch (err) {
@@ -339,13 +384,34 @@ export const POS: React.FC = () => {
     }
 
     const currentMetodo = metodosPago.find((m) => m.id === selectedMetodoPagoId);
+    const isTransferencia = currentMetodo?.nombre.toLowerCase().includes('transferencia');
+
     if (currentMetodo?.calcula_vuelto && numRecibido < totalPagar) {
       showToast(`El monto recibido ($${numRecibido.toFixed(2)}) es menor al total ($${totalPagar.toFixed(2)})`, 'warning');
       return;
     }
 
+    // Regla de Seguridad Obligatoria: Transferencia requiere comprobante
+    if (isTransferencia && !comprobanteFile) {
+      showToast('⚠️ Debes adjuntar la imagen del comprobante de transferencia antes de cobrar.', 'warning');
+      return;
+    }
+
     setIsSubmittingVenta(true);
     try {
+      let comprobanteUrl: string | null = null;
+
+      // 1. Subir la imagen de la transferencia si aplica
+      if (isTransferencia && comprobanteFile) {
+        try {
+          const uploadRes = await uploadFileApi('/uploads/comprobante', comprobanteFile, 'comprobante');
+          comprobanteUrl = uploadRes.data?.url || null;
+        } catch (uploadErr: any) {
+          throw new Error(`Error al guardar comprobante: ${uploadErr.message}`);
+        }
+      }
+
+      // 2. Crear la venta con el pago asociado
       const payload = {
         caja_id: cajaActiva.id,
         cliente_id: selectedCliente?.id || null,
@@ -359,7 +425,8 @@ export const POS: React.FC = () => {
           {
             metodo_pago_id: selectedMetodoPagoId,
             monto: totalPagar,
-            vuelto: vueltoCalculado,
+            vuelto: isTransferencia ? 0 : vueltoCalculado,
+            comprobante_url: comprobanteUrl,
           },
         ],
       };
@@ -376,14 +443,15 @@ export const POS: React.FC = () => {
         clienteObj: selectedCliente ? { ...selectedCliente } : null,
         items: [...cart],
         total: totalPagar,
-        pagado: numRecibido > totalPagar ? numRecibido : totalPagar,
-        vuelto: vueltoCalculado,
+        pagado: isTransferencia ? totalPagar : (numRecibido > totalPagar ? numRecibido : totalPagar),
+        vuelto: isTransferencia ? 0 : vueltoCalculado,
         metodo: currentMetodo?.nombre || 'Efectivo',
         fecha: new Date().toLocaleString('es-EC'),
       });
 
       showToast(`¡Cobro exitoso! Total: $${totalPagar.toFixed(2)}`, 'success');
       clearCart();
+      handleRemoveComprobante();
       setShowTicketModal(true);
       // Recargar catálogo para actualizar existencias de stock
       loadPosData();
@@ -680,7 +748,7 @@ export const POS: React.FC = () => {
           </div>
 
           {/* Calculadora de Efectivo y Vuelto */}
-          {metodosPago.find((m) => m.id === selectedMetodoPagoId)?.calcula_vuelto !== false && (
+          {metodosPago.find((m) => m.id === selectedMetodoPagoId)?.calcula_vuelto && (
             <div className="cash-calc-box">
               <div className="cash-calc-row">
                 <span>Efectivo Recibido:</span>
@@ -720,6 +788,65 @@ export const POS: React.FC = () => {
                 <span>Cambio / Vuelto:</span>
                 <span className="vuelto-amount">${vueltoCalculado.toFixed(2)}</span>
               </div>
+            </div>
+          )}
+
+          {/* Subida de Comprobante de Transferencia */}
+          {metodosPago.find((m) => m.id === selectedMetodoPagoId)?.requiere_comprobante && (
+            <div className="transfer-comprobante-box">
+              <div className="transfer-box-header">
+                <span className="transfer-box-title">
+                  <Building2 size={16} style={{ color: 'var(--color-primary)' }} />
+                  Comprobante de Transferencia
+                </span>
+                <span className="transfer-box-badge">* Obligatorio</span>
+              </div>
+
+              {/* Input oculto de archivo */}
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/png, image/jpeg, image/jpg, image/webp"
+                onChange={handleComprobanteChange}
+                style={{ display: 'none' }}
+              />
+
+              {!comprobanteFile ? (
+                <div
+                  className="transfer-dropzone"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Seleccionar imagen de la transferencia"
+                >
+                  <Upload size={24} className="transfer-dropzone-icon" />
+                  <span className="transfer-dropzone-text">Adjuntar captura de transferencia</span>
+                  <span className="transfer-dropzone-hint">PNG, JPG o WEBP (Máx 10MB)</span>
+                </div>
+              ) : (
+                <div className="transfer-preview-card">
+                  {comprobantePreview && (
+                    <img
+                      src={comprobantePreview}
+                      alt="Comprobante"
+                      className="transfer-thumbnail"
+                    />
+                  )}
+                  <div className="transfer-preview-info">
+                    <span className="transfer-preview-name">{comprobanteFile.name}</span>
+                    <span className="transfer-preview-status">
+                      <CheckCircle2 size={13} />
+                      {(comprobanteFile.size / (1024 * 1024)).toFixed(2)} MB · Listo para validar
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="transfer-remove-btn"
+                    onClick={handleRemoveComprobante}
+                    title="Quitar comprobante"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -879,7 +1006,7 @@ export const POS: React.FC = () => {
                 </div>
                 {lastVentaTicket.clienteObj?.cedula && (
                   <div className="ticket-line">
-                    <span>Cédula / RUC:</span>
+                    <span>Cédula:</span>
                     <strong>{lastVentaTicket.clienteObj.cedula}</strong>
                   </div>
                 )}
