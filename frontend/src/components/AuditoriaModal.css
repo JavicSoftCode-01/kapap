@@ -1,29 +1,35 @@
 .auditoria-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 16, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: rgba(3, 7, 18, 0.85);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 99999;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: 2rem 1.5rem;
+  box-sizing: border-box;
   animation: fadeIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .auditoria-modal-card {
-  background: rgba(15, 23, 42, 0.95);
+  background: #0B1222;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-2xl);
   width: 100%;
-  max-width: 960px;
-  max-height: 88vh;
+  max-width: 1080px;
+  height: 86vh;
+  max-height: 840px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 107, 0, 0.15);
+  box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.9), 0 0 35px rgba(255, 107, 0, 0.12);
   overflow: hidden;
   animation: scaleIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  margin: auto;
 }
 
 /* Header */

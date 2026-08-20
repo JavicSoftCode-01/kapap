@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ShieldAlert,
   Search,
@@ -71,7 +72,7 @@ export const AuditoriaModal: React.FC<AuditoriaModalProps> = ({ isOpen, onClose 
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div className="auditoria-modal-overlay" onClick={onClose}>
       <div className="auditoria-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
@@ -195,6 +196,7 @@ export const AuditoriaModal: React.FC<AuditoriaModalProps> = ({ isOpen, onClose 
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
