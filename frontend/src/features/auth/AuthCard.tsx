@@ -41,28 +41,7 @@ export const AuthCard: React.FC = () => {
       {/* Brand Header on Mobile/Top */}
       <div className="auth-card-brand">
         <div className="brand-logo-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" aria-hidden="true" focusable="false">
-            <defs>
-              <linearGradient id="auth-bg-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#1a2540"/>
-                <stop offset="100%" stopColor="#080e1c"/>
-              </linearGradient>
-              <linearGradient id="auth-k-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFAA55"/>
-                <stop offset="100%" stopColor="#FF6B00"/>
-              </linearGradient>
-              <linearGradient id="auth-border-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FF8A33"/>
-                <stop offset="100%" stopColor="#C04400"/>
-              </linearGradient>
-            </defs>
-            {/* Hexagon fill */}
-            <path d="M32 5 L57 19 V45 L32 59 L7 45 V19 Z" fill="url(#auth-bg-grad)"/>
-            {/* Hexagon border — thick orange */}
-            <path d="M32 5 L57 19 V45 L32 59 L7 45 V19 Z" fill="none" stroke="url(#auth-border-grad)" strokeWidth="3.5" strokeLinejoin="round"/>
-            {/* K letter — bold */}
-            <path d="M21 17 V47 M21 33 L39 17 M23 31 L41 47" fill="none" stroke="url(#auth-k-grad)" strokeWidth="8.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
+          <img src="/favicon.svg" alt="KAPAP Logo" className="brand-logo-svg" width="70" height="70" />
         </div>
         <div className="brand-logo-name">
           <span>KAPAP</span>

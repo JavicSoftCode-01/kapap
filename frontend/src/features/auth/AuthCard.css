@@ -20,12 +20,30 @@
 }
 
 .brand-logo-icon {
-  width: 46px;
-  height: 46px;
+  width: 62px;
+  height: 62px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  position: relative;
+}
+
+/* Orange glow orb behind the SVG */
+.brand-logo-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 107, 0, 0.45) 0%, rgba(255, 106, 0, 0.405) 70%);
+  filter: blur(20px);
+  z-index: 0;
+}
+
+.brand-logo-svg {
+  position: relative;
+  z-index: 1;
+  display: block;
 }
 
 .brand-logo-name {
