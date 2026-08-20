@@ -22,6 +22,7 @@ import empleadosRoutes from './routes/empleados.routes';
 import nominaRoutes from './routes/nomina.routes';
 import reportesRoutes from './routes/reportes.routes';
 import telemetryRoutes from './routes/telemetry.routes';
+import auditoriaRoutes from './routes/auditoria.routes';
 
 import { requestLogger }    from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
@@ -50,6 +51,7 @@ app.use('/api/v1/empleados',   empleadosRoutes);
 app.use('/api/v1/nomina',      nominaRoutes);
 app.use('/api/v1/reportes',    reportesRoutes);
 app.use('/api/v1/telemetry',   telemetryRoutes);
+app.use('/api/v1/auditoria',   auditoriaRoutes);
 
 import { handleApiError } from './utils/errorHandler';
 

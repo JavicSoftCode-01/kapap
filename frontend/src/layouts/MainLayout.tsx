@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -12,12 +12,18 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Search,
   ShieldCheck,
+  Lock,
+  LockOpen,
+  ChevronDown,
+  ShieldAlert,
 } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
+import { TopbarSearch } from '../components/TopbarSearch';
+import { AuditoriaModal } from '../components/AuditoriaModal';
 import { useAuthStore } from '../store/authStore';
 import { useToast } from '../components/ToastContext';
+import { fetchApi } from '../services/api';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './MainLayout.css';
 
@@ -50,12 +56,49 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
 };
 
+interface CajaActiva {
+  id: number;
+  monto_inicial: number | string;
+  fecha_apertura: string;
+}
+
 export const MainLayout: React.FC = () => {
   const { user, logout } = useAuthStore();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
+
+  // Estados de Caja & Modales
+  const [cajaActiva, setCajaActiva] = useState<CajaActiva | null>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  // Consultar estado de caja activo
+  const checkCajaEstado = async () => {
+    try {
+      const resp = await fetchApi('/cajas/activa');
+      setCajaActiva(resp.data || null);
+    } catch {
+      setCajaActiva(null);
+    }
+  };
+
+  useEffect(() => {
+    checkCajaEstado();
+  }, [location.pathname]);
+
+  // Click outside para cerrar menú de usuario
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleLogout = () => {
     const username = user?.username ? `@${user.username}` : 'Usuario';
@@ -121,41 +164,6 @@ export const MainLayout: React.FC = () => {
             );
           })}
         </nav>
-
-        {/* Sidebar Footer User Pill */}
-        <div className="sidebar-user-section">
-          {!collapsed ? (
-            <div className="sidebar-user-pill">
-              <div className="user-avatar-circle">
-                {user?.username?.charAt(0).toUpperCase() || 'U'}
-              </div>
-              <div className="user-details">
-                <span className="user-name">@{user?.username}</span>
-                <span className="user-role-badge">
-                  <ShieldCheck size={12} />
-                  {user?.rol}
-                </span>
-              </div>
-              <button
-                className="user-logout-btn"
-                onClick={handleLogout}
-                title="Cerrar sesión"
-                aria-label="Cerrar sesión"
-              >
-                <LogOut size={16} />
-              </button>
-            </div>
-          ) : (
-            <button
-              className="user-logout-mini"
-              onClick={handleLogout}
-              title="Cerrar sesión"
-              aria-label="Cerrar sesión"
-            >
-              <LogOut size={18} />
-            </button>
-          )}
-        </div>
       </aside>
 
       {/* Main Content Area */}
@@ -168,21 +176,113 @@ export const MainLayout: React.FC = () => {
           </div>
 
           <div className="topbar-actions">
-            <div className="topbar-search-mock">
-              <Search size={16} className="search-icon" />
-              <input
-                type="text"
-                placeholder="Buscar (Ctrl + K)..."
-                className="topbar-search-input"
-                readOnly
-              />
-            </div>
+            {/* Buscador Interactivo */}
+            <TopbarSearch />
 
+            {/* Centro de Notificaciones */}
             <NotificationCenter />
 
-            <div className="topbar-status-indicator">
-              <span className="status-pulse-dot"></span>
-              <span>En Línea</span>
+            {/* Widget de Estado de Caja en Vivo */}
+            {cajaActiva ? (
+              <button
+                type="button"
+                className="topbar-caja-badge topbar-caja-badge--open"
+                onClick={() => navigate(SEC_ROUTES.POS)}
+                title={`Caja Abierta #${cajaActiva.id} · Turno activo ($${Number(cajaActiva.monto_inicial).toFixed(2)}) - Clic para ir al POS`}
+              >
+                <span className="caja-pulse-dot" />
+                <LockOpen size={14} />
+                <span className="caja-label-text">Caja Abierta</span>
+                <span className="caja-id-tag">#{cajaActiva.id}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="topbar-caja-badge topbar-caja-badge--closed"
+                onClick={() => navigate(SEC_ROUTES.POS)}
+                title="Caja cerrada - Clic para iniciar turno en POS"
+              >
+                <Lock size={14} />
+                <span className="caja-label-text">Caja Cerrada</span>
+              </button>
+            )}
+
+            {/* Perfil de Usuario Superior con Menú Desplegable */}
+            <div className="topbar-user-menu-container" ref={userMenuRef}>
+              <button
+                type="button"
+                className={`topbar-user-btn ${userMenuOpen ? 'topbar-user-btn--active' : ''}`}
+                onClick={() => setUserMenuOpen((prev) => !prev)}
+                aria-label="Menú de perfil"
+                title={`Usuario @${user?.username} (${user?.rol})`}
+              >
+                <div className="topbar-user-avatar">
+                  {user?.username?.charAt(0).toUpperCase() || 'J'}
+                </div>
+                <div className="topbar-user-info">
+                  <span className="topbar-user-name">@{user?.username}</span>
+                  <span className="topbar-user-role">{user?.rol}</span>
+                </div>
+                <ChevronDown
+                  size={14}
+                  className={`topbar-user-chevron ${userMenuOpen ? 'topbar-user-chevron--open' : ''}`}
+                />
+              </button>
+
+              {userMenuOpen && (
+                <div className="topbar-user-dropdown animate-scale-in">
+                  <div className="user-dropdown-header">
+                    <div className="user-dropdown-avatar">
+                      {user?.username?.charAt(0).toUpperCase() || 'J'}
+                    </div>
+                    <div className="user-dropdown-meta">
+                      <span className="user-dropdown-username">@{user?.username}</span>
+                      <span className="user-dropdown-badge">
+                        <ShieldCheck size={12} />
+                        {user?.rol}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="user-dropdown-divider" />
+
+                  <div className="user-dropdown-items">
+                    <button
+                      type="button"
+                      className="user-dropdown-item"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setShowAuditoriaModal(true);
+                      }}
+                    >
+                      <div className="user-dropdown-icon-box">
+                        <ShieldAlert size={16} />
+                      </div>
+                      <div className="user-dropdown-item-text">
+                        <span className="user-dropdown-item-title">AUDITORÍA</span>
+                        <span className="user-dropdown-item-desc">Trazabilidad y logs de acciones del sistema</span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="user-dropdown-item user-dropdown-item--logout"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        handleLogout();
+                      }}
+                    >
+                      <div className="user-dropdown-icon-box user-dropdown-icon-box--logout">
+                        <LogOut size={16} />
+                      </div>
+                      <div className="user-dropdown-item-text">
+                        <span className="user-dropdown-item-title">CERRAR SESIÓN</span>
+                        <span className="user-dropdown-item-desc">Salir del sistema administrativo</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -199,6 +299,12 @@ export const MainLayout: React.FC = () => {
           <span>© {new Date().getFullYear()} JSC JavicSoftCode - Todos los derechos reservados.</span>
         </footer>
       </div>
+
+      {/* Modal de Auditoría del Sistema */}
+      <AuditoriaModal
+        isOpen={showAuditoriaModal}
+        onClose={() => setShowAuditoriaModal(false)}
+      />
     </div>
   );
 };
