@@ -188,14 +188,25 @@ export const Proveedores: React.FC = () => {
         },
       ];
 
+      const existing = await fetchApi('/proveedores');
+      const existingRucs = new Set((existing.data || []).map((p: any) => p.ruc_cedula));
+
+      let created = 0;
       for (const item of items) {
-        await fetchApi('/proveedores', {
-          method: 'POST',
-          body: JSON.stringify(item),
-        });
+        if (!existingRucs.has(item.ruc_cedula)) {
+          await fetchApi('/proveedores', {
+            method: 'POST',
+            body: JSON.stringify(item),
+          });
+          created++;
+        }
       }
 
-      showToast('¡Proveedores de demostración creados con éxito!', 'success');
+      if (created > 0) {
+        showToast(`¡${created} proveedores de demostración creados con éxito!`, 'success');
+      } else {
+        showToast('Los proveedores de demostración ya se encontraban creados.', 'info');
+      }
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');

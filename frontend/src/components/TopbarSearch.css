@@ -1,6 +1,7 @@
 .topbar-search-container {
   position: relative;
-  width: 280px;
+  width: 360px;
+  max-width: 100%;
 }
 
 .topbar-search-input-wrapper {

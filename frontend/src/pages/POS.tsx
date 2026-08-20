@@ -139,14 +139,21 @@ export const POS: React.FC = () => {
       setClientes(cliRes.data || []);
 
       // Métodos de Pago
-      const metodos: MetodoPago[] = [
-        { id: 1, nombre: 'Efectivo', calcula_vuelto: true },
-        { id: 2, nombre: 'Transferencia Bancaria', calcula_vuelto: false },
-        { id: 3, nombre: 'Tarjeta de Débito / Crédito', calcula_vuelto: false },
-      ];
-      setMetodosPago(metodos);
-      if (metodos.length > 0 && !selectedMetodoPagoId) {
-        setSelectedMetodoPagoId(metodos[0].id);
+      try {
+        const metRes = await fetchApi('/metodos-pago');
+        if (metRes.data && Array.isArray(metRes.data) && metRes.data.length > 0) {
+          const mapped = metRes.data.map((m: any) => ({
+            id: m.id,
+            nombre: m.nombre,
+            calcula_vuelto: m.nombre.toLowerCase().includes('efectivo'),
+          }));
+          setMetodosPago(mapped);
+          if (!selectedMetodoPagoId || !mapped.some((m: any) => m.id === selectedMetodoPagoId)) {
+            setSelectedMetodoPagoId(mapped[0].id);
+          }
+        }
+      } catch (err) {
+        console.error('Error cargando métodos de pago:', err);
       }
     } catch (err: any) {
       showToast('Error al cargar la información del punto de venta', 'error');

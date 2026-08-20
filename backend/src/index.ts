@@ -63,7 +63,10 @@ app.get('/api/v1/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-app.listen(PORT, () => {
+import { initDatabaseDefaults } from './utils/dbInit';
+
+app.listen(PORT, async () => {
+  await initDatabaseDefaults();
   console.log('\x1b[1m\x1b[36m');
   console.log('┌─────────────────────────────────────────────┐');
   console.log('│  🥋  KAPAP POS & ACADEMY — Servidor Activo  │');

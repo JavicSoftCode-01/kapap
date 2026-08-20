@@ -138,14 +138,25 @@ export const Marcas: React.FC = () => {
         'Fairtex Muay Thai',
       ];
 
+      const existing = await fetchApi('/marcas');
+      const existingNames = new Set((existing.data || []).map((m: any) => m.nombre.toLowerCase()));
+
+      let created = 0;
       for (const m of demoMarcas) {
-        await fetchApi('/marcas', {
-          method: 'POST',
-          body: JSON.stringify({ nombre: m }),
-        });
+        if (!existingNames.has(m.toLowerCase())) {
+          await fetchApi('/marcas', {
+            method: 'POST',
+            body: JSON.stringify({ nombre: m }),
+          });
+          created++;
+        }
       }
 
-      showToast('¡Marcas de demostración creadas con éxito!', 'success');
+      if (created > 0) {
+        showToast(`¡${created} marcas de demostración creadas con éxito!`, 'success');
+      } else {
+        showToast('Las marcas de demostración ya se encontraban creadas.', 'info');
+      }
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');

@@ -270,26 +270,41 @@ export const Clientes: React.FC = () => {
         { nombre: 'Camila Sofía Benítez', cedula: '0912837465', telefono: '0961234567' },
       ];
 
-      for (let i = 0; i < demoAlumnos.length; i++) {
-        const c = await fetchApi('/clientes', {
-          method: 'POST',
-          body: JSON.stringify(demoAlumnos[i]),
-        });
+      const existingClientes = await fetchApi('/clientes');
+      const existingCedulas = new Set((existingClientes.data || []).map((cl: any) => cl.cedula));
 
-        // Asignar membresía activa a los 3 primeros
-        if (i < 3 && c.data?.id && planDemoId) {
-          await fetchApi(`/clientes/${c.data.id}/membresias`, {
+      let created = 0;
+      for (let i = 0; i < demoAlumnos.length; i++) {
+        if (!existingCedulas.has(demoAlumnos[i].cedula)) {
+          const c = await fetchApi('/clientes', {
             method: 'POST',
-            body: JSON.stringify({
-              plan_id: planDemoId,
-              horario_id: horarioDemoId || null,
-              meses_duracion: 1,
-            }),
+            body: JSON.stringify(demoAlumnos[i]),
           });
+          created++;
+
+          // Asignar membresía activa a los 3 primeros
+          if (i < 3 && c.data?.id && planDemoId) {
+            try {
+              await fetchApi(`/clientes/${c.data.id}/membresias`, {
+                method: 'POST',
+                body: JSON.stringify({
+                  plan_id: planDemoId,
+                  horario_id: horarioDemoId || null,
+                  meses_duracion: 1,
+                }),
+              });
+            } catch (mErr) {
+              console.warn('Error asignando membresía inicial:', mErr);
+            }
+          }
         }
       }
 
-      showToast('¡Alumnos y membresías de demostración creados con éxito!', 'success');
+      if (created > 0) {
+        showToast(`¡${created} alumnos y membresías de demostración creados con éxito!`, 'success');
+      } else {
+        showToast('Los alumnos de demostración ya se encontraban registrados.', 'info');
+      }
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');

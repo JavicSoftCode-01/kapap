@@ -316,14 +316,25 @@ export const Empleados: React.FC = () => {
         },
       ];
 
+      const existingStaff = await fetchApi('/empleados');
+      const existingCedulas = new Set((existingStaff.data || []).map((e: any) => e.cedula));
+
+      let created = 0;
       for (const st of demoStaff) {
-        await fetchApi('/empleados', {
-          method: 'POST',
-          body: JSON.stringify(st),
-        });
+        if (!existingCedulas.has(st.cedula)) {
+          await fetchApi('/empleados', {
+            method: 'POST',
+            body: JSON.stringify(st),
+          });
+          created++;
+        }
       }
 
-      showToast('¡Instructores de demostración creados con éxito!', 'success');
+      if (created > 0) {
+        showToast(`¡${created} instructores de demostración creados con éxito!`, 'success');
+      } else {
+        showToast('Los instructores de demostración ya se encontraban registrados.', 'info');
+      }
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');

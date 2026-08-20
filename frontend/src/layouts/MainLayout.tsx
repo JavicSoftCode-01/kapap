@@ -130,10 +130,12 @@ export const MainLayout: React.FC = () => {
             <p className="topbar-page-subtitle">{currentRouteMeta.subtitle}</p>
           </div>
 
-          <div className="topbar-actions">
-            {/* Buscador Interactivo */}
+          {/* Buscador Interactivo Centrado */}
+          <div className="topbar-center-section">
             <TopbarSearch />
+          </div>
 
+          <div className="topbar-actions">
             {/* Widget de Estado de Caja en Vivo */}
             <CajaStatusBadge />
 

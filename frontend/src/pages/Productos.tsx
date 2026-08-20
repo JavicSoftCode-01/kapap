@@ -305,23 +305,52 @@ export const Productos: React.FC = () => {
   const handleSeedDemoData = async () => {
     setIsLoading(true);
     try {
-      // 1. Marca y Proveedor
-      const marca = await fetchApi('/marcas', { method: 'POST', body: JSON.stringify({ nombre: 'KAPAP Pro Gear' }) });
-      const prov = await fetchApi('/proveedores', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre_proveedor: 'Carlos Mendoza',
-          nombre_empresa: 'Marcial Supplies Ecuador',
-          telefono_empresa: '0987654321',
-          correo_empresa: 'contacto@marcialsupplies.com',
-          ubicacion_empresa: 'Quito, Ecuador',
-        }),
-      });
+      // 1. Obtener o crear Marca
+      let mId: number;
+      const existingMarcas = await fetchApi('/marcas');
+      const foundMarca = (existingMarcas.data || []).find(
+        (m: any) => m.nombre.toLowerCase() === 'kapap pro gear'
+      );
+      if (foundMarca) {
+        mId = foundMarca.id;
+      } else {
+        const marca = await fetchApi('/marcas', {
+          method: 'POST',
+          body: JSON.stringify({ nombre: 'KAPAP Pro Gear' }),
+        });
+        mId = marca.data.id;
+      }
 
-      const mId = marca.data.id;
-      const pId = prov.data.id;
+      // 2. Obtener o crear Proveedor
+      let pId: number;
+      const existingProvs = await fetchApi('/proveedores');
+      const foundProv = (existingProvs.data || []).find(
+        (p: any) =>
+          p.nombre_empresa?.toLowerCase().includes('marcial') ||
+          p.nombre_proveedor?.toLowerCase().includes('carlos')
+      );
+      if (foundProv) {
+        pId = foundProv.id;
+      } else {
+        const prov = await fetchApi('/proveedores', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre_proveedor: 'Carlos Mendoza',
+            nombre_empresa: 'Marcial Supplies Ecuador',
+            telefono_empresa: '0987654321',
+            correo_empresa: 'contacto@marcialsupplies.com',
+            ubicacion_empresa: 'Quito, Ecuador',
+          }),
+        });
+        pId = prov.data.id;
+      }
 
-      // 2. Productos
+      // 3. Obtener productos existentes para no duplicar
+      const existingProds = await fetchApi('/productos');
+      const existingCodigos = new Set(
+        (existingProds.data || []).map((p: any) => p.codigo_barras?.toUpperCase())
+      );
+
       const items = [
         {
           nombre: 'Guantes de Boxeo Pro 14oz (Negro/Naranja)',
@@ -365,14 +394,40 @@ export const Productos: React.FC = () => {
         },
       ];
 
+      let createdCount = 0;
       for (const item of items) {
-        await fetchApi('/productos', {
-          method: 'POST',
-          body: JSON.stringify({ ...item, marca_id: mId, proveedor_id: pId }),
-        });
+        if (!existingCodigos.has(item.codigo_barras.toUpperCase())) {
+          const res = await fetchApi('/productos', {
+            method: 'POST',
+            body: JSON.stringify({ ...item, marca_id: mId, proveedor_id: pId }),
+          });
+          createdCount++;
+
+          // Registrar movimiento inicial de Kardex (ENTRADA)
+          if (res.data?.id && item.stock > 0) {
+            try {
+              await fetchApi('/kardex', {
+                method: 'POST',
+                body: JSON.stringify({
+                  producto_id: res.data.id,
+                  tipo: 'ENTRADA',
+                  cantidad: item.stock,
+                  motivo: 'Inventario inicial de apertura / Simulación',
+                }),
+              });
+            } catch (kardexErr) {
+              console.warn('No se pudo registrar kardex inicial:', kardexErr);
+            }
+          }
+        }
       }
 
-      showToast('¡Artículos de demostración creados con éxito!', 'success');
+      if (createdCount > 0) {
+        showToast(`¡Se crearon ${createdCount} artículos y movimientos de Kardex con éxito!`, 'success');
+      } else {
+        showToast('Los artículos de demostración ya se encontraban registrados.', 'info');
+      }
+
       loadData();
       loadKardexGlobal();
     } catch (err: any) {
