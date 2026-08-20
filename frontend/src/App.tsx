@@ -9,6 +9,8 @@ import { Proveedores } from './pages/Proveedores';
 import { Productos } from './pages/Productos';
 import { Servicios } from './pages/Servicios';
 import { POS } from './pages/POS';
+import { Clientes } from './pages/Clientes';
+import { Marcas } from './pages/Marcas';
 import { Empleados } from './pages/Empleados';
 import { SEC_ROUTES } from './utils/routeSecurity';
 
@@ -30,24 +32,6 @@ const PublicOnlyRouteGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   }
   return <>{children}</>;
 };
-
-const ClientesPage = () => (
-  <div className="glass-panel" style={{ padding: '2rem' }}>
-    <h2>Directorio de Clientes & Alumnos</h2>
-    <p style={{ color: 'var(--color-text-muted)' }}>
-      Gestión de clientes, historial de asistencia, registro de huella/cédula y suscripciones activas.
-    </p>
-  </div>
-);
-
-const MarcasPage = () => (
-  <div className="glass-panel" style={{ padding: '2rem' }}>
-    <h2>Catálogo de Marcas</h2>
-    <p style={{ color: 'var(--color-text-muted)' }}>
-      Marcas comerciales registradas para productos de venta en tienda y artes marciales.
-    </p>
-  </div>
-);
 
 import { NavigationTracker } from './components/NavigationTracker';
 
@@ -89,11 +73,11 @@ const App: React.FC = () => {
           >
             <Route path={SEC_ROUTES.DASHBOARD} element={<Dashboard />} />
             <Route path={SEC_ROUTES.POS} element={<POS />} />
-            <Route path={SEC_ROUTES.CLIENTES} element={<ClientesPage />} />
+            <Route path={SEC_ROUTES.CLIENTES} element={<Clientes />} />
             <Route path={SEC_ROUTES.SERVICIOS} element={<Servicios />} />
             <Route path={SEC_ROUTES.PRODUCTOS} element={<Productos />} />
             <Route path={SEC_ROUTES.PROVEEDORES} element={<Proveedores />} />
-            <Route path={SEC_ROUTES.MARCAS} element={<MarcasPage />} />
+            <Route path={SEC_ROUTES.MARCAS} element={<Marcas />} />
             <Route path={SEC_ROUTES.EMPLEADOS} element={<Empleados />} />
           </Route>
 

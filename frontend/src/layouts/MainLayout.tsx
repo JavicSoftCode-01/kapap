@@ -29,25 +29,25 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { path: SEC_ROUTES.DASHBOARD,   label: 'Dashboard',   icon: LayoutDashboard },
-  { path: SEC_ROUTES.POS,         label: 'Punto de Venta (POS)', icon: ReceiptText },
+  { path: SEC_ROUTES.DASHBOARD,   label: 'Dashboard',             icon: LayoutDashboard },
+  { path: SEC_ROUTES.POS,         label: 'Punto de Venta (POS)',  icon: ReceiptText },
   { path: SEC_ROUTES.CLIENTES,    label: 'Clientes & Membresías', icon: Users },
-  { path: SEC_ROUTES.SERVICIOS,   label: 'Servicios & Planes', icon: Dumbbell },
-  { path: SEC_ROUTES.PRODUCTOS,   label: 'Inventario (Kardex)', icon: Package },
-  { path: SEC_ROUTES.PROVEEDORES, label: 'Proveedores', icon: Truck },
-  { path: SEC_ROUTES.MARCAS,      label: 'Marcas',      icon: Tag },
-  { path: SEC_ROUTES.EMPLEADOS,   label: 'RR.HH. & Nómina', icon: UserCheck, roles: ['ADMIN', 'GERENTE'] },
+  { path: SEC_ROUTES.SERVICIOS,   label: 'Servicios & Planes',    icon: Dumbbell },
+  { path: SEC_ROUTES.PRODUCTOS,   label: 'Inventario (Kardex)',   icon: Package },
+  { path: SEC_ROUTES.PROVEEDORES, label: 'Proveedores',           icon: Truck },
+  { path: SEC_ROUTES.MARCAS,      label: 'Marcas',                icon: Tag },
+  { path: SEC_ROUTES.EMPLEADOS,   label: 'RR.HH. & Nómina',       icon: UserCheck, roles: ['ADMIN', 'GERENTE'] },
 ];
 
 const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   [SEC_ROUTES.DASHBOARD]:   { title: 'Dashboard General', subtitle: 'Métricas, KPIs y estado operativo en tiempo real' },
-  [SEC_ROUTES.POS]:         { title: 'Punto de Venta', subtitle: 'Cobro de ventas, membresías y gestión de caja' },
-  [SEC_ROUTES.CLIENTES]:    { title: 'Gestión de Clientes', subtitle: 'Directorio de alumnos, estados de membresía y asistencia' },
-  [SEC_ROUTES.SERVICIOS]:   { title: 'Servicios & Horarios', subtitle: 'Configuración de disciplinas, planes y cupos por clase' },
-  [SEC_ROUTES.PRODUCTOS]:   { title: 'Inventario & Kardex', subtitle: 'Control de existencias, costos, precios y movimientos' },
-  [SEC_ROUTES.PROVEEDORES]: { title: 'Catálogo de Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
-  [SEC_ROUTES.MARCAS]:      { title: 'Catálogo de Marcas', subtitle: 'Marcas comerciales asociadas a productos' },
-  [SEC_ROUTES.EMPLEADOS]:   { title: 'Recursos Humanos', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
+  [SEC_ROUTES.POS]:         { title: 'Punto de Venta (POS)', subtitle: 'Cobro de ventas, membresías y gestión de caja' },
+  [SEC_ROUTES.CLIENTES]:    { title: 'Clientes & Membresías', subtitle: 'Directorio de alumnos, estados de membresía y asistencia' },
+  [SEC_ROUTES.SERVICIOS]:   { title: 'Servicios & Planes', subtitle: 'Configuración de disciplinas, planes y cupos por clase' },
+  [SEC_ROUTES.PRODUCTOS]:   { title: 'Inventario (Kardex)', subtitle: 'Control de existencias, costos, precios y movimientos' },
+  [SEC_ROUTES.PROVEEDORES]: { title: 'Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
+  [SEC_ROUTES.MARCAS]:      { title: 'Marcas', subtitle: 'Marcas comerciales asociadas a productos' },
+  [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
 };
 
 export const MainLayout: React.FC = () => {
@@ -61,11 +61,11 @@ export const MainLayout: React.FC = () => {
     const username = user?.username ? `@${user.username}` : 'Usuario';
     logout();
     navigate(SEC_ROUTES.LOGIN, { replace: true });
-    showToast(`Sesión cerrada correctamente. ¡Gracias por tu trabajo, ${username}!`, 'info');
+    showToast(`Sesión cerrada correctamente. ¡Hasta pronto, ${username}!`, 'info');
   };
 
   const currentRouteMeta = ROUTE_TITLES[location.pathname] || {
-    title: 'KAPACK',
+    title: 'KAPAP',
     subtitle: 'Sistema de Gestión y Seguridad',
   };
 
@@ -80,11 +80,18 @@ export const MainLayout: React.FC = () => {
         <div className="sidebar-brand-header">
           {!collapsed ? (
             <div className="sidebar-brand-title">
-              <span className="brand-logo-accent">K</span>APACK
-              <span className="brand-badge-pro">PRO</span>
+              <div className="sidebar-brand-logo-icon">
+                <img src="/favicon.svg" alt="KAPAP Logo" width="36" height="36" />
+              </div>
+              <div className="sidebar-brand-text">
+                <span className="sidebar-brand-name">KAPAP</span>
+                <span className="sidebar-brand-badge">POS & ACADEMY</span>
+              </div>
             </div>
           ) : (
-            <div className="sidebar-brand-mini">K</div>
+            <div className="sidebar-brand-mini" title="KAPAP POS & ACADEMY">
+              <img src="/favicon.svg" alt="KAPAP Logo" width="30" height="30" />
+            </div>
           )}
           <button
             className="sidebar-toggle-btn"
@@ -106,8 +113,9 @@ export const MainLayout: React.FC = () => {
                 className={({ isActive }) =>
                   `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
                 }
+                title={collapsed ? item.label : undefined}
               >
-                <Icon size={19} className="sidebar-nav-icon" />
+                <Icon size={20} className="sidebar-nav-icon" />
                 {!collapsed && <span className="sidebar-nav-text">{item.label}</span>}
               </NavLink>
             );
@@ -122,9 +130,9 @@ export const MainLayout: React.FC = () => {
                 {user?.username?.charAt(0).toUpperCase() || 'U'}
               </div>
               <div className="user-details">
-                <span className="user-name">{user?.username}</span>
+                <span className="user-name">@{user?.username}</span>
                 <span className="user-role-badge">
-                  <ShieldCheck size={11} />
+                  <ShieldCheck size={12} />
                   {user?.rol}
                 </span>
               </div>
@@ -161,7 +169,7 @@ export const MainLayout: React.FC = () => {
 
           <div className="topbar-actions">
             <div className="topbar-search-mock">
-              <Search size={15} className="search-icon" />
+              <Search size={16} className="search-icon" />
               <input
                 type="text"
                 placeholder="Buscar (Ctrl + K)..."
@@ -174,7 +182,7 @@ export const MainLayout: React.FC = () => {
 
             <div className="topbar-status-indicator">
               <span className="status-pulse-dot"></span>
-              <span>Online</span>
+              <span>En Línea</span>
             </div>
           </div>
         </header>
