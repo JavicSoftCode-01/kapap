@@ -6,6 +6,7 @@ import { Button } from '../components/Button';
 export const POS: React.FC = () => {
   const { showToast } = useToast();
   const [montoInicial, setMontoInicial] = useState('100.00');
+  const [isLoading, setIsLoading] = useState(false);
 
   const abrirCaja = async () => {
     try {
@@ -13,30 +14,71 @@ export const POS: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ monto_inicial: Number(montoInicial) })
       });
-      showToast('Caja abierta exitosamente', 'success');
+      showToast('Caja abierta exitosamente con fondo inicial', 'success');
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
   const registrarVentaMock = async () => {
+    setIsLoading(true);
     try {
+      // 1. Obtener o garantizar productos en catálogo
+      let productosRes = await fetchApi('/productos');
+      let productos = productosRes.data || [];
+
+      if (productos.length === 0) {
+        // Crear un producto de muestra si la BD está vacía
+        const nuevoProd = await fetchApi('/productos', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre: 'Guantes de Boxeo Pro 14oz',
+            codigo_barras: 'KAP-BOX-001',
+            precio_compra: 25.00,
+            precio_venta: 45.00,
+            stock: 20,
+            stock_minimo: 5
+          })
+        });
+        productos = [nuevoProd.data];
+      }
+
+      // 2. Obtener o garantizar métodos de pago
+      let metodosRes = await fetchApi('/metodos-pago');
+      let metodos = metodosRes.data || [];
+
+      if (metodos.length === 0) {
+        const nuevoMetodo = await fetchApi('/metodos-pago', {
+          method: 'POST',
+          body: JSON.stringify({ nombre: 'Efectivo', descripcion: 'Pago en efectivo en caja' })
+        });
+        metodos = [nuevoMetodo.data];
+      }
+
+      const prod = productos[0];
+      const metodo = metodos[0];
+      const cantidad = 1;
+      const total = prod.precio_venta * cantidad;
+
+      // 3. Procesar venta atómica
       await fetchApi('/ventas', {
         method: 'POST',
         body: JSON.stringify({
-          caja_id: 1,
           tipo_venta: 'PRODUCTO',
           detalles: [
-            { producto_id: 1, cantidad: 2, precio_unitario: 15.50 }
+            { producto_id: prod.id, cantidad, precio_unitario: prod.precio_venta }
           ],
           pagos: [
-            { metodo_pago_id: 1, monto: 31.00 }
+            { metodo_pago_id: metodo.id, monto: total, vuelto: 0 }
           ]
         })
       });
-      showToast('Venta registrada exitosamente', 'success');
+
+      showToast(`Venta de prueba registrada: ${prod.nombre} ($${total.toFixed(2)})`, 'success');
     } catch (err: any) {
       showToast(err.message, 'error');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -63,7 +105,7 @@ export const POS: React.FC = () => {
         <div style={{ flex: 2, border: '1px solid var(--color-border)', padding: '1rem', borderRadius: '8px' }}>
           <h3>Simulador de POS</h3>
           <p>La vista real de POS incluirá escáner de código de barras, búsqueda rápida de productos y clientes, y calculadora de vuelto integrada.</p>
-          <Button variant="secondary" onClick={registrarVentaMock}>
+          <Button variant="secondary" onClick={registrarVentaMock} isLoading={isLoading}>
             Registrar Venta de Prueba
           </Button>
         </div>

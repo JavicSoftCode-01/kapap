@@ -66,7 +66,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
       });
 
       setAuth(response.data.user, response.data.token);
-      showToast(`¡Bienvenido de nuevo, ${response.data.user.username}!`, 'success');
+      showToast(`¡Bienvenido de nuevo, @${response.data.user.username}!`, 'success');
       navigate(SEC_ROUTES.DASHBOARD, { replace: true });
     } catch (err: any) {
       showToast(err.message || 'Credenciales incorrectas', 'error');

@@ -51,6 +51,12 @@ app.use('/api/v1/nomina',      nominaRoutes);
 app.use('/api/v1/reportes',    reportesRoutes);
 app.use('/api/v1/telemetry',   telemetryRoutes);
 
+import { handleApiError } from './utils/errorHandler';
+
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  handleApiError(err, req, res, err.status || 500);
+});
+
 app.get('/api/v1/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });

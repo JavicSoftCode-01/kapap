@@ -1,5 +1,16 @@
 const API_URL = 'http://localhost:3000/api/v1';
 
+const sanitizeErrorMessage = (msg: string): string => {
+  if (!msg) return 'Ocurrió un error inesperado al procesar la solicitud.';
+  
+  // Si contiene código técnico interno o rutas del sistema de archivos
+  const isTechnical = /Prisma|invocation in|Foreign key|at Object|SyntaxError|Constraint|\\|\//i.test(msg);
+  if (isTechnical) {
+    return 'No se pudo completar la operación. Por favor verifique los datos o consulte al administrador.';
+  }
+  return msg;
+};
+
 export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
   const token = localStorage.getItem('token');
   const headers = {
@@ -8,16 +19,30 @@ export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
     ...options.headers,
   };
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  try {
+    const response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      headers,
+    });
 
-  const data = await response.json();
+    let data: any = {};
+    try {
+      data = await response.json();
+    } catch {
+      // Si la respuesta no fue JSON
+      data = {};
+    }
 
-  if (!response.ok) {
-    throw new Error(data.error || 'API Request Failed');
+    if (!response.ok) {
+      const cleanError = sanitizeErrorMessage(data.error || `Error del servidor (${response.status})`);
+      throw new Error(cleanError);
+    }
+
+    return data;
+  } catch (err: any) {
+    if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
+      throw new Error('No se pudo establecer conexión con el servidor.');
+    }
+    throw new Error(sanitizeErrorMessage(err.message));
   }
-
-  return data;
 };

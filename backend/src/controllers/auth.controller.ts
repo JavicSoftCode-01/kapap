@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import prisma from '../db';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import { handleApiError } from '../utils/errorHandler';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
 
@@ -59,7 +60,7 @@ export const register = async (req: Request, res: Response) => {
       data: { id: user.id, username: user.username, rol: user.rol }
     });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Error al registrar usuario' });
+    handleApiError(err, req, res, 400);
   }
 };
 
@@ -92,12 +93,12 @@ export const login = async (req: Request, res: Response) => {
 
     const user = await prisma.usuario.findUnique({ where: { username } });
     if (!user || user.eliminado) {
-      return res.status(401).json({ error: 'Credenciales inválidas' });
+      return res.status(401).json({ error: 'Credenciales incorrectas. Verifique usuario o contraseña.' });
     }
 
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
-      return res.status(401).json({ error: 'Credenciales inválidas' });
+      return res.status(401).json({ error: 'Credenciales incorrectas. Verifique usuario o contraseña.' });
     }
 
     if (user.rol === 'PENDIENTE') {
@@ -110,7 +111,7 @@ export const login = async (req: Request, res: Response) => {
 
     res.json({ data: { token, user: { id: user.id, username: user.username, rol: user.rol } } });
   } catch (err: any) {
-    res.status(400).json({ error: err.message || 'Error al iniciar sesión' });
+    handleApiError(err, req, res, 400);
   }
 };
 
@@ -129,7 +130,7 @@ export const getUsuarios = async (req: AuthRequest, res: Response) => {
     });
     res.json({ data: usuarios });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    handleApiError(err, req, res, 500);
   }
 };
 
@@ -148,6 +149,6 @@ export const updateUsuarioRol = async (req: AuthRequest, res: Response) => {
 
     res.json({ data: updated });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    handleApiError(err, req, res, 400);
   }
 };

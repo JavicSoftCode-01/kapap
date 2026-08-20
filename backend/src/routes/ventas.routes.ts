@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { authenticate } from '../middlewares/auth.middleware';
 import prisma from '../db';
 
+import { handleApiError } from '../utils/errorHandler';
+
 const router = Router();
 
 router.use(authenticate);
@@ -10,6 +12,14 @@ router.use(authenticate);
 router.post('/', async (req, res) => {
   try {
     const { cliente_id, caja_id, membresia_id, tipo_venta, detalles, pagos } = req.body;
+
+    if (!detalles || !Array.isArray(detalles) || detalles.length === 0) {
+      return res.status(400).json({ error: 'La venta debe contener al menos un producto o servicio.' });
+    }
+
+    if (!pagos || !Array.isArray(pagos) || pagos.length === 0) {
+      return res.status(400).json({ error: 'Debe especificar al menos un método de pago.' });
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       // 1. Calcular total
@@ -40,7 +50,9 @@ router.post('/', async (req, res) => {
 
         if (d.producto_id) {
           const product = await tx.producto.findUnique({ where: { id: d.producto_id } });
-          if (!product || product.stock < d.cantidad) throw new Error('Stock insuficiente para producto ' + d.producto_id);
+          if (!product || product.stock < d.cantidad) {
+            throw new Error(`Stock insuficiente para el producto seleccionado (Disponibles: ${product?.stock ?? 0})`);
+          }
           
           await tx.producto.update({
             where: { id: d.producto_id },
@@ -66,7 +78,7 @@ router.post('/', async (req, res) => {
 
     res.status(201).json({ data: result });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    handleApiError(err, req, res, 400);
   }
 });
 
@@ -83,7 +95,7 @@ router.get('/', async (req, res) => {
     });
     res.json({ data });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    handleApiError(err, req, res, 500);
   }
 });
 
