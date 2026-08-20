@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { User, Lock, Eye, EyeOff, CheckCircle2, XCircle, ArrowRight, AlertCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ToastContext';
 import { fetchApi } from '../../services/api';
 import { validatePassword, validateUsername } from '../../utils/validators';
@@ -21,7 +20,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const [focused, setFocused] = useState({ username: false, password: false, confirm: false });
 
   const { showToast } = useToast();
-  const navigate = useNavigate();
 
   // Validaciones en tiempo real
   const usernameValidation = useMemo(() => validateUsername(username), [username]);

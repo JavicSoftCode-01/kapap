@@ -9,13 +9,9 @@ import {
   Clock,
   Trash2,
   Edit2,
-  DollarSign,
-  Users,
   Search,
-  CheckCircle2,
   X,
   Sparkles,
-  ShieldAlert,
   ArrowRight,
   Flame,
   Swords,
@@ -303,7 +299,7 @@ export const Servicios: React.FC = () => {
   };
 
   return (
-    <div className="servicios-page animate-fade-in">
+    <div className="servicios-page">
       {/* 1. Header Bar & KPI Counters */}
       <div className="servicios-header-bar">
         <div className="servicios-stats-row">
@@ -394,13 +390,7 @@ export const Servicios: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tarjetas o Calendario */}
-      {isLoading ? (
-        <div className="servicios-cards-grid">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="servicio-card skeleton-loading" style={{ height: '320px' }}></div>
-          ))}
-        </div>
-      ) : activeView === 'CARDS' ? (
+      {activeView === 'CARDS' ? (
         filteredServicios.length > 0 ? (
           <div className="servicios-cards-grid">
             {filteredServicios.map((s) => (
@@ -544,6 +534,8 @@ export const Servicios: React.FC = () => {
               </div>
             ))}
           </div>
+        ) : isLoading ? (
+          <div className="servicios-cards-grid" style={{ minHeight: '340px' }} />
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">

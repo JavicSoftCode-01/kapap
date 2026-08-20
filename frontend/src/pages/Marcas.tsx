@@ -11,10 +11,8 @@ import {
   X,
   Sparkles,
   ArrowRight,
-  ShieldCheck,
   LayoutGrid,
   ListOrdered,
-  Award,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import './Marcas.css';
@@ -157,7 +155,7 @@ export const Marcas: React.FC = () => {
   };
 
   return (
-    <div className="marcas-page animate-fade-in">
+    <div className="marcas-page">
       {/* 1. Header Bar & KPIs */}
       <div className="marcas-header-bar">
         <div className="marcas-stats-row">
@@ -229,13 +227,7 @@ export const Marcas: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {isLoading ? (
-        <div className="marcas-cards-grid">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="marca-card skeleton-loading" style={{ height: '220px' }}></div>
-          ))}
-        </div>
-      ) : activeView === 'CARDS' ? (
+      {activeView === 'CARDS' ? (
         filteredMarcas.length > 0 ? (
           <div className="marcas-cards-grid">
             {filteredMarcas.map((m) => {
@@ -309,6 +301,8 @@ export const Marcas: React.FC = () => {
               );
             })}
           </div>
+        ) : isLoading ? (
+          <div className="marcas-cards-grid" style={{ minHeight: '340px' }} />
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">
@@ -333,8 +327,9 @@ export const Marcas: React.FC = () => {
             </div>
           </div>
         )
+      ) : isLoading ? (
+        <div className="kardex-table-card" style={{ minHeight: '340px' }} />
       ) : (
-        /* Vista Tabla */
         <div className="kardex-table-card">
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>

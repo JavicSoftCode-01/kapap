@@ -7,7 +7,6 @@ import {
   ArrowUpDown,
   History,
   Tag,
-  Truck,
   DollarSign,
   AlertTriangle,
   Search,
@@ -16,10 +15,8 @@ import {
   X,
   Sparkles,
   ArrowRight,
-  TrendingUp,
   Boxes,
   Barcode,
-  Layers,
   LayoutGrid,
   ListOrdered,
 } from 'lucide-react';
@@ -386,7 +383,7 @@ export const Productos: React.FC = () => {
   };
 
   return (
-    <div className="productos-page animate-fade-in">
+    <div className="productos-page">
       {/* 1. Header Bar & KPIs */}
       <div className="productos-header-bar">
         <div className="productos-stats-row">
@@ -524,13 +521,7 @@ export const Productos: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Catálogo de Productos */}
-      {isLoading ? (
-        <div className="productos-cards-grid">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="producto-card skeleton-loading" style={{ height: '240px' }}></div>
-          ))}
-        </div>
-      ) : activeView === 'CARDS' ? (
+      {activeView === 'CARDS' ? (
         filteredProductos.length > 0 ? (
           <div className="productos-cards-grid">
             {filteredProductos.map((p) => {
@@ -540,11 +531,6 @@ export const Productos: React.FC = () => {
                   : p.stock <= (p.stock_minimo || 5)
                   ? 'low'
                   : 'good';
-
-              const margen =
-                Number(p.precio_compra) > 0
-                  ? (((Number(p.pvp) - Number(p.precio_compra)) / Number(p.precio_compra)) * 100).toFixed(0)
-                  : 0;
 
               return (
                 <div key={p.id} className="producto-card">
@@ -643,6 +629,8 @@ export const Productos: React.FC = () => {
               );
             })}
           </div>
+        ) : isLoading ? (
+          <div className="productos-cards-grid" style={{ minHeight: '340px' }} />
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">

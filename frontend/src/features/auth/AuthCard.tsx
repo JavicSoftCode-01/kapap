@@ -10,7 +10,11 @@ export const AuthCard: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const isRegister = location.pathname.includes('crear-cuenta') || location.pathname.includes('register');
+  const isRegister =
+    location.pathname === SEC_ROUTES.REGISTER ||
+    location.pathname.includes('registrarse') ||
+    location.pathname.includes('register') ||
+    location.pathname.includes('crear-cuenta');
   const activeTab = isRegister ? 'register' : 'login';
 
   const contentRef = useRef<HTMLDivElement>(null);

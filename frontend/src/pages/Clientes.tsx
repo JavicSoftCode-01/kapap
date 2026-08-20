@@ -5,9 +5,7 @@ import {
   Users,
   Plus,
   CreditCard,
-  Phone,
   FileText,
-  Calendar,
   Search,
   Edit2,
   Trash2,
@@ -17,7 +15,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   Clock,
-  Dumbbell,
   LayoutGrid,
   ListOrdered,
   AlertCircle,
@@ -302,7 +299,7 @@ export const Clientes: React.FC = () => {
   };
 
   return (
-    <div className="clientes-page animate-fade-in">
+    <div className="clientes-page">
       {/* 1. Header Bar & KPIs */}
       <div className="clientes-header-bar">
         <div className="clientes-stats-row">
@@ -407,13 +404,7 @@ export const Clientes: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {isLoading ? (
-        <div className="clientes-cards-grid">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="cliente-card skeleton-loading" style={{ height: '280px' }}></div>
-          ))}
-        </div>
-      ) : activeView === 'CARDS' ? (
+      {activeView === 'CARDS' ? (
         filteredClientes.length > 0 ? (
           <div className="clientes-cards-grid">
             {filteredClientes.map((c) => {
@@ -514,25 +505,26 @@ export const Clientes: React.FC = () => {
                         El alumno no tiene un plan activo. Asigna una membresía para habilitar su acceso a clases.
                       </span>
                     )}
-                  </div>
-
-                  {/* Footer con botón de asignación */}
-                  <div className="cliente-card-footer">
-                    <button
-                      className="btn-assign-membership"
-                      onClick={() => {
-                        setTargetCliente(c);
-                        setShowMembresiaModal(true);
-                      }}
-                    >
-                      <CreditCard size={13} />
-                      <span>{activeMembresia ? 'Renovar / Cambiar Plan' : 'Asignar Membresía'}</span>
-                    </button>
+                    {/* Footer con botón de asignación */}
+                    <div className="cliente-card-footer">
+                      <button
+                        className="btn-assign-membership"
+                        onClick={() => {
+                          setTargetCliente(c);
+                          setShowMembresiaModal(true);
+                        }}
+                      >
+                        <CreditCard size={13} />
+                        <span>{activeMembresia ? 'Renovar / Cambiar Plan' : 'Asignar Membresía'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
+        ) : isLoading ? (
+          <div className="clientes-cards-grid" style={{ minHeight: '340px' }} />
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">
@@ -557,8 +549,9 @@ export const Clientes: React.FC = () => {
             </div>
           </div>
         )
+      ) : isLoading ? (
+        <div className="kardex-table-card" style={{ minHeight: '340px' }} />
       ) : (
-        /* Vista Directorio Tabla */
         <div className="kardex-table-card">
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>

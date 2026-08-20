@@ -187,9 +187,11 @@ export const MainLayout: React.FC = () => {
           </div>
         </header>
 
-        {/* Page Viewport */}
+        {/* Page Viewport con Transición Fluida Unificada */}
         <main className="main-page-content">
-          <Outlet />
+          <div key={location.pathname} className="main-page-route-transition">
+            <Outlet />
+          </div>
         </main>
 
         {/* Global Footer */}

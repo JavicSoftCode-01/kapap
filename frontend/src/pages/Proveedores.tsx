@@ -205,7 +205,7 @@ export const Proveedores: React.FC = () => {
   };
 
   return (
-    <div className="proveedores-page animate-fade-in">
+    <div className="proveedores-page">
       {/* 1. Header Bar & KPIs */}
       <div className="proveedores-header-bar">
         <div className="proveedores-stats-row">
@@ -287,13 +287,7 @@ export const Proveedores: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {isLoading ? (
-        <div className="proveedores-cards-grid">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="proveedor-card skeleton-loading" style={{ height: '260px' }}></div>
-          ))}
-        </div>
-      ) : activeView === 'CARDS' ? (
+      {activeView === 'CARDS' ? (
         filteredProveedores.length > 0 ? (
           <div className="proveedores-cards-grid">
             {filteredProveedores.map((p) => {
@@ -385,6 +379,8 @@ export const Proveedores: React.FC = () => {
               );
             })}
           </div>
+        ) : isLoading ? (
+          <div className="proveedores-cards-grid" style={{ minHeight: '340px' }} />
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">
@@ -409,8 +405,9 @@ export const Proveedores: React.FC = () => {
             </div>
           </div>
         )
+      ) : isLoading ? (
+        <div className="kardex-table-card" style={{ minHeight: '340px' }} />
       ) : (
-        /* Vista Tabla */
         <div className="kardex-table-card">
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>

@@ -15,11 +15,9 @@ import {
   Building2,
   CheckCircle2,
   Package,
-  Dumbbell,
   Users,
   Printer,
   X,
-  Sparkles,
   ArrowRight,
 } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -82,7 +80,6 @@ export const POS: React.FC = () => {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [metodosPago, setMetodosPago] = useState<MetodoPago[]>([]);
   const [cajaActiva, setCajaActiva] = useState<CajaActiva | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState('');
@@ -104,7 +101,6 @@ export const POS: React.FC = () => {
 
   // 1. Cargar datos iniciales
   const loadPosData = async () => {
-    setIsLoading(true);
     try {
       // Caja Activa
       try {
@@ -118,41 +114,42 @@ export const POS: React.FC = () => {
       const prodRes = await fetchApi('/productos');
       setProductos(prodRes.data || []);
 
-      // Servicios con Planes
-      try {
-        const servRes = await fetchApi('/servicios');
-        const planesList: PlanServicio[] = [];
-        (servRes.data || []).forEach((s: any) => {
-          (s.planes || []).forEach((p: any) => {
-            planesList.push({
-              id: p.id,
-              nombre: `${s.nombre} - ${p.tipo_plan}`,
-              tipo_plan: p.tipo_plan,
-              precio: Number(p.precio),
-              servicio_nombre: s.nombre,
+      // Servicios con planes
+      const servRes = await fetchApi('/servicios');
+      const planesList: PlanServicio[] = [];
+      if (servRes.data && Array.isArray(servRes.data)) {
+        servRes.data.forEach((s: any) => {
+          if (s.planes && Array.isArray(s.planes)) {
+            s.planes.forEach((p: any) => {
+              planesList.push({
+                id: p.id,
+                nombre: `${s.nombre} - ${p.tipo_plan}`,
+                tipo_plan: p.tipo_plan,
+                precio: p.precio,
+                servicio_nombre: s.nombre,
+              });
             });
-          });
+          }
         });
-        setServiciosPlanes(planesList);
-      } catch {}
+      }
+      setServiciosPlanes(planesList);
 
       // Clientes
-      try {
-        const cliRes = await fetchApi('/clientes');
-        setClientes(cliRes.data || []);
-      } catch {}
+      const cliRes = await fetchApi('/clientes');
+      setClientes(cliRes.data || []);
 
       // Métodos de Pago
-      const metRes = await fetchApi('/metodos-pago');
-      const metodos = metRes.data || [];
+      const metodos: MetodoPago[] = [
+        { id: 1, nombre: 'Efectivo', calcula_vuelto: true },
+        { id: 2, nombre: 'Transferencia Bancaria', calcula_vuelto: false },
+        { id: 3, nombre: 'Tarjeta de Débito / Crédito', calcula_vuelto: false },
+      ];
       setMetodosPago(metodos);
       if (metodos.length > 0 && !selectedMetodoPagoId) {
         setSelectedMetodoPagoId(metodos[0].id);
       }
     } catch (err: any) {
       showToast('Error al cargar la información del punto de venta', 'error');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -386,7 +383,7 @@ export const POS: React.FC = () => {
   };
 
   return (
-    <div className="pos-container animate-fade-in">
+    <div className="pos-container">
       {/* 1. Header de Estado de Caja & Control */}
       <div className="pos-header-bar">
         <div className="pos-caja-status">

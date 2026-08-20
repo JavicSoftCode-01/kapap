@@ -8,7 +8,6 @@ import {
   Users,
   UserCheck,
   DollarSign,
-  AlertTriangle,
   ReceiptText,
   PlusCircle,
   Package,
@@ -75,7 +74,6 @@ export const Dashboard: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [resumen, setResumen] = useState<Resumen | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
@@ -84,15 +82,13 @@ export const Dashboard: React.FC = () => {
         setResumen(resp.data);
       } catch (err: any) {
         showToast('No se pudo cargar el resumen de métricas', 'error');
-      } finally {
-        setIsLoading(false);
       }
     };
     load();
   }, []);
 
   return (
-    <div className="dashboard-page animate-fade-in">
+    <div className="dashboard-page">
       {/* Welcome Banner */}
       <section className="dashboard-hero-banner">
         <div className="hero-banner-content">
@@ -116,76 +112,80 @@ export const Dashboard: React.FC = () => {
         <div className="section-header-row">
           <h3 className="section-title">Indicadores Clave de Rendimiento</h3>
         </div>
+        {(() => {
+          const r = resumen || {
+            ingresos_mes: 0,
+            ingresos_hoy: 0,
+            ventas_hoy_count: 0,
+            membresias_activas: 0,
+            clientes: 0,
+            empleados: 0,
+            nomina_pendiente: 0,
+          };
+          return (
+            <div className="kpi-grid">
+              {/* 1. Ingresos del Mes */}
+              <KPICard
+                label="Ingresos del Mes"
+                value={`$${Number(r.ingresos_mes || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                sub="Ventas totales & suscripciones"
+                icon={TrendingUp}
+                accentColor="#FF6B00"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(255, 107, 0, 0.25) 0%, transparent 60%)"
+              />
 
-        {isLoading ? (
-          <div className="kpi-grid">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="kpi-card skeleton-loading" style={{ minHeight: '140px' }}></div>
-            ))}
-          </div>
-        ) : resumen ? (
-          <div className="kpi-grid">
-            {/* 1. Ingresos del Mes */}
-            <KPICard
-              label="Ingresos del Mes"
-              value={`$${Number(resumen.ingresos_mes || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              sub="Ventas totales & suscripciones"
-              icon={TrendingUp}
-              accentColor="#FF6B00"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(255, 107, 0, 0.25) 0%, transparent 60%)"
-            />
+              {/* 2. Ventas Hoy */}
+              <KPICard
+                label="Ventas Hoy"
+                value={`$${Number(r.ingresos_hoy || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                sub={`${r.ventas_hoy_count} ${r.ventas_hoy_count === 1 ? 'transacción registrada' : 'transacciones registradas'}`}
+                icon={ShoppingCart}
+                accentColor="#10B981"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.25) 0%, transparent 60%)"
+              />
 
-            {/* 2. Ventas Hoy */}
-            <KPICard
-              label="Ventas Hoy"
-              value={`$${Number(resumen.ingresos_hoy || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              sub={`${resumen.ventas_hoy_count} ${resumen.ventas_hoy_count === 1 ? 'transacción registrada' : 'transacciones registradas'}`}
-              icon={ShoppingCart}
-              accentColor="#10B981"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.25) 0%, transparent 60%)"
-            />
+              {/* 3. Membresías Activas */}
+              <KPICard
+                label="Membresías Activas"
+                value={r.membresias_activas}
+                sub="Alumnos con acceso vigente"
+                icon={Users}
+                accentColor="#38BDF8"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.25) 0%, transparent 60%)"
+              />
 
-            {/* 3. Membresías Activas */}
-            <KPICard
-              label="Membresías Activas"
-              value={resumen.membresias_activas}
-              sub="Alumnos con acceso vigente"
-              icon={Users}
-              accentColor="#38BDF8"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.25) 0%, transparent 60%)"
-            />
+              {/* 4. Total Clientes */}
+              <KPICard
+                label="Total Clientes / Alumnos"
+                value={r.clientes}
+                sub="Registrados en la base de datos"
+                icon={Users}
+                accentColor="#818CF8"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(129, 140, 248, 0.2) 0%, transparent 60%)"
+              />
 
-            {/* 4. Total Clientes */}
-            <KPICard
-              label="Total Clientes / Alumnos"
-              value={resumen.clientes}
-              sub="Registrados en la base de datos"
-              icon={Users}
-              accentColor="#818CF8"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(129, 140, 248, 0.2) 0%, transparent 60%)"
-            />
+              {/* 5. Staff / Instructores */}
+              <KPICard
+                label="Staff / Empleados"
+                value={r.empleados}
+                sub="Personal e instructores activos"
+                icon={UserCheck}
+                accentColor="#F59E0B"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.2) 0%, transparent 60%)"
+              />
 
-            {/* 5. Staff / Instructores */}
-            <KPICard
-              label="Staff / Empleados"
-              value={resumen.empleados}
-              sub="Personal e instructores activos"
-              icon={UserCheck}
-              accentColor="#F59E0B"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.2) 0%, transparent 60%)"
-            />
-
-            {/* 6. Nómina Pendiente */}
-            <KPICard
-              label="Nómina Pendiente"
-              value={`$${Number(resumen.nomina_pendiente || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              sub="Liquidaciones por pagar este mes"
-              icon={DollarSign}
-              accentColor="#F43F5E"
-              bgGradient="radial-gradient(circle at 100% 0%, rgba(244, 63, 94, 0.2) 0%, transparent 60%)"
-            />
-          </div>
-        ) : null}
+              {/* 6. Nómina Pendiente */}
+              <KPICard
+                label="Nómina Pendiente"
+                value={`$${Number(r.nomina_pendiente || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                sub="Liquidaciones por pagar este mes"
+                icon={DollarSign}
+                accentColor="#F43F5E"
+                bgGradient="radial-gradient(circle at 100% 0%, rgba(244, 63, 94, 0.2) 0%, transparent 60%)"
+              />
+            </div>
+          );
+        })()}
       </section>
 
       {/* Quick Actions & Operational Grid */}

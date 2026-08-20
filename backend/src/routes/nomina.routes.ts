@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../middlewares/auth.middleware';
 import prisma from '../db';
+import { handleApiError } from '../utils/errorHandler';
 
 const router = Router();
 
@@ -11,7 +12,7 @@ router.post('/', async (req, res) => {
   try {
     const { empleado_id, periodo, bonos, deducciones } = req.body;
 
-    const empleado = await prisma.empleado.findUnique({ where: { id: empleado_id } });
+    const empleado = await prisma.empleado.findUnique({ where: { id: Number(empleado_id) } });
     if (!empleado) return res.status(404).json({ error: 'Empleado no encontrado' });
 
     let monto_base = Number(empleado.salario_base);
@@ -24,7 +25,7 @@ router.post('/', async (req, res) => {
 
       const asistencias = await prisma.asistencia.findMany({
         where: {
-          empleado_id,
+          empleado_id: Number(empleado_id),
           fecha: { gte: periodoDate, lt: mes_siguiente }
         }
       });
@@ -39,19 +40,22 @@ router.post('/', async (req, res) => {
 
     const data = await prisma.pagoEmpleado.create({
       data: {
-        empleado_id,
+        empleado_id: Number(empleado_id),
         periodo,
         horas,
         monto_base,
         bonos: bonos_n,
         deducciones: deducciones_n,
         total
+      },
+      include: {
+        empleado: { select: { nombre: true, cargo: true } }
       }
     });
 
     res.status(201).json({ data });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    handleApiError(err, req, res, 400);
   }
 });
 
@@ -60,11 +64,12 @@ router.patch('/:id/pagar', async (req, res) => {
   try {
     const data = await prisma.pagoEmpleado.update({
       where: { id: Number(req.params.id) },
-      data: { estado: 'PAGADO', fecha_pago: new Date() }
+      data: { estado: 'PAGADO', fecha_pago: new Date() },
+      include: { empleado: { select: { nombre: true, cargo: true } } }
     });
     res.json({ data });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    handleApiError(err, req, res, 400);
   }
 });
 
@@ -73,13 +78,16 @@ router.get('/', async (req, res) => {
   try {
     const { periodo } = req.query;
     const data = await prisma.pagoEmpleado.findMany({
-      where: periodo ? { periodo: String(periodo) } : {},
-      include: { empleado: { select: { nombre: true, cargo: true } } },
+      where: {
+        ...(periodo ? { periodo: String(periodo) } : {}),
+        eliminado: false,
+      },
+      include: { empleado: { select: { nombre: true, cargo: true, tipo_pago: true } } },
       orderBy: { fecha_creacion: 'desc' }
     });
     res.json({ data });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    handleApiError(err, req, res, 500);
   }
 });
 
