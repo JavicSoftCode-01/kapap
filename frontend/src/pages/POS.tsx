@@ -873,8 +873,22 @@ export const POS: React.FC = () => {
               <div className="ticket-lines">
                 <div className="ticket-line">
                   <span>Cliente:</span>
-                  <strong>{lastVentaTicket.cliente}</strong>
+                  <strong style={{ textAlign: 'right', maxWidth: '65%', wordBreak: 'break-word' }}>
+                    {lastVentaTicket.cliente}
+                  </strong>
                 </div>
+                {lastVentaTicket.clienteObj?.cedula && (
+                  <div className="ticket-line">
+                    <span>Cédula / RUC:</span>
+                    <strong>{lastVentaTicket.clienteObj.cedula}</strong>
+                  </div>
+                )}
+                {lastVentaTicket.clienteObj?.telefono && (
+                  <div className="ticket-line">
+                    <span>Teléfono:</span>
+                    <strong>{lastVentaTicket.clienteObj.telefono}</strong>
+                  </div>
+                )}
                 <div className="ticket-line">
                   <span>Método Pago:</span>
                   <strong>{lastVentaTicket.metodo}</strong>
