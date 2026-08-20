@@ -26,8 +26,13 @@ const registerSchema = z.object({
 });
 
 const loginSchema = z.object({
-  username: z.string().min(3),
-  password: z.string().min(6)
+  username: z.string()
+    .min(3, 'El usuario debe tener al menos 3 caracteres')
+    .max(20, 'El usuario no puede superar los 20 caracteres')
+    .regex(/^[a-zA-Z0-9._]+$/, 'El usuario contiene caracteres no permitidos'),
+  password: z.string()
+    .min(1, 'La contraseña es requerida')
+    .max(50, 'Longitud de contraseña no permitida')
 });
 
 export const register = async (req: Request, res: Response) => {

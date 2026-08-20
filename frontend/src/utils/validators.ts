@@ -11,6 +11,25 @@ export interface UsernameValidationResult {
   error: string | null;
 }
 
+// Patrones avanzados para detección de inyección SQL y vectores maliciosos
+const SQL_INJECTION_PATTERNS = [
+  /(\%27)|(\')|(\-\-)|(\%23)|(#)/i,
+  /((\%3D)|(=))[^\n]*((\%27)|(\')|(\-\-)|(\%3B)|(;))/i,
+  /\w*((\%27)|(\'))(\s)*((\%6F)|o|(\%4F))((\%72)|r|(\%52))/i,
+  /((\%27)|(\'))?(\s)*(union|select|insert|update|delete|drop|truncate|alter|create|exec|execute|cast|declare)\s+/i,
+  /union(\s)+select/i,
+  /or(\s)+(\d+)(\s)*=(\s)*(\d+)/i,
+  /or(\s)+['"]\w*['"](\s)*=(\s)*['"]\w*['"]/i,
+  /\/\*.*?\*\//i,
+  /benchmark\s*\(|sleep\s*\(/i,
+  /xp_cmdshell|information_schema/i,
+];
+
+export const containsSqlInjection = (input: string): boolean => {
+  if (!input) return false;
+  return SQL_INJECTION_PATTERNS.some((pattern) => pattern.test(input));
+};
+
 // Usuario: 3-20 caracteres, solo letras, números, punto y guion bajo
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{3,20}$/;
 // Rechaza si INICIA con punto o guion bajo o los tiene consecutivos
@@ -21,6 +40,9 @@ export const validateUsername = (username: string): UsernameValidationResult => 
 
   if (!trimmed) {
     return { isValid: false, error: 'El usuario es obligatorio' };
+  }
+  if (containsSqlInjection(trimmed)) {
+    return { isValid: false, error: 'Se detectaron caracteres o patrones no permitidos por seguridad' };
   }
   if (trimmed.length < 3) {
     return { isValid: false, error: 'Mínimo 3 caracteres' };
@@ -47,6 +69,16 @@ export const validateUsername = (username: string): UsernameValidationResult => 
 export const validatePassword = (password: string): PasswordValidationResult => {
   if (!password) {
     return { isValid: false, score: 0, feedback: 'Ingresa una contraseña', error: null, errors: [] };
+  }
+
+  if (containsSqlInjection(password)) {
+    return {
+      isValid: false,
+      score: 0,
+      feedback: 'Insegura',
+      error: 'Patrón de caracteres no permitido por seguridad',
+      errors: ['Patrón de caracteres no permitido por seguridad'],
+    };
   }
 
   const hasMinLength = password.length >= 8;

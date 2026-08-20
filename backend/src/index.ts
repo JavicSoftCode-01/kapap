@@ -21,8 +21,11 @@ import empleadosRoutes from './routes/empleados.routes';
 import nominaRoutes from './routes/nomina.routes';
 import reportesRoutes from './routes/reportes.routes';
 
+import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
+
 app.use(cors());
 app.use(express.json());
+app.use(antiSqlInjection);
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/proveedores', proveedoresRoutes);

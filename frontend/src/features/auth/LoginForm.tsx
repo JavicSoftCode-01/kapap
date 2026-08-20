@@ -7,6 +7,8 @@ import { fetchApi } from '../../services/api';
 import { Button } from '../../components/Button';
 import { SEC_ROUTES } from '../../utils/routeSecurity';
 
+import { containsSqlInjection } from '../../utils/validators';
+
 interface LoginFormProps {
   onSwitchToRegister: () => void;
 }
@@ -22,8 +24,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
   const navigate = useNavigate();
 
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Máximo 20 caracteres en usuario
-    setUsername(e.target.value.slice(0, 20));
+    // Sanitiza en tiempo real: solo permite caracteres seguros (letras, números, punto, guion bajo)
+    const sanitized = e.target.value.replace(/[^a-zA-Z0-9._]/g, '').slice(0, 20);
+    setUsername(sanitized);
   };
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -37,6 +40,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
 
     if (!username.trim() || !password) {
       showToast('Por favor completa todos los campos', 'warning');
+      return;
+    }
+
+    if (containsSqlInjection(username) || containsSqlInjection(password)) {
+      showToast('Intento de acceso bloqueado: caracteres no permitidos por seguridad', 'error');
       return;
     }
 
