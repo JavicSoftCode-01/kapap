@@ -23,19 +23,47 @@ export const POS: React.FC = () => {
   const registrarVentaMock = async () => {
     setIsLoading(true);
     try {
-      // 1. Obtener o garantizar productos en catálogo
+      // 1. Obtener o garantizar proveedores y marcas para productos
+      let proveedoresRes = await fetchApi('/proveedores');
+      let proveedores = proveedoresRes.data || [];
+      if (proveedores.length === 0) {
+        const nuevoProv = await fetchApi('/proveedores', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre_proveedor: 'Distribuidora Marcial S.A.',
+            nombre_empresa: 'KAPAP Supplies',
+            telefono_empresa: '0991234567',
+            correo_empresa: 'ventas@kapapsupplies.com',
+            ubicacion_empresa: 'Guayaquil, Ecuador'
+          })
+        });
+        proveedores = [nuevoProv.data];
+      }
+
+      let marcasRes = await fetchApi('/marcas');
+      let marcas = marcasRes.data || [];
+      if (marcas.length === 0) {
+        const nuevaMarca = await fetchApi('/marcas', {
+          method: 'POST',
+          body: JSON.stringify({ nombre: 'KAPAP Gear' })
+        });
+        marcas = [nuevaMarca.data];
+      }
+
+      // 2. Obtener o garantizar productos en catálogo
       let productosRes = await fetchApi('/productos');
       let productos = productosRes.data || [];
 
       if (productos.length === 0) {
-        // Crear un producto de muestra si la BD está vacía
         const nuevoProd = await fetchApi('/productos', {
           method: 'POST',
           body: JSON.stringify({
             nombre: 'Guantes de Boxeo Pro 14oz',
             codigo_barras: 'KAP-BOX-001',
+            marca_id: marcas[0].id,
+            proveedor_id: proveedores[0].id,
             precio_compra: 25.00,
-            precio_venta: 45.00,
+            pvp: 45.00,
             stock: 20,
             stock_minimo: 5
           })
@@ -43,7 +71,7 @@ export const POS: React.FC = () => {
         productos = [nuevoProd.data];
       }
 
-      // 2. Obtener o garantizar métodos de pago
+      // 3. Obtener o garantizar métodos de pago
       let metodosRes = await fetchApi('/metodos-pago');
       let metodos = metodosRes.data || [];
 
@@ -58,15 +86,16 @@ export const POS: React.FC = () => {
       const prod = productos[0];
       const metodo = metodos[0];
       const cantidad = 1;
-      const total = prod.precio_venta * cantidad;
+      const precioUnitario = Number(prod.pvp || prod.precio_venta || 45.00);
+      const total = precioUnitario * cantidad;
 
-      // 3. Procesar venta atómica
+      // 4. Procesar venta atómica
       await fetchApi('/ventas', {
         method: 'POST',
         body: JSON.stringify({
           tipo_venta: 'PRODUCTO',
           detalles: [
-            { producto_id: prod.id, cantidad, precio_unitario: prod.precio_venta }
+            { producto_id: prod.id, cantidad, precio_unitario: precioUnitario }
           ],
           pagos: [
             { metodo_pago_id: metodo.id, monto: total, vuelto: 0 }
@@ -74,7 +103,7 @@ export const POS: React.FC = () => {
         })
       });
 
-      showToast(`Venta de prueba registrada: ${prod.nombre} ($${total.toFixed(2)})`, 'success');
+      showToast(`Venta registrada: ${prod.nombre} ($${total.toFixed(2)})`, 'success');
     } catch (err: any) {
       showToast(err.message, 'error');
     } finally {

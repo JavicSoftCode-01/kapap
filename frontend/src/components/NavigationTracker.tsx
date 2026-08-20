@@ -5,15 +5,15 @@ import { SEC_ROUTES } from '../utils/routeSecurity';
 
 const ROUTE_LABELS: Record<string, string> = {
   [SEC_ROUTES.LOGIN]: 'Iniciar Sesión',
-  [SEC_ROUTES.REGISTER]: 'Crear Cuenta (Registro)',
-  [SEC_ROUTES.DASHBOARD]: 'Dashboard / Métricas',
+  [SEC_ROUTES.REGISTER]: 'Registrarse',
+  [SEC_ROUTES.DASHBOARD]: 'Dashboard',
   [SEC_ROUTES.POS]: 'Punto de Venta (POS)',
-  [SEC_ROUTES.CLIENTES]: 'Clientes & Alumnos',
-  [SEC_ROUTES.SERVICIOS]: 'Membresías & Planes',
-  [SEC_ROUTES.PRODUCTOS]: 'Inventario & Kardex',
+  [SEC_ROUTES.CLIENTES]: 'Clientes & Membresías',
+  [SEC_ROUTES.SERVICIOS]: 'Servicios & Planes',
+  [SEC_ROUTES.PRODUCTOS]: 'Inventario (Kardex)',
   [SEC_ROUTES.PROVEEDORES]: 'Proveedores',
   [SEC_ROUTES.MARCAS]: 'Marcas',
-  [SEC_ROUTES.EMPLEADOS]: 'Personal & Nómina',
+  [SEC_ROUTES.EMPLEADOS]: 'RR.HH. & Nómina',
 };
 
 export const NavigationTracker: React.FC = () => {

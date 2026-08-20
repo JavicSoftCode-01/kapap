@@ -1,5 +1,5 @@
 /**
- * Sistema de Enrutamiento Seguro y Ofuscación de URLs para KAPACK Enterprise
+ * Sistema de Enrutamiento Seguro y Ofuscación de URLs para KAPAP Enterprise
  * Protege la estructura interna del sistema mediante hashes criptográficos,
  * evitando la exposición de endpoints planos y el paso de parámetros sensibles en la URL.
  */
@@ -10,15 +10,15 @@ export const SEC_HASH_PORTAL = 'portal_e4b19c8f03a27';
 
 export const SEC_ROUTES = {
   LOGIN: `/auth/${SEC_HASH_AUTH}/iniciar-sesion`,
-  REGISTER: `/auth/${SEC_HASH_AUTH}/crear-cuenta`,
-  DASHBOARD: `/app/${SEC_HASH_PORTAL}/panel-control`,
+  REGISTER: `/auth/${SEC_HASH_AUTH}/registrarse`,
+  DASHBOARD: `/app/${SEC_HASH_PORTAL}/dashboard`,
   POS: `/app/${SEC_HASH_PORTAL}/punto-venta-pos`,
-  CLIENTES: `/app/${SEC_HASH_PORTAL}/directorio-alumnos`,
-  SERVICIOS: `/app/${SEC_HASH_PORTAL}/disciplinas-planes`,
+  CLIENTES: `/app/${SEC_HASH_PORTAL}/clientes-membresias`,
+  SERVICIOS: `/app/${SEC_HASH_PORTAL}/servicios-planes`,
   PRODUCTOS: `/app/${SEC_HASH_PORTAL}/inventario-kardex`,
-  PROVEEDORES: `/app/${SEC_HASH_PORTAL}/catalogo-proveedores`,
-  MARCAS: `/app/${SEC_HASH_PORTAL}/catalogo-marcas`,
-  EMPLEADOS: `/app/${SEC_HASH_PORTAL}/recursos-humanos`,
+  PROVEEDORES: `/app/${SEC_HASH_PORTAL}/proveedores`,
+  MARCAS: `/app/${SEC_HASH_PORTAL}/marcas`,
+  EMPLEADOS: `/app/${SEC_HASH_PORTAL}/rrhh-nomina`,
 } as const;
 
 export type SecRouteKey = keyof typeof SEC_ROUTES;
