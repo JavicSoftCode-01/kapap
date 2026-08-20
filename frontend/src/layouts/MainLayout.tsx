@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -9,21 +9,13 @@ import {
   Tag,
   ReceiptText,
   UserCheck,
-  LogOut,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  Lock,
-  LockOpen,
-  ChevronDown,
-  ShieldAlert,
 } from 'lucide-react';
-import { NotificationCenter } from './NotificationCenter';
 import { TopbarSearch } from '../components/TopbarSearch';
-import { AuditoriaModal } from '../components/AuditoriaModal';
-import { useAuthStore } from '../store/authStore';
-import { useToast } from '../components/ToastContext';
-import { fetchApi } from '../services/api';
+import { CajaStatusBadge } from '../components/CajaStatusBadge';
+import { NotificationCenter } from './NotificationCenter';
+import { TopbarUserMenu } from '../components/TopbarUserMenu';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './MainLayout.css';
 
@@ -56,75 +48,30 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
 };
 
-interface CajaActiva {
-  id: number;
-  monto_inicial: number | string;
-  fecha_apertura: string;
-}
-
 export const MainLayout: React.FC = () => {
-  const { user, logout } = useAuthStore();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
 
-  // Estados de Caja & Modales
-  const [cajaActiva, setCajaActiva] = useState<CajaActiva | null>(null);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
-
-  // Consultar estado de caja activo
-  const checkCajaEstado = async () => {
-    try {
-      const resp = await fetchApi('/cajas/activa');
-      setCajaActiva(resp.data || null);
-    } catch {
-      setCajaActiva(null);
-    }
-  };
-
-  useEffect(() => {
-    checkCajaEstado();
-  }, [location.pathname]);
-
-  // Click outside para cerrar menú de usuario
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setUserMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleLogout = () => {
-    const username = user?.username ? `@${user.username}` : 'Usuario';
-    logout();
-    navigate(SEC_ROUTES.LOGIN, { replace: true });
-    showToast(`Sesión cerrada correctamente. ¡Hasta pronto, ${username}!`, 'info');
-  };
-
   const currentRouteMeta = ROUTE_TITLES[location.pathname] || {
     title: 'KAPAP',
-    subtitle: 'Sistema de Gestión y Seguridad',
+    subtitle: 'Sistema de Gestión y Punto de Venta',
   };
 
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.roles || item.roles.includes(user?.rol ?? '')
-  );
-
   return (
-    <div className="main-layout">
-      {/* Sidebar Navigation */}
+    <div className={`main-layout ${collapsed ? 'main-layout--collapsed' : ''}`}>
+      {/* Sidebar Lateral */}
       <aside className={`main-sidebar ${collapsed ? 'main-sidebar--collapsed' : ''}`}>
+        {/* Brand Header */}
         <div className="sidebar-brand-header">
           {!collapsed ? (
             <div className="sidebar-brand-title">
               <div className="sidebar-brand-logo-icon">
-                <img src="/favicon.svg" alt="KAPAP Logo" width="36" height="36" />
+                <img
+                  src="/favicon.svg"
+                  alt="Kapap"
+                  width={40}
+                  height={40}
+                />
               </div>
               <div className="sidebar-brand-text">
                 <span className="sidebar-brand-name">KAPAP</span>
@@ -132,22 +79,30 @@ export const MainLayout: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="sidebar-brand-mini" title="KAPAP POS & ACADEMY">
-              <img src="/favicon.svg" alt="KAPAP Logo" width="30" height="30" />
+            <div className="sidebar-brand-mini">
+              <div className="sidebar-brand-logo-icon">
+                <img
+                  src="/favicon.svg"
+                  alt="Kapap"
+                  width={40}
+                  height={40}
+                />
+              </div>
             </div>
           )}
           <button
+            type="button"
             className="sidebar-toggle-btn"
-            onClick={() => setCollapsed((c) => !c)}
-            title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
-            aria-label="Toggle sidebar"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
           >
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
           </button>
         </div>
 
+        {/* Navegación Principal */}
         <nav className="sidebar-nav-list">
-          {visibleItems.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -179,132 +134,31 @@ export const MainLayout: React.FC = () => {
             {/* Buscador Interactivo */}
             <TopbarSearch />
 
+            {/* Widget de Estado de Caja en Vivo */}
+            <CajaStatusBadge />
+
             {/* Centro de Notificaciones */}
             <NotificationCenter />
 
-            {/* Widget de Estado de Caja en Vivo */}
-            {cajaActiva ? (
-              <button
-                type="button"
-                className="topbar-caja-badge topbar-caja-badge--open"
-                onClick={() => navigate(SEC_ROUTES.POS)}
-                title={`Caja Abierta #${cajaActiva.id} · Turno activo ($${Number(cajaActiva.monto_inicial).toFixed(2)}) - Clic para ir al POS`}
-              >
-                <span className="caja-pulse-dot" />
-                <LockOpen size={14} />
-                <span className="caja-label-text">Caja Abierta</span>
-                <span className="caja-id-tag">#{cajaActiva.id}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="topbar-caja-badge topbar-caja-badge--closed"
-                onClick={() => navigate(SEC_ROUTES.POS)}
-                title="Caja cerrada - Clic para iniciar turno en POS"
-              >
-                <Lock size={14} />
-                <span className="caja-label-text">Caja Cerrada</span>
-              </button>
-            )}
-
             {/* Perfil de Usuario Superior con Menú Desplegable */}
-            <div className="topbar-user-menu-container" ref={userMenuRef}>
-              <button
-                type="button"
-                className={`topbar-user-btn ${userMenuOpen ? 'topbar-user-btn--active' : ''}`}
-                onClick={() => setUserMenuOpen((prev) => !prev)}
-                aria-label="Menú de perfil"
-                title={`Usuario @${user?.username} (${user?.rol})`}
-              >
-                <div className="topbar-user-avatar">
-                  {user?.username?.charAt(0).toUpperCase() || 'J'}
-                </div>
-                <div className="topbar-user-info">
-                  <span className="topbar-user-name">@{user?.username}</span>
-                  <span className="topbar-user-role">{user?.rol}</span>
-                </div>
-                <ChevronDown
-                  size={14}
-                  className={`topbar-user-chevron ${userMenuOpen ? 'topbar-user-chevron--open' : ''}`}
-                />
-              </button>
-
-              {userMenuOpen && (
-                <div className="topbar-user-dropdown animate-scale-in">
-                  <div className="user-dropdown-header">
-                    <div className="user-dropdown-avatar">
-                      {user?.username?.charAt(0).toUpperCase() || 'J'}
-                    </div>
-                    <div className="user-dropdown-meta">
-                      <span className="user-dropdown-username">@{user?.username}</span>
-                      <span className="user-dropdown-badge">
-                        <ShieldCheck size={12} />
-                        {user?.rol}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="user-dropdown-divider" />
-
-                  <div className="user-dropdown-items">
-                    <button
-                      type="button"
-                      className="user-dropdown-item"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        setShowAuditoriaModal(true);
-                      }}
-                    >
-                      <div className="user-dropdown-icon-box">
-                        <ShieldAlert size={16} />
-                      </div>
-                      <div className="user-dropdown-item-text">
-                        <span className="user-dropdown-item-title">AUDITORÍA</span>
-                        <span className="user-dropdown-item-desc">Trazabilidad y logs de acciones del sistema</span>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="user-dropdown-item user-dropdown-item--logout"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        handleLogout();
-                      }}
-                    >
-                      <div className="user-dropdown-icon-box user-dropdown-icon-box--logout">
-                        <LogOut size={16} />
-                      </div>
-                      <div className="user-dropdown-item-text">
-                        <span className="user-dropdown-item-title">CERRAR SESIÓN</span>
-                        <span className="user-dropdown-item-desc">Salir del sistema administrativo</span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <TopbarUserMenu />
           </div>
         </header>
 
-        {/* Page Viewport con Transición Fluida Unificada */}
-        <main className="main-page-content">
-          <div key={location.pathname} className="main-page-route-transition">
-            <Outlet />
-          </div>
-        </main>
+        {/* Contenedor con Scroll Independiente para el Contenido de la Página */}
+        <div className="main-content-scroll-container">
+          <main className="main-page-content">
+            <div key={location.pathname} className="main-page-route-transition">
+              <Outlet />
+            </div>
+          </main>
 
-        {/* Global Footer */}
-        <footer className="main-viewport-footer">
-          <span>© {new Date().getFullYear()} JSC JavicSoftCode - Todos los derechos reservados.</span>
-        </footer>
+          {/* Global Footer */}
+          <footer className="main-viewport-footer">
+            <span>© {new Date().getFullYear()} JSC JavicSoftCode - Todos los derechos reservados.</span>
+          </footer>
+        </div>
       </div>
-
-      {/* Modal de Auditoría del Sistema */}
-      <AuditoriaModal
-        isOpen={showAuditoriaModal}
-        onClose={() => setShowAuditoriaModal(false)}
-      />
     </div>
   );
 };

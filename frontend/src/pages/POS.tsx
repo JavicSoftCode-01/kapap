@@ -290,6 +290,7 @@ export const POS: React.FC = () => {
       setCajaActiva(res.data);
       setShowAbrirCajaModal(false);
       showToast('Caja abierta exitosamente. ¡Buenas ventas!', 'success');
+      window.dispatchEvent(new Event('caja-status-changed'));
     } catch (err: any) {
       showToast(err.message, 'error');
     }
@@ -304,6 +305,7 @@ export const POS: React.FC = () => {
       setCajaActiva(null);
       setShowCerrarCajaModal(false);
       showToast('Caja cerrada y arqueo finalizado correctamente', 'info');
+      window.dispatchEvent(new Event('caja-status-changed'));
     } catch (err: any) {
       showToast(err.message, 'error');
     }
