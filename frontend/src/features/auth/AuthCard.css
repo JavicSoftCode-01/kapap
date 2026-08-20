@@ -20,17 +20,12 @@
 }
 
 .brand-logo-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, #FF8A33 0%, #FF6B00 100%);
-  color: #fff;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 900;
-  font-size: 1.25rem;
-  box-shadow: 0 4px 12px rgba(255, 107, 0, 0.35);
+  flex-shrink: 0;
 }
 
 .brand-logo-name {
