@@ -97,4 +97,37 @@ export class AuthService {
       select: { id: true, username: true, rol: true }
     });
   }
+
+  generateToken(user: { id: number; rol: string }) {
+    return jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '7d' });
+  }
+
+  async getMe(userId: number) {
+    // Caso especial para SuperAdmin
+    if (userId === 0) {
+      return {
+        user: { id: 0, username: 'jscAdmin', rol: 'ADMIN' },
+        token: jwt.sign({ id: 0, rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '7d' })
+      };
+    }
+
+    const user = await prisma.usuario.findUnique({
+      where: { id: userId },
+      select: { id: true, username: true, rol: true, eliminado: true }
+    });
+
+    if (!user || user.eliminado) {
+      throw new Error('Usuario no encontrado o cuenta desactivada.');
+    }
+
+    if (user.rol === 'PENDIENTE') {
+      throw new Error('Tu cuenta está registrada pero aún no tiene un rol asignado.');
+    }
+
+    const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '7d' });
+    return {
+      user: { id: user.id, username: user.username, rol: user.rol },
+      token
+    };
+  }
 }

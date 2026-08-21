@@ -43,12 +43,14 @@ const RoleRouteGuard: React.FC<{ allowedRoles: string[], children: React.ReactNo
 };
 
 import { NavigationTracker } from './components/NavigationTracker';
+import { AuthSessionSync } from './components/AuthSessionSync';
 
 const App: React.FC = () => {
   return (
     <ToastProvider>
       <BrowserRouter>
         <NavigationTracker />
+        <AuthSessionSync />
         <Routes>
           {/* Rutas Públicas con Hashing de Seguridad y Guard Público */}
           <Route

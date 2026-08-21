@@ -11,7 +11,7 @@ const sanitizeErrorMessage = (msg: string): string => {
   return msg;
 };
 
-export const fetchApi = async (endpoint: string, options: RequestInit = {}) => {
+export const fetchApi = async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
   const token = localStorage.getItem('token');
   const headers = {
     'Content-Type': 'application/json',

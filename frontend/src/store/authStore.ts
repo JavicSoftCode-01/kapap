@@ -11,6 +11,7 @@ interface AuthState {
   token: string | null;
   isAuthenticated: boolean;
   setAuth: (user: User, token: string) => void;
+  syncUser: (user: User, token?: string) => void;
   logout: () => void;
 }
 
@@ -38,6 +39,15 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('token', token);
     localStorage.setItem('kapack_user', JSON.stringify(user));
     set({ user, token, isAuthenticated: true });
+  },
+  syncUser: (user, token) => {
+    localStorage.setItem('kapack_user', JSON.stringify(user));
+    if (token) {
+      localStorage.setItem('token', token);
+      set({ user, token, isAuthenticated: true });
+    } else {
+      set((state) => ({ user, token: state.token, isAuthenticated: true }));
+    }
   },
   logout: () => {
     localStorage.removeItem('token');

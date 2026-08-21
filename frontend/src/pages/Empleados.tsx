@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
   KeyRound,
@@ -19,6 +19,8 @@ import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { RoleSelector } from '../features/empleados/components/RoleSelector';
+import { useAuthStore } from '../store/authStore';
+import { SEC_ROUTES } from '../utils/routeSecurity';
 import './Empleados.css';
 
 interface Empleado {
@@ -59,6 +61,8 @@ interface PagoEmpleado {
 
 export const Empleados: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user: currentUser, syncUser, logout } = useAuthStore();
   const stateTab = (location.state as any)?.tab;
   const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina'>(
     stateTab === 'usuarios' ? 'roles' : 'staff'
@@ -273,11 +277,38 @@ export const Empleados: React.FC = () => {
   // 8. Actualizar Rol de Usuario
   const handleUpdateRole = async (userId: number, newRole: string) => {
     try {
-      await fetchApi(`/auth/usuarios/${userId}/rol`, {
-        method: 'PATCH',
-        body: JSON.stringify({ rol: newRole }),
-      });
+      const res = await fetchApi<{ data: { id: number; username: string; rol: string }; token?: string }>(
+        `/auth/usuarios/${userId}/rol`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ rol: newRole }),
+        }
+      );
+
       showToast('Rol de usuario actualizado correctamente', 'success');
+
+      // Si el usuario actual se modificó a sí mismo:
+      if (currentUser && currentUser.id === userId) {
+        if (newRole === 'PENDIENTE') {
+          showToast('Tu cuenta ha sido puesta en estado pendiente. Cerrando sesión...', 'warning');
+          setTimeout(() => {
+            logout();
+            navigate(SEC_ROUTES.LOGIN, { replace: true });
+          }, 1000);
+          return;
+        }
+
+        // Actualizar datos del usuario actual y token en el store inmediatamente
+        syncUser({ ...currentUser, rol: newRole }, res.token);
+        showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
+
+        // Si ya no es ADMIN y está en una ruta que requiere ADMIN (como RRHH), redirigir al Dashboard
+        if (newRole !== 'ADMIN') {
+          navigate(SEC_ROUTES.DASHBOARD, { replace: true });
+          return;
+        }
+      }
+
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al actualizar rol', 'error');

@@ -74,9 +74,28 @@ export const updateUsuarioRol = async (req: AuthRequest, res: Response) => {
     const { rol } = req.body;
 
     const updated = await authService.updateUsuarioRol(Number(id), rol);
-    res.json({ data: updated });
+    
+    // Si el usuario se modificó a sí mismo, generar nuevo token con su nuevo rol
+    let newToken: string | undefined;
+    if (req.user?.id === Number(id)) {
+      newToken = authService.generateToken(updated);
+    }
+
+    res.json({ data: updated, token: newToken });
   } catch (err: any) {
     handleApiError(err, req, res, 400);
+  }
+};
+
+export const getMe = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user?.id && req.user?.id !== 0) {
+      return res.status(401).json({ error: 'No autenticado' });
+    }
+    const result = await authService.getMe(req.user.id);
+    res.json({ data: result });
+  } catch (err: any) {
+    handleApiError(err, req, res, 401);
   }
 };
 
