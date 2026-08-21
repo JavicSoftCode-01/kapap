@@ -25,13 +25,18 @@ export const AuthSessionSync: React.FC = () => {
 
           // Si el rol en la base de datos es distinto al que tenemos en el estado local
           if (!user || user.rol !== liveUser.rol || user.id !== liveUser.id) {
-            syncUser(liveUser, liveToken);
-
-            // Si el rol pasó a ser PENDIENTE, cerrar sesión
+            // Si el rol pasó a ser PENDIENTE, cerrar sesión de inmediato
             if (liveUser.rol === 'PENDIENTE') {
               logout();
+              localStorage.setItem(
+                'auth_flash_message',
+                'Tu cuenta ha sido colocada en estado pendiente por un administrador. Acceso revocado.'
+              );
               navigate(SEC_ROUTES.LOGIN, { replace: true });
+              return;
             }
+
+            syncUser(liveUser, liveToken);
           }
         }
       } catch (err: any) {

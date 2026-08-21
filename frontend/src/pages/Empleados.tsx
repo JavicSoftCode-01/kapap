@@ -277,6 +277,8 @@ export const Empleados: React.FC = () => {
   // 8. Actualizar Rol de Usuario
   const handleUpdateRole = async (userId: number, newRole: string) => {
     try {
+      const isSelf = currentUser && currentUser.id === userId;
+
       const res = await fetchApi<{ data: { id: number; username: string; rol: string }; token?: string }>(
         `/auth/usuarios/${userId}/rol`,
         {
@@ -285,16 +287,15 @@ export const Empleados: React.FC = () => {
         }
       );
 
-      showToast('Rol de usuario actualizado correctamente', 'success');
-
       // Si el usuario actual se modificó a sí mismo:
-      if (currentUser && currentUser.id === userId) {
+      if (isSelf) {
         if (newRole === 'PENDIENTE') {
-          showToast('Tu cuenta ha sido puesta en estado pendiente. Cerrando sesión...', 'warning');
-          setTimeout(() => {
-            logout();
-            navigate(SEC_ROUTES.LOGIN, { replace: true });
-          }, 1000);
+          logout();
+          localStorage.setItem(
+            'auth_flash_message',
+            'Tu acceso ha sido revocado. Tu cuenta ha quedado en estado pendiente de aprobación.'
+          );
+          navigate(SEC_ROUTES.LOGIN, { replace: true });
           return;
         }
 
@@ -307,6 +308,8 @@ export const Empleados: React.FC = () => {
           navigate(SEC_ROUTES.DASHBOARD, { replace: true });
           return;
         }
+      } else {
+        showToast('Rol de usuario actualizado correctamente', 'success');
       }
 
       loadData();
