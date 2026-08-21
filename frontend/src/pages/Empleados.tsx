@@ -18,11 +18,13 @@ import {
   Phone,
   AlertTriangle,
   ShieldCheck,
+  Award,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { RoleSelector } from '../features/empleados/components/RoleSelector';
+import { CargoSelector, type CargoItem } from '../features/empleados/components/CargoSelector';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './Empleados.css';
@@ -47,6 +49,19 @@ const formatPhoneInput = (val: string) => {
   if (digits.length <= 2) return digits;
   if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
   return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
+};
+
+const formatDateTime = (dateStr?: string | null) => {
+  if (!dateStr) return '---';
+  const d = new Date(dateStr);
+  const datePart = d.toLocaleDateString('es-EC');
+  const timePart = d.toLocaleTimeString('es-EC', {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  return `${datePart} - ${timePart}`;
 };
 
 interface Empleado {
@@ -91,8 +106,8 @@ export const Empleados: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser, syncUser, logout } = useAuthStore();
   const stateTab = (location.state as any)?.tab;
-  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina'>(
-    stateTab === 'usuarios' ? 'roles' : 'staff'
+  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina' | 'cargos'>(
+    stateTab === 'usuarios' ? 'roles' : stateTab === 'cargos' ? 'cargos' : 'staff'
   );
 
   const { showToast } = useToast();
@@ -101,6 +116,7 @@ export const Empleados: React.FC = () => {
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
+  const [cargos, setCargos] = useState<CargoItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -110,7 +126,7 @@ export const Empleados: React.FC = () => {
   const [empNombre, setEmpNombre] = useState('');
   const [empCedula, setEmpCedula] = useState('');
   const [empTelefono, setEmpTelefono] = useState('');
-  const [empCargo, setEmpCargo] = useState('Instructor de Artes Marciales');
+  const [empCargo, setEmpCargo] = useState('');
   const [empTipoPago, setEmpTipoPago] = useState<'FIJO' | 'POR_HORA'>('FIJO');
   const [empSalarioBase, setEmpSalarioBase] = useState('600.00');
 
@@ -139,6 +155,16 @@ export const Empleados: React.FC = () => {
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
 
+  // Modal 6: Crear / Editar Disciplina & Cargo
+  const [showCargoModal, setShowCargoModal] = useState(false);
+  const [editingCargo, setEditingCargo] = useState<CargoItem | null>(null);
+  const [cargoNombre, setCargoNombre] = useState('');
+  const [cargoDescripcion, setCargoDescripcion] = useState('');
+
+  // Modal 7: Confirmar Eliminación de Disciplina / Cargo
+  const [showDeleteCargoModal, setShowDeleteCargoModal] = useState(false);
+  const [cargoToDelete, setCargoToDelete] = useState<CargoItem | null>(null);
+
   // Modal closing animation state
   const [closingModal, setClosingModal] = useState<string | null>(null);
 
@@ -154,6 +180,10 @@ export const Empleados: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
+      // Siempre cargar catálogo de cargos para el selector
+      const cargosRes = await fetchApi('/cargos');
+      setCargos(cargosRes.data || []);
+
       if (activeTab === 'staff') {
         const res = await fetchApi('/empleados');
         setEmpleados(res.data || []);
@@ -199,6 +229,16 @@ export const Empleados: React.FC = () => {
       (u) => u.username.toLowerCase().includes(term) || u.rol.toLowerCase().includes(term)
     );
   }, [usuarios, searchTerm]);
+
+  const filteredCargos = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return cargos;
+    return cargos.filter(
+      (c) =>
+        c.nombre.toLowerCase().includes(term) ||
+        (c.descripcion && c.descripcion.toLowerCase().includes(term))
+    );
+  }, [cargos, searchTerm]);
 
   // 4. Guardar / Editar Empleado
   const handleSaveEmpleado = async (e: React.FormEvent) => {
@@ -258,7 +298,7 @@ export const Empleados: React.FC = () => {
     setEmpNombre('');
     setEmpCedula('');
     setEmpTelefono('');
-    setEmpCargo('Instructor de Artes Marciales');
+    setEmpCargo('');
     setEmpTipoPago('FIJO');
     setEmpSalarioBase('600.00');
   };
@@ -425,7 +465,7 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // 10. Confirmar Eliminación Lógica de Usuario
+  // 10. Confirmar Eliminación de Usuario
   const handleConfirmDeleteUser = async () => {
     if (!userToDelete) return;
 
@@ -439,6 +479,64 @@ export const Empleados: React.FC = () => {
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar usuario', 'error');
+    }
+  };
+
+  // 11. Guardar Disciplina / Cargo (Crear o Editar)
+  const handleSaveCargo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cargoNombre.trim()) {
+      showToast('El nombre de la disciplina o cargo es obligatorio', 'warning');
+      return;
+    }
+
+    try {
+      if (editingCargo) {
+        await fetchApi(`/cargos/${editingCargo.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            nombre: cargoNombre.trim(),
+            descripcion: cargoDescripcion.trim() || undefined,
+          }),
+        });
+        showToast('Disciplina o cargo actualizado correctamente', 'success');
+      } else {
+        await fetchApi('/cargos', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre: cargoNombre.trim(),
+            descripcion: cargoDescripcion.trim() || undefined,
+          }),
+        });
+        showToast('Nueva disciplina o cargo registrado', 'success');
+      }
+
+      closeModal('cargo', () => {
+        setShowCargoModal(false);
+        setEditingCargo(null);
+        setCargoNombre('');
+        setCargoDescripcion('');
+      });
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Error al guardar disciplina o cargo', 'error');
+    }
+  };
+
+  // 12. Confirmar Eliminación de Disciplina / Cargo
+  const handleConfirmDeleteCargo = async () => {
+    if (!cargoToDelete) return;
+
+    try {
+      await fetchApi(`/cargos/${cargoToDelete.id}`, { method: 'DELETE' });
+      showToast(`Disciplina "${cargoToDelete.nombre}" eliminada`, 'success');
+      closeModal('deleteCargo', () => {
+        setShowDeleteCargoModal(false);
+        setCargoToDelete(null);
+      });
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Error al eliminar disciplina', 'error');
     }
   };
 
@@ -493,6 +591,21 @@ export const Empleados: React.FC = () => {
             <span>Nuevo Instructor</span>
           </button>
         )}
+
+        {activeTab === 'cargos' && (
+          <button
+            className="btn-primary-action"
+            onClick={() => {
+              setEditingCargo(null);
+              setCargoNombre('');
+              setCargoDescripcion('');
+              setShowCargoModal(true);
+            }}
+          >
+            <Plus size={18} />
+            <span>Nueva Disciplina</span>
+          </button>
+        )}
       </div>
 
       {/* 2. Toolbar Estandarizada: Buscador a la Izquierda, Pestañas a la Derecha */}
@@ -506,7 +619,9 @@ export const Empleados: React.FC = () => {
                 ? 'Buscar instructor por nombre, cédula o cargo...'
                 : activeTab === 'roles'
                 ? 'Buscar usuario o rol...'
-                : 'Buscar liquidaciones de nómina...'
+                : activeTab === 'nomina'
+                ? 'Buscar liquidaciones de nómina...'
+                : 'Buscar disciplina o cargo...'
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -521,6 +636,14 @@ export const Empleados: React.FC = () => {
           >
             <Users size={15} />
             <span>Instructores & Staff</span>
+          </button>
+
+          <button
+            className={`filter-pill-btn ${activeTab === 'cargos' ? 'filter-pill-btn--active' : ''}`}
+            onClick={() => setActiveTab('cargos')}
+          >
+            <Award size={15} />
+            <span>Disciplinas & Cargos</span>
           </button>
 
           <button
@@ -753,8 +876,8 @@ export const Empleados: React.FC = () => {
                         onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
                       />
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
-                      {new Date(u.fecha_creacion).toLocaleString('es-EC')}
+                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                      {formatDateTime(u.fecha_creacion)}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
@@ -796,7 +919,7 @@ export const Empleados: React.FC = () => {
             </table>
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'nomina' ? (
         /* Pestaña 3: Nómina & Liquidaciones */
         <div className="kardex-table-card animate-fade-in">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
@@ -874,6 +997,139 @@ export const Empleados: React.FC = () => {
             </p>
           )}
         </div>
+      ) : (
+        /* Pestaña 4: Disciplinas & Cargos */
+        <div className="kardex-table-card animate-fade-in">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Award size={20} style={{ color: 'var(--color-primary)' }} />
+              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Catálogo de Disciplinas & Cargos</h3>
+            </div>
+            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
+              {filteredCargos.length} {filteredCargos.length === 1 ? 'registro' : 'registros'}
+            </span>
+          </div>
+
+          {filteredCargos.length > 0 ? (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
+                    <th style={{ padding: '0.75rem 0.5rem' }}>Disciplina / Cargo</th>
+                    <th style={{ padding: '0.75rem 0.5rem' }}>Descripción</th>
+                    <th style={{ padding: '0.75rem 0.5rem' }}>Personal Asignado</th>
+                    <th style={{ padding: '0.75rem 0.5rem' }}>Fecha de Registro</th>
+                    <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCargos.map((c) => (
+                    <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
+                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                          <div
+                            style={{
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: 'var(--radius-lg)',
+                              background: 'var(--color-primary-subtle)',
+                              color: 'var(--color-primary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: 800,
+                              fontSize: '0.85rem',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {c.nombre.trim().charAt(0).toUpperCase()}
+                          </div>
+                          <span>{c.nombre}</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
+                        {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
+                      </td>
+                      <td style={{ padding: '0.75rem 0.5rem' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.2rem 0.65rem',
+                            borderRadius: 'var(--radius-full)',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            background: (c.empleados_count || 0) > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.1)',
+                            color: (c.empleados_count || 0) > 0 ? '#38BDF8' : 'var(--color-text-dim)',
+                            border: (c.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
+                          }}
+                        >
+                          <Users size={12} />
+                          <span>{c.empleados_count || 0} asignado(s)</span>
+                        </span>
+                      </td>
+                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                        {formatDateTime(c.fecha_creacion)}
+                      </td>
+                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                          <button
+                            className="btn-card-action"
+                            onClick={() => {
+                              setEditingCargo(c);
+                              setCargoNombre(c.nombre);
+                              setCargoDescripcion(c.descripcion || '');
+                              setShowCargoModal(true);
+                            }}
+                            title="Editar disciplina o cargo"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            className="btn-card-action btn-card-action--delete"
+                            onClick={() => {
+                              setCargoToDelete(c);
+                              setShowDeleteCargoModal(true);
+                            }}
+                            title="Eliminar disciplina o cargo"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
+              <div className="empty-icon-orb">
+                <Award size={32} />
+              </div>
+              <div className="empty-state-text">
+                <h3>No hay disciplinas ni cargos registrados</h3>
+                <p>
+                  Registra los roles y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal y nómina.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+                <Button
+                  onClick={() => {
+                    setEditingCargo(null);
+                    setCargoNombre('');
+                    setCargoDescripcion('');
+                    setShowCargoModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Registrar Primera Disciplina</span>
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* 4. Modal: Crear / Editar Empleado */}
@@ -926,14 +1182,31 @@ export const Empleados: React.FC = () => {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Cargo / Especialidad:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Head Coach Krav Maga & Táctico"
-                    value={empCargo}
-                    onChange={(e) => setEmpCargo(e.target.value)}
-                    required
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Disciplina / Cargo:</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowEmpleadoModal(false);
+                        setActiveTab('cargos');
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--color-primary)',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      + Gestionar Disciplinas
+                    </button>
+                  </div>
+                  <CargoSelector
+                    cargos={cargos}
+                    selectedCargo={empCargo}
+                    onSelectCargo={(val) => setEmpCargo(val)}
                   />
                 </div>
 
@@ -1314,6 +1587,98 @@ export const Empleados: React.FC = () => {
               <Button variant="danger" type="button" onClick={handleConfirmDeleteUser}>
                 <Trash2 size={16} />
                 <span>Eliminar Usuario</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 6: Crear / Editar Disciplina & Cargo */}
+      {showCargoModal && (
+        <div className={`pos-modal-overlay ${closingModal === 'cargo' ? 'is-closing' : ''}`} onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'cargo' ? 'is-closing' : ''}`} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="pos-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <Award size={20} style={{ color: 'var(--color-primary)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
+                  {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
+                </h3>
+              </div>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCargo}>
+              <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de la Disciplina / Cargo:</label>
+                  <input
+                    type="text"
+                    className="enterprise-input"
+                    placeholder="ej. Boxeo, Calistenia, Krav Maga, Recepción..."
+                    value={cargoNombre}
+                    onChange={(e) => setCargoNombre(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Descripción (Opcional):</label>
+                  <textarea
+                    className="enterprise-input"
+                    rows={3}
+                    placeholder="ej. Instrucción en técnicas de combate, acondicionamiento físico..."
+                    value={cargoDescripcion}
+                    onChange={(e) => setCargoDescripcion(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                  />
+                </div>
+              </div>
+
+              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+                <Button variant="secondary" type="button" onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  <CheckCircle2 size={16} />
+                  <span>{editingCargo ? 'Guardar Cambios' : 'Registrar Disciplina'}</span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 7: Confirmar Eliminación de Disciplina / Cargo */}
+      {showDeleteCargoModal && cargoToDelete && (
+        <div className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="pos-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <AlertTriangle size={20} style={{ color: 'var(--color-error)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Eliminar Disciplina</h3>
+              </div>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'center', padding: '0.75rem 0' }}>
+              <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                ¿Está seguro de que desea eliminar la disciplina o cargo{' '}
+                <strong style={{ color: 'var(--color-text-main)' }}>"{cargoToDelete.nombre}"</strong>?
+              </p>
+            </div>
+
+            <div className="pos-modal-footer" style={{ marginTop: '0.5rem' }}>
+              <Button variant="secondary" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
+                Cancelar
+              </Button>
+              <Button variant="danger" type="button" onClick={handleConfirmDeleteCargo}>
+                <Trash2 size={16} />
+                <span>Eliminar Disciplina</span>
               </Button>
             </div>
           </div>
