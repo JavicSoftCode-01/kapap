@@ -12,7 +12,7 @@ router.get('/', async (req, res) => {
   try {
     const cargos = await prisma.cargo.findMany({
       where: { eliminado: false },
-      orderBy: { nombre: 'asc' },
+      orderBy: { id: 'asc' },
     });
 
     // Obtener conteo de empleados activos por cargo
@@ -40,12 +40,16 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Crear nuevo cargo / especialidad
+// Crear nueva disciplina / cargo
 router.post('/', async (req, res) => {
   try {
     const { nombre, descripcion } = req.body;
     if (!nombre || !nombre.trim()) {
-      return res.status(400).json({ error: 'El nombre del cargo o especialidad es obligatorio.' });
+      return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
+    }
+
+    if (descripcion && descripcion.trim().length > 200) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 200 caracteres.' });
     }
 
     const cleanNombre = nombre.trim();
@@ -61,7 +65,7 @@ router.post('/', async (req, res) => {
     });
 
     if (existing) {
-      return res.status(400).json({ error: `El cargo "${cleanNombre}" ya está registrado.` });
+      return res.status(400).json({ error: `La disciplina o cargo "${cleanNombre}" ya está registrado.` });
     }
 
     const data = await prisma.cargo.create({
@@ -77,14 +81,18 @@ router.post('/', async (req, res) => {
   }
 });
 
-// Actualizar cargo / especialidad
+// Actualizar disciplina / cargo
 router.put('/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { nombre, descripcion } = req.body;
 
     if (!nombre || !nombre.trim()) {
-      return res.status(400).json({ error: 'El nombre del cargo o especialidad es obligatorio.' });
+      return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
+    }
+
+    if (descripcion && descripcion.trim().length > 200) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 200 caracteres.' });
     }
 
     const cleanNombre = nombre.trim();
@@ -99,7 +107,7 @@ router.put('/:id', async (req, res) => {
     });
 
     if (existing) {
-      return res.status(400).json({ error: `Ya existe otro cargo registrado con el nombre "${cleanNombre}".` });
+      return res.status(400).json({ error: `Ya existe otra disciplina o cargo registrado con el nombre "${cleanNombre}".` });
     }
 
     // Obtener cargo actual

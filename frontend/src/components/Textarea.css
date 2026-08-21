@@ -1,0 +1,139 @@
+.custom-textarea-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.custom-textarea-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.5rem;
+}
+
+.custom-textarea-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-main, #F8FAFC);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.custom-textarea-optional {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text-dim, #94A3B8);
+}
+
+.custom-textarea-counter {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-dim, #64748B);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s ease;
+  margin-left: auto;
+}
+
+.custom-textarea-counter.is-max {
+  color: var(--color-warning, #F59E0B);
+}
+
+.custom-textarea-wrapper {
+  position: relative;
+  display: flex;
+  width: 100%;
+  border-radius: var(--radius-md, 8px);
+  background-color: var(--color-bg-main, #0F172A);
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.2s ease;
+}
+
+.custom-textarea-wrapper:focus-within {
+  border-color: var(--color-primary, #FF6B00);
+  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.3);
+  background-color: var(--color-bg-card, #1E293B);
+}
+
+.custom-textarea-wrapper.has-error {
+  border-color: var(--color-error, #EF4444);
+}
+
+.custom-textarea-wrapper.has-error:focus-within {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+.custom-textarea-icon {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary, #FF6B00);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.custom-textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 0.65rem 0.85rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md, 8px);
+  color: var(--color-text-main, #FFFFFF);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.custom-textarea::placeholder {
+  color: var(--color-text-dim, #64748B);
+  opacity: 0.8;
+}
+
+.custom-textarea-wrapper.has-icon .custom-textarea {
+  padding-left: 2.5rem;
+}
+
+/* Custom Sleek Scrollbar for Textarea */
+.custom-textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-textarea::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.custom-textarea::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+  transition: background 0.2s ease;
+}
+
+.custom-textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary, #FF6B00);
+}
+
+.custom-textarea::-webkit-resizer {
+  display: none !important;
+  background: transparent !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.custom-textarea-error-msg {
+  font-size: 0.75rem;
+  color: var(--color-error, #EF4444);
+  font-weight: 500;
+  margin-top: 2px;
+}

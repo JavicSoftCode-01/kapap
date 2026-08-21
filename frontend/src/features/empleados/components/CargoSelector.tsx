@@ -89,6 +89,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
               style={{
                 color: selectedCargo ? 'var(--color-text-main)' : 'var(--color-text-dim)',
                 fontWeight: selectedCargo ? 700 : 500,
+                textTransform: selectedCargo ? 'uppercase' : 'none',
               }}
             >
               {selectedCargo || placeholder}
@@ -157,7 +158,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
                     {initial}
                   </div>
                   <div className="custom-client-option-info">
-                    <span className="custom-client-option-name" style={{ color: 'var(--color-text-main)' }}>
+                    <span className="custom-client-option-name" style={{ color: 'var(--color-text-main)', textTransform: 'uppercase' }}>
                       {cargo.nombre}
                     </span>
                     {cargo.descripcion && (

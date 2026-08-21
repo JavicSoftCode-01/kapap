@@ -19,10 +19,12 @@ import {
   AlertTriangle,
   ShieldCheck,
   Award,
+  AlignLeft,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
+import { Textarea } from '../components/Textarea';
 import { RoleSelector } from '../features/empleados/components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../features/empleados/components/CargoSelector';
 import { useAuthStore } from '../store/authStore';
@@ -490,6 +492,11 @@ export const Empleados: React.FC = () => {
       return;
     }
 
+    if (cargoDescripcion.trim().length > 200) {
+      showToast('La descripción no puede superar los 200 caracteres', 'warning');
+      return;
+    }
+
     try {
       if (editingCargo) {
         await fetchApi(`/cargos/${editingCargo.id}`, {
@@ -786,18 +793,31 @@ export const Empleados: React.FC = () => {
               <Users size={32} />
             </div>
             <div className="empty-state-text">
-              <h3>No hay empleados registrados</h3>
+              <h3>
+                {searchTerm.trim()
+                  ? `No se encontró personal para "${searchTerm.trim()}"`
+                  : 'No hay personal registrado'}
+              </h3>
               <p>
-                Lleva el control de instructores de artes marciales, sueldos fijos, tarifas por hora y asistencia
-                diaria.
+                {searchTerm.trim()
+                  ? 'No hay ningún instructor que coincida con el criterio de búsqueda. Puedes limpiar la búsqueda o registrar un nuevo empleado.'
+                  : 'Lleva el control del personal de instructores o cargos, sueldos fijos, tarifas por hora y asistencia diaria.'}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
               <Button onClick={() => setShowEmpleadoModal(true)}>
                 <Plus size={16} />
-                <span>Registrar Primer Empleado</span>
+                <span>
+                  {empleados.length > 0 || searchTerm.trim()
+                    ? 'Registrar Nuevo Empleado'
+                    : 'Registrar Primer Empleado'}
+                </span>
               </Button>
-              
+              {searchTerm.trim() && (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Búsqueda
+                </Button>
+              )}
             </div>
           </div>
         )
@@ -1015,17 +1035,17 @@ export const Empleados: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Disciplina / Cargo</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Descripción</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Personal Asignado</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Fecha de Registro</th>
-                    <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '220px' }}>Disciplina / Cargo</th>
+                    <th style={{ padding: '0.75rem 0.5rem', minWidth: '240px' }}>Descripción</th>
+                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '160px' }}>Personal Asignado</th>
+                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '210px' }}>Fecha de Registro</th>
+                    <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredCargos.map((c) => (
                     <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                           <div
                             style={{
@@ -1044,10 +1064,10 @@ export const Empleados: React.FC = () => {
                           >
                             {c.nombre.trim().charAt(0).toUpperCase()}
                           </div>
-                          <span>{c.nombre}</span>
+                          <span style={{ textTransform: 'uppercase' }}>{c.nombre}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
+                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem', maxWidth: '420px', lineHeight: '1.45' }}>
                         {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
                       </td>
                       <td style={{ padding: '0.75rem 0.5rem' }}>
@@ -1109,12 +1129,18 @@ export const Empleados: React.FC = () => {
                 <Award size={32} />
               </div>
               <div className="empty-state-text">
-                <h3>No hay disciplinas ni cargos registrados</h3>
+                <h3>
+                  {searchTerm.trim()
+                    ? `No se encontraron disciplinas para "${searchTerm.trim()}"`
+                    : 'No hay disciplinas ni cargos registrados'}
+                </h3>
                 <p>
-                  Registra los roles y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal y nómina.
+                  {searchTerm.trim()
+                    ? 'No existe ninguna disciplina o cargo que coincida con tu búsqueda. Puedes limpiar el filtro o registrar una nueva disciplina.'
+                    : 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal.'}
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <Button
                   onClick={() => {
                     setEditingCargo(null);
@@ -1124,8 +1150,17 @@ export const Empleados: React.FC = () => {
                   }}
                 >
                   <Plus size={16} />
-                  <span>Registrar Primera Disciplina</span>
+                  <span>
+                    {cargos.length > 0 || searchTerm.trim()
+                      ? 'Registrar Nueva Disciplina'
+                      : 'Registrar Primera Disciplina'}
+                  </span>
                 </Button>
+                {searchTerm.trim() && (
+                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                    Limpiar Búsqueda
+                  </Button>
+                )}
               </div>
             </div>
           )}
@@ -1613,28 +1648,44 @@ export const Empleados: React.FC = () => {
               <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                   <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de la Disciplina / Cargo:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Boxeo, Calistenia, Krav Maga, Recepción..."
-                    value={cargoNombre}
-                    onChange={(e) => setCargoNombre(e.target.value)}
-                    required
-                    autoFocus
-                  />
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'var(--color-primary)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <Award size={18} />
+                    </div>
+                    <input
+                      type="text"
+                      className="enterprise-input"
+                      style={{ paddingLeft: '2.5rem', width: '100%' }}
+                      placeholder="ej. Boxeo, Calistenia, Krav Maga, Recepción..."
+                      value={cargoNombre}
+                      onChange={(e) => setCargoNombre(e.target.value)}
+                      required
+                      autoFocus
+                    />
+                  </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Descripción (Opcional):</label>
-                  <textarea
-                    className="enterprise-input"
-                    rows={3}
-                    placeholder="ej. Instrucción en técnicas de combate, acondicionamiento físico..."
-                    value={cargoDescripcion}
-                    onChange={(e) => setCargoDescripcion(e.target.value)}
-                    style={{ resize: 'vertical' }}
-                  />
-                </div>
+                <Textarea
+                  label="Descripción"
+                  optional
+                  icon={<AlignLeft size={16} />}
+                  rows={3}
+                  placeholder="ej. Instrucción en técnicas de combate, acondicionamiento físico..."
+                  value={cargoDescripcion}
+                  onChange={(e) => setCargoDescripcion(e.target.value)}
+                  showCount
+                  maxLength={200}
+                />
               </div>
 
               <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
