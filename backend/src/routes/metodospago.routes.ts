@@ -1,17 +1,16 @@
 import { Router } from 'express';
 import { authenticate } from '../middlewares/auth.middleware';
-import prisma from '../db';
-import { crudFactory } from '../utils/crudFactory';
+import * as metodospagoController from '../controllers/metodospago.controller';
 
 const router = Router();
-const metodoPagoCtrl = crudFactory(prisma.metodoPago);
 
 router.use(authenticate);
 
-router.get('/', metodoPagoCtrl.getAll);
-router.get('/:id', metodoPagoCtrl.getById);
-router.post('/', metodoPagoCtrl.create);
-router.put('/:id', metodoPagoCtrl.update);
-router.delete('/:id', metodoPagoCtrl.remove);
+router.get('/', metodospagoController.getAllMetodosPago);
+router.get('/:id', metodospagoController.getMetodoPagoById);
+router.post('/', metodospagoController.createMetodoPago);
+router.put('/:id', metodospagoController.updateMetodoPago);
+router.delete('/:id', metodospagoController.deleteMetodoPago);
 
 export default router;
+

@@ -82,22 +82,24 @@ export const TopbarUserMenu: React.FC = () => {
             <div className="user-dropdown-divider" />
 
             <div className="user-dropdown-items">
-              <button
-                type="button"
-                className="user-dropdown-item"
-                onClick={() => {
-                  setIsOpen(false);
-                  setShowAuditoriaModal(true);
-                }}
-              >
-                <div className="user-dropdown-icon-box">
-                  <ShieldAlert size={16} />
-                </div>
-                <div className="user-dropdown-item-text">
-                  <span className="user-dropdown-item-title">AUDITORÍA</span>
-                  <span className="user-dropdown-item-desc">Trazabilidad y logs de acciones del sistema</span>
-                </div>
-              </button>
+              {user?.rol === 'ADMIN' && (
+                <button
+                  type="button"
+                  className="user-dropdown-item"
+                  onClick={() => {
+                    setIsOpen(false);
+                    setShowAuditoriaModal(true);
+                  }}
+                >
+                  <div className="user-dropdown-icon-box">
+                    <ShieldAlert size={16} />
+                  </div>
+                  <div className="user-dropdown-item-text">
+                    <span className="user-dropdown-item-title">AUDITORÍA</span>
+                    <span className="user-dropdown-item-desc">Trazabilidad y logs de acciones del sistema</span>
+                  </div>
+                </button>
+              )}
 
               <button
                 type="button"

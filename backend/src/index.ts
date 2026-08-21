@@ -61,11 +61,11 @@ app.use('/api/v1/uploads',     uploadRoutes);
 
 import { handleApiError } from './utils/errorHandler';
 
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   handleApiError(err, req, res, err.status || 500);
 });
 
-app.get('/api/v1/health', (req, res) => {
+app.get('/api/v1/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 

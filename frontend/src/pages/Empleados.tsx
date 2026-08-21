@@ -12,7 +12,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Sparkles,
   ArrowRight,
   ReceiptText,
 } from 'lucide-react';
@@ -20,6 +19,7 @@ import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { USER_ROLES } from '../utils/constants';
+import { RoleSelector } from '../features/empleados/components/RoleSelector';
 import './Empleados.css';
 
 interface Empleado {
@@ -285,63 +285,7 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // 9. Cargar datos de demostración
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      const demoStaff = [
-        {
-          nombre: 'Sensei Roberto Silva',
-          cedula: '1719283746',
-          telefono: '0998877665',
-          cargo: 'Head Coach Krav Maga & Táctico',
-          tipo_pago: 'FIJO',
-          salario_base: 850.0,
-        },
-        {
-          nombre: 'Prof. Daniel Ortega',
-          cedula: '0928374651',
-          telefono: '0987766554',
-          cargo: 'Instructor Brazilian Jiu-Jitsu (BJJ)',
-          tipo_pago: 'POR_HORA',
-          salario_base: 18.0,
-        },
-        {
-          nombre: 'Coach Valentina Rossi',
-          cedula: '0102938475',
-          telefono: '0976655443',
-          cargo: 'Entrenadora Kickboxing & Acondicionamiento',
-          tipo_pago: 'FIJO',
-          salario_base: 650.0,
-        },
-      ];
-
-      const existingStaff = await fetchApi('/empleados');
-      const existingCedulas = new Set((existingStaff.data || []).map((e: any) => e.cedula));
-
-      let created = 0;
-      for (const st of demoStaff) {
-        if (!existingCedulas.has(st.cedula)) {
-          await fetchApi('/empleados', {
-            method: 'POST',
-            body: JSON.stringify(st),
-          });
-          created++;
-        }
-      }
-
-      if (created > 0) {
-        showToast(`¡${created} instructores de demostración creados con éxito!`, 'success');
-      } else {
-        showToast('Los instructores de demostración ya se encontraban registrados.', 'info');
-      }
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  
 
   return (
     <div className="empleados-page">
@@ -569,10 +513,7 @@ export const Empleados: React.FC = () => {
                 <Plus size={16} />
                 <span>Registrar Primer Empleado</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Instructores de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )
@@ -617,23 +558,10 @@ export const Empleados: React.FC = () => {
                       )}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem' }}>
-                      <select
-                        className="enterprise-input"
-                        value={u.rol}
-                        onChange={(e) => handleUpdateRole(u.id, e.target.value)}
-                        style={{
-                          width: 'auto',
-                          padding: '0.35rem 0.75rem',
-                          fontSize: '0.825rem',
-                          borderColor: u.rol === 'PENDIENTE' ? 'var(--color-warning)' : 'var(--color-border)',
-                        }}
-                      >
-                        <option value="PENDIENTE">-- Sin Rol (Pendiente) --</option>
-                        <option value={USER_ROLES.ADMIN}>ADMIN (Acceso Total)</option>
-                        <option value={USER_ROLES.GERENTE}>GERENTE (Sede)</option>
-                        <option value={USER_ROLES.RECEPCION}>RECEPCION (POS / Caja)</option>
-                        <option value={USER_ROLES.ENTRENADOR}>ENTRENADOR (Clases)</option>
-                      </select>
+                      <RoleSelector
+                        currentRole={u.rol}
+                        onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
+                      />
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
                       {new Date(u.fecha_creacion).toLocaleString('es-EC')}

@@ -15,16 +15,15 @@ import {
   Building2,
   CheckCircle2,
   Package,
-  Users,
   Printer,
   X,
   ArrowRight,
   MessageCircle,
   Upload,
-  ChevronDown,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
+import { ClientSelector } from '../features/pos/components/ClientSelector';
 import './POS.css';
 
 interface Producto {
@@ -102,28 +101,7 @@ export const POS: React.FC = () => {
   const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Custom Client Dropdown State
-  const [showClientDropdown, setShowClientDropdown] = useState(false);
-  const [clientSearchTerm, setClientSearchTerm] = useState('');
-  const clientDropdownRef = useRef<HTMLDivElement>(null);
-
-  // Click outside para cerrar el dropdown de clientes
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        clientDropdownRef.current &&
-        !clientDropdownRef.current.contains(event.target as Node)
-      ) {
-        setShowClientDropdown(false);
-      }
-    };
-    if (showClientDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showClientDropdown]);
+  // Transfer Receipt Upload State
 
   // Modals
   const [showAbrirCajaModal, setShowAbrirCajaModal] = useState(false);
@@ -280,18 +258,6 @@ export const POS: React.FC = () => {
 
     return items;
   }, [productos, serviciosPlanes, searchTerm, selectedCategory]);
-
-  // Catálogo de Clientes Filtrados para el Dropdown
-  const filteredDropdownClientes = useMemo(() => {
-    if (!clientSearchTerm.trim()) return clientes;
-    const term = clientSearchTerm.toLowerCase().trim();
-    return clientes.filter(
-      (c) =>
-        c.nombre.toLowerCase().includes(term) ||
-        (c.cedula && c.cedula.includes(term)) ||
-        (c.telefono && c.telefono.includes(term))
-    );
-  }, [clientes, clientSearchTerm]);
 
   // 3. Carrito: Agregar / Modificar
   const addToCart = (item: {
@@ -679,117 +645,11 @@ export const POS: React.FC = () => {
           </div>
 
           {/* Selector de Cliente Personalizado */}
-          <div className="custom-client-dropdown-container" ref={clientDropdownRef}>
-            <button
-              type="button"
-              className={`custom-client-trigger ${showClientDropdown ? 'custom-client-trigger--open' : ''}`}
-              onClick={() => setShowClientDropdown(!showClientDropdown)}
-              title="Seleccionar cliente o alumno"
-            >
-              <div className="custom-client-trigger-left">
-                <Users size={18} className="custom-client-trigger-icon" />
-                <div className="custom-client-trigger-details">
-                  <span className="custom-client-trigger-name">
-                    {selectedCliente ? selectedCliente.nombre : 'Consumidor Final'}
-                  </span>
-                  <span className="custom-client-trigger-sub">
-                    {selectedCliente
-                      ? `CI: ${selectedCliente.cedula} ${selectedCliente.telefono ? `· Tel: ${selectedCliente.telefono}` : ''}`
-                      : 'Venta Mostrador (General)'}
-                  </span>
-                </div>
-              </div>
-              <ChevronDown
-                size={16}
-                className={`custom-client-chevron ${showClientDropdown ? 'custom-client-chevron--rotated' : ''}`}
-              />
-            </button>
-
-            {/* Menú Desplegable Personalizado */}
-            {showClientDropdown && (
-              <div className="custom-client-menu">
-                <div className="custom-client-search-wrapper">
-                  <Search size={14} className="custom-client-search-icon" />
-                  <input
-                    type="text"
-                    placeholder="Buscar por nombre - cédula - teléfono..."
-                    value={clientSearchTerm}
-                    onChange={(e) => setClientSearchTerm(e.target.value)}
-                    className="custom-client-search-input"
-                    autoFocus
-                  />
-                  {clientSearchTerm && (
-                    <button
-                      type="button"
-                      className="custom-client-search-clear"
-                      onClick={() => setClientSearchTerm('')}
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="custom-client-options-list">
-                  {/* Opción Consumidor Final */}
-                  <div
-                    className={`custom-client-option ${!selectedCliente ? 'custom-client-option--selected' : ''}`}
-                    onClick={() => {
-                      setSelectedCliente(null);
-                      setShowClientDropdown(false);
-                      setClientSearchTerm('');
-                    }}
-                  >
-                    <div className="custom-client-avatar custom-client-avatar--cf">
-                      CF
-                    </div>
-                    <div className="custom-client-option-info">
-                      <span className="custom-client-option-name">Consumidor Final</span>
-                      <span className="custom-client-option-meta">Venta mostrador sin registro</span>
-                    </div>
-                    {!selectedCliente && (
-                      <CheckCircle2 size={16} className="custom-client-check-icon" />
-                    )}
-                  </div>
-
-                  {/* Lista de Alumnos / Clientes */}
-                  {filteredDropdownClientes.map((c) => {
-                    const isSelected = selectedCliente?.id === c.id;
-                    const initial = c.nombre.trim().charAt(0).toUpperCase();
-                    return (
-                      <div
-                        key={c.id}
-                        className={`custom-client-option ${isSelected ? 'custom-client-option--selected' : ''}`}
-                        onClick={() => {
-                          setSelectedCliente(c);
-                          setShowClientDropdown(false);
-                          setClientSearchTerm('');
-                        }}
-                      >
-                        <div className="custom-client-avatar">
-                          {initial}
-                        </div>
-                        <div className="custom-client-option-info">
-                          <span className="custom-client-option-name">{c.nombre}</span>
-                          <span className="custom-client-option-meta">
-                            CI: {c.cedula} {c.telefono ? `· Tel: ${c.telefono}` : ''}
-                          </span>
-                        </div>
-                        {isSelected && (
-                          <CheckCircle2 size={16} className="custom-client-check-icon" />
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {filteredDropdownClientes.length === 0 && (
-                    <div className="custom-client-empty">
-                      <span>No se encontró ningún alumno con "{clientSearchTerm}"</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          <ClientSelector 
+            clientes={clientes} 
+            selectedCliente={selectedCliente} 
+            onSelectCliente={setSelectedCliente} 
+          />
 
           {/* Lista de Artículos en Carrito */}
           {cart.length > 0 ? (

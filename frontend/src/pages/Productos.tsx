@@ -13,7 +13,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Sparkles,
   ArrowRight,
   Boxes,
   Barcode,
@@ -301,141 +300,7 @@ export const Productos: React.FC = () => {
     }
   };
 
-  // 6. Cargar datos de demostración
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      // 1. Obtener o crear Marca
-      let mId: number;
-      const existingMarcas = await fetchApi('/marcas');
-      const foundMarca = (existingMarcas.data || []).find(
-        (m: any) => m.nombre.toLowerCase() === 'kapap pro gear'
-      );
-      if (foundMarca) {
-        mId = foundMarca.id;
-      } else {
-        const marca = await fetchApi('/marcas', {
-          method: 'POST',
-          body: JSON.stringify({ nombre: 'KAPAP Pro Gear' }),
-        });
-        mId = marca.data.id;
-      }
-
-      // 2. Obtener o crear Proveedor
-      let pId: number;
-      const existingProvs = await fetchApi('/proveedores');
-      const foundProv = (existingProvs.data || []).find(
-        (p: any) =>
-          p.nombre_empresa?.toLowerCase().includes('marcial') ||
-          p.nombre_proveedor?.toLowerCase().includes('carlos')
-      );
-      if (foundProv) {
-        pId = foundProv.id;
-      } else {
-        const prov = await fetchApi('/proveedores', {
-          method: 'POST',
-          body: JSON.stringify({
-            nombre_proveedor: 'Carlos Mendoza',
-            nombre_empresa: 'Marcial Supplies Ecuador',
-            telefono_empresa: '0987654321',
-            correo_empresa: 'contacto@marcialsupplies.com',
-            ubicacion_empresa: 'Quito, Ecuador',
-          }),
-        });
-        pId = prov.data.id;
-      }
-
-      // 3. Obtener productos existentes para no duplicar
-      const existingProds = await fetchApi('/productos');
-      const existingCodigos = new Set(
-        (existingProds.data || []).map((p: any) => p.codigo_barras?.toUpperCase())
-      );
-
-      const items = [
-        {
-          nombre: 'Guantes de Boxeo Pro 14oz (Negro/Naranja)',
-          codigo_barras: 'KAP-BOX-14OZ',
-          precio_compra: 28.0,
-          pvp: 55.0,
-          stock: 15,
-          stock_minimo: 4,
-        },
-        {
-          nombre: 'Vendas de Mano Elásticas 4.5m',
-          codigo_barras: 'KAP-WRAP-45',
-          precio_compra: 4.5,
-          pvp: 12.0,
-          stock: 35,
-          stock_minimo: 8,
-        },
-        {
-          nombre: 'Espinilleras Muay Thai Alta Densidad',
-          codigo_barras: 'KAP-SHIN-PRO',
-          precio_compra: 32.0,
-          pvp: 65.0,
-          stock: 8,
-          stock_minimo: 3,
-        },
-        {
-          nombre: 'Kimono Gi BJJ Ripstop 450 GSM',
-          codigo_barras: 'KAP-GI-BJJ-01',
-          precio_compra: 60.0,
-          pvp: 110.0,
-          stock: 6,
-          stock_minimo: 2,
-        },
-        {
-          nombre: 'Bucal Protector Termomoldeable con Estuche',
-          codigo_barras: 'KAP-MOUTH-01',
-          precio_compra: 3.0,
-          pvp: 9.5,
-          stock: 2, // Low stock on purpose
-          stock_minimo: 5,
-        },
-      ];
-
-      let createdCount = 0;
-      for (const item of items) {
-        if (!existingCodigos.has(item.codigo_barras.toUpperCase())) {
-          const res = await fetchApi('/productos', {
-            method: 'POST',
-            body: JSON.stringify({ ...item, marca_id: mId, proveedor_id: pId }),
-          });
-          createdCount++;
-
-          // Registrar movimiento inicial de Kardex (ENTRADA)
-          if (res.data?.id && item.stock > 0) {
-            try {
-              await fetchApi('/kardex', {
-                method: 'POST',
-                body: JSON.stringify({
-                  producto_id: res.data.id,
-                  tipo: 'ENTRADA',
-                  cantidad: item.stock,
-                  motivo: 'Inventario inicial de apertura / Simulación',
-                }),
-              });
-            } catch (kardexErr) {
-              console.warn('No se pudo registrar kardex inicial:', kardexErr);
-            }
-          }
-        }
-      }
-
-      if (createdCount > 0) {
-        showToast(`¡Se crearon ${createdCount} artículos y movimientos de Kardex con éxito!`, 'success');
-      } else {
-        showToast('Los artículos de demostración ya se encontraban registrados.', 'info');
-      }
-
-      loadData();
-      loadKardexGlobal();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  
 
   return (
     <div className="productos-page">
@@ -703,10 +568,7 @@ export const Productos: React.FC = () => {
                 <Plus size={16} />
                 <span>Registrar Primer Producto</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Inventario de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )

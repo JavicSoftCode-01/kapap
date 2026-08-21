@@ -17,11 +17,24 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 | **ORM / Base de Datos** | **Prisma v7 + SQLite / PostgreSQL** | Modelado de datos con SQLite en desarrollo y compatibilidad para PostgreSQL |
 | **Validación de Esquemas** | **Zod** | Validación estricta y sanitización de payloads en backend |
 | **Seguridad & Tokens** | **JWT (`jsonwebtoken`) + Bcrypt** | Autenticación basada en tokens y hash criptográfico de contraseñas |
-| **Frontend Framework** | **React 18 + TypeScript + Vite** | SPA reactiva con compilación de alto rendimiento |
+| **Frontend Framework** | **React 18 + TypeScript + Vite** | SPA reactiva con compilación de alto rendimiento modularizada |
 | **Gestión de Estado** | **Zustand** | Estado global atómico y ligero para autenticación y sesiones |
 | **Enrutamiento** | **React Router DOM v6** | Enrutamiento protegido con hashes de seguridad (`SEC_ROUTES`) |
 | **Estilos & UI** | **Vanilla CSS + Design Tokens** | Sistema de diseño dark enterprise personalizado, sin Tailwind |
 | **Iconografía** | **Lucide React** | Vectores SVG limpios y consistentes |
+
+---
+
+## 🏗️ 2. Arquitectura de Software Implementada
+
+### Backend N-Tier (Clean Architecture)
+El backend utiliza un patrón de diseño en 3 capas que separa las responsabilidades y mejora la mantenibilidad:
+1. **Capa de Rutas (`routes/`)**: Define los endpoints de la API y mapea los verbos HTTP hacia el controlador correspondiente. No contiene lógica.
+2. **Capa de Controladores (`controllers/`)**: Procesa la petición (`req`), valida los datos de entrada con Zod y llama al servicio adecuado. Formatea la respuesta (`res`).
+3. **Capa de Servicios (`services/`)**: Centraliza todas las reglas y la **lógica de negocio**, interactuando directamente con la base de datos (Prisma). Esto permite reutilizar lógica sin depender de HTTP.
+
+### Frontend con Single Responsibility Principle (SRP)
+Los componentes complejos (como el Punto de Venta `POS.tsx`) están separados en subcomponentes funcionales más pequeños (ej. `ClientSelector.tsx`) para aislar la lógica de estado y mejorar la mantenibilidad del árbol de renderizado de React.
 
 ---
 
@@ -64,19 +77,29 @@ kapap/
 │   │   ├── index.ts                 # Punto de entrada del servidor Express
 │   │   ├── db.ts                    # Instancia única de PrismaClient
 │   │   ├── controllers/
-│   │   │   └── auth.controller.ts   # Registro (rol PENDIENTE), login y validaciones Zod
+│   │   │   ├── auth.controller.ts   # Validaciones Zod y parseo de peticiones
+│   │   │   ├── clientes.controller.ts
+│   │   │   ├── productos.controller.ts
+│   │   │   ├── ventas.controller.ts
+│   │   │   └── cajas.controller.ts
+│   │   ├── services/
+│   │   │   ├── auth.service.ts      # Lógica de negocio, hashing y JWT
+│   │   │   ├── clientes.service.ts  # Reglas de membresías y clientes
+│   │   │   ├── productos.service.ts # Lógica de inventario
+│   │   │   ├── ventas.service.ts    # Transacciones y control de stock
+│   │   │   └── cajas.service.ts     # Arqueos y validación de turnos
 │   │   ├── middlewares/
 │   │   │   └── auth.middleware.ts   # Validación de JWT y control de roles
 │   │   ├── routes/
-│   │   │   ├── auth.routes.ts       # Rutas de autenticación
-│   │   │   ├── clientes.routes.ts   # CRUD de alumnos/clientes
-│   │   │   ├── productos.routes.ts  # Catálogo de productos
-│   │   │   ├── kardex.routes.ts     # Movimientos de inventario
-│   │   │   ├── servicios.routes.ts  # Planes y membresías
-│   │   │   ├── cajas.routes.ts      # Apertura y cierre de caja
-│   │   │   ├── ventas.routes.ts     # Procesamiento de ventas POS
-│   │   │   ├── empleados.routes.ts  # Ficha de personal y asignación de roles
-│   │   │   └── nomina.routes.ts     # Cálculo y pago de nóminas
+│   │   │   ├── auth.routes.ts       # Enrutamiento hacia controllers
+│   │   │   ├── clientes.routes.ts
+│   │   │   ├── productos.routes.ts
+│   │   │   ├── kardex.routes.ts
+│   │   │   ├── servicios.routes.ts
+│   │   │   ├── cajas.routes.ts
+│   │   │   ├── ventas.routes.ts
+│   │   │   ├── empleados.routes.ts
+│   │   │   └── nomina.routes.ts
 │   │   └── utils/
 │   │       └── crudFactory.ts       # Fábrica genérica para operaciones CRUD
 │   └── tsconfig.json
@@ -106,7 +129,7 @@ kapap/
 │   │   ├── pages/
 │   │   │   ├── Login.tsx            # Página de autenticación
 │   │   │   ├── Dashboard.tsx        # Panel con KPIs en tiempo real
-│   │   │   ├── POS.tsx              # Facturación y venta rápida
+│   │   │   ├── POS.tsx              # Facturación y venta rápida (Refactorizado con SRP)
 │   │   │   ├── Productos.tsx        # Gestión de inventario
 │   │   │   ├── Servicios.tsx        # Membresías y horarios
 │   │   │   └── Empleados.tsx        # Control de personal, usuarios y nómina

@@ -11,7 +11,6 @@ import {
   Edit2,
   Search,
   X,
-  Sparkles,
   ArrowRight,
   Flame,
   Swords,
@@ -221,80 +220,6 @@ export const Servicios: React.FC = () => {
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
-    }
-  };
-
-  // 7. Generar Disciplinas de Demostración si la BD está vacía
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      // 1. Krav Maga Táctico
-      const s1 = await fetchApi('/servicios', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre: 'Krav Maga Táctico',
-          descripcion: 'Defensa personal israelí para situaciones reales y combate urbano.',
-        }),
-      });
-      if (s1.data?.id) {
-        await fetchApi(`/servicios/${s1.data.id}/planes`, {
-          method: 'POST',
-          body: JSON.stringify({ tipo_plan: 'MENSUAL', precio: 50.0, matricula: 20.0 }),
-        });
-        await fetchApi(`/servicios/${s1.data.id}/planes`, {
-          method: 'POST',
-          body: JSON.stringify({ tipo_plan: 'TRIMESTRAL', precio: 135.0, matricula: 0.0 }),
-        });
-        await fetchApi(`/servicios/${s1.data.id}/horarios`, {
-          method: 'POST',
-          body: JSON.stringify({ dias: 'Lunes, Miércoles, Viernes', hora_inicio: '18:00', hora_fin: '19:30', cupo_maximo: 25 }),
-        });
-      }
-
-      // 2. Brazilian Jiu-Jitsu (BJJ)
-      const s2 = await fetchApi('/servicios', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre: 'Brazilian Jiu-Jitsu (BJJ)',
-          descripcion: 'Lucha en suelo, sumisiones, palancas y control posicional.',
-        }),
-      });
-      if (s2.data?.id) {
-        await fetchApi(`/servicios/${s2.data.id}/planes`, {
-          method: 'POST',
-          body: JSON.stringify({ tipo_plan: 'MENSUAL', precio: 55.0, matricula: 20.0 }),
-        });
-        await fetchApi(`/servicios/${s2.data.id}/horarios`, {
-          method: 'POST',
-          body: JSON.stringify({ dias: 'Martes, Jueves, Sábado', hora_inicio: '19:00', hora_fin: '20:30', cupo_maximo: 20 }),
-        });
-      }
-
-      // 3. Kickboxing / Muay Thai
-      const s3 = await fetchApi('/servicios', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre: 'Kickboxing & Muay Thai',
-          descripcion: 'Golpeo de pie, combinaciones de puños, patadas, rodillas y codos.',
-        }),
-      });
-      if (s3.data?.id) {
-        await fetchApi(`/servicios/${s3.data.id}/planes`, {
-          method: 'POST',
-          body: JSON.stringify({ tipo_plan: 'MENSUAL', precio: 45.0, matricula: 15.0 }),
-        });
-        await fetchApi(`/servicios/${s3.data.id}/horarios`, {
-          method: 'POST',
-          body: JSON.stringify({ dias: 'Lunes a Viernes', hora_inicio: '07:00', hora_fin: '08:15', cupo_maximo: 30 }),
-        });
-      }
-
-      showToast('¡Disciplinas de ejemplo creadas con éxito!', 'success');
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -553,10 +478,7 @@ export const Servicios: React.FC = () => {
                 <Plus size={16} />
                 <span>Crear Primera Disciplina</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Disciplinas de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )

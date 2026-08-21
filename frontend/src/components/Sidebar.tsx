@@ -18,7 +18,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: '/proveedores', label: 'Proveedores',  icon: '🚚' },
   { path: '/marcas',      label: 'Marcas',       icon: '🏷️' },
   { path: '/pos',         label: 'POS / Caja',   icon: '🧾' },
-  { path: '/empleados',   label: 'Empleados',    icon: '👔', roles: ['ADMIN', 'GERENTE'] },
+  { path: '/empleados',   label: 'Empleados',    icon: '👔', roles: ['ADMIN'] },
 ];
 
 export const Sidebar: React.FC = () => {

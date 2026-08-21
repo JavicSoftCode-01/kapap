@@ -97,7 +97,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'RR.HH. & Nómina',
         desc: 'Staff, horas trabajadas y pagos',
         icon: UserCheck,
-        roles: ['ADMIN', 'GERENTE'],
+        roles: ['ADMIN'],
       },
     ],
   },

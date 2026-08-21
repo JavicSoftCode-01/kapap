@@ -14,7 +14,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Sparkles,
   ArrowRight,
   Package,
   LayoutGrid,
@@ -157,63 +156,7 @@ export const Proveedores: React.FC = () => {
     setUbicacion('');
   };
 
-  // 5. Cargar datos de demostración
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      const items = [
-        {
-          nombre_empresa: 'Distribuidora Marcial S.A.',
-          nombre_proveedor: 'Carlos Mendoza (Asesor Comercial)',
-          ruc_cedula: '1792345678001',
-          telefono_empresa: '0987654321',
-          correo_empresa: 'ventas@marcialsupplies.com',
-          ubicacion_empresa: 'Av. Juan Tanca Marengo Km 4.5, Guayaquil',
-        },
-        {
-          nombre_empresa: 'Equipamiento Táctico Latam',
-          nombre_proveedor: 'Ing. Rodrigo Paz',
-          ruc_cedula: '0993456789001',
-          telefono_empresa: '0991122334',
-          correo_empresa: 'contacto@tacticolatam.ec',
-          ubicacion_empresa: 'Sector Norte Industrial, Quito',
-        },
-        {
-          nombre_empresa: 'Tatamis & Suelos Pro Ecuador',
-          nombre_proveedor: 'Gabriela Morales',
-          ruc_cedula: '0104567890001',
-          telefono_empresa: '0978901234',
-          correo_empresa: 'pedidos@tatamispro.com',
-          ubicacion_empresa: 'Parque Industrial, Cuenca',
-        },
-      ];
-
-      const existing = await fetchApi('/proveedores');
-      const existingRucs = new Set((existing.data || []).map((p: any) => p.ruc_cedula));
-
-      let created = 0;
-      for (const item of items) {
-        if (!existingRucs.has(item.ruc_cedula)) {
-          await fetchApi('/proveedores', {
-            method: 'POST',
-            body: JSON.stringify(item),
-          });
-          created++;
-        }
-      }
-
-      if (created > 0) {
-        showToast(`¡${created} proveedores de demostración creados con éxito!`, 'success');
-      } else {
-        showToast('Los proveedores de demostración ya se encontraban creados.', 'info');
-      }
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  
 
   return (
     <div className="proveedores-page">
@@ -409,10 +352,7 @@ export const Proveedores: React.FC = () => {
                 <Plus size={16} />
                 <span>Registrar Primer Proveedor</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Proveedores de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )

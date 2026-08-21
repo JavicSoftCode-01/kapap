@@ -33,6 +33,15 @@ const PublicOnlyRouteGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   return <>{children}</>;
 };
 
+// Capa de Seguridad 3: Guard para Rutas por Rol
+const RoleRouteGuard: React.FC<{ allowedRoles: string[], children: React.ReactNode }> = ({ allowedRoles, children }) => {
+  const { user } = useAuthStore();
+  if (!user || !allowedRoles.includes(user.rol)) {
+    return <Navigate to={SEC_ROUTES.DASHBOARD} replace />;
+  }
+  return <>{children}</>;
+};
+
 import { NavigationTracker } from './components/NavigationTracker';
 
 const App: React.FC = () => {
@@ -78,7 +87,14 @@ const App: React.FC = () => {
             <Route path={SEC_ROUTES.PRODUCTOS} element={<Productos />} />
             <Route path={SEC_ROUTES.PROVEEDORES} element={<Proveedores />} />
             <Route path={SEC_ROUTES.MARCAS} element={<Marcas />} />
-            <Route path={SEC_ROUTES.EMPLEADOS} element={<Empleados />} />
+            <Route 
+              path={SEC_ROUTES.EMPLEADOS} 
+              element={
+                <RoleRouteGuard allowedRoles={['ADMIN']}>
+                  <Empleados />
+                </RoleRouteGuard>
+              } 
+            />
           </Route>
 
           {/* Aliases de redirección a rutas seguras */}

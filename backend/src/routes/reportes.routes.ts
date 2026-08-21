@@ -7,7 +7,7 @@ const router = Router();
 router.use(authenticate);
 
 // Resumen del dashboard gerencial
-router.get('/resumen', async (req, res) => {
+router.get('/resumen', async (_req, res) => {
   try {
     const hoy = new Date();
     const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
@@ -72,7 +72,7 @@ router.get('/resumen', async (req, res) => {
 });
 
 // Ventas agrupadas por día (últimos 30 días)
-router.get('/ventas-recientes', async (req, res) => {
+router.get('/ventas-recientes', async (_req, res) => {
   try {
     const hace30dias = new Date();
     hace30dias.setDate(hace30dias.getDate() - 30);

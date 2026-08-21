@@ -10,7 +10,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
@@ -231,88 +230,7 @@ export const Clientes: React.FC = () => {
     }
   };
 
-  // 6. Cargar datos de demostración
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      // 1. Asegurarnos de que existan servicios
-      let servList = servicios;
-      if (servList.length === 0) {
-        const s = await fetchApi('/servicios', {
-          method: 'POST',
-          body: JSON.stringify({
-            nombre: 'Krav Maga Táctico',
-            descripcion: 'Sistema de defensa personal israelí.',
-          }),
-        });
-        if (s.data?.id) {
-          await fetchApi(`/servicios/${s.data.id}/planes`, {
-            method: 'POST',
-            body: JSON.stringify({ tipo_plan: 'MENSUAL', precio: 50.0, matricula: 20.0 }),
-          });
-          await fetchApi(`/servicios/${s.data.id}/horarios`, {
-            method: 'POST',
-            body: JSON.stringify({ dias: 'Lunes a Viernes', hora_inicio: '18:00', hora_fin: '19:30', cupo_maximo: 25 }),
-          });
-        }
-        const updatedServ = await fetchApi('/servicios');
-        servList = updatedServ.data || [];
-      }
-
-      const planDemoId = servList[0]?.planes?.[0]?.id;
-      const horarioDemoId = servList[0]?.horarios?.[0]?.id;
-
-      // 2. Crear alumnos
-      const demoAlumnos = [
-        { nombre: 'Eduardo Javier Quinteros Pacheco', cedula: '0940126212', telefono: '0995336523' },
-        { nombre: 'Mateo Alejandro Vera', cedula: '0928345612', telefono: '0981122334' },
-        { nombre: 'Valeria Nicole Morales', cedula: '1729485721', telefono: '0994455667' },
-        { nombre: 'Esteban Javier Romero', cedula: '0103948572', telefono: '0978899001' },
-        { nombre: 'Camila Sofía Benítez', cedula: '0912837465', telefono: '0961234567' },
-      ];
-
-      const existingClientes = await fetchApi('/clientes');
-      const existingCedulas = new Set((existingClientes.data || []).map((cl: any) => cl.cedula));
-
-      let created = 0;
-      for (let i = 0; i < demoAlumnos.length; i++) {
-        if (!existingCedulas.has(demoAlumnos[i].cedula)) {
-          const c = await fetchApi('/clientes', {
-            method: 'POST',
-            body: JSON.stringify(demoAlumnos[i]),
-          });
-          created++;
-
-          // Asignar membresía activa a los 3 primeros
-          if (i < 3 && c.data?.id && planDemoId) {
-            try {
-              await fetchApi(`/clientes/${c.data.id}/membresias`, {
-                method: 'POST',
-                body: JSON.stringify({
-                  plan_id: planDemoId,
-                  horario_id: horarioDemoId || null,
-                  meses_duracion: 1,
-                }),
-              });
-            } catch (mErr) {
-              console.warn('Error asignando membresía inicial:', mErr);
-            }
-          }
-        }
-      }
-
-      if (created > 0) {
-        showToast(`¡${created} alumnos y membresías de demostración creados con éxito!`, 'success');
-      } else {
-        showToast('Los alumnos de demostración ya se encontraban registrados.', 'info');
-      }
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  
 
   return (
     <div className="clientes-page">
@@ -558,10 +476,7 @@ export const Clientes: React.FC = () => {
                 <Plus size={16} />
                 <span>Registrar Primer Alumno</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Alumnos de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )

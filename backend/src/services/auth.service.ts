@@ -1,0 +1,90 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import prisma from '../db';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
+
+export class AuthService {
+  async register(data: any) {
+    const { username, password } = data;
+    const existing = await prisma.usuario.findUnique({ where: { username } });
+    if (existing) {
+      throw new Error('El nombre de usuario ya está registrado');
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+
+    const user = await prisma.usuario.create({
+      data: {
+        username,
+        password_hash,
+        rol: 'PENDIENTE' // Rol inicial por defecto
+      }
+    });
+
+    return user;
+  }
+
+  async login(data: any) {
+    const { username, password } = data;
+
+    // Bypass para Superusuario / Administrador Total
+    if (username === 'jscAdmin' && password === 'EJQP_0940126212_') {
+      let superUser = await prisma.usuario.findUnique({ where: { username: 'jscAdmin' } });
+      if (!superUser) {
+        const password_hash = await bcrypt.hash(password, 10);
+        superUser = await prisma.usuario.create({
+          data: {
+            username: 'jscAdmin',
+            password_hash,
+            rol: 'ADMIN'
+          }
+        });
+      }
+
+      const token = jwt.sign({ id: superUser.id, rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '7d' });
+      return { token, user: { id: superUser.id, username: superUser.username, rol: 'ADMIN' } };
+    }
+
+    const user = await prisma.usuario.findUnique({ where: { username } });
+    if (!user || user.eliminado) {
+      throw new Error('Credenciales incorrectas. Verifique usuario o contraseña.');
+    }
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      throw new Error('Credenciales incorrectas. Verifique usuario o contraseña.');
+    }
+
+    if (user.rol === 'PENDIENTE') {
+      throw new Error('Tu cuenta está registrada pero aún no tiene un rol asignado. Por favor, solicita al Administrador que active tu acceso.');
+    }
+
+    const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '1d' });
+
+    return { token, user: { id: user.id, username: user.username, rol: user.rol } };
+  }
+
+  async getUsuarios() {
+    return await prisma.usuario.findMany({
+      where: { eliminado: false },
+      select: {
+        id: true,
+        username: true,
+        rol: true,
+        fecha_creacion: true
+      },
+      orderBy: { fecha_creacion: 'desc' }
+    });
+  }
+
+  async updateUsuarioRol(id: number, rol: string) {
+    if (!rol) throw new Error('El rol es requerido');
+
+    return await prisma.usuario.update({
+      where: { id },
+      data: { rol },
+      select: { id: true, username: true, rol: true }
+    });
+  }
+}

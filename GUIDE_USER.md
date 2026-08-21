@@ -2,6 +2,8 @@
 
 Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este documento explica paso a paso cómo funciona el sistema, desde el registro inicial de una persona hasta la administración completa de los módulos diarios.
 
+> **Última Actualización:** Arquitectura Escalable N-Tier (v1.0.0-dev)
+
 ---
 
 ## 📋 Índice del Manual

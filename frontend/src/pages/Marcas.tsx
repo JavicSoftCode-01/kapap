@@ -9,7 +9,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Sparkles,
   ArrowRight,
   LayoutGrid,
   ListOrdered,
@@ -125,45 +124,7 @@ export const Marcas: React.FC = () => {
     }
   };
 
-  // 5. Cargar datos de demostración
-  const handleSeedDemoData = async () => {
-    setIsLoading(true);
-    try {
-      const demoMarcas = [
-        'KAPAP Pro Gear',
-        'Venum Fightwear',
-        'Hayabusa Tactical',
-        'Everlast Pro Combat',
-        'Kingz Kimonos BJJ',
-        'Fairtex Muay Thai',
-      ];
-
-      const existing = await fetchApi('/marcas');
-      const existingNames = new Set((existing.data || []).map((m: any) => m.nombre.toLowerCase()));
-
-      let created = 0;
-      for (const m of demoMarcas) {
-        if (!existingNames.has(m.toLowerCase())) {
-          await fetchApi('/marcas', {
-            method: 'POST',
-            body: JSON.stringify({ nombre: m }),
-          });
-          created++;
-        }
-      }
-
-      if (created > 0) {
-        showToast(`¡${created} marcas de demostración creadas con éxito!`, 'success');
-      } else {
-        showToast('Las marcas de demostración ya se encontraban creadas.', 'info');
-      }
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  
 
   return (
     <div className="marcas-page">
@@ -331,10 +292,7 @@ export const Marcas: React.FC = () => {
                 <Plus size={16} />
                 <span>Registrar Primera Marca</span>
               </Button>
-              <Button variant="secondary" onClick={handleSeedDemoData}>
-                <Sparkles size={16} />
-                <span>Cargar Marcas de Demostración</span>
-              </Button>
+              
             </div>
           </div>
         )
