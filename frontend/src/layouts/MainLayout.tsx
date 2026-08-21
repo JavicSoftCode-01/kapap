@@ -119,54 +119,31 @@ import { useAuthStore } from '../store/authStore';
 export const MainLayout: React.FC = () => {
   const location = useLocation();
   const { user } = useAuthStore();
-  const [collapsed, setCollapsed] = useState(false);
-
   const currentRouteMeta = ROUTE_TITLES[location.pathname] || {
     title: 'KAPAP',
     subtitle: 'Sistema de Gestión y Punto de Venta',
   };
 
   return (
-    <div className={`main-layout ${collapsed ? 'main-layout--collapsed' : ''}`}>
+    <div className="main-layout">
       {/* Sidebar Lateral */}
-      <aside className={`main-sidebar ${collapsed ? 'main-sidebar--collapsed' : ''}`}>
+      <aside className="main-sidebar">
         {/* Brand Header */}
         <div className="sidebar-brand-header">
-          {!collapsed ? (
-            <div className="sidebar-brand-title">
-              <div className="sidebar-brand-logo-icon">
-                <img
-                  src="/favicon.svg"
-                  alt="Kapap"
-                  width={40}
-                  height={40}
-                />
-              </div>
-              <div className="sidebar-brand-text">
-                <span className="sidebar-brand-name">KAPAP</span>
-                <span className="sidebar-brand-badge">POS & ACADEMY</span>
-              </div>
+          <div className="sidebar-brand-title">
+            <div className="sidebar-brand-logo-icon">
+              <img
+                src="/favicon.svg"
+                alt="Kapap"
+                width={40}
+                height={40}
+              />
             </div>
-          ) : (
-            <div className="sidebar-brand-mini">
-              <div className="sidebar-brand-logo-icon">
-                <img
-                  src="/favicon.svg"
-                  alt="Kapap"
-                  width={40}
-                  height={40}
-                />
-              </div>
+            <div className="sidebar-brand-text">
+              <span className="sidebar-brand-name">KAPAP</span>
+              <span className="sidebar-brand-badge">POS & ACADEMY</span>
             </div>
-          )}
-          <button
-            type="button"
-            className="sidebar-toggle-btn"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
-          >
-            {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
-          </button>
+          </div>
         </div>
 
         {/* Navegación Principal Categorizada */}
@@ -180,14 +157,15 @@ export const MainLayout: React.FC = () => {
 
             return (
               <div key={gIdx} className="sidebar-nav-group">
-                {group.category && !collapsed && (
+                {group.category && (
                   <div className="sidebar-nav-category-header">
-                    <span className="sidebar-nav-category-title">{group.category}</span>
+                    <span 
+                      className="sidebar-nav-category-title" 
+                      data-abbr={group.category.substring(0, 4)} 
+                      data-full={group.category}
+                    ></span>
                     <div className="sidebar-nav-category-line" />
                   </div>
-                )}
-                {group.category && collapsed && (
-                  <div className="sidebar-nav-category-divider-collapsed" />
                 )}
                 <div className="sidebar-nav-group-items">
                   {visibleItems.map((item) => {
@@ -199,15 +177,13 @@ export const MainLayout: React.FC = () => {
                         className={({ isActive }) =>
                           `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
                         }
-                        title={collapsed ? `${item.label} — ${item.desc}` : undefined}
+                        title={`${item.label} — ${item.desc}`}
                       >
                         <Icon size={20} className="sidebar-nav-icon" />
-                        {!collapsed && (
-                          <div className="sidebar-nav-text-container">
-                            <span className="sidebar-nav-label">{item.label}</span>
-                            <span className="sidebar-nav-desc">{item.desc}</span>
-                          </div>
-                        )}
+                        <div className="sidebar-nav-text-container">
+                          <span className="sidebar-nav-label">{item.label}</span>
+                          <span className="sidebar-nav-desc">{item.desc}</span>
+                        </div>
                       </NavLink>
                     );
                   })}
