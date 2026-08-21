@@ -14,6 +14,7 @@ model Usuario {
   username            String   @unique
   password_hash       String
   rol                 String
+  telefono            String?
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt

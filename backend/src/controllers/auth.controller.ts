@@ -87,6 +87,28 @@ export const updateUsuarioRol = async (req: AuthRequest, res: Response) => {
   }
 };
 
+export const updateUsuario = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { username, telefono } = req.body;
+
+    const updated = await authService.updateUsuario(Number(id), { username, telefono });
+    res.json({ data: updated });
+  } catch (err: any) {
+    handleApiError(err, req, res, 400);
+  }
+};
+
+export const deleteUsuario = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    await authService.deleteUsuario(Number(id));
+    res.json({ message: 'Usuario eliminado correctamente' });
+  } catch (err: any) {
+    handleApiError(err, req, res, 400);
+  }
+};
+
 export const getMe = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user?.id && req.user?.id !== 0) {

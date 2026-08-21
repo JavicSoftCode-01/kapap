@@ -72,9 +72,57 @@ export class AuthService {
         id: true,
         username: true,
         rol: true,
+        telefono: true,
         fecha_creacion: true
       },
       orderBy: { fecha_creacion: 'desc' }
+    });
+  }
+
+  async updateUsuario(id: number, data: { username?: string; telefono?: string }) {
+    const targetUser = await prisma.usuario.findUnique({ where: { id } });
+    if (!targetUser) {
+      throw new Error('Usuario no encontrado');
+    }
+
+    const updateData: { username?: string; telefono?: string | null } = {};
+
+    if (data.username && data.username !== targetUser.username) {
+      if (targetUser.username === 'jscAdmin') {
+        throw new Error('El usuario del Administrador Principal (@jscAdmin) no puede ser modificado.');
+      }
+      const existing = await prisma.usuario.findUnique({ where: { username: data.username } });
+      if (existing) {
+        throw new Error('El nombre de usuario ya está registrado por otra cuenta');
+      }
+      updateData.username = data.username;
+    }
+
+    if (data.telefono !== undefined) {
+      updateData.telefono = data.telefono.trim() || null;
+    }
+
+    return await prisma.usuario.update({
+      where: { id },
+      data: updateData,
+      select: { id: true, username: true, rol: true, telefono: true }
+    });
+  }
+
+  async deleteUsuario(id: number) {
+    const targetUser = await prisma.usuario.findUnique({ where: { id } });
+    if (!targetUser) {
+      throw new Error('Usuario no encontrado');
+    }
+
+    if (targetUser.username === 'jscAdmin') {
+      throw new Error('El Administrador Principal (@jscAdmin) está protegido y no puede ser eliminado.');
+    }
+
+    return await prisma.usuario.update({
+      where: { id },
+      data: { eliminado: true },
+      select: { id: true, username: true }
     });
   }
 
@@ -94,7 +142,7 @@ export class AuthService {
     return await prisma.usuario.update({
       where: { id },
       data: { rol },
-      select: { id: true, username: true, rol: true }
+      select: { id: true, username: true, rol: true, telefono: true }
     });
   }
 

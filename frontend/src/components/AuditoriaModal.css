@@ -172,14 +172,17 @@
 
 .modulo-pill-btn {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--color-text-muted);
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.35rem 0.75rem;
   border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out),
+              border-color var(--duration-fast) var(--ease-out);
 }
 
 .modulo-pill-btn:hover {
@@ -189,7 +192,7 @@
 .modulo-pill-btn--active {
   background: var(--color-primary-subtle);
   color: var(--color-primary);
-  border: 1px solid rgba(255, 107, 0, 0.3);
+  border-color: rgba(255, 107, 0, 0.3);
 }
 
 /* Event List */

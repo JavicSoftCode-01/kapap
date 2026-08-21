@@ -14,6 +14,8 @@ import {
   X,
   ArrowRight,
   ReceiptText,
+  Phone,
+  AlertTriangle,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -41,6 +43,7 @@ interface UsuarioSistema {
   id: number;
   username: string;
   rol: string;
+  telefono?: string | null;
   fecha_creacion: string;
 }
 
@@ -101,6 +104,16 @@ export const Empleados: React.FC = () => {
   const [pagoPeriodo, setPagoPeriodo] = useState('2026-08');
   const [pagoBonos, setPagoBonos] = useState('0.00');
   const [pagoDeducciones, setPagoDeducciones] = useState('0.00');
+
+  // Modal 4: Editar Usuario (Alias & Teléfono)
+  const [showUserModal, setShowUserModal] = useState(false);
+  const [editingUser, setEditingUser] = useState<UsuarioSistema | null>(null);
+  const [userUsername, setUserUsername] = useState('');
+  const [userTelefono, setUserTelefono] = useState('');
+
+  // Modal 5: Confirmar Eliminación Lógica de Usuario
+  const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -279,6 +292,23 @@ export const Empleados: React.FC = () => {
     try {
       const isSelf = currentUser && currentUser.id === userId;
 
+      // Optimistic logout for self-revocation (PENDIENTE)
+      if (isSelf && newRole === 'PENDIENTE') {
+        logout();
+        localStorage.setItem(
+          'auth_flash_message',
+          'Tu acceso ha sido revocado. Tu cuenta ha quedado en estado pendiente de aprobación.'
+        );
+        navigate(SEC_ROUTES.LOGIN, { replace: true });
+        
+        // Fire and forget backend update to avoid UI lag
+        fetchApi(`/auth/usuarios/${userId}/rol`, {
+          method: 'PATCH',
+          body: JSON.stringify({ rol: newRole }),
+        }).catch(() => {});
+        return;
+      }
+
       const res = await fetchApi<{ data: { id: number; username: string; rol: string }; token?: string }>(
         `/auth/usuarios/${userId}/rol`,
         {
@@ -289,24 +319,16 @@ export const Empleados: React.FC = () => {
 
       // Si el usuario actual se modificó a sí mismo:
       if (isSelf) {
-        if (newRole === 'PENDIENTE') {
-          logout();
-          localStorage.setItem(
-            'auth_flash_message',
-            'Tu acceso ha sido revocado. Tu cuenta ha quedado en estado pendiente de aprobación.'
-          );
-          navigate(SEC_ROUTES.LOGIN, { replace: true });
-          return;
-        }
-
         // Actualizar datos del usuario actual y token en el store inmediatamente
         syncUser({ ...currentUser, rol: newRole }, res.token);
-        showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
-
+        
         // Si ya no es ADMIN y está en una ruta que requiere ADMIN (como RRHH), redirigir al Dashboard
         if (newRole !== 'ADMIN') {
+          showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
           navigate(SEC_ROUTES.DASHBOARD, { replace: true });
           return;
+        } else {
+          showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
         }
       } else {
         showToast('Rol de usuario actualizado correctamente', 'success');
@@ -315,6 +337,63 @@ export const Empleados: React.FC = () => {
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al actualizar rol', 'error');
+    }
+  };
+
+  // 9. Guardar Edición de Usuario (Alias y Teléfono)
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+
+    try {
+      let finalPhone = userTelefono.trim().replace(/[^\d+]/g, '');
+      if (finalPhone) {
+        if (!finalPhone.startsWith('+593')) {
+          if (finalPhone.startsWith('593')) {
+            finalPhone = `+${finalPhone}`;
+          } else {
+            if (finalPhone.startsWith('0')) {
+              finalPhone = finalPhone.substring(1);
+            }
+            finalPhone = `+593${finalPhone}`;
+          }
+        }
+      }
+
+      await fetchApi(`/auth/usuarios/${editingUser.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          username: userUsername.trim(),
+          telefono: finalPhone || undefined,
+        }),
+      });
+
+      showToast('Datos de usuario actualizados correctamente', 'success');
+
+      if (currentUser && currentUser.id === editingUser.id) {
+        syncUser({ ...currentUser, username: userUsername.trim() });
+      }
+
+      setShowUserModal(false);
+      setEditingUser(null);
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Error al actualizar usuario', 'error');
+    }
+  };
+
+  // 10. Confirmar Eliminación Lógica de Usuario
+  const handleConfirmDeleteUser = async () => {
+    if (!userToDelete) return;
+
+    try {
+      await fetchApi(`/auth/usuarios/${userToDelete.id}`, { method: 'DELETE' });
+      showToast(`Usuario @${userToDelete.username} eliminado correctamente`, 'success');
+      setShowDeleteUserModal(false);
+      setUserToDelete(null);
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Error al eliminar usuario', 'error');
     }
   };
 
@@ -421,7 +500,7 @@ export const Empleados: React.FC = () => {
       {activeTab === 'staff' ? (
         /* Pestaña 1: Instructores & Staff */
         filteredStaff.length > 0 ? (
-          <div className="empleados-cards-grid">
+          <div className="empleados-cards-grid animate-fade-in">
             {filteredStaff.map((e) => {
               const initials = e.nombre
                 .split(' ')
@@ -556,7 +635,7 @@ export const Empleados: React.FC = () => {
         )
       ) : activeTab === 'roles' ? (
         /* Pestaña 2: Roles de Usuario */
-        <div className="kardex-table-card">
+        <div className="kardex-table-card animate-fade-in">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Shield size={20} style={{ color: 'var(--color-primary)' }} />
@@ -572,9 +651,11 @@ export const Empleados: React.FC = () => {
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Usuario / Alias</th>
+                  <th style={{ padding: '0.75rem 0.5rem' }}>Teléfono</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Estado de Acceso</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Rol Asignado (Permisos)</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Fecha de Registro</th>
+                  <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -582,6 +663,29 @@ export const Empleados: React.FC = () => {
                   <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
                     <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
                       @{u.username}
+                    </td>
+                    <td style={{ padding: '0.75rem 0.5rem', fontFamily: 'var(--font-mono)' }}>
+                      {u.telefono ? (
+                        <a
+                          href={`https://wa.me/${u.telefono.replace('+', '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            color: '#38BDF8',
+                            textDecoration: 'none',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                          }}
+                          title="Contactar vía WhatsApp"
+                        >
+                          <Phone size={13} />
+                          <span>{u.telefono}</span>
+                        </a>
+                      ) : (
+                        <span style={{ color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>---</span>
+                      )}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem' }}>
                       {u.rol === 'PENDIENTE' ? (
@@ -605,6 +709,38 @@ export const Empleados: React.FC = () => {
                     <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
                       {new Date(u.fecha_creacion).toLocaleString('es-EC')}
                     </td>
+                    <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                        <button
+                          className="btn-card-action"
+                          onClick={() => {
+                            setEditingUser(u);
+                            setUserUsername(u.username);
+                            let rawPhone = u.telefono || '';
+                            if (rawPhone.startsWith('+593')) {
+                              rawPhone = rawPhone.substring(4);
+                            }
+                            setUserTelefono(rawPhone);
+                            setShowUserModal(true);
+                          }}
+                          title="Editar usuario y teléfono"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        {u.username !== 'jscAdmin' && (
+                          <button
+                            className="btn-card-action btn-card-action--delete"
+                            onClick={() => {
+                              setUserToDelete(u);
+                              setShowDeleteUserModal(true);
+                            }}
+                            title="Eliminar cuenta de usuario"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -613,7 +749,7 @@ export const Empleados: React.FC = () => {
         </div>
       ) : (
         /* Pestaña 3: Nómina & Liquidaciones */
-        <div className="kardex-table-card">
+        <div className="kardex-table-card animate-fade-in">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
             <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Historial de Liquidaciones de Nómina</h3>
             <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
@@ -965,6 +1101,153 @@ export const Empleados: React.FC = () => {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Editar Usuario (Alias & Teléfono) */}
+      {showUserModal && editingUser && (
+        <div className="pos-modal-overlay">
+          <div className="pos-modal-card animate-scale-in" style={{ maxWidth: '440px' }}>
+            <div className="pos-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <KeyRound size={20} style={{ color: 'var(--color-primary)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Editar Cuenta de Usuario</h3>
+              </div>
+              <button className="btn-modal-close" onClick={() => setShowUserModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveUser}>
+              <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de Usuario (Alias):</label>
+                  <input
+                    type="text"
+                    className="enterprise-input"
+                    value={userUsername}
+                    onChange={(e) => setUserUsername(e.target.value)}
+                    disabled={editingUser.username === 'jscAdmin'}
+                    required
+                  />
+                  {editingUser.username === 'jscAdmin' && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-warning)' }}>
+                      🔒 El nombre del Administrador Principal no se puede cambiar.
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Teléfono de Contacto (WhatsApp):</label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      background: 'var(--color-bg-main)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-xl)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'var(--color-primary-subtle)',
+                        color: 'var(--color-primary)',
+                        borderRight: '1px solid var(--color-border)',
+                        padding: '0.6rem 0.85rem',
+                        fontWeight: 800,
+                        fontSize: '0.85rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        userSelect: 'none',
+                      }}
+                    >
+                      <Phone size={14} />
+                      <span>+593</span>
+                    </div>
+                    <input
+                      type="text"
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        outline: 'none',
+                        padding: '0.6rem 0.85rem',
+                        fontSize: '0.875rem',
+                        color: 'var(--color-text-main)',
+                        width: '100%',
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                      placeholder="995336523"
+                      value={userTelefono}
+                      onChange={(e) => setUserTelefono(e.target.value)}
+                    />
+                  </div>
+                  <span style={{ fontSize: '0.725rem', color: 'var(--color-text-dim)' }}>
+                    Ingresa el número celular (ej: 995336523). El prefijo internacional +593 se añadirá automáticamente.
+                  </span>
+                </div>
+              </div>
+
+              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+                <Button variant="secondary" type="button" onClick={() => setShowUserModal(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  <CheckCircle2 size={16} />
+                  <span>Guardar Cambios</span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 5: Confirmar Eliminación Lógica de Usuario */}
+      {showDeleteUserModal && userToDelete && (
+        <div className="pos-modal-overlay">
+          <div className="pos-modal-card animate-scale-in" style={{ maxWidth: '420px' }}>
+            <div className="pos-modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <AlertTriangle size={20} style={{ color: 'var(--color-error)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Confirmar Eliminación</h3>
+              </div>
+              <button className="btn-modal-close" onClick={() => setShowDeleteUserModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                ¿Está seguro de que desea eliminar lógicamente la cuenta del usuario{' '}
+                <strong style={{ color: 'var(--color-text-main)' }}>@{userToDelete.username}</strong>?
+              </p>
+
+              <div
+                style={{
+                  background: 'rgba(239, 68, 68, 0.08)',
+                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                  borderRadius: 'var(--radius-lg)',
+                  padding: '0.75rem 1rem',
+                  fontSize: '0.785rem',
+                  color: 'var(--color-error)',
+                  textAlign: 'left',
+                }}
+              >
+                ℹ️ Esta es una <strong>eliminación lógica</strong>. El usuario perderá el acceso al sistema pero su historial de auditoría y movimientos se conservará intacto.
+              </div>
+            </div>
+
+            <div className="pos-modal-footer" style={{ marginTop: '1.25rem' }}>
+              <Button variant="secondary" type="button" onClick={() => setShowDeleteUserModal(false)}>
+                Cancelar
+              </Button>
+              <Button variant="danger" type="button" onClick={handleConfirmDeleteUser}>
+                <Trash2 size={16} />
+                <span>Sí, Eliminar Acceso</span>
+              </Button>
+            </div>
           </div>
         </div>
       )}
