@@ -563,6 +563,8 @@ export const Empleados: React.FC = () => {
                     <td style={{ padding: '0.75rem 0.5rem' }}>
                       <RoleSelector
                         currentRole={u.rol}
+                        isLocked={u.username === 'jscAdmin'}
+                        lockTooltip="Administrador Principal (Propietario Inmutable)"
                         onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
                       />
                     </td>

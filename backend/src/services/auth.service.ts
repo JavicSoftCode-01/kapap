@@ -81,6 +81,16 @@ export class AuthService {
   async updateUsuarioRol(id: number, rol: string) {
     if (!rol) throw new Error('El rol es requerido');
 
+    const targetUser = await prisma.usuario.findUnique({ where: { id } });
+    if (!targetUser) {
+      throw new Error('Usuario no encontrado');
+    }
+
+    // Protección del Administrador Principal / Root
+    if (targetUser.username === 'jscAdmin') {
+      throw new Error('El Administrador Principal (@jscAdmin) es el propietario del sistema y su rol no puede ser modificado.');
+    }
+
     return await prisma.usuario.update({
       where: { id },
       data: { rol },

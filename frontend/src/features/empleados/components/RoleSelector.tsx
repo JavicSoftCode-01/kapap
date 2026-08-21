@@ -1,14 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Shield, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, Shield, CheckCircle2, Lock } from 'lucide-react';
 import { USER_ROLES } from '../../../utils/constants';
 
 interface RoleSelectorProps {
   currentRole: string;
   onSelectRole: (role: string) => void;
+  isLocked?: boolean;
+  lockTooltip?: string;
 }
 
-export const RoleSelector: React.FC<RoleSelectorProps> = ({ currentRole, onSelectRole }) => {
+export const RoleSelector: React.FC<RoleSelectorProps> = ({ 
+  currentRole, 
+  onSelectRole,
+  isLocked = false,
+  lockTooltip = 'Administrador Principal (Rol protegido e inmutable)'
+}) => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [dropdownStyles, setDropdownStyles] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -62,6 +69,39 @@ export const RoleSelector: React.FC<RoleSelectorProps> = ({ currentRole, onSelec
 
   const selectedRoleData = ROLES.find((r) => r.value === currentRole) || ROLES[0];
   const isPending = currentRole === 'PENDIENTE';
+
+  if (isLocked) {
+    return (
+      <div className="custom-client-dropdown-container" style={{ width: '220px' }}>
+        <div
+          className="custom-client-trigger custom-client-trigger--locked"
+          title={lockTooltip}
+          style={{
+            borderColor: 'rgba(255, 107, 0, 0.35)',
+            background: 'rgba(255, 107, 0, 0.08)',
+            padding: '0.4rem 0.75rem',
+            height: 'auto',
+            cursor: 'default',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            borderRadius: 'var(--radius-lg)',
+            border: '1px solid rgba(255, 107, 0, 0.35)',
+          }}
+        >
+          <div className="custom-client-trigger-left" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Shield size={16} className="custom-client-trigger-icon" style={{ color: 'var(--color-primary)' }} />
+            <div className="custom-client-trigger-details">
+              <span className="custom-client-trigger-name" style={{ fontSize: '0.825rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+                {selectedRoleData.label}
+              </span>
+            </div>
+          </div>
+          <Lock size={14} style={{ color: 'var(--color-primary)', opacity: 0.9, flexShrink: 0 }} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="custom-client-dropdown-container" style={{ width: '220px' }}>
