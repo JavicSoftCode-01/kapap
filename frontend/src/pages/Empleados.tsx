@@ -18,7 +18,6 @@ import {
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
-import { USER_ROLES } from '../utils/constants';
 import { RoleSelector } from '../features/empleados/components/RoleSelector';
 import './Empleados.css';
 

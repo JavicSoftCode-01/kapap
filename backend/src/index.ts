@@ -75,10 +75,10 @@ app.listen(PORT, async () => {
   await initDatabaseDefaults();
   console.log('\x1b[1m\x1b[36m');
   console.log('┌─────────────────────────────────────────────┐');
-  console.log('│  🥋  KAPAP POS & ACADEMY — Servidor Activo  │');
+  console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
   console.log('├─────────────────────────────────────────────┤');
-  console.log(`│  Backend  →  http://localhost:${PORT}            │`);
-  console.log(`│  Frontend →  ${FRONTEND_URL}         │`);
+  console.log(`│  Backend  →  http://localhost:${PORT}       │`);
+  console.log(`│  Frontend →  ${FRONTEND_URL}                │`);
   console.log('├─────────────────────────────────────────────┤');
   console.log('│  Escuchando peticiones entrantes...         │');
   console.log('└─────────────────────────────────────────────┘');

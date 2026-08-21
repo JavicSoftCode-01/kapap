@@ -299,6 +299,7 @@
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -349,9 +350,30 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 400px;
-  gap: 0.75rem;
+  min-height: 380px;
   color: var(--color-text-muted);
+}
+
+.pos-empty-catalog svg {
+  color: var(--color-text-dim);
+  margin-bottom: 0.75rem;
+  opacity: 0.85;
+}
+
+.pos-empty-catalog h4 {
+  margin: 0 0 0.35rem 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+  letter-spacing: -0.01em;
+}
+
+.pos-empty-catalog p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  max-width: 420px;
+  line-height: 1.5;
 }
 
 /* Checkout Terminal Panel */

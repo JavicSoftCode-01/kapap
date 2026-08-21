@@ -67,6 +67,7 @@
 .auth-title-gradient {
   background: linear-gradient(135deg, #FF8A33 0%, #FF6B00 50%, #EA580C 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 

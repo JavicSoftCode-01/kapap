@@ -206,7 +206,6 @@
 
 .enterprise-input-masked {
   -webkit-text-security: disc !important;
-  text-security: disc !important;
 }
 
 .enterprise-input:focus {

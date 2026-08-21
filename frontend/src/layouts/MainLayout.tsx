@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -9,8 +9,6 @@ import {
   Tag,
   ReceiptText,
   UserCheck,
-  ChevronLeft,
-  ChevronRight,
 } from 'lucide-react';
 import { TopbarSearch } from '../components/TopbarSearch';
 import { CajaStatusBadge } from '../components/CajaStatusBadge';

@@ -80,7 +80,6 @@ router.get('/', async (req, res) => {
     const data = await prisma.pagoEmpleado.findMany({
       where: {
         ...(periodo ? { periodo: String(periodo) } : {}),
-        eliminado: false,
       },
       include: { empleado: { select: { nombre: true, cargo: true, tipo_pago: true } } },
       orderBy: { fecha_creacion: 'desc' }

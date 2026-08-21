@@ -16,8 +16,7 @@ export class ProductoService {
     precio_compra: number;
     pvp: number;
     stock?: number;
-    stock_minimo?: number;
-    codigo_barras?: string;
+    fecha_vencimiento?: Date | string;
   }) {
     if (!data.nombre || data.precio_compra === undefined || data.pvp === undefined || !data.marca_id || !data.proveedor_id) {
       throw new Error('Nombre, marca, proveedor, costo de compra y PVP son obligatorios.');
@@ -31,8 +30,7 @@ export class ProductoService {
         precio_compra: Number(data.precio_compra),
         pvp: Number(data.pvp),
         stock: data.stock ? Number(data.stock) : 0,
-        stock_minimo: data.stock_minimo ? Number(data.stock_minimo) : 5,
-        codigo_barras: data.codigo_barras || null,
+        fecha_vencimiento: data.fecha_vencimiento ? new Date(data.fecha_vencimiento) : null,
       },
       include: { marca: true, proveedor: true }
     });
@@ -47,8 +45,8 @@ export class ProductoService {
         ...(data.proveedor_id ? { proveedor_id: Number(data.proveedor_id) } : {}),
         ...(data.precio_compra !== undefined ? { precio_compra: Number(data.precio_compra) } : {}),
         ...(data.pvp !== undefined ? { pvp: Number(data.pvp) } : {}),
-        ...(data.stock_minimo !== undefined ? { stock_minimo: Number(data.stock_minimo) } : {}),
-        ...(data.codigo_barras !== undefined ? { codigo_barras: data.codigo_barras } : {}),
+        ...(data.stock !== undefined ? { stock: Number(data.stock) } : {}),
+        ...(data.fecha_vencimiento !== undefined ? { fecha_vencimiento: data.fecha_vencimiento ? new Date(data.fecha_vencimiento) : null } : {}),
       },
       include: { marca: true, proveedor: true }
     });
