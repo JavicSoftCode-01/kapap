@@ -74,7 +74,7 @@
   box-shadow: 0 20px 35px -5px rgba(0, 0, 0, 0.7), 0 0 20px rgba(0, 0, 0, 0.4);
   z-index: 999;
   overflow: hidden;
-  animation: scaleIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: scaleIn 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .search-dropdown-header {

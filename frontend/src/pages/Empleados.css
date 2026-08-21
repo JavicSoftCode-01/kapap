@@ -342,7 +342,7 @@
   backdrop-filter: blur(16px);
   overflow: hidden;
   z-index: 100;
-  animation: fadeIn 150ms ease-out forwards;
+  animation: fadeIn 350ms ease-out forwards;
 }
 
 .custom-client-search-wrapper {

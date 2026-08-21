@@ -71,13 +71,15 @@ export const NotificationCenter: React.FC = () => {
   };
 
   const handleNotificationClick = (userId: number) => {
-    if (!readIds.includes(userId)) {
-      const updated = [...readIds, userId];
-      setReadIds(updated);
-      localStorage.setItem('kapack_read_notifs', JSON.stringify(updated));
+    if (currentUser?.rol === 'ADMIN') {
+      if (!readIds.includes(userId)) {
+        const updated = [...readIds, userId];
+        setReadIds(updated);
+        localStorage.setItem('kapack_read_notifs', JSON.stringify(updated));
+      }
+      setIsOpen(false);
+      navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
     }
-    setIsOpen(false);
-    navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
   };
 
   return (
@@ -107,7 +109,7 @@ export const NotificationCenter: React.FC = () => {
                 <span className="badge badge-success">Al día</span>
               )}
             </div>
-            {unreadCount > 0 && (
+            {unreadCount > 0 && currentUser?.rol === 'ADMIN' && (
               <button
                 type="button"
                 className="notification-mark-all-btn"
@@ -174,9 +176,11 @@ export const NotificationCenter: React.FC = () => {
                             minute: '2-digit',
                           })}
                         </span>
-                        <span className="notification-cta">
-                          Asignar Rol <ChevronRight size={12} />
-                        </span>
+                        {currentUser?.rol === 'ADMIN' && (
+                          <span className="notification-cta">
+                            Asignar Rol <ChevronRight size={12} />
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -186,19 +190,21 @@ export const NotificationCenter: React.FC = () => {
           </div>
 
           {/* Footer */}
-          <div className="notification-footer">
-            <button
-              type="button"
-              className="notification-footer-btn"
-              onClick={() => {
-                setIsOpen(false);
-                navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
-              }}
-            >
-              <Shield size={14} />
-              <span>Ver todos los roles y usuarios</span>
-            </button>
-          </div>
+          {currentUser?.rol === 'ADMIN' && (
+            <div className="notification-footer">
+              <button
+                type="button"
+                className="notification-footer-btn"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
+                }}
+              >
+                <Shield size={14} />
+                <span>Ver todos los roles y usuarios</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -502,7 +502,7 @@
   backdrop-filter: blur(16px);
   overflow: hidden;
   z-index: 100;
-  animation: fadeIn 150ms ease-out forwards;
+  animation: fadeIn 350ms ease-out forwards;
 }
 
 .custom-client-search-wrapper {
@@ -861,7 +861,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  animation: fadeIn 180ms ease-out forwards;
+  animation: fadeIn 380ms ease-out forwards;
 }
 
 .transfer-box-header {
@@ -1086,7 +1086,7 @@
   flex-direction: column;
   gap: 1.5rem;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
-  animation: modal-pop 0.25s var(--ease-spring);
+  animation: modal-pop 0.50s var(--ease-spring);
 }
 
 @keyframes modal-pop {

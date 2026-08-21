@@ -114,8 +114,11 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
 };
 
+import { useAuthStore } from '../store/authStore';
+
 export const MainLayout: React.FC = () => {
   const location = useLocation();
+  const { user } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
 
   const currentRouteMeta = ROUTE_TITLES[location.pathname] || {
@@ -168,42 +171,50 @@ export const MainLayout: React.FC = () => {
 
         {/* Navegación Principal Categorizada */}
         <nav className="sidebar-nav-list">
-          {NAV_GROUPS.map((group, gIdx) => (
-            <div key={gIdx} className="sidebar-nav-group">
-              {group.category && !collapsed && (
-                <div className="sidebar-nav-category-header">
-                  <span className="sidebar-nav-category-title">{group.category}</span>
-                  <div className="sidebar-nav-category-line" />
+          {NAV_GROUPS.map((group, gIdx) => {
+            const visibleItems = group.items.filter(
+              (item) => !item.roles || (user && item.roles.includes(user.rol))
+            );
+
+            if (visibleItems.length === 0) return null;
+
+            return (
+              <div key={gIdx} className="sidebar-nav-group">
+                {group.category && !collapsed && (
+                  <div className="sidebar-nav-category-header">
+                    <span className="sidebar-nav-category-title">{group.category}</span>
+                    <div className="sidebar-nav-category-line" />
+                  </div>
+                )}
+                {group.category && collapsed && (
+                  <div className="sidebar-nav-category-divider-collapsed" />
+                )}
+                <div className="sidebar-nav-group-items">
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.path}
+                        to={item.path}
+                        className={({ isActive }) =>
+                          `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
+                        }
+                        title={collapsed ? `${item.label} — ${item.desc}` : undefined}
+                      >
+                        <Icon size={20} className="sidebar-nav-icon" />
+                        {!collapsed && (
+                          <div className="sidebar-nav-text-container">
+                            <span className="sidebar-nav-label">{item.label}</span>
+                            <span className="sidebar-nav-desc">{item.desc}</span>
+                          </div>
+                        )}
+                      </NavLink>
+                    );
+                  })}
                 </div>
-              )}
-              {group.category && collapsed && (
-                <div className="sidebar-nav-category-divider-collapsed" />
-              )}
-              <div className="sidebar-nav-group-items">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      className={({ isActive }) =>
-                        `sidebar-nav-link ${isActive ? 'sidebar-nav-link--active' : ''}`
-                      }
-                      title={collapsed ? `${item.label} — ${item.desc}` : undefined}
-                    >
-                      <Icon size={20} className="sidebar-nav-icon" />
-                      {!collapsed && (
-                        <div className="sidebar-nav-text-container">
-                          <span className="sidebar-nav-label">{item.label}</span>
-                          <span className="sidebar-nav-desc">{item.desc}</span>
-                        </div>
-                      )}
-                    </NavLink>
-                  );
-                })}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
       </aside>
 

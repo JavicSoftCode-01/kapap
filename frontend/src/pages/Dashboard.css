@@ -517,7 +517,7 @@
 .skeleton-loading {
   background: linear-gradient(90deg, rgba(30, 41, 59, 0.6) 25%, rgba(51, 65, 85, 0.6) 50%, rgba(30, 41, 59, 0.6) 75%);
   background-size: 200% 100%;
-  animation: skeleton-pulse 1.6s infinite ease-in-out;
+  animation: skeleton-pulse 2s infinite ease-in-out;
   border-radius: var(--radius-2xl);
 }
 
