@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
+  User,
   KeyRound,
   DollarSign,
   Plus,
@@ -16,6 +17,7 @@ import {
   ReceiptText,
   Phone,
   AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -24,6 +26,28 @@ import { RoleSelector } from '../features/empleados/components/RoleSelector';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './Empleados.css';
+
+const formatPhoneObfuscated = (phone: string | null | undefined) => {
+  if (!phone) return '---';
+  const cleanPhone = phone.replace(/\s+/g, '');
+  if (cleanPhone.startsWith('+593') && cleanPhone.length >= 13) {
+    const p1 = cleanPhone.substring(0, 4);
+    const p2 = cleanPhone.substring(4, 6);
+    const p3 = cleanPhone.substring(cleanPhone.length - 4);
+    return `${p1} ${p2} *** ${p3}`;
+  }
+  return phone;
+};
+
+const formatPhoneInput = (val: string) => {
+  let digits = val.replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = digits.substring(1);
+  if (digits.length > 9) digits = digits.substring(0, 9);
+  
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
+};
 
 interface Empleado {
   id: number;
@@ -105,7 +129,7 @@ export const Empleados: React.FC = () => {
   const [pagoBonos, setPagoBonos] = useState('0.00');
   const [pagoDeducciones, setPagoDeducciones] = useState('0.00');
 
-  // Modal 4: Editar Usuario (Alias & Teléfono)
+  // Modal 4: Editar Usuario (Usuario y Teléfono)
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<UsuarioSistema | null>(null);
   const [userUsername, setUserUsername] = useState('');
@@ -114,6 +138,17 @@ export const Empleados: React.FC = () => {
   // Modal 5: Confirmar Eliminación Lógica de Usuario
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
+
+  // Modal closing animation state
+  const [closingModal, setClosingModal] = useState<string | null>(null);
+
+  const closeModal = (modalKey: string, onClose: () => void) => {
+    setClosingModal(modalKey);
+    setTimeout(() => {
+      onClose();
+      setClosingModal(null);
+    }, 210);
+  };
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -197,9 +232,11 @@ export const Empleados: React.FC = () => {
         showToast('Empleado registrado en la nómina', 'success');
       }
 
-      setShowEmpleadoModal(false);
-      setEditingEmpleado(null);
-      resetEmpForm();
+      closeModal('empleado', () => {
+        setShowEmpleadoModal(false);
+        setEditingEmpleado(null);
+        resetEmpForm();
+      });
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -243,8 +280,10 @@ export const Empleados: React.FC = () => {
       });
 
       showToast(`Asistencia registrada para ${targetEmpAsistencia.nombre} (${asisHoras} horas)`, 'success');
-      setShowAsistenciaModal(false);
-      setTargetEmpAsistencia(null);
+      closeModal('asistencia', () => {
+        setShowAsistenciaModal(false);
+        setTargetEmpAsistencia(null);
+      });
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -268,8 +307,10 @@ export const Empleados: React.FC = () => {
       });
 
       showToast(`Liquidación generada con éxito para ${targetEmpPago.nombre}`, 'success');
-      setShowPagoModal(false);
-      setTargetEmpPago(null);
+      closeModal('pago', () => {
+        setShowPagoModal(false);
+        setTargetEmpPago(null);
+      });
       setActiveTab('nomina');
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -340,7 +381,7 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // 9. Guardar Edición de Usuario (Alias y Teléfono)
+  // 9. Guardar Edición de Usuario (Usuario y Teléfono)
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
@@ -374,8 +415,10 @@ export const Empleados: React.FC = () => {
         syncUser({ ...currentUser, username: userUsername.trim() });
       }
 
-      setShowUserModal(false);
-      setEditingUser(null);
+      closeModal('user', () => {
+        setShowUserModal(false);
+        setEditingUser(null);
+      });
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al actualizar usuario', 'error');
@@ -389,8 +432,10 @@ export const Empleados: React.FC = () => {
     try {
       await fetchApi(`/auth/usuarios/${userToDelete.id}`, { method: 'DELETE' });
       showToast(`Usuario @${userToDelete.username} eliminado correctamente`, 'success');
-      setShowDeleteUserModal(false);
-      setUserToDelete(null);
+      closeModal('deleteUser', () => {
+        setShowDeleteUserModal(false);
+        setUserToDelete(null);
+      });
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar usuario', 'error');
@@ -650,7 +695,7 @@ export const Empleados: React.FC = () => {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Usuario / Alias</th>
+                  <th style={{ padding: '0.75rem 0.5rem' }}>Usuario</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Teléfono</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Estado de Acceso</th>
                   <th style={{ padding: '0.75rem 0.5rem' }}>Rol Asignado (Permisos)</th>
@@ -671,7 +716,7 @@ export const Empleados: React.FC = () => {
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
-                            color: '#38BDF8',
+                            color: 'var(--color-text-main)',
                             textDecoration: 'none',
                             fontWeight: 700,
                             display: 'inline-flex',
@@ -680,8 +725,8 @@ export const Empleados: React.FC = () => {
                           }}
                           title="Contactar vía WhatsApp"
                         >
-                          <Phone size={13} />
-                          <span>{u.telefono}</span>
+                          <Phone size={13} style={{ color: 'var(--color-text-dim)' }} />
+                          <span>{formatPhoneObfuscated(u.telefono)}</span>
                         </a>
                       ) : (
                         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>---</span>
@@ -689,13 +734,15 @@ export const Empleados: React.FC = () => {
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem' }}>
                       {u.rol === 'PENDIENTE' ? (
-                        <span style={{ color: 'var(--color-warning)', fontWeight: 700, fontSize: '0.8rem' }}>
-                          ⏳ Pendiente de Aprobación
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--color-warning)' }}>
+                          <Clock size={14} />
+                          <span style={{ fontWeight: 700, fontSize: '0.8rem' }}>Pendiente de Aprobación</span>
+                        </div>
                       ) : (
-                        <span style={{ color: 'var(--color-success)', fontWeight: 700, fontSize: '0.8rem' }}>
-                          ✓ Con Acceso Activo
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--color-success)' }}>
+                          <ShieldCheck size={14} />
+                          <span style={{ fontWeight: 700, fontSize: '0.8rem' }}>Con Acceso Activo</span>
+                        </div>
                       )}
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem' }}>
@@ -711,22 +758,24 @@ export const Empleados: React.FC = () => {
                     </td>
                     <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingUser(u);
-                            setUserUsername(u.username);
-                            let rawPhone = u.telefono || '';
-                            if (rawPhone.startsWith('+593')) {
-                              rawPhone = rawPhone.substring(4);
-                            }
-                            setUserTelefono(rawPhone);
-                            setShowUserModal(true);
-                          }}
-                          title="Editar usuario y teléfono"
-                        >
-                          <Edit2 size={13} />
-                        </button>
+                        {u.username !== 'jscAdmin' && (
+                          <button
+                            className="btn-card-action"
+                            onClick={() => {
+                              setEditingUser(u);
+                              setUserUsername(u.username);
+                              let rawPhone = u.telefono || '';
+                              if (rawPhone.startsWith('+593')) {
+                                rawPhone = rawPhone.substring(4);
+                              }
+                              setUserTelefono(formatPhoneInput(rawPhone));
+                              setShowUserModal(true);
+                            }}
+                            title="Editar usuario y teléfono"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                        )}
                         {u.username !== 'jscAdmin' && (
                           <button
                             className="btn-card-action btn-card-action--delete"
@@ -829,11 +878,11 @@ export const Empleados: React.FC = () => {
 
       {/* 4. Modal: Crear / Editar Empleado */}
       {showEmpleadoModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
+        <div className={`pos-modal-overlay ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <h3>{editingEmpleado ? 'Editar Instructor / Staff' : 'Nuevo Instructor / Staff'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowEmpleadoModal(false)}>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
                 <X size={18} />
               </button>
             </div>
@@ -919,7 +968,7 @@ export const Empleados: React.FC = () => {
               </div>
 
               <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowEmpleadoModal(false)}>
+                <Button variant="secondary" type="button" onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
                   Cancelar
                 </Button>
                 <Button type="submit">
@@ -934,8 +983,8 @@ export const Empleados: React.FC = () => {
 
       {/* 5. Modal: Registrar Asistencia */}
       {showAsistenciaModal && targetEmpAsistencia && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
+        <div className={`pos-modal-overlay ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div>
                 <h3 style={{ margin: 0 }}>Registrar Asistencia Diaria</h3>
@@ -943,7 +992,7 @@ export const Empleados: React.FC = () => {
                   {targetEmpAsistencia.nombre} ({targetEmpAsistencia.cargo})
                 </span>
               </div>
-              <button className="pos-modal-close-btn" onClick={() => setShowAsistenciaModal(false)}>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
                 <X size={18} />
               </button>
             </div>
@@ -997,11 +1046,11 @@ export const Empleados: React.FC = () => {
               </div>
 
               <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowAsistenciaModal(false)}>
+                <Button variant="secondary" type="button" onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <Clock size={16} />
+                  <CheckCircle2 size={16} />
                   <span>Guardar Asistencia</span>
                 </Button>
               </div>
@@ -1012,8 +1061,8 @@ export const Empleados: React.FC = () => {
 
       {/* 6. Modal: Generar Pago / Liquidación Nómina */}
       {showPagoModal && targetEmpPago && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
+        <div className={`pos-modal-overlay ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div>
                 <h3 style={{ margin: 0 }}>Generar Liquidación de Nómina</h3>
@@ -1021,7 +1070,7 @@ export const Empleados: React.FC = () => {
                   {targetEmpPago.nombre} ({targetEmpPago.tipo_pago === 'FIJO' ? 'Sueldo Fijo' : 'Por Hora'})
                 </span>
               </div>
-              <button className="pos-modal-close-btn" onClick={() => setShowPagoModal(false)}>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
                 <X size={18} />
               </button>
             </div>
@@ -1092,7 +1141,7 @@ export const Empleados: React.FC = () => {
               </div>
 
               <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowPagoModal(false)}>
+                <Button variant="secondary" type="button" onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
                   Cancelar
                 </Button>
                 <Button type="submit">
@@ -1105,16 +1154,16 @@ export const Empleados: React.FC = () => {
         </div>
       )}
 
-      {/* Modal 4: Editar Usuario (Alias & Teléfono) */}
+      {/* Modal 4: Editar Usuario (Usuario y Teléfono) */}
       {showUserModal && editingUser && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card animate-scale-in" style={{ maxWidth: '440px' }}>
+        <div className={`pos-modal-overlay ${closingModal === 'user' ? 'is-closing' : ''}`} onClick={() => closeModal('user', () => setShowUserModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'user' ? 'is-closing' : ''}`} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <KeyRound size={20} style={{ color: 'var(--color-primary)' }} />
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Editar Cuenta de Usuario</h3>
               </div>
-              <button className="btn-modal-close" onClick={() => setShowUserModal(false)}>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('user', () => setShowUserModal(false))}>
                 <X size={18} />
               </button>
             </div>
@@ -1122,15 +1171,47 @@ export const Empleados: React.FC = () => {
             <form onSubmit={handleSaveUser}>
               <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de Usuario (Alias):</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    value={userUsername}
-                    onChange={(e) => setUserUsername(e.target.value)}
-                    disabled={editingUser.username === 'jscAdmin'}
-                    required
-                  />
+                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de Usuario:</label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      background: 'var(--color-bg-main)',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-xl)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'var(--color-primary-subtle)',
+                        color: 'var(--color-primary)',
+                        borderRight: '1px solid var(--color-border)',
+                        padding: '0.6rem 0.85rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <User size={16} />
+                    </div>
+                    <input
+                      type="text"
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        outline: 'none',
+                        padding: '0.6rem 0.85rem',
+                        fontSize: '0.875rem',
+                        color: 'var(--color-text-main)',
+                        width: '100%',
+                      }}
+                      value={userUsername}
+                      onChange={(e) => setUserUsername(e.target.value)}
+                      disabled={editingUser.username === 'jscAdmin'}
+                      required
+                    />
+                  </div>
                   {editingUser.username === 'jscAdmin' && (
                     <span style={{ fontSize: '0.75rem', color: 'var(--color-warning)' }}>
                       🔒 El nombre del Administrador Principal no se puede cambiar.
@@ -1179,19 +1260,20 @@ export const Empleados: React.FC = () => {
                         width: '100%',
                         fontFamily: 'var(--font-mono)',
                       }}
-                      placeholder="995336523"
+                      placeholder="## ### ####"
+                      maxLength={11}
                       value={userTelefono}
-                      onChange={(e) => setUserTelefono(e.target.value)}
+                      onChange={(e) => setUserTelefono(formatPhoneInput(e.target.value))}
                     />
                   </div>
                   <span style={{ fontSize: '0.725rem', color: 'var(--color-text-dim)' }}>
-                    Ingresa el número celular (ej: 995336523). El prefijo internacional +593 se añadirá automáticamente.
+                    Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
                   </span>
                 </div>
               </div>
 
               <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowUserModal(false)}>
+                <Button variant="secondary" type="button" onClick={() => closeModal('user', () => setShowUserModal(false))}>
                   Cancelar
                 </Button>
                 <Button type="submit">
@@ -1204,48 +1286,34 @@ export const Empleados: React.FC = () => {
         </div>
       )}
 
-      {/* Modal 5: Confirmar Eliminación Lógica de Usuario */}
+      {/* Modal 5: Confirmar Eliminación de Usuario */}
       {showDeleteUserModal && userToDelete && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card animate-scale-in" style={{ maxWidth: '420px' }}>
+        <div className={`pos-modal-overlay ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
+          <div className={`pos-modal-card ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                 <AlertTriangle size={20} style={{ color: 'var(--color-error)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Confirmar Eliminación</h3>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Eliminar Usuario</h3>
               </div>
-              <button className="btn-modal-close" onClick={() => setShowDeleteUserModal(false)}>
+              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 <X size={18} />
               </button>
             </div>
 
-            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'center' }}>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                ¿Está seguro de que desea eliminar lógicamente la cuenta del usuario{' '}
+            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'center', padding: '0.75rem 0' }}>
+              <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                ¿Está seguro de que desea eliminar la cuenta del usuario{' '}
                 <strong style={{ color: 'var(--color-text-main)' }}>@{userToDelete.username}</strong>?
               </p>
-
-              <div
-                style={{
-                  background: 'rgba(239, 68, 68, 0.08)',
-                  border: '1px solid rgba(239, 68, 68, 0.25)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '0.75rem 1rem',
-                  fontSize: '0.785rem',
-                  color: 'var(--color-error)',
-                  textAlign: 'left',
-                }}
-              >
-                ℹ️ Esta es una <strong>eliminación lógica</strong>. El usuario perderá el acceso al sistema pero su historial de auditoría y movimientos se conservará intacto.
-              </div>
             </div>
 
-            <div className="pos-modal-footer" style={{ marginTop: '1.25rem' }}>
-              <Button variant="secondary" type="button" onClick={() => setShowDeleteUserModal(false)}>
+            <div className="pos-modal-footer" style={{ marginTop: '0.5rem' }}>
+              <Button variant="secondary" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 Cancelar
               </Button>
               <Button variant="danger" type="button" onClick={handleConfirmDeleteUser}>
                 <Trash2 size={16} />
-                <span>Sí, Eliminar Acceso</span>
+                <span>Eliminar Usuario</span>
               </Button>
             </div>
           </div>

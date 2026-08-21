@@ -65,6 +65,7 @@ export class AuthService {
     return { token, user: { id: user.id, username: user.username, rol: user.rol } };
   }
 
+  // Added to trigger backend restart after Prisma generate
   async getUsuarios() {
     return await prisma.usuario.findMany({
       where: { eliminado: false },

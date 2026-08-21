@@ -489,3 +489,24 @@
   width: 100%;
   box-sizing: border-box;
 }
+
+.pos-modal-close-btn,
+.btn-modal-close {
+  background: transparent;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0.45rem;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.pos-modal-close-btn:hover,
+.btn-modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-main);
+  transform: scale(1.05);
+}
