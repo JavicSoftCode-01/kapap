@@ -550,7 +550,11 @@ export const Productos: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="productos-cards-grid" style={{ minHeight: '340px' }} />
+          <div className="productos-cards-grid animate-fade-in">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <div key={i} className="producto-card skeleton-loading" style={{ height: '280px' }}></div>
+            ))}
+          </div>
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">

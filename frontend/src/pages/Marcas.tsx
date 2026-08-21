@@ -274,7 +274,11 @@ export const Marcas: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="marcas-cards-grid" style={{ minHeight: '340px' }} />
+          <div className="marcas-cards-grid animate-fade-in">
+            {[1, 2, 3, 4, 5, 6].map(i => (
+              <div key={i} className="marca-card skeleton-loading" style={{ height: '140px' }}></div>
+            ))}
+          </div>
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">
@@ -297,7 +301,7 @@ export const Marcas: React.FC = () => {
           </div>
         )
       ) : isLoading ? (
-        <div className="kardex-table-card" style={{ minHeight: '340px' }} />
+        <div className="kardex-table-card skeleton-loading animate-fade-in" style={{ minHeight: '340px' }} />
       ) : (
         <div className="kardex-table-card">
           <div style={{ overflowX: 'auto' }}>

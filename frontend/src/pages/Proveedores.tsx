@@ -334,7 +334,11 @@ export const Proveedores: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="proveedores-cards-grid" style={{ minHeight: '340px' }} />
+          <div className="proveedores-cards-grid animate-fade-in">
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="proveedor-card skeleton-loading" style={{ height: '220px' }}></div>
+            ))}
+          </div>
         ) : (
           <div className="servicios-empty-state">
             <div className="empty-icon-orb">
@@ -357,7 +361,7 @@ export const Proveedores: React.FC = () => {
           </div>
         )
       ) : isLoading ? (
-        <div className="kardex-table-card" style={{ minHeight: '340px' }} />
+        <div className="kardex-table-card skeleton-loading animate-fade-in" style={{ minHeight: '340px' }} />
       ) : (
         <div className="kardex-table-card">
           <div style={{ overflowX: 'auto' }}>
