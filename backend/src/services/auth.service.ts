@@ -100,7 +100,15 @@ export class AuthService {
     }
 
     if (data.telefono !== undefined) {
-      updateData.telefono = data.telefono ? data.telefono.trim() : null;
+      if (data.telefono) {
+        const { phone, error } = require('../utils/phoneValidator').normalizeAndValidatePhone(data.telefono);
+        if (error) {
+          throw new Error(error);
+        }
+        updateData.telefono = phone;
+      } else {
+        updateData.telefono = null;
+      }
     }
 
     return await prisma.usuario.update({

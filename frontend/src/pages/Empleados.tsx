@@ -3,6 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
   User,
+  UserPlus,
+  UserCheck,
+  CreditCard,
+  Briefcase,
   KeyRound,
   DollarSign,
   Plus,
@@ -300,10 +304,29 @@ export const Empleados: React.FC = () => {
     }
 
     try {
+      let finalPhone = empTelefono.trim().replace(/[^\d+]/g, '');
+      if (finalPhone) {
+        if (!finalPhone.startsWith('+593')) {
+          if (finalPhone.startsWith('593')) {
+            finalPhone = `+${finalPhone}`;
+          } else {
+            if (finalPhone.startsWith('0')) {
+              finalPhone = finalPhone.substring(1);
+            }
+            finalPhone = `+593${finalPhone}`;
+          }
+        }
+        const digitsOnly = finalPhone.replace(/\D/g, '');
+        if (digitsOnly.length !== 12) {
+          showToast('El número de teléfono debe tener 9 dígitos (ej: 99 999 9999)', 'warning');
+          return;
+        }
+      }
+
       const payload = {
         nombre: empNombre.trim(),
         cedula: empCedula.trim(),
-        telefono: empTelefono.trim() || null,
+        telefono: finalPhone || null,
         cargo: empCargo.trim(),
         tipo_pago: empTipoPago,
         salario_base: Number(empSalarioBase),
@@ -1049,7 +1072,15 @@ export const Empleados: React.FC = () => {
                             setEditingEmpleado(e);
                             setEmpNombre(e.nombre);
                             setEmpCedula(e.cedula);
-                            setEmpTelefono(e.telefono || '');
+                            let rawPhone = e.telefono || '';
+                            if (rawPhone.startsWith('+593')) {
+                              rawPhone = rawPhone.substring(4);
+                            } else if (rawPhone.startsWith('593')) {
+                              rawPhone = rawPhone.substring(3);
+                            } else if (rawPhone.startsWith('0')) {
+                              rawPhone = rawPhone.substring(1);
+                            }
+                            setEmpTelefono(formatPhoneInput(rawPhone));
                             setEmpCargo(e.cargo);
                             setEmpTipoPago(e.tipo_pago as any);
                             setEmpSalarioBase(String(e.salario_base));
@@ -1309,68 +1340,86 @@ export const Empleados: React.FC = () => {
         <div className={`pos-modal-overlay ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
           <div className={`pos-modal-card ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <h3>{editingEmpleado ? 'Editar Instructor / Staff' : 'Nuevo Instructor / Staff'}</h3>
+              <div className="flex-align-center gap-lg">
+                {editingEmpleado ? (
+                  <UserCheck size={20} className="text-primary" />
+                ) : (
+                  <UserPlus size={20} className="text-primary" />
+                )}
+                <h3 className="m-0 fs-2xl fw-800">{editingEmpleado ? 'Editar Instructor / Staff' : 'Nuevo Instructor / Staff'}</h3>
+              </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleSaveEmpleado}>
-              <div className="pos-modal-body">
+              <div className="pos-modal-body flex-col gap-xl">
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Nombres y Apellidos Completos:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Sensei Roberto Silva"
-                    value={empNombre}
-                    onChange={(e) => setEmpNombre(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="grid-2-cols gap-xl">
-                  <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Cédula / Identificación:</label>
+                  <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <User size={18} />
+                    </div>
                     <input
                       type="text"
-                      className="enterprise-input"
+                      className="enterprise-input input-with-icon"
+                      placeholder="ej. Sensei Roberto Silva"
+                      value={empNombre}
+                      onChange={(e) => setEmpNombre(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-col gap-sm">
+                  <label className="fs-xl fw-700">Cédula:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <CreditCard size={18} />
+                    </div>
+                    <input
+                      type="text"
+                      className="enterprise-input input-with-icon"
                       placeholder="ej. 1719283746"
                       value={empCedula}
                       onChange={(e) => setEmpCedula(e.target.value)}
                       required
                     />
                   </div>
+                </div>
 
-                  <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Teléfono / WhatsApp:</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-xl fw-700">Teléfono:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-prefix-block">
+                      <Phone size={14} />
+                      <span>+593</span>
+                    </div>
                     <input
-                      type="tel"
-                      className="enterprise-input"
-                      placeholder="ej. 0998877665"
+                      type="text"
+                      className="enterprise-input input-with-prefix"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                      placeholder="## ### ####"
+                      maxLength={11}
                       value={empTelefono}
-                      onChange={(e) => setEmpTelefono(e.target.value)}
+                      onChange={(e) => setEmpTelefono(formatPhoneInput(e.target.value))}
                     />
                   </div>
+                  <span className="fs-xs text-dim">
+                    Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
+                  </span>
                 </div>
 
                 <div className="flex-col gap-sm">
                   <div className="flex-justify-between">
-                    <label className="fs-lg fw-700">Disciplina / Cargo:</label>
+                    <label className="fs-xl fw-700">Disciplina / Cargo:</label>
                     <button
                       type="button"
                       onClick={() => {
                         setShowEmpleadoModal(false);
                         setActiveTab('cargos');
                       }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--color-primary)',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        padding: 0,
-                      }}
+                      className="btn-modal-action-link"
                     >
                       + Gestionar Disciplinas
                     </button>
@@ -1384,30 +1433,40 @@ export const Empleados: React.FC = () => {
 
                 <div className="grid-2-cols gap-xl">
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Modalidad de Pago:</label>
-                    <select
-                      className="enterprise-input"
-                      value={empTipoPago}
-                      onChange={(e) => setEmpTipoPago(e.target.value as any)}
-                    >
-                      <option value="FIJO">Sueldo Fijo Mensual</option>
-                      <option value="POR_HORA">Pago por Hora de Clase</option>
-                    </select>
+                    <label className="fs-xl fw-700">Modalidad de Pago:</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <Briefcase size={18} />
+                      </div>
+                      <select
+                        className="enterprise-input input-with-icon"
+                        value={empTipoPago}
+                        onChange={(e) => setEmpTipoPago(e.target.value as any)}
+                      >
+                        <option value="FIJO">Sueldo Fijo Mensual</option>
+                        <option value="POR_HORA">Pago por Hora de Clase</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">
+                    <label className="fs-xl fw-700">
                       {empTipoPago === 'FIJO' ? 'Sueldo Base ($):' : 'Tarifa por Hora ($):'}
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={empSalarioBase}
-                      onChange={(e) => setEmpSalarioBase(e.target.value)}
-                      required
-                    />
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <DollarSign size={18} />
+                      </div>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="enterprise-input input-with-icon"
+                        value={empSalarioBase}
+                        onChange={(e) => setEmpSalarioBase(e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1417,8 +1476,8 @@ export const Empleados: React.FC = () => {
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <span>{editingEmpleado ? 'Actualizar Datos' : 'Guardar en Nómina'}</span>
-                  <ArrowRight size={16} />
+                  <CheckCircle2 size={16} />
+                  <span>{editingEmpleado ? 'Guardar Cambios' : 'Guardar en Nómina'}</span>
                 </Button>
               </div>
             </form>
@@ -1431,62 +1490,85 @@ export const Empleados: React.FC = () => {
         <div className={`pos-modal-overlay ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
           <div className={`pos-modal-card ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div>
-                <h3 className="m-0">Registrar Asistencia Diaria</h3>
-                <span className="fs-md text-primary">
-                  {targetEmpAsistencia.nombre} ({targetEmpAsistencia.cargo})
-                </span>
+              <div className="flex-align-center gap-lg">
+                <Clock size={20} className="text-primary" />
+                <div>
+                  <h3 className="m-0 fs-2xl fw-800">Registrar Asistencia Diaria</h3>
+                  <span className="fs-md text-primary">
+                    {targetEmpAsistencia.nombre} ({targetEmpAsistencia.cargo})
+                  </span>
+                </div>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleSaveAsistencia}>
-              <div className="pos-modal-body">
+              <div className="pos-modal-body flex-col gap-xl">
                 <div className="grid-2-cols gap-xl">
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Hora Entrada:</label>
-                    <input
-                      type="time"
-                      className="enterprise-input"
-                      value={asisEntrada}
-                      onChange={(e) => setAsisEntrada(e.target.value)}
-                    />
+                    <label className="fs-xl fw-700">Hora Entrada:</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <Clock size={18} />
+                      </div>
+                      <input
+                        type="time"
+                        className="enterprise-input input-with-icon"
+                        value={asisEntrada}
+                        onChange={(e) => setAsisEntrada(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Hora Salida:</label>
+                    <label className="fs-xl fw-700">Hora Salida:</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <Clock size={18} />
+                      </div>
+                      <input
+                        type="time"
+                        className="enterprise-input input-with-icon"
+                        value={asisSalida}
+                        onChange={(e) => setAsisSalida(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex-col gap-sm">
+                  <label className="fs-xl fw-700">Horas Trabajadas:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <Clock size={18} />
+                    </div>
                     <input
-                      type="time"
-                      className="enterprise-input"
-                      value={asisSalida}
-                      onChange={(e) => setAsisSalida(e.target.value)}
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      className="enterprise-input input-with-icon"
+                      value={asisHoras}
+                      onChange={(e) => setAsisHoras(e.target.value)}
+                      required
                     />
                   </div>
                 </div>
 
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Horas Trabajadas:</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    className="enterprise-input"
-                    value={asisHoras}
-                    onChange={(e) => setAsisHoras(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Observación / Clases Impartidas:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Clase matutina de Krav Maga y Kickboxing"
-                    value={asisObservacion}
-                    onChange={(e) => setAsisObservacion(e.target.value)}
-                  />
+                  <label className="fs-xl fw-700">Observación / Clases Impartidas:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <AlignLeft size={18} />
+                    </div>
+                    <input
+                      type="text"
+                      className="enterprise-input input-with-icon"
+                      placeholder="ej. Clase matutina de Krav Maga y Kickboxing"
+                      value={asisObservacion}
+                      onChange={(e) => setAsisObservacion(e.target.value)}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1509,52 +1591,70 @@ export const Empleados: React.FC = () => {
         <div className={`pos-modal-overlay ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
           <div className={`pos-modal-card ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div>
-                <h3 className="m-0">Generar Liquidación de Nómina</h3>
-                <span className="fs-md text-primary">
-                  {targetEmpPago.nombre} ({targetEmpPago.tipo_pago === 'FIJO' ? 'Sueldo Fijo' : 'Por Hora'})
-                </span>
+              <div className="flex-align-center gap-lg">
+                <ReceiptText size={20} className="text-primary" />
+                <div>
+                  <h3 className="m-0 fs-2xl fw-800">Generar Liquidación de Nómina</h3>
+                  <span className="fs-md text-primary">
+                    {targetEmpPago.nombre} ({targetEmpPago.tipo_pago === 'FIJO' ? 'Sueldo Fijo' : 'Por Hora'})
+                  </span>
+                </div>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleSavePago}>
-              <div className="pos-modal-body">
+              <div className="pos-modal-body flex-col gap-xl">
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Período (Año-Mes):</label>
-                  <input
-                    type="month"
-                    className="enterprise-input"
-                    value={pagoPeriodo}
-                    onChange={(e) => setPagoPeriodo(e.target.value)}
-                    required
-                  />
+                  <label className="fs-xl fw-700">Período (Año-Mes):</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <Clock size={18} />
+                    </div>
+                    <input
+                      type="month"
+                      className="enterprise-input input-with-icon"
+                      value={pagoPeriodo}
+                      onChange={(e) => setPagoPeriodo(e.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
 
                 <div className="grid-2-cols gap-xl">
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Bonos Extra ($):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={pagoBonos}
-                      onChange={(e) => setPagoBonos(e.target.value)}
-                    />
+                    <label className="fs-xl fw-700">Bonos Extra ($):</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <DollarSign size={18} />
+                      </div>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="enterprise-input input-with-icon"
+                        value={pagoBonos}
+                        onChange={(e) => setPagoBonos(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   <div className="flex-col gap-sm">
-                    <label className="fs-lg fw-700">Deducciones ($):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={pagoDeducciones}
-                      onChange={(e) => setPagoDeducciones(e.target.value)}
-                    />
+                    <label className="fs-xl fw-700">Deducciones ($):</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <DollarSign size={18} />
+                      </div>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="enterprise-input input-with-icon"
+                        value={pagoDeducciones}
+                        onChange={(e) => setPagoDeducciones(e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1616,41 +1716,14 @@ export const Empleados: React.FC = () => {
             <form onSubmit={handleSaveUser}>
               <div className="pos-modal-body flex-col gap-xl">
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Nombre de Usuario:</label>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'var(--color-bg-main)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-xl)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: 'var(--color-primary-subtle)',
-                        color: 'var(--color-primary)',
-                        borderRight: '1px solid var(--color-border)',
-                        padding: '0.6rem 0.85rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <User size={16} />
+                  <label className="fs-xl fw-700">Nombre de Usuario:</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <User size={18} />
                     </div>
                     <input
                       type="text"
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        outline: 'none',
-                        padding: '0.6rem 0.85rem',
-                        fontSize: '0.875rem',
-                        color: 'var(--color-text-main)',
-                        width: '100%',
-                      }}
+                      className="enterprise-input input-with-icon"
                       value={userUsername}
                       onChange={(e) => setUserUsername(e.target.value)}
                       disabled={editingUser.username === 'jscAdmin'}
@@ -1665,46 +1738,16 @@ export const Empleados: React.FC = () => {
                 </div>
 
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Teléfono de Contacto (WhatsApp):</label>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'var(--color-bg-main)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-xl)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: 'var(--color-primary-subtle)',
-                        color: 'var(--color-primary)',
-                        borderRight: '1px solid var(--color-border)',
-                        padding: '0.6rem 0.85rem',
-                        fontWeight: 800,
-                        fontSize: '0.85rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        userSelect: 'none',
-                      }}
-                    >
+                  <label className="fs-xl fw-700">Teléfono de Contacto (WhatsApp):</label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-prefix-block">
                       <Phone size={14} />
                       <span>+593</span>
                     </div>
                     <input
                       type="text"
-                      style={{
-                        border: 'none',
-                        background: 'transparent',
-                        outline: 'none',
-                        padding: '0.6rem 0.85rem',
-                        fontSize: '0.875rem',
-                        color: 'var(--color-text-main)',
-                        width: '100%',
-                        fontFamily: 'var(--font-mono)',
-                      }}
+                      className="enterprise-input input-with-prefix"
+                      style={{ fontFamily: 'var(--font-mono)' }}
                       placeholder="## ### ####"
                       maxLength={11}
                       value={userTelefono}
@@ -1738,7 +1781,7 @@ export const Empleados: React.FC = () => {
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-3xl fw-800">Eliminar Usuario</h3>
+                <h3 className="m-0 fs-2xl fw-800">Eliminar Usuario</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 <X size={18} />
@@ -1772,7 +1815,7 @@ export const Empleados: React.FC = () => {
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <Award size={20} className="text-primary" />
-                <h3 className="m-0 fs-3xl fw-800">
+                <h3 className="m-0 fs-2xl fw-800">
                   {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
                 </h3>
               </div>

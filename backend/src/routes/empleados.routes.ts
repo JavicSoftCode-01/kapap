@@ -3,6 +3,7 @@ import { authenticate } from '../middlewares/auth.middleware';
 import prisma from '../db';
 import { crudFactory } from '../utils/crudFactory';
 import { handleApiError } from '../utils/errorHandler';
+import { normalizeAndValidatePhone } from '../utils/phoneValidator';
 
 const router = Router();
 const empleadoCtrl = crudFactory(prisma.empleado);
@@ -43,11 +44,20 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Nombre, cédula, cargo, modalidad de pago y salario son obligatorios.' });
     }
 
+    let normalizedPhone: string | null = null;
+    if (telefono) {
+      const phoneValidation = normalizeAndValidatePhone(telefono);
+      if (phoneValidation.error) {
+        return res.status(400).json({ error: phoneValidation.error });
+      }
+      normalizedPhone = phoneValidation.phone;
+    }
+
     const data = await prisma.empleado.create({
       data: {
         nombre: nombre.trim(),
         cedula: cedula.trim(),
-        telefono: telefono ? telefono.trim() : null,
+        telefono: normalizedPhone,
         cargo: cargo.trim(),
         tipo_pago,
         salario_base: Number(salario_base),
@@ -62,12 +72,26 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const { nombre, cedula, telefono, cargo, tipo_pago, salario_base } = req.body;
+    
+    let normalizedPhone: string | null | undefined = undefined;
+    if (telefono !== undefined) {
+      if (telefono) {
+        const phoneValidation = normalizeAndValidatePhone(telefono);
+        if (phoneValidation.error) {
+          return res.status(400).json({ error: phoneValidation.error });
+        }
+        normalizedPhone = phoneValidation.phone;
+      } else {
+        normalizedPhone = null;
+      }
+    }
+
     const data = await prisma.empleado.update({
       where: { id: Number(req.params.id) },
       data: {
         ...(nombre ? { nombre: nombre.trim() } : {}),
         ...(cedula ? { cedula: cedula.trim() } : {}),
-        ...(telefono !== undefined ? { telefono: telefono ? telefono.trim() : null } : {}),
+        ...(normalizedPhone !== undefined ? { telefono: normalizedPhone } : {}),
         ...(cargo ? { cargo: cargo.trim() } : {}),
         ...(tipo_pago ? { tipo_pago } : {}),
         ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
