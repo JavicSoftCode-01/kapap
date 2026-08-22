@@ -5,6 +5,9 @@ export interface Column<T> {
   key: keyof T | string;
   header: string;
   render?: (row: T) => React.ReactNode;
+  width?: string;
+  align?: 'left' | 'center' | 'right';
+  className?: string;
 }
 
 interface TableProps<T> {
@@ -30,7 +33,16 @@ export function Table<T>({ columns, data, onRowClick, isLoading, className = '' 
         <thead>
           <tr>
             {columns.map((col, index) => (
-              <th key={String(col.key) + index}>{col.header}</th>
+              <th
+                key={String(col.key) + index}
+                style={{
+                  width: col.width,
+                  textAlign: col.align || 'left',
+                }}
+                className={col.className || ''}
+              >
+                {col.header}
+              </th>
             ))}
           </tr>
         </thead>
@@ -42,7 +54,14 @@ export function Table<T>({ columns, data, onRowClick, isLoading, className = '' 
               className={onRowClick ? 'clickable' : ''}
             >
               {columns.map((col, colIndex) => (
-                <td key={String(col.key) + colIndex}>
+                <td
+                  key={String(col.key) + colIndex}
+                  style={{
+                    width: col.width,
+                    textAlign: col.align || 'left',
+                  }}
+                  className={col.className || ''}
+                >
                   {col.render ? col.render(row) : (row as any)[col.key]}
                 </td>
               ))}

@@ -595,17 +595,17 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  
-
   const nominaColumns: Column<PagoEmpleado>[] = [
     {
       key: 'periodo',
       header: 'Período',
+      width: '10%',
       render: (p) => <span className="fw-700">{p.periodo}</span>,
     },
     {
       key: 'empleado_id',
       header: 'Instructor / Empleado',
+      width: '22%',
       render: (p) => (
         <span className="text-main fw-800">
           {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
@@ -615,11 +615,13 @@ export const Empleados: React.FC = () => {
     {
       key: 'monto_base',
       header: 'Monto Base',
+      width: '12%',
       render: (p) => <span>${Number(p.monto_base).toFixed(2)}</span>,
     },
     {
       key: 'bonos',
       header: 'Bonos',
+      width: '10%',
       render: (p) => (
         <span className="text-success">
           +${Number(p.bonos).toFixed(2)}
@@ -629,6 +631,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'deducciones',
       header: 'Deducciones',
+      width: '10%',
       render: (p) => (
         <span className="text-error">
           -${Number(p.deducciones).toFixed(2)}
@@ -638,6 +641,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'total',
       header: 'Total Neto',
+      width: '12%',
       render: (p) => (
         <span className="fw-800 text-primary fs-xl">
           ${Number(p.total).toFixed(2)}
@@ -647,6 +651,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
+      width: '12%',
       render: (p) => (
         <span
           className={`pay-type-badge ${
@@ -660,6 +665,8 @@ export const Empleados: React.FC = () => {
     {
       key: 'acciones',
       header: 'Acción',
+      width: '12%',
+      align: 'right',
       render: (p) => (
         <div className="text-right">
           {p.estado === 'PENDIENTE' ? (
@@ -685,6 +692,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'username',
       header: 'Usuario',
+      width: '20%',
       render: (u) => (
         <span className="fw-800 text-main">@{u.username}</span>
       ),
@@ -692,6 +700,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'telefono',
       header: 'Teléfono',
+      width: '18%',
       render: (u) => (
         <span className="text-mono">
           {u.telefono ? (
@@ -714,6 +723,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado de Acceso',
+      width: '22%',
       render: (u) => (
         u.rol === 'PENDIENTE' ? (
           <div className="flex-align-center gap-sm text-warning">
@@ -731,6 +741,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'rol',
       header: 'Rol Asignado (Permisos)',
+      width: '20%',
       render: (u) => (
         <RoleSelector
           currentRole={u.rol}
@@ -743,15 +754,21 @@ export const Empleados: React.FC = () => {
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
+      width: '14%',
+      align: 'center',
       render: (u) => (
-        <span className="text-dim fs-md text-nowrap">
-          {formatDateTime(u.fecha_creacion)}
-        </span>
+        <div className="flex-justify-center">
+          <span className="text-main fs-md text-nowrap">
+            {formatDateTime(u.fecha_creacion)}
+          </span>
+        </div>
       ),
     },
     {
       key: 'acciones',
       header: 'Acciones',
+      width: '6%',
+      align: 'right',
       render: (u) => (
         <div className="flex-justify-end gap-sm">
           {u.username !== 'jscAdmin' && (
@@ -793,18 +810,20 @@ export const Empleados: React.FC = () => {
     {
       key: 'nombre',
       header: 'Disciplina / Cargo',
+      width: '22%',
       render: (c) => (
         <div className="flex-align-center gap-lg">
           <div className="avatar-placeholder">
             {c.nombre.trim().charAt(0).toUpperCase()}
           </div>
-          <span className="text-uppercase fw-800 text-main text-nowrap">{c.nombre}</span>
+          <span className="cargo-title-text">{c.nombre}</span>
         </div>
       ),
     },
     {
       key: 'descripcion',
       header: 'Descripción',
+      width: '30%',
       render: (c) => (
         <div className="cargo-desc-cell">
           {c.descripcion || <span className="text-dim">Sin descripción</span>}
@@ -814,25 +833,35 @@ export const Empleados: React.FC = () => {
     {
       key: 'empleados_count',
       header: 'Personal Asignado',
+      width: '20%',
+      align: 'center',
       render: (c) => (
-        <span className={`badge-outline text-nowrap ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
-          <Users size={12} />
-          <span>{c.empleados_count || 0} asignado(s)</span>
-        </span>
+        <div className="flex-justify-center">
+          <span className={`badge-outline text-nowrap ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
+            <Users size={20} />
+            <span>{c.empleados_count || 0} asignado(s)</span>
+          </span>
+        </div>
       ),
     },
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
+      width: '20%',
+      align: 'center',
       render: (c) => (
-        <span className="text-dim fs-md text-nowrap">
-          {formatDateTime(c.fecha_creacion)}
-        </span>
+        <div className="flex-justify-center">
+          <span className="text-main fs-md text-nowrap">
+            {formatDateTime(c.fecha_creacion)}
+          </span>
+        </div>
       ),
     },
     {
       key: 'acciones',
       header: 'Acciones',
+      width: '8%',
+      align: 'right',
       render: (c) => (
         <div className="flex-justify-end gap-sm">
           <button
@@ -1221,7 +1250,7 @@ export const Empleados: React.FC = () => {
               <Table
                 columns={cargosColumns}
                 data={paginatedCargos}
-                className="empleados-table"
+                className="empleados-table cargos-table"
               />
               <Pagination
                 currentPage={cargoPage}

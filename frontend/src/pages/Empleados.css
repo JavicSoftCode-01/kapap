@@ -519,7 +519,7 @@
 }
 
 .empleados-table .table th {
-  padding: 0.65rem 0.5rem;
+  padding: 0.75rem 0.85rem;
   background-color: transparent;
   color: var(--color-text-muted);
   font-weight: 600;
@@ -527,7 +527,7 @@
 }
 
 .empleados-table .table td {
-  padding: 0.6rem 0.5rem;
+  padding: 0.75rem 0.85rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -584,7 +584,7 @@
 /* Typography - Sizes & Utils */
 .fs-xs { font-size: 0.725rem; }
 .fs-sm { font-size: 0.75rem; }
-.fs-md { font-size: 0.8rem; }
+.fs-md { font-size: 0.85rem; }
 .fs-lg { font-size: 0.85rem; }
 .fs-xl { font-size: 1rem; }
 .fs-2xl { font-size: 1.15rem; }
@@ -594,6 +594,16 @@
 .text-nowrap { white-space: nowrap; }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
+.cargo-title-text {
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--color-text-main);
+  font-size: 0.85rem;
+  line-height: 1.25;
+  max-width: 230px;
+  word-break: break-word;
+}
+
 .cargo-desc-cell {
   display: block;
   font-size: 0.8125rem;
@@ -632,7 +642,7 @@
   gap: 0.35rem;
   padding: 0.2rem 0.65rem;
   border-radius: var(--radius-full);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 700;
 }
 .badge-outline.active {
