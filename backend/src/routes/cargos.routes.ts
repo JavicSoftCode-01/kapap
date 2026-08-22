@@ -12,7 +12,7 @@ router.get('/', async (req, res) => {
   try {
     const cargos = await prisma.cargo.findMany({
       where: { eliminado: false },
-      orderBy: { id: 'asc' },
+      orderBy: { fecha_creacion: 'desc' },
     });
 
     // Obtener conteo de empleados activos por cargo

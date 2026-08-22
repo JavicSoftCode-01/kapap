@@ -305,7 +305,7 @@ export const Empleados: React.FC = () => {
     }
 
     if (!validateNombreCompleto(empNombre)) {
-      showToast('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.', 'warning');
+      showToast('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).', 'warning');
       return;
     }
 
@@ -936,7 +936,7 @@ export const Empleados: React.FC = () => {
               <Users size={18} />
             </div>
             <div className="stat-pill-info">
-              <span className="stat-pill-label">Instructores / Staff</span>
+              <span className="stat-pill-label">Instructores / Cargos</span>
               <span className="stat-pill-value">{totalStaff}</span>
             </div>
           </div>
@@ -972,7 +972,7 @@ export const Empleados: React.FC = () => {
             }}
           >
             <Plus size={18} />
-            <span>Nuevo Instructor</span>
+            <span>Nuevo Personal</span>
           </button>
         )}
 
@@ -1019,7 +1019,7 @@ export const Empleados: React.FC = () => {
             onClick={() => setActiveTab('staff')}
           >
             <Users size={17} />
-            <span>Instructores & Staff</span>
+            <span>Instructores & Cargos</span>
           </button>
 
           <button
@@ -1050,7 +1050,7 @@ export const Empleados: React.FC = () => {
 
       {/* 3. Contenido según la pestaña activa */}
       {activeTab === 'staff' ? (
-        /* Pestaña 1: Instructores & Staff */
+        /* Pestaña 1: Instructores & Cargos */
         filteredStaff.length > 0 ? (
           <div>
             <div className="empleados-cards-grid animate-fade-in">
@@ -1209,8 +1209,8 @@ export const Empleados: React.FC = () => {
                 <Plus size={16} />
                 <span>
                   {empleados.length > 0
-                    ? 'Registrar Nuevo Empleado'
-                    : 'Registrar Primer Empleado'}
+                    ? 'Registrar Nuevo Personal'
+                    : 'Registrar Primer Personal'}
                 </span>
               </Button>
               {searchTerm.trim() && (
@@ -1357,7 +1357,7 @@ export const Empleados: React.FC = () => {
                 ) : (
                   <UserPlus size={20} className="text-primary" />
                 )}
-                <h3 className="m-0 fs-2xl fw-800">{editingEmpleado ? 'Editar Instructor / Staff' : 'Nuevo Instructor / Staff'}</h3>
+                <h3 className="m-0 fs-2xl fw-800">{editingEmpleado ? 'Editar Personal' : 'Nuevo Personal'}</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
                 <X size={18} />

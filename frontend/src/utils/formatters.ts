@@ -43,8 +43,11 @@ export const formatPhone = (phone: string | null | undefined): string => {
 
 export const formatNombreInput = (val: string): string => {
   // Allow only letters (including accents/ñ) and spaces
-  // Remove consecutive spaces
-  let formatted = val.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '').replace(/\s{2,}/g, ' ');
+  // Disallow leading spaces and consecutive spaces
+  let formatted = val
+    .replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')
+    .replace(/^\s+/, '')
+    .replace(/\s{2,}/g, ' ');
   if (formatted.length > 40) {
     formatted = formatted.substring(0, 40);
   }

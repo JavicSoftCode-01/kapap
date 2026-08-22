@@ -29,7 +29,7 @@ export class ClienteService {
       throw new Error('Nombre, cédula y teléfono son campos obligatorios.');
     }
     if (!validateNombreCompleto(data.nombre)) {
-      throw new Error('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.');
+      throw new Error('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).');
     }
     if (!validateCedulaEcuador(data.cedula)) {
       throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');
@@ -50,7 +50,7 @@ export class ClienteService {
 
   async update(id: number, data: { nombre?: string; cedula?: string; telefono?: string }) {
     if (data.nombre && !validateNombreCompleto(data.nombre)) {
-      throw new Error('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.');
+      throw new Error('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).');
     }
     if (data.cedula && !validateCedulaEcuador(data.cedula)) {
       throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');

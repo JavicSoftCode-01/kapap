@@ -160,9 +160,10 @@ export const validateEmail = (email: string): boolean => {
 export const validateNombreCompleto = (nombre: string): boolean => {
   if (!nombre) return false;
   const trimmed = nombre.trim();
-  if (trimmed.length > 40) return false;
+  // Mínimo 3 caracteres, máximo 40 caracteres
+  if (trimmed.length < 3 || trimmed.length > 40) return false;
   // Solo letras (incluyendo acentos y ñ) y espacios.
-  // Permite de 2 a 4 palabras (1 a 3 espacios).
-  const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ]+(?: [a-zA-ZáéíóúÁÉÍÓÚñÑ]+){1,3}$/;
+  // Permite de 1 a 4 palabras (0 a 3 espacios intermedios).
+  const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ]+(?: [a-zA-ZáéíóúÁÉÍÓÚñÑ]+){0,3}$/;
   return regex.test(trimmed);
 };

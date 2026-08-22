@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
           orderBy: { fecha: 'desc' }
         }
       },
-      orderBy: { nombre: 'asc' }
+      orderBy: { fecha_creacion: 'desc' }
     });
     res.json({ data });
   } catch (err: any) {
@@ -46,7 +46,7 @@ router.post('/', async (req, res) => {
     }
 
     if (!validateNombreCompleto(nombre)) {
-      return res.status(400).json({ error: 'El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.' });
+      return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).' });
     }
 
     if (!validateCedulaEcuador(cedula)) {
@@ -83,7 +83,7 @@ router.put('/:id', async (req, res) => {
     const { nombre, cedula, telefono, cargo, tipo_pago, salario_base } = req.body;
 
     if (nombre && !validateNombreCompleto(nombre)) {
-      return res.status(400).json({ error: 'El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.' });
+      return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).' });
     }
 
     if (cedula && !validateCedulaEcuador(cedula)) {

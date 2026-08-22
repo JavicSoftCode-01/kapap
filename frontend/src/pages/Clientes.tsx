@@ -163,7 +163,7 @@ export const Clientes: React.FC = () => {
     }
 
     if (!validateNombreCompleto(nombre)) {
-      showToast('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.', 'warning');
+      showToast('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).', 'warning');
       return;
     }
 
