@@ -1738,7 +1738,7 @@ export const Empleados: React.FC = () => {
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-2xl fw-800">Eliminar Usuario</h3>
+                <h3 className="m-0 fs-3xl fw-800">Eliminar Usuario</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 <X size={18} />
@@ -1772,7 +1772,7 @@ export const Empleados: React.FC = () => {
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <Award size={20} className="text-primary" />
-                <h3 className="m-0 fs-2xl fw-800">
+                <h3 className="m-0 fs-3xl fw-800">
                   {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
                 </h3>
               </div>
@@ -1784,11 +1784,9 @@ export const Empleados: React.FC = () => {
             <form onSubmit={handleSaveCargo}>
               <div className="pos-modal-body flex-col gap-xl">
                 <div className="flex-col gap-sm">
-                  <label className="fs-lg fw-700">Nombre de la Disciplina / Cargo:</label>
+                  <label className="fs-xl fw-700">Nombre de la Disciplina / Cargo:</label>
                   <div className="input-icon-wrapper">
-                    <div
-className="input-icon"
-                    >
+                    <div className="input-icon">
                       <Award size={18} />
                     </div>
                     <input
@@ -1837,7 +1835,7 @@ className="input-icon"
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-2xl fw-800">Eliminar Disciplina</h3>
+                <h3 className="m-0 fs-3xl fw-800">Eliminar Disciplina</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
                 <X size={18} />

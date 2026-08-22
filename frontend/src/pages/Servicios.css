@@ -496,7 +496,7 @@
 
 .empty-state-text p {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.955rem;
   color: var(--color-text-muted);
   max-width: 450px;
   line-height: 1.45;
