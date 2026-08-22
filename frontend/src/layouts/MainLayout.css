@@ -387,7 +387,7 @@
 /* Page Content */
 .main-page-content {
   flex: 1;
-  padding: var(--space-8);
+  padding: 1.75rem 2rem 1.25rem;
   max-width: 1600px;
   width: 100%;
   box-sizing: border-box;
@@ -419,12 +419,12 @@
   }
 }
 
-/* Global Centered Footer */
+/* Global Centered Slim Footer */
 .main-viewport-footer {
   width: 100%;
   text-align: center;
-  padding: var(--space-5) var(--space-6);
-  font-size: 0.85rem;
+  padding: 0.45rem 1rem;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
   border-top: 1px solid var(--color-border);
   background: rgba(8, 12, 22, 0.6);

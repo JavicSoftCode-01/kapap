@@ -25,6 +25,7 @@ import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { Textarea } from '../components/Textarea';
+import { Pagination } from '../components/Pagination';
 import { RoleSelector } from '../features/empleados/components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../features/empleados/components/CargoSelector';
 import { useAuthStore } from '../store/authStore';
@@ -241,6 +242,53 @@ export const Empleados: React.FC = () => {
         (c.descripcion && c.descripcion.toLowerCase().includes(term))
     );
   }, [cargos, searchTerm]);
+
+  const filteredNomina = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return pagosNomina;
+    return pagosNomina.filter(
+      (p) =>
+        p.periodo.toLowerCase().includes(term) ||
+        (p.empleado?.nombre && p.empleado.nombre.toLowerCase().includes(term)) ||
+        p.estado.toLowerCase().includes(term)
+    );
+  }, [pagosNomina, searchTerm]);
+
+  // Paginación Inteligente (5 filas por página para tablas, 6 para tarjetas)
+  const ITEMS_PER_PAGE = 5;
+  const STAFF_PER_PAGE = 6;
+  const [cargoPage, setCargoPage] = useState(1);
+  const [usuariosPage, setUsuariosPage] = useState(1);
+  const [nominaPage, setNominaPage] = useState(1);
+  const [staffPage, setStaffPage] = useState(1);
+
+  // Reiniciar a página 1 al cambiar de búsqueda o pestaña
+  useEffect(() => {
+    setCargoPage(1);
+    setUsuariosPage(1);
+    setNominaPage(1);
+    setStaffPage(1);
+  }, [searchTerm, activeTab]);
+
+  const paginatedCargos = useMemo(() => {
+    const start = (cargoPage - 1) * ITEMS_PER_PAGE;
+    return filteredCargos.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredCargos, cargoPage]);
+
+  const paginatedUsuarios = useMemo(() => {
+    const start = (usuariosPage - 1) * ITEMS_PER_PAGE;
+    return filteredUsuarios.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredUsuarios, usuariosPage]);
+
+  const paginatedNomina = useMemo(() => {
+    const start = (nominaPage - 1) * ITEMS_PER_PAGE;
+    return filteredNomina.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredNomina, nominaPage]);
+
+  const paginatedStaff = useMemo(() => {
+    const start = (staffPage - 1) * STAFF_PER_PAGE;
+    return filteredStaff.slice(start, start + STAFF_PER_PAGE);
+  }, [filteredStaff, staffPage]);
 
   // 4. Guardar / Editar Empleado
   const handleSaveEmpleado = async (e: React.FormEvent) => {
@@ -675,111 +723,120 @@ export const Empleados: React.FC = () => {
       {activeTab === 'staff' ? (
         /* Pestaña 1: Instructores & Staff */
         filteredStaff.length > 0 ? (
-          <div className="empleados-cards-grid animate-fade-in">
-            {filteredStaff.map((e) => {
-              const initials = e.nombre
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase();
+          <div>
+            <div className="empleados-cards-grid animate-fade-in">
+              {paginatedStaff.map((e) => {
+                const initials = e.nombre
+                  .split(' ')
+                  .slice(0, 2)
+                  .map((w) => w[0])
+                  .join('')
+                  .toUpperCase();
 
-              return (
-                <div key={e.id} className="empleado-card">
-                  {/* Header de la tarjeta */}
-                  <div className="empleado-card-header">
-                    <div className="empleado-avatar-group">
-                      <div className="empleado-avatar">{initials}</div>
-                      <div className="empleado-header-info">
-                        <h3 className="empleado-name" title={e.nombre}>
-                          {e.nombre}
-                        </h3>
-                        <span className="empleado-cargo-text">{e.cargo}</span>
+                return (
+                  <div key={e.id} className="empleado-card">
+                    {/* Header de la tarjeta */}
+                    <div className="empleado-card-header">
+                      <div className="empleado-avatar-group">
+                        <div className="empleado-avatar">{initials}</div>
+                        <div className="empleado-header-info">
+                          <h3 className="empleado-name" title={e.nombre}>
+                            {e.nombre}
+                          </h3>
+                          <span className="empleado-cargo-text">{e.cargo}</span>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button
+                          className="btn-card-action"
+                          onClick={() => {
+                            setEditingEmpleado(e);
+                            setEmpNombre(e.nombre);
+                            setEmpCedula(e.cedula);
+                            setEmpTelefono(e.telefono || '');
+                            setEmpCargo(e.cargo);
+                            setEmpTipoPago(e.tipo_pago as any);
+                            setEmpSalarioBase(String(e.salario_base));
+                            setShowEmpleadoModal(true);
+                          }}
+                          title="Editar empleado"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          className="btn-card-action btn-card-action--delete"
+                          onClick={() => handleDeleteEmpleado(e.id, e.nombre)}
+                          title="Eliminar empleado"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    {/* Bloque de Modalidad y Tarifa */}
+                    <div className="empleado-pay-block">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                          Modalidad de Pago:
+                        </span>
+                        <span
+                          className={`pay-type-badge ${
+                            e.tipo_pago === 'FIJO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
+                          }`}
+                        >
+                          {e.tipo_pago === 'FIJO' ? 'Sueldo Fijo Mensual' : 'Pago por Hora'}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.1rem' }}>
+                        <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                          {e.tipo_pago === 'FIJO' ? 'Salario Base:' : 'Tarifa / Hora:'}
+                        </span>
+                        <span className="pay-amount-tag">
+                          ${Number(e.salario_base).toFixed(2)}
+                          {e.tipo_pago === 'POR_HORA' && <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>/h</span>}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Footer con Acciones Rápidas */}
+                    <div className="empleado-card-footer">
                       <button
-                        className="btn-card-action"
+                        className="btn-empleado-action"
                         onClick={() => {
-                          setEditingEmpleado(e);
-                          setEmpNombre(e.nombre);
-                          setEmpCedula(e.cedula);
-                          setEmpTelefono(e.telefono || '');
-                          setEmpCargo(e.cargo);
-                          setEmpTipoPago(e.tipo_pago as any);
-                          setEmpSalarioBase(String(e.salario_base));
-                          setShowEmpleadoModal(true);
+                          setTargetEmpAsistencia(e);
+                          setShowAsistenciaModal(true);
                         }}
-                        title="Editar empleado"
+                        title="Registrar horas trabajadas hoy"
                       >
-                        <Edit2 size={14} />
+                        <Clock size={13} />
+                        <span>Asistencia</span>
                       </button>
+
                       <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteEmpleado(e.id, e.nombre)}
-                        title="Eliminar empleado"
+                        className="btn-empleado-action"
+                        onClick={() => {
+                          setTargetEmpPago(e);
+                          setShowPagoModal(true);
+                        }}
+                        title="Generar liquidación de nómina"
                       >
-                        <Trash2 size={14} />
+                        <DollarSign size={13} />
+                        <span>Liquidación</span>
                       </button>
                     </div>
                   </div>
-
-                  {/* Bloque de Modalidad y Tarifa */}
-                  <div className="empleado-pay-block">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                      <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
-                        Modalidad de Pago:
-                      </span>
-                      <span
-                        className={`pay-type-badge ${
-                          e.tipo_pago === 'FIJO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
-                        }`}
-                      >
-                        {e.tipo_pago === 'FIJO' ? 'Sueldo Fijo Mensual' : 'Pago por Hora'}
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.1rem' }}>
-                      <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
-                        {e.tipo_pago === 'FIJO' ? 'Salario Base:' : 'Tarifa / Hora:'}
-                      </span>
-                      <span className="pay-amount-tag">
-                        ${Number(e.salario_base).toFixed(2)}
-                        {e.tipo_pago === 'POR_HORA' && <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>/h</span>}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Footer con Acciones Rápidas */}
-                  <div className="empleado-card-footer">
-                    <button
-                      className="btn-empleado-action"
-                      onClick={() => {
-                        setTargetEmpAsistencia(e);
-                        setShowAsistenciaModal(true);
-                      }}
-                      title="Registrar horas trabajadas hoy"
-                    >
-                      <Clock size={13} />
-                      <span>Asistencia</span>
-                    </button>
-
-                    <button
-                      className="btn-empleado-action"
-                      onClick={() => {
-                        setTargetEmpPago(e);
-                        setShowPagoModal(true);
-                      }}
-                      title="Generar liquidación de nómina"
-                    >
-                      <DollarSign size={13} />
-                      <span>Liquidación</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+            <Pagination
+              currentPage={staffPage}
+              totalItems={filteredStaff.length}
+              itemsPerPage={STAFF_PER_PAGE}
+              onPageChange={setStaffPage}
+              itemLabel="instructores"
+            />
           </div>
         ) : isLoading ? (
           <div className="empleados-cards-grid animate-fade-in">
@@ -838,21 +895,21 @@ export const Empleados: React.FC = () => {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Usuario</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Teléfono</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Estado de Acceso</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Rol Asignado (Permisos)</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Fecha de Registro</th>
-                  <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                  <th style={{ padding: '0.65rem 0.5rem' }}>Usuario</th>
+                  <th style={{ padding: '0.65rem 0.5rem' }}>Teléfono</th>
+                  <th style={{ padding: '0.65rem 0.5rem' }}>Estado de Acceso</th>
+                  <th style={{ padding: '0.65rem 0.5rem' }}>Rol Asignado (Permisos)</th>
+                  <th style={{ padding: '0.65rem 0.5rem' }}>Fecha de Registro</th>
+                  <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredUsuarios.map((u) => (
+                {paginatedUsuarios.map((u) => (
                   <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                    <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
                       @{u.username}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', fontFamily: 'var(--font-mono)' }}>
+                    <td style={{ padding: '0.6rem 0.5rem', fontFamily: 'var(--font-mono)' }}>
                       {u.telefono ? (
                         <a
                           href={`https://wa.me/${u.telefono.replace('+', '')}`}
@@ -875,7 +932,7 @@ export const Empleados: React.FC = () => {
                         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>---</span>
                       )}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem' }}>
+                    <td style={{ padding: '0.6rem 0.5rem' }}>
                       {u.rol === 'PENDIENTE' ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--color-warning)' }}>
                           <Clock size={14} />
@@ -888,7 +945,7 @@ export const Empleados: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem' }}>
+                    <td style={{ padding: '0.6rem 0.5rem' }}>
                       <RoleSelector
                         currentRole={u.rol}
                         isLocked={u.username === 'jscAdmin'}
@@ -896,10 +953,10 @@ export const Empleados: React.FC = () => {
                         onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
                       />
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                       {formatDateTime(u.fecha_creacion)}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
+                    <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
                         {u.username !== 'jscAdmin' && (
                           <button
@@ -937,6 +994,13 @@ export const Empleados: React.FC = () => {
                 ))}
               </tbody>
             </table>
+            <Pagination
+              currentPage={usuariosPage}
+              totalItems={filteredUsuarios.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setUsuariosPage}
+              itemLabel="cuentas"
+            />
           </div>
         </div>
       ) : activeTab === 'nomina' ? (
@@ -949,39 +1013,39 @@ export const Empleados: React.FC = () => {
             </span>
           </div>
 
-          {pagosNomina.length > 0 ? (
+          {filteredNomina.length > 0 ? (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Período</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Instructor / Empleado</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Monto Base</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Bonos</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Deducciones</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Total Neto</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Estado</th>
-                    <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acción</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Período</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Instructor / Empleado</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Monto Base</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Bonos</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Deducciones</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Total Neto</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Estado</th>
+                    <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Acción</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {pagosNomina.map((p) => (
+                  {paginatedNomina.map((p) => (
                     <tr key={p.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 700 }}>{p.periodo}</td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-main)', fontWeight: 800 }}>
+                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 700 }}>{p.periodo}</td>
+                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-main)', fontWeight: 800 }}>
                         {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>${Number(p.monto_base).toFixed(2)}</td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-success)' }}>
+                      <td style={{ padding: '0.6rem 0.5rem' }}>${Number(p.monto_base).toFixed(2)}</td>
+                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-success)' }}>
                         +${Number(p.bonos).toFixed(2)}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-error)' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-error)' }}>
                         -${Number(p.deducciones).toFixed(2)}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-primary)', fontSize: '1rem' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-primary)', fontSize: '1rem' }}>
                         ${Number(p.total).toFixed(2)}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
+                      <td style={{ padding: '0.6rem 0.5rem' }}>
                         <span
                           className={`pay-type-badge ${
                             p.estado === 'PAGADO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
@@ -990,7 +1054,7 @@ export const Empleados: React.FC = () => {
                           {p.estado}
                         </span>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
                         {p.estado === 'PENDIENTE' ? (
                           <button
                             className="btn-empleado-action"
@@ -1010,6 +1074,13 @@ export const Empleados: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              <Pagination
+                currentPage={nominaPage}
+                totalItems={filteredNomina.length}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setNominaPage}
+                itemLabel="liquidaciones"
+              />
             </div>
           ) : (
             <p style={{ color: 'var(--color-text-dim)', textAlign: 'center', margin: '2rem 0' }}>
@@ -1025,7 +1096,7 @@ export const Empleados: React.FC = () => {
               <Award size={20} style={{ color: 'var(--color-primary)' }} />
               <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Catálogo de Disciplinas & Cargos</h3>
             </div>
-            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
+            <span style={{ fontSize: '0.95rem', color: 'var(--color-text-dim)' }}>
               {filteredCargos.length} {filteredCargos.length === 1 ? 'registro' : 'registros'}
             </span>
           </div>
@@ -1035,17 +1106,17 @@ export const Empleados: React.FC = () => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '220px' }}>Disciplina / Cargo</th>
-                    <th style={{ padding: '0.75rem 0.5rem', minWidth: '240px' }}>Descripción</th>
-                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '160px' }}>Personal Asignado</th>
-                    <th style={{ padding: '0.75rem 0.5rem', whiteSpace: 'nowrap', width: '210px' }}>Fecha de Registro</th>
-                    <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Acciones</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '220px' }}>Disciplina / Cargo</th>
+                    <th style={{ padding: '0.65rem 0.5rem', minWidth: '240px' }}>Descripción</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '160px' }}>Personal Asignado</th>
+                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '210px' }}>Fecha de Registro</th>
+                    <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCargos.map((c) => (
+                  {paginatedCargos.map((c) => (
                     <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                           <div
                             style={{
@@ -1067,10 +1138,10 @@ export const Empleados: React.FC = () => {
                           <span style={{ textTransform: 'uppercase' }}>{c.nombre}</span>
                         </div>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem', maxWidth: '420px', lineHeight: '1.45' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem', maxWidth: '420px', lineHeight: '1.45' }}>
                         {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
+                      <td style={{ padding: '0.6rem 0.5rem' }}>
                         <span
                           style={{
                             display: 'inline-flex',
@@ -1089,10 +1160,10 @@ export const Empleados: React.FC = () => {
                           <span>{c.empleados_count || 0} asignado(s)</span>
                         </span>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                         {formatDateTime(c.fecha_creacion)}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
+                      <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
                         <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
                           <button
                             className="btn-card-action"
@@ -1122,6 +1193,13 @@ export const Empleados: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              <Pagination
+                currentPage={cargoPage}
+                totalItems={filteredCargos.length}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setCargoPage}
+                itemLabel="disciplinas"
+              />
             </div>
           ) : (
             <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
