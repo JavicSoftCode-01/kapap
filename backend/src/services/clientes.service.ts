@@ -32,7 +32,7 @@ export class ClienteService {
       throw new Error('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).');
     }
     if (!validateCedulaEcuador(data.cedula)) {
-      throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');
+      throw new Error('Cédula inválida, solo se acepta cédula ecuatoriana.');
     }
     return await prisma.cliente.create({
       data: {
@@ -53,7 +53,7 @@ export class ClienteService {
       throw new Error('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).');
     }
     if (data.cedula && !validateCedulaEcuador(data.cedula)) {
-      throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');
+      throw new Error('Cédula inválida, solo se acepta cédula ecuatoriana.');
     }
     return await prisma.cliente.update({
       where: { id },

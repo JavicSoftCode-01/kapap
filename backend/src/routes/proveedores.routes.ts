@@ -34,7 +34,7 @@ router.post('/', async (req, res) => {
   try {
     const { ruc_cedula } = req.body;
     if (ruc_cedula && ruc_cedula.length === 10 && !validateCedulaEcuador(ruc_cedula)) {
-      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+      return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
     }
     // Para RUC (13 dígitos) se podría añadir validación después. 
     // Por ahora solo validamos si envían 10 dígitos asumiendo cédula,
@@ -56,7 +56,7 @@ router.put('/:id', async (req, res) => {
   try {
     const { ruc_cedula } = req.body;
     if (ruc_cedula && ruc_cedula.length === 10 && !validateCedulaEcuador(ruc_cedula)) {
-      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+      return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
     }
     const data = await prisma.proveedor.update({
       where: { id: Number(req.params.id) },

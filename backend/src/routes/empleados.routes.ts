@@ -50,7 +50,7 @@ router.post('/', async (req, res) => {
     }
 
     if (!validateCedulaEcuador(cedula)) {
-      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+      return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
     }
 
     let normalizedPhone: string | null = null;
@@ -87,7 +87,7 @@ router.put('/:id', async (req, res) => {
     }
 
     if (cedula && !validateCedulaEcuador(cedula)) {
-      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+      return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
     }
     
     let normalizedPhone: string | null | undefined = undefined;

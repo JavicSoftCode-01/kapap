@@ -168,7 +168,7 @@ export const Clientes: React.FC = () => {
     }
 
     if (!validateCedulaEcuador(cedula)) {
-      showToast('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.', 'warning');
+      showToast('Cédula inválida, solo se acepta cédula ecuatoriana.', 'warning');
       return;
     }
 

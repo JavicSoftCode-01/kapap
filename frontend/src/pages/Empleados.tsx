@@ -6,7 +6,6 @@ import {
   UserPlus,
   UserCheck,
   CreditCard,
-  Briefcase,
   KeyRound,
   DollarSign,
   Plus,
@@ -32,6 +31,7 @@ import { Pagination } from '../components/Pagination';
 import { Table, type Column } from '../components/Table';
 import { RoleSelector } from '../components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../components/CargoSelector';
+import { TipoPagoSelector } from '../components/TipoPagoSelector';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
@@ -136,8 +136,8 @@ export const Empleados: React.FC = () => {
   const [empCedula, setEmpCedula] = useState('');
   const [empTelefono, setEmpTelefono] = useState('');
   const [empCargo, setEmpCargo] = useState('');
-  const [empTipoPago, setEmpTipoPago] = useState<'FIJO' | 'POR_HORA'>('FIJO');
-  const [empSalarioBase, setEmpSalarioBase] = useState('600.00');
+  const [empTipoPago, setEmpTipoPago] = useState<'FIJO' | 'POR_HORA' | ''>('');
+  const [empSalarioBase, setEmpSalarioBase] = useState('450.00');
 
   // Modal 2: Registrar Asistencia
   const [showAsistenciaModal, setShowAsistenciaModal] = useState(false);
@@ -299,8 +299,8 @@ export const Empleados: React.FC = () => {
   // 4. Guardar / Editar Empleado
   const handleSaveEmpleado = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!empNombre.trim() || !empCedula.trim() || !empCargo.trim()) {
-      showToast('Completa los datos obligatorios del instructor', 'warning');
+    if (!empNombre.trim() || !empCedula.trim() || !empCargo.trim() || !empTipoPago) {
+      showToast('Completa los datos obligatorios del personal (incluyendo la modalidad de pago)', 'warning');
       return;
     }
 
@@ -310,7 +310,7 @@ export const Empleados: React.FC = () => {
     }
 
     if (!validateCedulaEcuador(empCedula)) {
-      showToast('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.', 'warning');
+      showToast('Cédula inválida, solo se acepta cédula ecuatoriana.', 'warning');
       return;
     }
 
@@ -384,8 +384,22 @@ export const Empleados: React.FC = () => {
     setEmpCedula('');
     setEmpTelefono('');
     setEmpCargo('');
-    setEmpTipoPago('FIJO');
-    setEmpSalarioBase('600.00');
+    setEmpTipoPago('');
+    setEmpSalarioBase('450.00');
+  };
+
+  const handleTipoPagoChange = (val: 'FIJO' | 'POR_HORA') => {
+    setEmpTipoPago(val);
+    if (val === 'FIJO') {
+      if (!empSalarioBase || empSalarioBase === '2.81' || empSalarioBase === '0.00' || empSalarioBase === '600.00') {
+        setEmpSalarioBase('450.00');
+      }
+    } else if (val === 'POR_HORA') {
+      if (!empSalarioBase || empSalarioBase === '450.00' || empSalarioBase === '600.00' || empSalarioBase === '0.00') {
+        // Tarifa por hora legal estándar en Ecuador: Salario básico ($450) / 160 horas laborales al mes = $2.81/hora
+        setEmpSalarioBase('2.81');
+      }
+    }
   };
 
   // 5. Registrar Asistencia
@@ -1445,24 +1459,19 @@ export const Empleados: React.FC = () => {
                 <div className="grid-2-cols gap-xl">
                   <div className="flex-col gap-sm">
                     <label className="fs-xl fw-700">Modalidad de Pago:</label>
-                    <div className="input-icon-wrapper">
-                      <div className="input-icon">
-                        <Briefcase size={18} />
-                      </div>
-                      <select
-                        className="enterprise-input input-with-icon"
-                        value={empTipoPago}
-                        onChange={(e) => setEmpTipoPago(e.target.value as any)}
-                      >
-                        <option value="FIJO">Sueldo Fijo Mensual</option>
-                        <option value="POR_HORA">Pago por Hora de Clase</option>
-                      </select>
-                    </div>
+                    <TipoPagoSelector
+                      value={empTipoPago}
+                      onChange={handleTipoPagoChange}
+                    />
                   </div>
 
                   <div className="flex-col gap-sm">
                     <label className="fs-xl fw-700">
-                      {empTipoPago === 'FIJO' ? 'Sueldo Base ($):' : 'Tarifa por Hora ($):'}
+                      {empTipoPago === 'POR_HORA'
+                        ? 'Tarifa por Hora ($):'
+                        : empTipoPago === 'FIJO'
+                        ? 'Sueldo Base ($):'
+                        : 'Sueldo Base ($):'}
                     </label>
                     <div className="input-icon-wrapper">
                       <div className="input-icon">
@@ -1475,6 +1484,7 @@ export const Empleados: React.FC = () => {
                         className="enterprise-input input-with-icon"
                         value={empSalarioBase}
                         onChange={(e) => setEmpSalarioBase(e.target.value)}
+                        placeholder={empTipoPago === 'POR_HORA' ? '2.81' : '450.00'}
                         required
                       />
                     </div>

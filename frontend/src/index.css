@@ -29,6 +29,17 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+/* Ocultar flechas/spinners por defecto de inputs numéricos */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 /* Custom Scrollbar for Enterprise Dark Mode */
 ::-webkit-scrollbar {
   width: 6px;
