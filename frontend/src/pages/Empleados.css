@@ -74,7 +74,7 @@
 }
 
 .stat-pill-value {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 800;
   color: var(--color-text-main);
   line-height: 1.2;
@@ -707,12 +707,6 @@
 .fs-2xl { font-size: 1.25rem; }
 .fs-3xl { font-size: 1.5rem; }
 
-.enterprise-input {
-  font-size: 0.955rem !important;
-}
-.enterprise-input::placeholder {
-  font-size: 0.955rem;
-}
 
 .text-mono { font-family: var(--font-mono); }
 .text-uppercase { text-transform: uppercase; }
@@ -817,11 +811,11 @@
   display: flex; 
   align-items: center; 
   width: 100%;
-  height: 46px;
 }
-.input-icon { 
+
+.input-icon-wrapper .input-icon { 
   position: absolute; 
-  left: 14px; 
+  left: 12px; 
   display: flex; 
   align-items: center; 
   justify-content: center; 
@@ -829,21 +823,26 @@
   pointer-events: none; 
   z-index: 2;
 }
-.input-with-icon { 
-  padding-left: 2.75rem !important; 
+
+.input-icon-wrapper input.enterprise-input,
+.input-icon-wrapper input.input-with-icon { 
+  padding-left: 2.5rem !important; 
+  padding-right: 0.85rem;
   width: 100%; 
-  height: 46px;
-  border-radius: var(--radius-xl);
-  font-size: 0.955rem !important;
+  height: 42px;
+  border-radius: var(--radius-md);
+  font-size: 0.95rem;
   background: var(--color-bg-main);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--color-border);
   color: var(--color-text-main);
   box-sizing: border-box;
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
-.input-with-icon:focus {
+.input-icon-wrapper input.enterprise-input:focus,
+.input-icon-wrapper input.input-with-icon:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 14px rgba(255, 107, 0, 0.12);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
   outline: none;
 }
 
@@ -859,16 +858,29 @@
   padding: 0 0.85rem;
   background: var(--color-primary-subtle);
   color: var(--color-primary);
-  border-right: 1px solid var(--color-border);
+  border-right: 1.5px solid var(--color-border);
   border-radius: var(--radius-md) 0 0 var(--radius-md);
   font-weight: 800;
   font-size: 0.85rem;
   user-select: none;
   z-index: 2;
 }
-.input-with-prefix {
-  padding-left: 5.5rem !important;
-  width: 100%;
+
+.input-icon-wrapper input.input-with-prefix {
+  padding-left: 5.25rem !important;
+  width: 100%; 
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-border);
+  background: var(--color-bg-main);
+  height: 42px;
+  font-size: 0.95rem;
+  color: var(--color-text-main);
+}
+
+.input-icon-wrapper input.input-with-prefix:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+  outline: none;
 }
 
 .btn-modal-action-link {
@@ -888,4 +900,69 @@
 }
 
 .overflow-x-auto { overflow-x: auto; }
+
+/* Custom Animated Toggle Switch */
+.custom-toggle-container {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  height: 42px;
+}
+
+.custom-toggle-btn {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  background: rgba(148, 163, 184, 0.2);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+  transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.custom-toggle-btn:hover {
+  border-color: var(--color-border-hover);
+}
+
+.custom-toggle-btn.is-active {
+  background: #10B981;
+  border-color: #10B981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+}
+
+.custom-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  background: #ffffff;
+  border-radius: var(--radius-full);
+  transition: transform var(--duration-fast) var(--ease-spring);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.custom-toggle-btn.is-active .custom-toggle-thumb {
+  transform: translateX(20px);
+}
+
+.custom-toggle-status-text {
+  font-size: 0.9rem;
+  font-weight: 700;
+  transition: color var(--duration-fast) var(--ease-out);
+  user-select: none;
+}
+
+.custom-toggle-status-text.is-active {
+  color: #10B981;
+}
+
+.custom-toggle-status-text.is-inactive {
+  color: var(--color-text-dim);
+}
+
 

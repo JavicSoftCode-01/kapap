@@ -29,6 +29,18 @@ export async function initDatabaseDefaults() {
         },
       });
     }
+
+    // 2. Inicializar Modalidades de Pago si la tabla está vacía
+    const countModalidades = await prisma.modalidadPago.count();
+    if (countModalidades === 0) {
+      console.log('⚡ Inicializando modalidades de pago por defecto...');
+      await prisma.modalidadPago.createMany({
+        data: [
+          { nombre: 'Sueldo Fijo Mensual', descripcion: 'Salario recurrente por mes', valor_defecto: 450.00 },
+          { nombre: 'Pago por Hora de Clase', descripcion: 'Tarifa calculada según horas laboradas', valor_defecto: 2.81 },
+        ],
+      });
+    }
   } catch (error) {
     console.error('⚠️ Error al inicializar datos por defecto:', error);
   }

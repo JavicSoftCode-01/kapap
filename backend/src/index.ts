@@ -25,6 +25,7 @@ import reportesRoutes from './routes/reportes.routes';
 import telemetryRoutes from './routes/telemetry.routes';
 import auditoriaRoutes from './routes/auditoria.routes';
 import uploadRoutes from './routes/upload.routes';
+import modalidadesPagoRoutes from './routes/modalidadesPago.routes';
 import path from 'path';
 
 import { requestLogger }    from './middlewares/logger.middleware';
@@ -60,6 +61,7 @@ app.use('/api/v1/reportes',    reportesRoutes);
 app.use('/api/v1/telemetry',   telemetryRoutes);
 app.use('/api/v1/auditoria',   auditoriaRoutes);
 app.use('/api/v1/uploads',     uploadRoutes);
+app.use('/api/v1/modalidades-pago', modalidadesPagoRoutes);
 
 import { handleApiError } from './utils/errorHandler';
 

@@ -43,7 +43,7 @@ router.get('/', async (req, res) => {
 // Crear nueva disciplina / cargo
 router.post('/', async (req, res) => {
   try {
-    const { nombre, descripcion } = req.body;
+    const { nombre, descripcion, estado } = req.body;
     if (!nombre || !nombre.trim()) {
       return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
     }
@@ -54,24 +54,36 @@ router.post('/', async (req, res) => {
 
     const cleanNombre = nombre.trim();
 
-    // Validar si ya existe
+    // Validar si ya existe (incluso si está eliminado lógicamente)
     const existing = await prisma.cargo.findFirst({
       where: {
         nombre: {
           equals: cleanNombre,
         },
-        eliminado: false,
       },
     });
 
-    if (existing) {
+    if (existing && !existing.eliminado) {
       return res.status(400).json({ error: `La disciplina o cargo "${cleanNombre}" ya está registrado.` });
+    }
+
+    if (existing && existing.eliminado) {
+      const reactivated = await prisma.cargo.update({
+        where: { id: existing.id },
+        data: {
+          descripcion: descripcion ? descripcion.trim() : null,
+          estado: estado !== undefined ? Boolean(estado) : true,
+          eliminado: false,
+        },
+      });
+      return res.status(201).json({ data: reactivated, message: 'Disciplina o cargo reactivado exitosamente.' });
     }
 
     const data = await prisma.cargo.create({
       data: {
         nombre: cleanNombre,
         descripcion: descripcion ? descripcion.trim() : null,
+        estado: estado !== undefined ? Boolean(estado) : true,
       },
     });
 
@@ -85,7 +97,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { nombre, descripcion } = req.body;
+    const { nombre, descripcion, estado } = req.body;
 
     if (!nombre || !nombre.trim()) {
       return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
@@ -118,6 +130,7 @@ router.put('/:id', async (req, res) => {
       data: {
         nombre: cleanNombre,
         descripcion: descripcion !== undefined ? (descripcion ? descripcion.trim() : null) : undefined,
+        estado: estado !== undefined ? Boolean(estado) : undefined,
       },
     });
 

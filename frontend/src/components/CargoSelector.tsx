@@ -5,6 +5,7 @@ export interface CargoItem {
   id: number;
   nombre: string;
   descripcion?: string | null;
+  estado?: boolean;
   empleados_count?: number;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
@@ -45,15 +46,21 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
     return cargos.find((c) => c.nombre.trim().toLowerCase() === selectedCargo.trim().toLowerCase());
   }, [cargos, selectedCargo]);
 
-  const filteredCargos = useMemo(() => {
-    if (!searchTerm.trim()) return cargos;
-    const term = searchTerm.toLowerCase().trim();
+  const availableCargos = useMemo(() => {
     return cargos.filter(
+      (c) => c.estado !== false || c.nombre.trim().toLowerCase() === selectedCargo.trim().toLowerCase()
+    );
+  }, [cargos, selectedCargo]);
+
+  const filteredCargos = useMemo(() => {
+    if (!searchTerm.trim()) return availableCargos;
+    const term = searchTerm.toLowerCase().trim();
+    return availableCargos.filter(
       (c) =>
         c.nombre.toLowerCase().includes(term) ||
         (c.descripcion && c.descripcion.toLowerCase().includes(term))
     );
-  }, [cargos, searchTerm]);
+  }, [availableCargos, searchTerm]);
 
   return (
     <div className="custom-client-dropdown-container" ref={dropdownRef} style={{ width: '100%' }}>

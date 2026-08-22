@@ -5,28 +5,26 @@ import {
   User,
   UserPlus,
   UserCheck,
-  CreditCard,
-  KeyRound,
-  DollarSign,
-  Plus,
-  Shield,
-  Clock,
-  CheckCircle2,
   Search,
+  Plus,
   Edit2,
   Trash2,
+  Shield,
+  AlertTriangle,
+  DollarSign,
+  CreditCard,
+  KeyRound,
+  Clock,
+  CheckCircle2,
   X,
   ReceiptText,
   Phone,
-  AlertTriangle,
   ShieldCheck,
-  Award,
-  AlignLeft,
+  AlignLeft
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
-import { Textarea } from '../components/Textarea';
 import { Pagination } from '../components/Pagination';
 import { Table, type Column } from '../components/Table';
 import { RoleSelector } from '../components/RoleSelector';
@@ -126,6 +124,7 @@ export const Empleados: React.FC = () => {
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
   const [cargos, setCargos] = useState<CargoItem[]>([]);
+  const [modalidadesPago, setModalidadesPago] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -136,8 +135,8 @@ export const Empleados: React.FC = () => {
   const [empCedula, setEmpCedula] = useState('');
   const [empTelefono, setEmpTelefono] = useState('');
   const [empCargo, setEmpCargo] = useState('');
-  const [empTipoPago, setEmpTipoPago] = useState<'FIJO' | 'POR_HORA' | ''>('');
-  const [empSalarioBase, setEmpSalarioBase] = useState('450.00');
+  const [empTipoPago, setEmpTipoPago] = useState<string>('');
+  const [empSalarioBase, setEmpSalarioBase] = useState('0.00');
 
   // Modal 2: Registrar Asistencia
   const [showAsistenciaModal, setShowAsistenciaModal] = useState(false);
@@ -164,15 +163,7 @@ export const Empleados: React.FC = () => {
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
 
-  // Modal 6: Crear / Editar Disciplina & Cargo
-  const [showCargoModal, setShowCargoModal] = useState(false);
-  const [editingCargo, setEditingCargo] = useState<CargoItem | null>(null);
-  const [cargoNombre, setCargoNombre] = useState('');
-  const [cargoDescripcion, setCargoDescripcion] = useState('');
 
-  // Modal 7: Confirmar Eliminación de Disciplina / Cargo
-  const [showDeleteCargoModal, setShowDeleteCargoModal] = useState(false);
-  const [cargoToDelete, setCargoToDelete] = useState<CargoItem | null>(null);
 
   // Modal closing animation state
   const [closingModal, setClosingModal] = useState<string | null>(null);
@@ -189,9 +180,13 @@ export const Empleados: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      // Siempre cargar catálogo de cargos para el selector
-      const cargosRes = await fetchApi('/cargos');
+      // Siempre cargar catálogo de cargos y modalidades para los selectores del form
+      const [cargosRes, modRes] = await Promise.all([
+        fetchApi('/cargos'),
+        fetchApi('/modalidades-pago')
+      ]);
       setCargos(cargosRes.data || []);
+      setModalidadesPago(modRes.data || []);
 
       if (activeTab === 'staff') {
         const res = await fetchApi('/empleados');
@@ -239,16 +234,6 @@ export const Empleados: React.FC = () => {
     );
   }, [usuarios, searchTerm]);
 
-  const filteredCargos = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
-    if (!term) return cargos;
-    return cargos.filter(
-      (c) =>
-        c.nombre.toLowerCase().includes(term) ||
-        (c.descripcion && c.descripcion.toLowerCase().includes(term))
-    );
-  }, [cargos, searchTerm]);
-
   const filteredNomina = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return pagosNomina;
@@ -263,23 +248,16 @@ export const Empleados: React.FC = () => {
   // Paginación Inteligente (5 filas por página para tablas, 6 para tarjetas)
   const ITEMS_PER_PAGE = 5;
   const STAFF_PER_PAGE = 6;
-  const [cargoPage, setCargoPage] = useState(1);
   const [usuariosPage, setUsuariosPage] = useState(1);
   const [nominaPage, setNominaPage] = useState(1);
   const [staffPage, setStaffPage] = useState(1);
 
   // Reiniciar a página 1 al cambiar de búsqueda o pestaña
   useEffect(() => {
-    setCargoPage(1);
     setUsuariosPage(1);
     setNominaPage(1);
     setStaffPage(1);
   }, [searchTerm, activeTab]);
-
-  const paginatedCargos = useMemo(() => {
-    const start = (cargoPage - 1) * ITEMS_PER_PAGE;
-    return filteredCargos.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredCargos, cargoPage]);
 
   const paginatedUsuarios = useMemo(() => {
     const start = (usuariosPage - 1) * ITEMS_PER_PAGE;
@@ -385,20 +363,16 @@ export const Empleados: React.FC = () => {
     setEmpTelefono('');
     setEmpCargo('');
     setEmpTipoPago('');
-    setEmpSalarioBase('450.00');
+    setEmpSalarioBase('0.00');
   };
 
-  const handleTipoPagoChange = (val: 'FIJO' | 'POR_HORA') => {
+  const handleTipoPagoChange = (val: string) => {
     setEmpTipoPago(val);
-    if (val === 'FIJO') {
-      if (!empSalarioBase || empSalarioBase === '2.81' || empSalarioBase === '0.00' || empSalarioBase === '600.00') {
-        setEmpSalarioBase('450.00');
-      }
-    } else if (val === 'POR_HORA') {
-      if (!empSalarioBase || empSalarioBase === '450.00' || empSalarioBase === '600.00' || empSalarioBase === '0.00') {
-        // Tarifa por hora legal estándar en Ecuador: Salario básico ($450) / 160 horas laborales al mes = $2.81/hora
-        setEmpSalarioBase('2.81');
-      }
+    const selectedMod = modalidadesPago.find(m => m.nombre === val);
+    if (selectedMod) {
+      setEmpSalarioBase(selectedMod.valor_defecto.toString());
+    } else {
+      setEmpSalarioBase('0.00');
     }
   };
 
@@ -578,68 +552,6 @@ export const Empleados: React.FC = () => {
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar usuario', 'error');
-    }
-  };
-
-  // 11. Guardar Disciplina / Cargo (Crear o Editar)
-  const handleSaveCargo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cargoNombre.trim()) {
-      showToast('El nombre de la disciplina o cargo es obligatorio', 'warning');
-      return;
-    }
-
-    if (cargoDescripcion.trim().length > 100) {
-      showToast('La descripción no puede superar los 100 caracteres', 'warning');
-      return;
-    }
-
-    try {
-      const payload = {
-        nombre: cargoNombre.trim(),
-        descripcion: cargoDescripcion.trim() ? cargoDescripcion.trim() : null,
-      };
-
-      if (editingCargo) {
-        await fetchApi(`/cargos/${editingCargo.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-        showToast('Disciplina o cargo actualizado correctamente', 'success');
-      } else {
-        await fetchApi('/cargos', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        showToast('Nueva disciplina o cargo registrado', 'success');
-      }
-
-      closeModal('cargo', () => {
-        setShowCargoModal(false);
-        setEditingCargo(null);
-        setCargoNombre('');
-        setCargoDescripcion('');
-      });
-      loadData();
-    } catch (err: any) {
-      showToast(err.message || 'Error al guardar disciplina o cargo', 'error');
-    }
-  };
-
-  // 12. Confirmar Eliminación de Disciplina / Cargo
-  const handleConfirmDeleteCargo = async () => {
-    if (!cargoToDelete) return;
-
-    try {
-      await fetchApi(`/cargos/${cargoToDelete.id}`, { method: 'DELETE' });
-      showToast(`Disciplina "${cargoToDelete.nombre}" eliminada`, 'success');
-      closeModal('deleteCargo', () => {
-        setShowDeleteCargoModal(false);
-        setCargoToDelete(null);
-      });
-      loadData();
-    } catch (err: any) {
-      showToast(err.message || 'Error al eliminar disciplina', 'error');
     }
   };
 
@@ -854,92 +766,6 @@ export const Empleados: React.FC = () => {
     },
   ];
 
-  const cargosColumns: Column<CargoItem>[] = [
-    {
-      key: 'nombre',
-      header: 'Disciplina / Cargo',
-      width: '22%',
-      render: (c) => (
-        <div className="flex-align-center gap-lg">
-          <div className="avatar-placeholder">
-            {c.nombre.trim().charAt(0).toUpperCase()}
-          </div>
-          <span className="cargo-title-text">{c.nombre}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'descripcion',
-      header: 'Descripción',
-      width: '30%',
-      render: (c) => (
-        <div className="cargo-desc-cell">
-          {c.descripcion || <span className="text-dim">Sin descripción</span>}
-        </div>
-      ),
-    },
-    {
-      key: 'empleados_count',
-      header: 'Personal Asignado',
-      width: '20%',
-      align: 'center',
-      render: (c) => (
-        <div className="flex-justify-center">
-          <span className={`badge-outline text-nowrap ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
-            <Users size={20} />
-            <span>{c.empleados_count || 0} asignado(s)</span>
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '20%',
-      align: 'center',
-      render: (c) => (
-        <div className="flex-justify-center">
-          <span className="text-main fs-md text-nowrap">
-            {formatDateTime(c.fecha_creacion)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '8%',
-      align: 'right',
-      render: (c) => (
-        <div className="flex-justify-end gap-sm">
-          <button
-            className="btn-card-action"
-            onClick={() => {
-              setEditingCargo(c);
-              setCargoNombre(c.nombre);
-              setCargoDescripcion(c.descripcion || '');
-              setShowCargoModal(true);
-            }}
-            title="Editar disciplina o cargo"
-          >
-            <Edit2 size={14} />
-          </button>
-          <button
-            className="btn-card-action btn-card-action--delete"
-            onClick={() => {
-              setCargoToDelete(c);
-              setShowDeleteCargoModal(true);
-            }}
-            title="Eliminar disciplina o cargo"
-            disabled={(c.empleados_count || 0) > 0}
-          >
-            <Trash2 size={13} />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
@@ -950,7 +776,7 @@ export const Empleados: React.FC = () => {
               <Users size={18} />
             </div>
             <div className="stat-pill-info">
-              <span className="stat-pill-label">Instructores / Cargos</span>
+              <span className="stat-pill-label">Instructores</span>
               <span className="stat-pill-value">{totalStaff}</span>
             </div>
           </div>
@@ -989,21 +815,6 @@ export const Empleados: React.FC = () => {
             <span>Nuevo Personal</span>
           </button>
         )}
-
-        {activeTab === 'cargos' && (
-          <button
-            className="btn-primary-action"
-            onClick={() => {
-              setEditingCargo(null);
-              setCargoNombre('');
-              setCargoDescripcion('');
-              setShowCargoModal(true);
-            }}
-          >
-            <Plus size={18} />
-            <span>Nueva Disciplina</span>
-          </button>
-        )}
       </div>
 
       {/* 2. Toolbar Estandarizada: Buscador a la Izquierda, Pestañas a la Derecha */}
@@ -1017,9 +828,7 @@ export const Empleados: React.FC = () => {
                 ? 'Buscar instructor por nombre, cédula o cargo...'
                 : activeTab === 'roles'
                 ? 'Buscar usuario o rol...'
-                : activeTab === 'nomina'
-                ? 'Buscar liquidaciones de nómina...'
-                : 'Buscar disciplina o cargo...'
+                : 'Buscar liquidaciones de nómina...'
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -1033,15 +842,7 @@ export const Empleados: React.FC = () => {
             onClick={() => setActiveTab('staff')}
           >
             <Users size={17} />
-            <span>Instructores & Cargos</span>
-          </button>
-
-          <button
-            className={`filter-pill-btn ${activeTab === 'cargos' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('cargos')}
-          >
-            <Award size={17} />
-            <span>Disciplinas & Cargos</span>
+            <span>Instructores</span>
           </button>
 
           <button
@@ -1064,7 +865,7 @@ export const Empleados: React.FC = () => {
 
       {/* 3. Contenido según la pestaña activa */}
       {activeTab === 'staff' ? (
-        /* Pestaña 1: Instructores & Cargos */
+        /* Pestaña 1: Instructores */
         filteredStaff.length > 0 ? (
           <div>
             <div className="empleados-cards-grid animate-fade-in">
@@ -1107,8 +908,8 @@ export const Empleados: React.FC = () => {
                             }
                             setEmpTelefono(formatPhoneInput(rawPhone));
                             setEmpCargo(e.cargo);
-                            setEmpTipoPago(e.tipo_pago as any);
-                            setEmpSalarioBase(String(e.salario_base));
+                            setEmpTipoPago(e.tipo_pago);
+                            setEmpSalarioBase(e.salario_base.toString());
                             setShowEmpleadoModal(true);
                           }}
                           title="Editar empleado"
@@ -1248,20 +1049,47 @@ export const Empleados: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <Table
-              data={paginatedUsuarios}
-              columns={usuariosColumns}
-              className="empleados-table"
-            />
-          </div>
-          <Pagination
-            currentPage={usuariosPage}
-            totalItems={filteredUsuarios.length}
-            itemsPerPage={ITEMS_PER_PAGE}
-            onPageChange={setUsuariosPage}
-            itemLabel="cuentas"
-          />
+          {filteredUsuarios.length > 0 ? (
+            <div className="overflow-x-auto">
+              <Table
+                data={paginatedUsuarios}
+                columns={usuariosColumns}
+                className="empleados-table"
+              />
+              <Pagination
+                currentPage={usuariosPage}
+                totalItems={filteredUsuarios.length}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setUsuariosPage}
+                itemLabel="cuentas"
+              />
+            </div>
+          ) : (
+            <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
+              <div className="empty-icon-orb">
+                <Shield size={32} />
+              </div>
+              <div className="empty-state-text">
+                <h3>
+                  {usuarios.length === 0
+                    ? 'No hay permisos ni cuentas registradas'
+                    : 'No se encontraron resultados'}
+                </h3>
+                <p>
+                  {usuarios.length === 0
+                    ? 'Agrega cuentas de usuario con diferentes roles (ej. Administrador, Cajero, Instructor).'
+                    : 'Intenta con otros términos de búsqueda.'}
+                </p>
+              </div>
+              {searchTerm.trim() && (
+                <div className="flex-justify-center flex-wrap gap-xl mt-4">
+                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                    Limpiar Búsqueda
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : activeTab === 'nomina' ? (
         /* Pestaña 3: Nómina & Liquidaciones */
@@ -1273,92 +1101,49 @@ export const Empleados: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <Table
-              data={paginatedNomina}
-              columns={nominaColumns}
-              className="empleados-table"
-            />
-          </div>
-          <Pagination
-            currentPage={nominaPage}
-            totalItems={filteredNomina.length}
-            itemsPerPage={ITEMS_PER_PAGE}
-            onPageChange={setNominaPage}
-            itemLabel="liquidaciones"
-          />
-        </div>
-      ) : (
-        /* Pestaña 4: Disciplinas & Cargos */
-        <div className="kardex-table-card animate-fade-in">
-          <div className="flex-justify-between flex-wrap gap-lg mb-sm">
-            <div className="flex-align-center gap-md">
-              <Award size={20} className="text-primary" />
-              <h3 className="m-0 fs-2xl fw-800">Catálogo de Disciplinas & Cargos</h3>
-            </div>
-            <span className="fs-lg text-dim">
-              {filteredCargos.length} {filteredCargos.length === 1 ? 'registro' : 'registros'}
-            </span>
-          </div>
-
-          {filteredCargos.length > 0 ? (
+          {filteredNomina.length > 0 ? (
             <div className="overflow-x-auto">
               <Table
-                columns={cargosColumns}
-                data={paginatedCargos}
+                data={paginatedNomina}
+                columns={nominaColumns}
                 className="empleados-table"
               />
               <Pagination
-                currentPage={cargoPage}
-                totalItems={filteredCargos.length}
+                currentPage={nominaPage}
+                totalItems={filteredNomina.length}
                 itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setCargoPage}
-                itemLabel="disciplinas"
+                onPageChange={setNominaPage}
+                itemLabel="liquidaciones"
               />
             </div>
           ) : (
             <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
               <div className="empty-icon-orb">
-                <Award size={32} />
+                <ReceiptText size={32} />
               </div>
               <div className="empty-state-text">
                 <h3>
-                  {cargos.length === 0
-                    ? 'No hay disciplinas ni cargos registrados'
-                    : `No se encontraron disciplinas para "${searchTerm.trim()}"`}
+                  {pagosNomina.length === 0
+                    ? 'No hay historial de nómina'
+                    : 'No se encontraron liquidaciones'}
                 </h3>
                 <p>
-                  {cargos.length === 0
-                    ? 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal.'
-                    : 'No existe ninguna disciplina o cargo que coincida con tu búsqueda. Puedes limpiar el filtro o registrar una nueva disciplina.'}
+                  {pagosNomina.length === 0
+                    ? 'Aquí aparecerán los registros de pagos y liquidaciones realizados al personal.'
+                    : 'Intenta con otros términos de búsqueda.'}
                 </p>
               </div>
-              <div className="flex-justify-center flex-wrap gap-xl">
-                <Button
-                  onClick={() => {
-                    setEditingCargo(null);
-                    setCargoNombre('');
-                    setCargoDescripcion('');
-                    setShowCargoModal(true);
-                  }}
-                >
-                  <Plus size={16} />
-                  <span>
-                    {cargos.length > 0
-                      ? 'Registrar Nueva Disciplina'
-                      : 'Registrar Primera Disciplina'}
-                  </span>
-                </Button>
-                {searchTerm.trim() && (
+              {searchTerm.trim() && (
+                <div className="flex-justify-center flex-wrap gap-xl mt-4">
                   <Button variant="secondary" onClick={() => setSearchTerm('')}>
                     Limpiar Búsqueda
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* 4. Modal: Crear / Editar Empleado */}
       {showEmpleadoModal && (
@@ -1462,6 +1247,7 @@ export const Empleados: React.FC = () => {
                     <TipoPagoSelector
                       value={empTipoPago}
                       onChange={handleTipoPagoChange}
+                      modalidades={modalidadesPago}
                     />
                   </div>
 
@@ -1824,100 +1610,7 @@ export const Empleados: React.FC = () => {
         </div>
       )}
 
-      {/* Modal 6: Crear / Editar Disciplina & Cargo */}
-      {showCargoModal && (
-        <div className={`pos-modal-overlay ${closingModal === 'cargo' ? 'is-closing' : ''}`} onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
-          <div className={`pos-modal-card w-full ${closingModal === 'cargo' ? 'is-closing' : ''}`} style={{ maxWidth: "440px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <Award size={20} className="text-primary" />
-                <h3 className="m-0 fs-2xl fw-800">
-                  {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
-                </h3>
-              </div>
-              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
-                <X size={18} />
-              </button>
-            </div>
 
-            <form onSubmit={handleSaveCargo}>
-              <div className="pos-modal-body flex-col gap-xl">
-                <div className="flex-col gap-sm">
-                  <label className="fs-xl fw-700">Nombre de la Disciplina / Cargo:</label>
-                  <div className="input-icon-wrapper">
-                    <div className="input-icon">
-                      <Award size={18} />
-                    </div>
-                    <input
-                      type="text"
-                      className="enterprise-input input-with-icon"
-                      placeholder="ej. Boxeo, Calistenia, Krav Maga, Recepción..."
-                      value={cargoNombre}
-                      onChange={(e) => setCargoNombre(e.target.value)}
-                      required
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <Textarea
-                  label="Descripción"
-                  optional
-                  icon={<AlignLeft size={16} />}
-                  rows={3}
-                  placeholder="ej. Instrucción en técnicas de combate, acondicionamiento físico..."
-                  value={cargoDescripcion}
-                  onChange={(e) => setCargoDescripcion(e.target.value)}
-                  showCount
-                  maxLength={100}
-                />
-              </div>
-
-              <div className="pos-modal-footer mt-xl">
-                <Button variant="secondary" type="button" onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  {editingCargo ? 'Guardar Cambios' : 'Registrar Disciplina'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal 7: Confirmar Eliminación de Disciplina / Cargo */}
-      {showDeleteCargoModal && cargoToDelete && (
-        <div className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
-          <div className={`pos-modal-card w-full ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} style={{ maxWidth: "420px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-2xl fw-800">Eliminar Disciplina</h3>
-              </div>
-              <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="pos-modal-body flex-col text-center" style={{ gap: "0.75rem", padding: "0.75rem 0" }}>
-              <p className="m-0 fs-lg text-secondary" style={{ lineHeight: 1.5 }}>
-                ¿Está seguro de que desea eliminar la disciplina o cargo{' '}
-                <strong className="text-main">"{cargoToDelete.nombre}"</strong>?
-              </p>
-            </div>
-
-            <div className="pos-modal-footer mt-sm">
-              <Button variant="secondary" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
-                Cancelar
-              </Button>
-              <Button variant="danger" type="button" onClick={handleConfirmDeleteCargo} icon={<Trash2 size={16} />}>
-                Eliminar Disciplina
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

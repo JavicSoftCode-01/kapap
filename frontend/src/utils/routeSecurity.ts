@@ -19,6 +19,7 @@ export const SEC_ROUTES = {
   PROVEEDORES: `/app/${SEC_HASH_PORTAL}/proveedores`,
   MARCAS: `/app/${SEC_HASH_PORTAL}/marcas`,
   EMPLEADOS: `/app/${SEC_HASH_PORTAL}/rrhh-nomina`,
+  PARAMETROS_RRHH: `/app/${SEC_HASH_PORTAL}/parametros-rrhh`,
 } as const;
 
 export type SecRouteKey = keyof typeof SEC_ROUTES;

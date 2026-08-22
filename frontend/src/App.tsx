@@ -12,6 +12,7 @@ import { POS } from './pages/POS';
 import { Clientes } from './pages/Clientes';
 import { Marcas } from './pages/Marcas';
 import { Empleados } from './pages/Empleados';
+import { CatalogosRRHH } from './pages/CatalogosRRHH';
 import { SEC_ROUTES } from './utils/routeSecurity';
 
 // Capa de Seguridad 1: Guard para Rutas Privadas (Requiere Autenticación)
@@ -97,6 +98,14 @@ const App: React.FC = () => {
                 </RoleRouteGuard>
               } 
             />
+            <Route 
+              path={SEC_ROUTES.PARAMETROS_RRHH} 
+              element={
+                <RoleRouteGuard allowedRoles={['ADMIN']}>
+                  <CatalogosRRHH />
+                </RoleRouteGuard>
+              } 
+            />
           </Route>
 
           {/* Aliases de redirección a rutas seguras */}
@@ -108,6 +117,7 @@ const App: React.FC = () => {
           <Route path="/proveedores" element={<Navigate to={SEC_ROUTES.PROVEEDORES} replace />} />
           <Route path="/marcas" element={<Navigate to={SEC_ROUTES.MARCAS} replace />} />
           <Route path="/empleados" element={<Navigate to={SEC_ROUTES.EMPLEADOS} replace />} />
+          <Route path="/parametros-rrhh" element={<Navigate to={SEC_ROUTES.PARAMETROS_RRHH} replace />} />
 
           {/* Ruta de contingencia con reemplazo de historial */}
           <Route path="*" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />

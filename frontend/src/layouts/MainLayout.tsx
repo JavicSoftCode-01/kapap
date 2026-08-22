@@ -9,6 +9,7 @@ import {
   Tag,
   ReceiptText,
   UserCheck,
+  Settings,
 } from 'lucide-react';
 import { TopbarSearch } from '../components/TopbarSearch';
 import { CajaStatusBadge } from '../components/CajaStatusBadge';
@@ -97,6 +98,13 @@ const NAV_GROUPS: NavGroup[] = [
         icon: UserCheck,
         roles: ['ADMIN'],
       },
+      {
+        path: SEC_ROUTES.PARAMETROS_RRHH,
+        label: 'Parámetros RR.HH.',
+        desc: 'Modalidades de pago y disciplinas',
+        icon: Settings,
+        roles: ['ADMIN'],
+      },
     ],
   },
 ];
@@ -108,8 +116,9 @@ const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> = {
   [SEC_ROUTES.SERVICIOS]:   { title: 'Servicios & Planes', subtitle: 'Configuración de disciplinas, planes y cupos por clase' },
   [SEC_ROUTES.PRODUCTOS]:   { title: 'Inventario (Kardex)', subtitle: 'Control de existencias, costos, precios y movimientos' },
   [SEC_ROUTES.PROVEEDORES]: { title: 'Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
-  [SEC_ROUTES.MARCAS]:      { title: 'Marcas', subtitle: 'Marcas comerciales asociadas a productos' },
-  [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Staff de instructores, control de horas y liquidación de nómina' },
+  [SEC_ROUTES.MARCAS]:      { title: 'Gestión de Marcas', subtitle: 'Catálogo de firmas comerciales y categorías' },
+  [SEC_ROUTES.EMPLEADOS]:   { title: 'RR.HH. & Nómina', subtitle: 'Registro del personal, tarifas base, asistencias y liquidaciones' },
+  [SEC_ROUTES.PARAMETROS_RRHH]: { title: 'Parámetros de RR.HH.', subtitle: 'Gestión de disciplinas/cargos y modalidades de pago' },
 };
 
 import { useAuthStore } from '../store/authStore';

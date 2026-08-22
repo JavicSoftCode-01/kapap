@@ -1,33 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Briefcase, Clock, ChevronDown, CheckCircle2, WalletCards } from 'lucide-react';
+import { CreditCard, WalletCards, ChevronDown, CheckCircle2 } from 'lucide-react';
 
-export type TipoPago = 'FIJO' | 'POR_HORA';
+export interface ModalidadPagoItem {
+  id: number;
+  nombre: string;
+  descripcion?: string | null;
+  valor_defecto: number | string;
+  estado: boolean;
+}
 
 interface TipoPagoSelectorProps {
-  value: TipoPago | '' | string;
-  onChange: (val: TipoPago) => void;
+  modalidades: ModalidadPagoItem[];
+  value: string; // The nombre of the Modalidad
+  onChange: (val: string) => void;
   placeholder?: string;
 }
 
-const OPCIONES: { value: TipoPago; label: string; sub: string; icon: React.ReactNode }[] = [
-  {
-    value: 'FIJO',
-    label: 'Sueldo Fijo Mensual',
-    sub: 'Salario recurrente por mes',
-    icon: <Briefcase size={16} />,
-  },
-  {
-    value: 'POR_HORA',
-    label: 'Pago por Hora de Clase',
-    sub: 'Tarifa calculada según horas',
-    icon: <Clock size={16} />,
-  },
-];
-
 export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
+  modalidades,
   value,
   onChange,
-  placeholder = 'Elegir Mensual / Hora',
+  placeholder = 'Elegir Modalidad de Pago',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -46,7 +39,9 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
     };
   }, [isOpen]);
 
-  const selectedOption = OPCIONES.find((o) => o.value === value);
+  // Use only active modalities
+  const activeModalidades = modalidades.filter(m => m.estado);
+  const selectedOption = activeModalidades.find((m) => m.nombre === value);
 
   return (
     <div className="custom-client-dropdown-container" ref={dropdownRef} style={{ width: '100%' }}>
@@ -74,7 +69,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
               flexShrink: 0,
             }}
           >
-            {selectedOption ? selectedOption.icon : <WalletCards size={16} />}
+            {selectedOption ? <CreditCard size={16} /> : <WalletCards size={16} />}
           </div>
           <div className="custom-client-trigger-details" style={{ minWidth: 0 }}>
             <span
@@ -85,10 +80,10 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                 fontSize: '0.885rem',
               }}
             >
-              {selectedOption ? selectedOption.label : placeholder}
+              {selectedOption ? selectedOption.nombre : placeholder}
             </span>
             <span className="custom-client-trigger-sub" style={{ fontSize: '0.75rem' }}>
-              {selectedOption ? selectedOption.sub : 'Selecciona la modalidad de pago'}
+              {selectedOption ? selectedOption.descripcion || 'Modalidad de pago' : 'Selecciona la modalidad'}
             </span>
           </div>
         </div>
@@ -108,66 +103,81 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
           }}
         >
           <div className="custom-client-options-list" style={{ padding: '0.4rem' }}>
-            {OPCIONES.map((op) => {
-              const isSelected = op.value === value;
-              return (
-                <div
-                  key={op.value}
-                  className={`custom-client-option ${isSelected ? 'custom-client-option--selected' : ''}`}
-                  onClick={() => {
-                    onChange(op.value);
-                    setIsOpen(false);
-                  }}
-                  style={{
-                    padding: '0.65rem 0.85rem',
-                    gap: '0.75rem',
-                  }}
-                >
+            {activeModalidades.length > 0 ? (
+              activeModalidades.map((op) => {
+                const isSelected = op.nombre === value;
+                return (
                   <div
-                    className="custom-client-avatar"
+                    key={op.id}
+                    className={`custom-client-option ${isSelected ? 'custom-client-option--selected' : ''}`}
+                    onClick={() => {
+                      onChange(op.nombre);
+                      setIsOpen(false);
+                    }}
                     style={{
-                      background: isSelected
-                        ? 'linear-gradient(135deg, var(--color-primary) 0%, #EA580C 100%)'
-                        : 'linear-gradient(135deg, rgba(255, 107, 0, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%)',
-                      color: isSelected ? '#FFFFFF' : 'var(--color-primary)',
-                      border: isSelected ? 'none' : '1px solid rgba(255, 107, 0, 0.3)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
+                      padding: '0.65rem 0.85rem',
+                      gap: '0.75rem',
                     }}
                   >
-                    {op.icon}
-                  </div>
-                  <div className="custom-client-option-info" style={{ minWidth: 0 }}>
-                    <span
-                      className="custom-client-option-name"
+                    <div
+                      className="custom-client-avatar"
                       style={{
-                        color: 'var(--color-text-main)',
-                        fontSize: '0.875rem',
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
+                        background: isSelected
+                          ? 'linear-gradient(135deg, var(--color-primary) 0%, #EA580C 100%)'
+                          : 'linear-gradient(135deg, rgba(255, 107, 0, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%)',
+                        color: isSelected ? '#FFFFFF' : 'var(--color-primary)',
+                        border: isSelected ? 'none' : '1px solid rgba(255, 107, 0, 0.3)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      {op.label}
-                    </span>
-                    <span
-                      className="custom-client-option-meta"
-                      style={{
-                        fontSize: '0.75rem',
-                        color: 'var(--color-text-dim)',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {op.sub}
-                    </span>
+                      <CreditCard size={16} />
+                    </div>
+                    <div className="custom-client-option-info" style={{ minWidth: 0 }}>
+                      <span
+                        className="custom-client-option-name"
+                        style={{
+                          color: 'var(--color-text-main)',
+                          fontSize: '0.875rem',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {op.nombre}
+                      </span>
+                      <span
+                        className="custom-client-option-sub"
+                        style={{
+                          color: 'var(--color-text-dim)',
+                          fontSize: '0.75rem',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {op.descripcion || `Base: $${Number(op.valor_defecto).toFixed(2)}`}
+                      </span>
+                    </div>
+                    {isSelected && (
+                      <CheckCircle2
+                        size={16}
+                        style={{
+                          color: 'var(--color-primary)',
+                          marginLeft: 'auto',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
                   </div>
-                  {isSelected && (
-                    <CheckCircle2 size={16} className="custom-client-check-icon" style={{ flexShrink: 0, marginLeft: 'auto' }} />
-                  )}
-                </div>
-              );
-            })}
+                );
+              })
+            ) : (
+              <div style={{ padding: '0.8rem', textAlign: 'center', color: 'var(--color-text-dim)', fontSize: '0.85rem' }}>
+                No hay modalidades de pago registradas.
+              </div>
+            )}
           </div>
         </div>
       )}
