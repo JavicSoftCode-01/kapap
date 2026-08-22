@@ -34,6 +34,8 @@ import { RoleSelector } from '../components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../components/CargoSelector';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
+import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
+import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import './Empleados.css';
 
 const formatPhoneObfuscated = (phone: string | null | undefined) => {
@@ -299,6 +301,16 @@ export const Empleados: React.FC = () => {
     e.preventDefault();
     if (!empNombre.trim() || !empCedula.trim() || !empCargo.trim()) {
       showToast('Completa los datos obligatorios del instructor', 'warning');
+      return;
+    }
+
+    if (!validateNombreCompleto(empNombre)) {
+      showToast('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.', 'warning');
+      return;
+    }
+
+    if (!validateCedulaEcuador(empCedula)) {
+      showToast('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.', 'warning');
       return;
     }
 
@@ -1176,21 +1188,27 @@ export const Empleados: React.FC = () => {
             </div>
             <div className="empty-state-text">
               <h3>
-                {searchTerm.trim()
-                  ? `No se encontró personal para "${searchTerm.trim()}"`
-                  : 'No hay personal registrado'}
+                {empleados.length === 0
+                  ? 'No hay personal registrado'
+                  : `No se encontró personal para "${searchTerm.trim()}"`}
               </h3>
               <p>
-                {searchTerm.trim()
-                  ? 'No hay ningún instructor que coincida con el criterio de búsqueda. Puedes limpiar la búsqueda o registrar un nuevo empleado.'
-                  : 'Lleva el control del personal de instructores o cargos, sueldos fijos, tarifas por hora y asistencia diaria.'}
+                {empleados.length === 0
+                  ? 'Lleva el control del personal de instructores o cargos, sueldos fijos, tarifas por hora y asistencia diaria.'
+                  : 'No hay ningún instructor que coincida con el criterio de búsqueda. Puedes limpiar la búsqueda o registrar un nuevo empleado.'}
               </p>
             </div>
             <div className="flex-justify-center flex-wrap gap-xl">
-              <Button onClick={() => setShowEmpleadoModal(true)}>
+              <Button
+                onClick={() => {
+                  setEditingEmpleado(null);
+                  resetEmpForm();
+                  setShowEmpleadoModal(true);
+                }}
+              >
                 <Plus size={16} />
                 <span>
-                  {empleados.length > 0 || searchTerm.trim()
+                  {empleados.length > 0
                     ? 'Registrar Nuevo Empleado'
                     : 'Registrar Primer Empleado'}
                 </span>
@@ -1218,18 +1236,18 @@ export const Empleados: React.FC = () => {
 
           <div className="overflow-x-auto">
             <Table
-              columns={usuariosColumns}
               data={paginatedUsuarios}
+              columns={usuariosColumns}
               className="empleados-table"
             />
-            <Pagination
-              currentPage={usuariosPage}
-              totalItems={filteredUsuarios.length}
-              itemsPerPage={ITEMS_PER_PAGE}
-              onPageChange={setUsuariosPage}
-              itemLabel="cuentas"
-            />
           </div>
+          <Pagination
+            currentPage={usuariosPage}
+            totalItems={filteredUsuarios.length}
+            itemsPerPage={ITEMS_PER_PAGE}
+            onPageChange={setUsuariosPage}
+            itemLabel="cuentas"
+          />
         </div>
       ) : activeTab === 'nomina' ? (
         /* Pestaña 3: Nómina & Liquidaciones */
@@ -1237,30 +1255,24 @@ export const Empleados: React.FC = () => {
           <div className="flex-justify-between mb-sm">
             <h3 className="m-0 fs-2xl fw-800">Historial de Liquidaciones de Nómina</h3>
             <span className="fs-md text-dim">
-              {pagosNomina.length} pagos registrados
+              {filteredNomina.length} pagos registrados
             </span>
           </div>
 
-          {filteredNomina.length > 0 ? (
-            <div className="overflow-x-auto">
-              <Table
-                columns={nominaColumns}
-                data={paginatedNomina}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={nominaPage}
-                totalItems={filteredNomina.length}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setNominaPage}
-                itemLabel="liquidaciones"
-              />
-            </div>
-          ) : (
-            <p style={{ color: 'var(--color-text-dim)', textAlign: 'center', margin: '2rem 0' }}>
-              No se han generado liquidaciones en este período todavía.
-            </p>
-          )}
+          <div className="overflow-x-auto">
+            <Table
+              data={paginatedNomina}
+              columns={nominaColumns}
+              className="empleados-table"
+            />
+          </div>
+          <Pagination
+            currentPage={nominaPage}
+            totalItems={filteredNomina.length}
+            itemsPerPage={ITEMS_PER_PAGE}
+            onPageChange={setNominaPage}
+            itemLabel="liquidaciones"
+          />
         </div>
       ) : (
         /* Pestaña 4: Disciplinas & Cargos */
@@ -1280,7 +1292,7 @@ export const Empleados: React.FC = () => {
               <Table
                 columns={cargosColumns}
                 data={paginatedCargos}
-                className="empleados-table cargos-table"
+                className="empleados-table"
               />
               <Pagination
                 currentPage={cargoPage}
@@ -1297,14 +1309,14 @@ export const Empleados: React.FC = () => {
               </div>
               <div className="empty-state-text">
                 <h3>
-                  {searchTerm.trim()
-                    ? `No se encontraron disciplinas para "${searchTerm.trim()}"`
-                    : 'No hay disciplinas ni cargos registrados'}
+                  {cargos.length === 0
+                    ? 'No hay disciplinas ni cargos registrados'
+                    : `No se encontraron disciplinas para "${searchTerm.trim()}"`}
                 </h3>
                 <p>
-                  {searchTerm.trim()
-                    ? 'No existe ninguna disciplina o cargo que coincida con tu búsqueda. Puedes limpiar el filtro o registrar una nueva disciplina.'
-                    : 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal.'}
+                  {cargos.length === 0
+                    ? 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal.'
+                    : 'No existe ninguna disciplina o cargo que coincida con tu búsqueda. Puedes limpiar el filtro o registrar una nueva disciplina.'}
                 </p>
               </div>
               <div className="flex-justify-center flex-wrap gap-xl">
@@ -1318,7 +1330,7 @@ export const Empleados: React.FC = () => {
                 >
                   <Plus size={16} />
                   <span>
-                    {cargos.length > 0 || searchTerm.trim()
+                    {cargos.length > 0
                       ? 'Registrar Nueva Disciplina'
                       : 'Registrar Primera Disciplina'}
                   </span>
@@ -1361,10 +1373,10 @@ export const Empleados: React.FC = () => {
                     </div>
                     <input
                       type="text"
+                      placeholder="Ej. Juan Pérez"
                       className="enterprise-input input-with-icon"
-                      placeholder="ej. Sensei Roberto Silva"
                       value={empNombre}
-                      onChange={(e) => setEmpNombre(e.target.value)}
+                      onChange={(e) => setEmpNombre(formatNombreInput(e.target.value))}
                       required
                     />
                   </div>
@@ -1378,10 +1390,10 @@ export const Empleados: React.FC = () => {
                     </div>
                     <input
                       type="text"
+                      placeholder="1234567890"
                       className="enterprise-input input-with-icon"
-                      placeholder="ej. 1719283746"
                       value={empCedula}
-                      onChange={(e) => setEmpCedula(e.target.value)}
+                      onChange={(e) => setEmpCedula(formatCedulaInput(e.target.value))}
                       required
                     />
                   </div>

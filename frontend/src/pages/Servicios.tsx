@@ -471,18 +471,38 @@ export const Servicios: React.FC = () => {
               <Dumbbell size={32} />
             </div>
             <div className="empty-state-text">
-              <h3>No hay disciplinas o servicios registrados</h3>
+              <h3>
+                {data.length === 0
+                  ? 'No hay disciplinas o servicios registrados'
+                  : `No se encontraron disciplinas para "${searchTerm.trim()}"`}
+              </h3>
               <p>
-                Configura los programas de artes marciales de tu academia (Krav Maga, Jiu-Jitsu, Kickboxing) con sus
-                planes de cobro y horarios semanales.
+                {data.length === 0
+                  ? 'Configura los programas de artes marciales de tu academia (Krav Maga, Jiu-Jitsu, Kickboxing) con sus planes de cobro y horarios semanales.'
+                  : 'No existe ninguna disciplina o servicio que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o crear una nueva disciplina.'}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button onClick={() => setShowServicioModal(true)}>
+              <Button
+                onClick={() => {
+                  setEditingServicio(null);
+                  setServicioNombre('');
+                  setServicioDesc('');
+                  setShowServicioModal(true);
+                }}
+              >
                 <Plus size={16} />
-                <span>Crear Primera Disciplina</span>
+                <span>
+                  {data.length > 0
+                    ? 'Crear Nueva Disciplina'
+                    : 'Crear Primera Disciplina'}
+                </span>
               </Button>
-              
+              {searchTerm.trim() && (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Búsqueda
+                </Button>
+              )}
             </div>
           </div>
         )

@@ -4,6 +4,7 @@ import prisma from '../db';
 import { crudFactory } from '../utils/crudFactory';
 import { handleApiError } from '../utils/errorHandler';
 import { normalizeAndValidatePhone } from '../utils/phoneValidator';
+import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 
 const router = Router();
 const empleadoCtrl = crudFactory(prisma.empleado);
@@ -44,6 +45,14 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Nombre, cédula, cargo, modalidad de pago y salario son obligatorios.' });
     }
 
+    if (!validateNombreCompleto(nombre)) {
+      return res.status(400).json({ error: 'El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.' });
+    }
+
+    if (!validateCedulaEcuador(cedula)) {
+      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+    }
+
     let normalizedPhone: string | null = null;
     if (telefono) {
       const phoneValidation = normalizeAndValidatePhone(telefono);
@@ -72,6 +81,14 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   try {
     const { nombre, cedula, telefono, cargo, tipo_pago, salario_base } = req.body;
+
+    if (nombre && !validateNombreCompleto(nombre)) {
+      return res.status(400).json({ error: 'El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.' });
+    }
+
+    if (cedula && !validateCedulaEcuador(cedula)) {
+      return res.status(400).json({ error: 'La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.' });
+    }
     
     let normalizedPhone: string | null | undefined = undefined;
     if (telefono !== undefined) {

@@ -40,3 +40,31 @@ export const formatPhone = (phone: string | null | undefined): string => {
   }
   return phone;
 };
+
+export const formatNombreInput = (val: string): string => {
+  // Allow only letters (including accents/ñ) and spaces
+  // Remove consecutive spaces
+  let formatted = val.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '').replace(/\s{2,}/g, ' ');
+  if (formatted.length > 40) {
+    formatted = formatted.substring(0, 40);
+  }
+  return formatted;
+};
+
+export const formatCedulaInput = (val: string): string => {
+  // Allow only digits
+  let formatted = val.replace(/\D/g, '');
+  if (formatted.length > 10) {
+    formatted = formatted.substring(0, 10);
+  }
+  return formatted;
+};
+
+export const formatRucCedulaInput = (val: string): string => {
+  // Allow only digits up to 13 for RUC
+  let formatted = val.replace(/\D/g, '');
+  if (formatted.length > 13) {
+    formatted = formatted.substring(0, 13);
+  }
+  return formatted;
+};

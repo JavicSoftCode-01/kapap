@@ -19,6 +19,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
+import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import './Clientes.css';
 
 interface Horario {
@@ -157,6 +159,16 @@ export const Clientes: React.FC = () => {
     e.preventDefault();
     if (!nombre.trim() || !cedula.trim() || !telefono.trim()) {
       showToast('Por favor completa todos los campos obligatorios', 'warning');
+      return;
+    }
+
+    if (!validateNombreCompleto(nombre)) {
+      showToast('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.', 'warning');
+      return;
+    }
+
+    if (!validateCedulaEcuador(cedula)) {
+      showToast('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.', 'warning');
       return;
     }
 
@@ -594,7 +606,7 @@ export const Clientes: React.FC = () => {
                     className="enterprise-input"
                     placeholder="ej. Mateo Alejandro Vera"
                     value={nombre}
-                    onChange={(e) => setNombre(e.target.value)}
+                    onChange={(e) => setNombre(formatNombreInput(e.target.value))}
                     required
                   />
                 </div>
@@ -607,7 +619,7 @@ export const Clientes: React.FC = () => {
                       className="enterprise-input"
                       placeholder="ej. 0928345612"
                       value={cedula}
-                      onChange={(e) => setCedula(e.target.value)}
+                      onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
                       required
                     />
                   </div>

@@ -20,6 +20,8 @@ import {
   ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { formatRucCedulaInput } from '../utils/formatters';
+import { validateCedulaEcuador } from '../utils/validators';
 import './Proveedores.css';
 
 interface Proveedor {
@@ -101,6 +103,20 @@ export const Proveedores: React.FC = () => {
     if (!nombreEmpresa.trim() || !nombreProveedor.trim() || !telefono.trim()) {
       showToast('Por favor completa el nombre de empresa, contacto y teléfono', 'warning');
       return;
+    }
+
+    const doc = rucCedula.trim();
+    if (doc) {
+      if (doc.length !== 10 && doc.length !== 13) {
+        showToast('El RUC o Cédula debe tener 10 o 13 dígitos numéricos', 'warning');
+        return;
+      }
+      
+      const cedulaPart = doc.substring(0, 10);
+      if (!validateCedulaEcuador(cedulaPart)) {
+        showToast('La Cédula o RUC ingresado no es válido.', 'warning');
+        return;
+      }
     }
 
     try {
@@ -475,7 +491,7 @@ export const Proveedores: React.FC = () => {
                       className="enterprise-input"
                       placeholder="ej. 1792345678001"
                       value={rucCedula}
-                      onChange={(e) => setRucCedula(e.target.value)}
+                      onChange={(e) => setRucCedula(formatRucCedulaInput(e.target.value))}
                     />
                   </div>
                 </div>

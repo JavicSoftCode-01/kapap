@@ -156,3 +156,13 @@ export const validateCedulaEcuador = (cedula: string): boolean => {
 export const validateEmail = (email: string): boolean => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 };
+
+export const validateNombreCompleto = (nombre: string): boolean => {
+  if (!nombre) return false;
+  const trimmed = nombre.trim();
+  if (trimmed.length > 40) return false;
+  // Solo letras (incluyendo acentos y ñ) y espacios.
+  // Permite de 2 a 4 palabras (1 a 3 espacios).
+  const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ]+(?: [a-zA-ZáéíóúÁÉÍÓÚñÑ]+){1,3}$/;
+  return regex.test(trimmed);
+};

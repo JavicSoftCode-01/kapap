@@ -561,18 +561,37 @@ export const Productos: React.FC = () => {
               <Package size={32} />
             </div>
             <div className="empty-state-text">
-              <h3>No hay productos registrados en el inventario</h3>
+              <h3>
+                {productos.length === 0
+                  ? 'No hay productos registrados en el inventario'
+                  : `No se encontraron productos para "${searchTerm.trim()}"`}
+              </h3>
               <p>
-                Lleva el control de existencias, costos, precios al público y movimientos de Kardex para uniformes,
-                guantes, vendas y equipamiento marcial.
+                {productos.length === 0
+                  ? 'Lleva el control de existencias, costos, precios al público y movimientos de Kardex para uniformes, guantes, vendas y equipamiento marcial.'
+                  : 'No existe ningún producto que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o registrar un nuevo producto.'}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button onClick={() => setShowProductoModal(true)}>
+              <Button
+                onClick={() => {
+                  setEditingProducto(null);
+                  resetProductoForm();
+                  setShowProductoModal(true);
+                }}
+              >
                 <Plus size={16} />
-                <span>Registrar Primer Producto</span>
+                <span>
+                  {productos.length > 0
+                    ? 'Registrar Nuevo Producto'
+                    : 'Registrar Primer Producto'}
+                </span>
               </Button>
-              
+              {searchTerm.trim() && (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Búsqueda
+                </Button>
+              )}
             </div>
           </div>
         )

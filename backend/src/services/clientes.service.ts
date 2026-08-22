@@ -1,4 +1,5 @@
 import prisma from '../db';
+import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 
 export class ClienteService {
   async getAll() {
@@ -27,6 +28,12 @@ export class ClienteService {
     if (!data.nombre || !data.cedula || !data.telefono) {
       throw new Error('Nombre, cédula y teléfono son campos obligatorios.');
     }
+    if (!validateNombreCompleto(data.nombre)) {
+      throw new Error('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.');
+    }
+    if (!validateCedulaEcuador(data.cedula)) {
+      throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');
+    }
     return await prisma.cliente.create({
       data: {
         nombre: data.nombre.trim(),
@@ -42,6 +49,12 @@ export class ClienteService {
   }
 
   async update(id: number, data: { nombre?: string; cedula?: string; telefono?: string }) {
+    if (data.nombre && !validateNombreCompleto(data.nombre)) {
+      throw new Error('El nombre es inválido. Máximo 40 caracteres, solo letras y espacios.');
+    }
+    if (data.cedula && !validateCedulaEcuador(data.cedula)) {
+      throw new Error('La cédula ingresada no es válida. Debe tener 10 dígitos numéricos.');
+    }
     return await prisma.cliente.update({
       where: { id },
       data: {

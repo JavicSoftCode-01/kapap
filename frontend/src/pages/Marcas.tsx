@@ -285,18 +285,37 @@ export const Marcas: React.FC = () => {
               <Tag size={32} />
             </div>
             <div className="empty-state-text">
-              <h3>No hay marcas comerciales registradas</h3>
+              <h3>
+                {data.length === 0
+                  ? 'No hay marcas comerciales registradas'
+                  : `No se encontraron marcas para "${searchTerm.trim()}"`}
+              </h3>
               <p>
-                Organiza tu tienda y catálogo asociando guantes, uniformes y accesorios a sus marcas oficiales
-                (KAPAP, Venum, Hayabusa, Everlast...).
+                {data.length === 0
+                  ? 'Organiza tu tienda y catálogo asociando guantes, uniformes y accesorios a sus marcas oficiales (KAPAP, Venum, Hayabusa, Everlast...).'
+                  : 'No existe ninguna marca que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o registrar una nueva marca.'}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button onClick={() => setShowModal(true)}>
+              <Button
+                onClick={() => {
+                  setEditingMarca(null);
+                  setMarcaNombre('');
+                  setShowModal(true);
+                }}
+              >
                 <Plus size={16} />
-                <span>Registrar Primera Marca</span>
+                <span>
+                  {data.length > 0
+                    ? 'Registrar Nueva Marca'
+                    : 'Registrar Primera Marca'}
+                </span>
               </Button>
-              
+              {searchTerm.trim() && (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Búsqueda
+                </Button>
+              )}
             </div>
           </div>
         )
