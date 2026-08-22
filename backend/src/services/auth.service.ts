@@ -100,7 +100,7 @@ export class AuthService {
     }
 
     if (data.telefono !== undefined) {
-      updateData.telefono = data.telefono.trim() || null;
+      updateData.telefono = data.telefono ? data.telefono.trim() : null;
     }
 
     return await prisma.usuario.update({

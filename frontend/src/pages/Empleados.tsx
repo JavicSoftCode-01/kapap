@@ -496,7 +496,7 @@ export const Empleados: React.FC = () => {
         method: 'PUT',
         body: JSON.stringify({
           username: userUsername.trim(),
-          telefono: finalPhone || undefined,
+          telefono: finalPhone ? finalPhone : null,
         }),
       });
 
@@ -541,28 +541,27 @@ export const Empleados: React.FC = () => {
       return;
     }
 
-    if (cargoDescripcion.trim().length > 200) {
-      showToast('La descripción no puede superar los 200 caracteres', 'warning');
+    if (cargoDescripcion.trim().length > 100) {
+      showToast('La descripción no puede superar los 100 caracteres', 'warning');
       return;
     }
 
     try {
+      const payload = {
+        nombre: cargoNombre.trim(),
+        descripcion: cargoDescripcion.trim() ? cargoDescripcion.trim() : null,
+      };
+
       if (editingCargo) {
         await fetchApi(`/cargos/${editingCargo.id}`, {
           method: 'PUT',
-          body: JSON.stringify({
-            nombre: cargoNombre.trim(),
-            descripcion: cargoDescripcion.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         });
         showToast('Disciplina o cargo actualizado correctamente', 'success');
       } else {
         await fetchApi('/cargos', {
           method: 'POST',
-          body: JSON.stringify({
-            nombre: cargoNombre.trim(),
-            descripcion: cargoDescripcion.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         });
         showToast('Nueva disciplina o cargo registrado', 'success');
       }
@@ -807,16 +806,16 @@ export const Empleados: React.FC = () => {
       key: 'descripcion',
       header: 'Descripción',
       render: (c) => (
-        <span className="text-secondary fs-lg line-clamp-2">
+        <div className="cargo-desc-cell">
           {c.descripcion || <span className="text-dim">Sin descripción</span>}
-        </span>
+        </div>
       ),
     },
     {
       key: 'empleados_count',
       header: 'Personal Asignado',
       render: (c) => (
-        <span className={`badge-outline ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
+        <span className={`badge-outline text-nowrap ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
           <Users size={12} />
           <span>{c.empleados_count || 0} asignado(s)</span>
         </span>
@@ -1784,7 +1783,7 @@ className="input-icon"
                   value={cargoDescripcion}
                   onChange={(e) => setCargoDescripcion(e.target.value)}
                   showCount
-                  maxLength={200}
+                  maxLength={100}
                 />
               </div>
 

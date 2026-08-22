@@ -48,8 +48,8 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
     }
 
-    if (descripcion && descripcion.trim().length > 200) {
-      return res.status(400).json({ error: 'La descripción no puede superar los 200 caracteres.' });
+    if (descripcion && descripcion.trim().length > 100) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
     }
 
     const cleanNombre = nombre.trim();
@@ -91,8 +91,8 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
     }
 
-    if (descripcion && descripcion.trim().length > 200) {
-      return res.status(400).json({ error: 'La descripción no puede superar los 200 caracteres.' });
+    if (descripcion && descripcion.trim().length > 100) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
     }
 
     const cleanNombre = nombre.trim();
