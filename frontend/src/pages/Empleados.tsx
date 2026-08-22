@@ -984,7 +984,7 @@ export const Empleados: React.FC = () => {
             className={`filter-pill-btn ${activeTab === 'staff' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveTab('staff')}
           >
-            <Users size={15} />
+            <Users size={17} />
             <span>Instructores & Staff</span>
           </button>
 
@@ -992,7 +992,7 @@ export const Empleados: React.FC = () => {
             className={`filter-pill-btn ${activeTab === 'cargos' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveTab('cargos')}
           >
-            <Award size={15} />
+            <Award size={17} />
             <span>Disciplinas & Cargos</span>
           </button>
 
@@ -1000,7 +1000,7 @@ export const Empleados: React.FC = () => {
             className={`filter-pill-btn ${activeTab === 'roles' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveTab('roles')}
           >
-            <KeyRound size={15} />
+            <KeyRound size={17} />
             <span>Permisos & Roles</span>
           </button>
 
@@ -1008,7 +1008,7 @@ export const Empleados: React.FC = () => {
             className={`filter-pill-btn ${activeTab === 'nomina' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveTab('nomina')}
           >
-            <ReceiptText size={15} />
+            <ReceiptText size={17} />
             <span>Nómina & Liquidaciones</span>
           </button>
         </div>
