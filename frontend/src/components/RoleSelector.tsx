@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Shield, CheckCircle2, Lock } from 'lucide-react';
-import { USER_ROLES } from '../../../utils/constants';
+import { USER_ROLES } from '../utils/constants';
 
 interface RoleSelectorProps {
   currentRole: string;

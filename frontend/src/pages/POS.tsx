@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
-import { ClientSelector } from '../features/pos/components/ClientSelector';
+import { ClientSelector } from '../components/ClientSelector';
 import './POS.css';
 
 interface Producto {

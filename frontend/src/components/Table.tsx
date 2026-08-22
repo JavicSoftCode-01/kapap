@@ -12,9 +12,10 @@ interface TableProps<T> {
   data: T[];
   onRowClick?: (row: T) => void;
   isLoading?: boolean;
+  className?: string;
 }
 
-export function Table<T>({ columns, data, onRowClick, isLoading }: TableProps<T>) {
+export function Table<T>({ columns, data, onRowClick, isLoading, className = '' }: TableProps<T>) {
   if (isLoading) {
     return <div className="table-loading">Cargando...</div>;
   }
@@ -24,7 +25,7 @@ export function Table<T>({ columns, data, onRowClick, isLoading }: TableProps<T>
   }
 
   return (
-    <div className="table-container">
+    <div className={`table-container ${className}`}>
       <table className="table">
         <thead>
           <tr>

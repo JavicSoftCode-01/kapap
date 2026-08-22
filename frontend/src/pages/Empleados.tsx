@@ -26,8 +26,9 @@ import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { Textarea } from '../components/Textarea';
 import { Pagination } from '../components/Pagination';
-import { RoleSelector } from '../features/empleados/components/RoleSelector';
-import { CargoSelector, type CargoItem } from '../features/empleados/components/CargoSelector';
+import { Table, type Column } from '../components/Table';
+import { RoleSelector } from '../components/RoleSelector';
+import { CargoSelector, type CargoItem } from '../components/CargoSelector';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './Empleados.css';
@@ -597,6 +598,272 @@ export const Empleados: React.FC = () => {
 
   
 
+  const nominaColumns: Column<PagoEmpleado>[] = [
+    {
+      key: 'periodo',
+      header: 'Período',
+      render: (p) => <span className="fw-700">{p.periodo}</span>,
+    },
+    {
+      key: 'empleado_id',
+      header: 'Instructor / Empleado',
+      render: (p) => (
+        <span className="text-main fw-800">
+          {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
+        </span>
+      ),
+    },
+    {
+      key: 'monto_base',
+      header: 'Monto Base',
+      render: (p) => <span>${Number(p.monto_base).toFixed(2)}</span>,
+    },
+    {
+      key: 'bonos',
+      header: 'Bonos',
+      render: (p) => (
+        <span className="text-success">
+          +${Number(p.bonos).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: 'deducciones',
+      header: 'Deducciones',
+      render: (p) => (
+        <span className="text-error">
+          -${Number(p.deducciones).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: 'total',
+      header: 'Total Neto',
+      render: (p) => (
+        <span className="fw-800 text-primary fs-xl">
+          ${Number(p.total).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      render: (p) => (
+        <span
+          className={`pay-type-badge ${
+            p.estado === 'PAGADO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
+          }`}
+        >
+          {p.estado}
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acción',
+      render: (p) => (
+        <div className="text-right">
+          {p.estado === 'PENDIENTE' ? (
+            <button
+              className="btn-empleado-action action-btn-pay"
+              onClick={() => handleMarcarPagado(p.id)}
+              title="Marcar como pagado"
+            >
+              <CheckCircle2 size={13} />
+              <span>Pagar</span>
+            </button>
+          ) : (
+            <span className="fs-sm text-dim">
+              Pagado el {p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString('es-EC') : '---'}
+            </span>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const usuariosColumns: Column<UsuarioSistema>[] = [
+    {
+      key: 'username',
+      header: 'Usuario',
+      render: (u) => (
+        <span className="fw-800 text-main">@{u.username}</span>
+      ),
+    },
+    {
+      key: 'telefono',
+      header: 'Teléfono',
+      render: (u) => (
+        <span className="text-mono">
+          {u.telefono ? (
+            <a
+              href={`https://wa.me/${u.telefono.replace('+', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-whatsapp"
+              title="Contactar vía WhatsApp"
+            >
+              <Phone size={13} className="text-dim" />
+              <span>{formatPhoneObfuscated(u.telefono)}</span>
+            </a>
+          ) : (
+            <span className="text-dim fs-md">---</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado de Acceso',
+      render: (u) => (
+        u.rol === 'PENDIENTE' ? (
+          <div className="flex-align-center gap-sm text-warning">
+            <Clock size={14} />
+            <span className="fw-700 fs-md">Pendiente de Aprobación</span>
+          </div>
+        ) : (
+          <div className="flex-align-center gap-sm text-success">
+            <ShieldCheck size={14} />
+            <span className="fw-700 fs-md">Con Acceso Activo</span>
+          </div>
+        )
+      ),
+    },
+    {
+      key: 'rol',
+      header: 'Rol Asignado (Permisos)',
+      render: (u) => (
+        <RoleSelector
+          currentRole={u.rol}
+          isLocked={u.username === 'jscAdmin'}
+          lockTooltip="Administrador Principal (Propietario Inmutable)"
+          onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
+        />
+      ),
+    },
+    {
+      key: 'fecha_creacion',
+      header: 'Fecha de Registro',
+      render: (u) => (
+        <span className="text-dim fs-md text-nowrap">
+          {formatDateTime(u.fecha_creacion)}
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      render: (u) => (
+        <div className="flex-justify-end gap-sm">
+          {u.username !== 'jscAdmin' && (
+            <button
+              className="btn-card-action"
+              onClick={() => {
+                setEditingUser(u);
+                setUserUsername(u.username);
+                let rawPhone = u.telefono || '';
+                if (rawPhone.startsWith('+593')) {
+                  rawPhone = rawPhone.substring(4);
+                }
+                setUserTelefono(formatPhoneInput(rawPhone));
+                setShowUserModal(true);
+              }}
+              title="Editar usuario y teléfono"
+            >
+              <Edit2 size={13} />
+            </button>
+          )}
+          {u.username !== 'jscAdmin' && (
+            <button
+              className="btn-card-action btn-card-action--delete"
+              onClick={() => {
+                setUserToDelete(u);
+                setShowDeleteUserModal(true);
+              }}
+              title="Eliminar usuario"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const cargosColumns: Column<CargoItem>[] = [
+    {
+      key: 'nombre',
+      header: 'Disciplina / Cargo',
+      render: (c) => (
+        <div className="flex-align-center gap-lg">
+          <div className="avatar-placeholder">
+            {c.nombre.trim().charAt(0).toUpperCase()}
+          </div>
+          <span className="text-uppercase fw-800 text-main text-nowrap">{c.nombre}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'descripcion',
+      header: 'Descripción',
+      render: (c) => (
+        <span className="text-secondary fs-lg line-clamp-2">
+          {c.descripcion || <span className="text-dim">Sin descripción</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'empleados_count',
+      header: 'Personal Asignado',
+      render: (c) => (
+        <span className={`badge-outline ${(c.empleados_count || 0) > 0 ? 'active' : 'inactive'}`}>
+          <Users size={12} />
+          <span>{c.empleados_count || 0} asignado(s)</span>
+        </span>
+      ),
+    },
+    {
+      key: 'fecha_creacion',
+      header: 'Fecha de Registro',
+      render: (c) => (
+        <span className="text-dim fs-md text-nowrap">
+          {formatDateTime(c.fecha_creacion)}
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      render: (c) => (
+        <div className="flex-justify-end gap-sm">
+          <button
+            className="btn-card-action"
+            onClick={() => {
+              setEditingCargo(c);
+              setCargoNombre(c.nombre);
+              setCargoDescripcion(c.descripcion || '');
+              setShowCargoModal(true);
+            }}
+            title="Editar disciplina o cargo"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={() => {
+              setCargoToDelete(c);
+              setShowDeleteCargoModal(true);
+            }}
+            title="Eliminar disciplina o cargo"
+            disabled={(c.empleados_count || 0) > 0}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
@@ -747,7 +1014,7 @@ export const Empleados: React.FC = () => {
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <div className="flex-align-center gap-sm">
                         <button
                           className="btn-card-action"
                           onClick={() => {
@@ -776,8 +1043,8 @@ export const Empleados: React.FC = () => {
 
                     {/* Bloque de Modalidad y Tarifa */}
                     <div className="empleado-pay-block">
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                      <div className="flex-col gap-xs">
+                        <span className="fs-xs text-muted fw-600">
                           Modalidad de Pago:
                         </span>
                         <span
@@ -789,13 +1056,13 @@ export const Empleados: React.FC = () => {
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.1rem' }}>
-                        <span style={{ fontSize: '0.725rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>
+                      <div className="flex-col align-end gap-xs">
+                        <span className="fs-xs text-muted fw-600">
                           {e.tipo_pago === 'FIJO' ? 'Salario Base:' : 'Tarifa / Hora:'}
                         </span>
                         <span className="pay-amount-tag">
                           ${Number(e.salario_base).toFixed(2)}
-                          {e.tipo_pago === 'POR_HORA' && <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>/h</span>}
+                          {e.tipo_pago === 'POR_HORA' && <span className="fs-sm fw-600">/h</span>}
                         </span>
                       </div>
                     </div>
@@ -861,7 +1128,7 @@ export const Empleados: React.FC = () => {
                   : 'Lleva el control del personal de instructores o cargos, sueldos fijos, tarifas por hora y asistencia diaria.'}
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div className="flex-justify-center flex-wrap gap-xl">
               <Button onClick={() => setShowEmpleadoModal(true)}>
                 <Plus size={16} />
                 <span>
@@ -881,119 +1148,22 @@ export const Empleados: React.FC = () => {
       ) : activeTab === 'roles' ? (
         /* Pestaña 2: Roles de Usuario */
         <div className="kardex-table-card animate-fade-in">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Shield size={20} style={{ color: 'var(--color-primary)' }} />
-              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Gestión de Permisos & Cuentas</h3>
+          <div className="flex-justify-between mb-sm">
+            <div className="flex-align-center gap-md">
+              <Shield size={20} className="text-primary" />
+              <h3 className="m-0 fs-2xl fw-800">Gestión de Permisos & Cuentas</h3>
             </div>
-            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
+            <span className="fs-md text-dim">
               {filteredUsuarios.length} cuentas registradas
             </span>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.65rem 0.5rem' }}>Usuario</th>
-                  <th style={{ padding: '0.65rem 0.5rem' }}>Teléfono</th>
-                  <th style={{ padding: '0.65rem 0.5rem' }}>Estado de Acceso</th>
-                  <th style={{ padding: '0.65rem 0.5rem' }}>Rol Asignado (Permisos)</th>
-                  <th style={{ padding: '0.65rem 0.5rem' }}>Fecha de Registro</th>
-                  <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right' }}>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedUsuarios.map((u) => (
-                  <tr key={u.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
-                      @{u.username}
-                    </td>
-                    <td style={{ padding: '0.6rem 0.5rem', fontFamily: 'var(--font-mono)' }}>
-                      {u.telefono ? (
-                        <a
-                          href={`https://wa.me/${u.telefono.replace('+', '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            color: 'var(--color-text-main)',
-                            textDecoration: 'none',
-                            fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                          }}
-                          title="Contactar vía WhatsApp"
-                        >
-                          <Phone size={13} style={{ color: 'var(--color-text-dim)' }} />
-                          <span>{formatPhoneObfuscated(u.telefono)}</span>
-                        </a>
-                      ) : (
-                        <span style={{ color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>---</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.6rem 0.5rem' }}>
-                      {u.rol === 'PENDIENTE' ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--color-warning)' }}>
-                          <Clock size={14} />
-                          <span style={{ fontWeight: 700, fontSize: '0.8rem' }}>Pendiente de Aprobación</span>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: 'var(--color-success)' }}>
-                          <ShieldCheck size={14} />
-                          <span style={{ fontWeight: 700, fontSize: '0.8rem' }}>Con Acceso Activo</span>
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.6rem 0.5rem' }}>
-                      <RoleSelector
-                        currentRole={u.rol}
-                        isLocked={u.username === 'jscAdmin'}
-                        lockTooltip="Administrador Principal (Propietario Inmutable)"
-                        onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
-                      />
-                    </td>
-                    <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                      {formatDateTime(u.fecha_creacion)}
-                    </td>
-                    <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
-                        {u.username !== 'jscAdmin' && (
-                          <button
-                            className="btn-card-action"
-                            onClick={() => {
-                              setEditingUser(u);
-                              setUserUsername(u.username);
-                              let rawPhone = u.telefono || '';
-                              if (rawPhone.startsWith('+593')) {
-                                rawPhone = rawPhone.substring(4);
-                              }
-                              setUserTelefono(formatPhoneInput(rawPhone));
-                              setShowUserModal(true);
-                            }}
-                            title="Editar usuario y teléfono"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                        )}
-                        {u.username !== 'jscAdmin' && (
-                          <button
-                            className="btn-card-action btn-card-action--delete"
-                            onClick={() => {
-                              setUserToDelete(u);
-                              setShowDeleteUserModal(true);
-                            }}
-                            title="Eliminar cuenta de usuario"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="overflow-x-auto">
+            <Table
+              columns={usuariosColumns}
+              data={paginatedUsuarios}
+              className="empleados-table"
+            />
             <Pagination
               currentPage={usuariosPage}
               totalItems={filteredUsuarios.length}
@@ -1006,74 +1176,20 @@ export const Empleados: React.FC = () => {
       ) : activeTab === 'nomina' ? (
         /* Pestaña 3: Nómina & Liquidaciones */
         <div className="kardex-table-card animate-fade-in">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-            <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Historial de Liquidaciones de Nómina</h3>
-            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
+          <div className="flex-justify-between mb-sm">
+            <h3 className="m-0 fs-2xl fw-800">Historial de Liquidaciones de Nómina</h3>
+            <span className="fs-md text-dim">
               {pagosNomina.length} pagos registrados
             </span>
           </div>
 
           {filteredNomina.length > 0 ? (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Período</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Instructor / Empleado</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Monto Base</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Bonos</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Deducciones</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Total Neto</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap' }}>Estado</th>
-                    <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Acción</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedNomina.map((p) => (
-                    <tr key={p.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 700 }}>{p.periodo}</td>
-                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-main)', fontWeight: 800 }}>
-                        {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem' }}>${Number(p.monto_base).toFixed(2)}</td>
-                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-success)' }}>
-                        +${Number(p.bonos).toFixed(2)}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-error)' }}>
-                        -${Number(p.deducciones).toFixed(2)}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-primary)', fontSize: '1rem' }}>
-                        ${Number(p.total).toFixed(2)}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem' }}>
-                        <span
-                          className={`pay-type-badge ${
-                            p.estado === 'PAGADO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
-                          }`}
-                        >
-                          {p.estado}
-                        </span>
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
-                        {p.estado === 'PENDIENTE' ? (
-                          <button
-                            className="btn-empleado-action"
-                            onClick={() => handleMarcarPagado(p.id)}
-                            style={{ borderColor: 'var(--color-success)', color: 'var(--color-success)' }}
-                          >
-                            <CheckCircle2 size={13} />
-                            <span>Pagar</span>
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
-                            Pagado el {p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString('es-EC') : '---'}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="overflow-x-auto">
+              <Table
+                columns={nominaColumns}
+                data={paginatedNomina}
+                className="empleados-table"
+              />
               <Pagination
                 currentPage={nominaPage}
                 totalItems={filteredNomina.length}
@@ -1091,108 +1207,23 @@ export const Empleados: React.FC = () => {
       ) : (
         /* Pestaña 4: Disciplinas & Cargos */
         <div className="kardex-table-card animate-fade-in">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Award size={20} style={{ color: 'var(--color-primary)' }} />
-              <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Catálogo de Disciplinas & Cargos</h3>
+          <div className="flex-justify-between flex-wrap gap-lg mb-sm">
+            <div className="flex-align-center gap-md">
+              <Award size={20} className="text-primary" />
+              <h3 className="m-0 fs-2xl fw-800">Catálogo de Disciplinas & Cargos</h3>
             </div>
-            <span style={{ fontSize: '0.95rem', color: 'var(--color-text-dim)' }}>
+            <span className="fs-lg text-dim">
               {filteredCargos.length} {filteredCargos.length === 1 ? 'registro' : 'registros'}
             </span>
           </div>
 
           {filteredCargos.length > 0 ? (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '220px' }}>Disciplina / Cargo</th>
-                    <th style={{ padding: '0.65rem 0.5rem', minWidth: '240px' }}>Descripción</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '160px' }}>Personal Asignado</th>
-                    <th style={{ padding: '0.65rem 0.5rem', whiteSpace: 'nowrap', width: '210px' }}>Fecha de Registro</th>
-                    <th style={{ padding: '0.65rem 0.5rem', textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedCargos.map((c) => (
-                    <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.6rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                          <div
-                            style={{
-                              width: '32px',
-                              height: '32px',
-                              borderRadius: 'var(--radius-lg)',
-                              background: 'var(--color-primary-subtle)',
-                              color: 'var(--color-primary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 800,
-                              fontSize: '0.85rem',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {c.nombre.trim().charAt(0).toUpperCase()}
-                          </div>
-                          <span style={{ textTransform: 'uppercase' }}>{c.nombre}</span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem', maxWidth: '420px', lineHeight: '1.45' }}>
-                        {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            padding: '0.2rem 0.65rem',
-                            borderRadius: 'var(--radius-full)',
-                            fontSize: '0.75rem',
-                            fontWeight: 700,
-                            background: (c.empleados_count || 0) > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.1)',
-                            color: (c.empleados_count || 0) > 0 ? '#38BDF8' : 'var(--color-text-dim)',
-                            border: (c.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
-                          }}
-                        >
-                          <Users size={12} />
-                          <span>{c.empleados_count || 0} asignado(s)</span>
-                        </span>
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                        {formatDateTime(c.fecha_creacion)}
-                      </td>
-                      <td style={{ padding: '0.6rem 0.5rem', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
-                          <button
-                            className="btn-card-action"
-                            onClick={() => {
-                              setEditingCargo(c);
-                              setCargoNombre(c.nombre);
-                              setCargoDescripcion(c.descripcion || '');
-                              setShowCargoModal(true);
-                            }}
-                            title="Editar disciplina o cargo"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            className="btn-card-action btn-card-action--delete"
-                            onClick={() => {
-                              setCargoToDelete(c);
-                              setShowDeleteCargoModal(true);
-                            }}
-                            title="Eliminar disciplina o cargo"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="overflow-x-auto">
+              <Table
+                columns={cargosColumns}
+                data={paginatedCargos}
+                className="empleados-table"
+              />
               <Pagination
                 currentPage={cargoPage}
                 totalItems={filteredCargos.length}
@@ -1218,7 +1249,7 @@ export const Empleados: React.FC = () => {
                     : 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Calistenia, Recepción, etc.) para asignarlos fácilmente al personal.'}
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+              <div className="flex-justify-center flex-wrap gap-xl">
                 <Button
                   onClick={() => {
                     setEditingCargo(null);
@@ -1257,8 +1288,8 @@ export const Empleados: React.FC = () => {
             </div>
             <form onSubmit={handleSaveEmpleado}>
               <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombres y Apellidos Completos:</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Nombres y Apellidos Completos:</label>
                   <input
                     type="text"
                     className="enterprise-input"
@@ -1269,9 +1300,9 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Cédula / Identificación:</label>
+                <div className="grid-2-cols gap-xl">
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Cédula / Identificación:</label>
                     <input
                       type="text"
                       className="enterprise-input"
@@ -1282,8 +1313,8 @@ export const Empleados: React.FC = () => {
                     />
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Teléfono / WhatsApp:</label>
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Teléfono / WhatsApp:</label>
                     <input
                       type="tel"
                       className="enterprise-input"
@@ -1294,9 +1325,9 @@ export const Empleados: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Disciplina / Cargo:</label>
+                <div className="flex-col gap-sm">
+                  <div className="flex-justify-between">
+                    <label className="fs-lg fw-700">Disciplina / Cargo:</label>
                     <button
                       type="button"
                       onClick={() => {
@@ -1323,9 +1354,9 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Modalidad de Pago:</label>
+                <div className="grid-2-cols gap-xl">
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Modalidad de Pago:</label>
                     <select
                       className="enterprise-input"
                       value={empTipoPago}
@@ -1336,8 +1367,8 @@ export const Empleados: React.FC = () => {
                     </select>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">
                       {empTipoPago === 'FIJO' ? 'Sueldo Base ($):' : 'Tarifa por Hora ($):'}
                     </label>
                     <input
@@ -1353,7 +1384,7 @@ export const Empleados: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer mt-xl">
                 <Button variant="secondary" type="button" onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
                   Cancelar
                 </Button>
@@ -1373,8 +1404,8 @@ export const Empleados: React.FC = () => {
           <div className={`pos-modal-card ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div>
-                <h3 style={{ margin: 0 }}>Registrar Asistencia Diaria</h3>
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>
+                <h3 className="m-0">Registrar Asistencia Diaria</h3>
+                <span className="fs-md text-primary">
                   {targetEmpAsistencia.nombre} ({targetEmpAsistencia.cargo})
                 </span>
               </div>
@@ -1384,9 +1415,9 @@ export const Empleados: React.FC = () => {
             </div>
             <form onSubmit={handleSaveAsistencia}>
               <div className="pos-modal-body">
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Hora Entrada:</label>
+                <div className="grid-2-cols gap-xl">
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Hora Entrada:</label>
                     <input
                       type="time"
                       className="enterprise-input"
@@ -1395,8 +1426,8 @@ export const Empleados: React.FC = () => {
                     />
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Hora Salida:</label>
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Hora Salida:</label>
                     <input
                       type="time"
                       className="enterprise-input"
@@ -1406,8 +1437,8 @@ export const Empleados: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Horas Trabajadas:</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Horas Trabajadas:</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1419,8 +1450,8 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Observación / Clases Impartidas:</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Observación / Clases Impartidas:</label>
                   <input
                     type="text"
                     className="enterprise-input"
@@ -1431,7 +1462,7 @@ export const Empleados: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer mt-xl">
                 <Button variant="secondary" type="button" onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
                   Cancelar
                 </Button>
@@ -1451,8 +1482,8 @@ export const Empleados: React.FC = () => {
           <div className={`pos-modal-card ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
               <div>
-                <h3 style={{ margin: 0 }}>Generar Liquidación de Nómina</h3>
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>
+                <h3 className="m-0">Generar Liquidación de Nómina</h3>
+                <span className="fs-md text-primary">
                   {targetEmpPago.nombre} ({targetEmpPago.tipo_pago === 'FIJO' ? 'Sueldo Fijo' : 'Por Hora'})
                 </span>
               </div>
@@ -1462,8 +1493,8 @@ export const Empleados: React.FC = () => {
             </div>
             <form onSubmit={handleSavePago}>
               <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Período (Año-Mes):</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Período (Año-Mes):</label>
                   <input
                     type="month"
                     className="enterprise-input"
@@ -1473,9 +1504,9 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Bonos Extra ($):</label>
+                <div className="grid-2-cols gap-xl">
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Bonos Extra ($):</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1486,8 +1517,8 @@ export const Empleados: React.FC = () => {
                     />
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Deducciones ($):</label>
+                  <div className="flex-col gap-sm">
+                    <label className="fs-lg fw-700">Deducciones ($):</label>
                     <input
                       type="number"
                       step="0.01"
@@ -1508,11 +1539,11 @@ export const Empleados: React.FC = () => {
                     fontSize: '0.85rem',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+                  <div className="flex-justify-between mb-xs">
                     <span>Sueldo Base:</span>
                     <strong>${Number(targetEmpPago.salario_base).toFixed(2)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-primary)', fontWeight: 800 }}>
+                  <div className="flex-justify-between text-primary fw-800">
                     <span>Total Estimado a Liquidar:</span>
                     <span>
                       $
@@ -1526,7 +1557,7 @@ export const Empleados: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer mt-xl">
                 <Button variant="secondary" type="button" onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
                   Cancelar
                 </Button>
@@ -1543,11 +1574,11 @@ export const Empleados: React.FC = () => {
       {/* Modal 4: Editar Usuario (Usuario y Teléfono) */}
       {showUserModal && editingUser && (
         <div className={`pos-modal-overlay ${closingModal === 'user' ? 'is-closing' : ''}`} onClick={() => closeModal('user', () => setShowUserModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'user' ? 'is-closing' : ''}`} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+          <div className={`pos-modal-card w-full ${closingModal === 'user' ? 'is-closing' : ''}`} style={{ maxWidth: "440px" }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <KeyRound size={20} style={{ color: 'var(--color-primary)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Editar Cuenta de Usuario</h3>
+              <div className="flex-align-center gap-lg">
+                <KeyRound size={20} className="text-primary" />
+                <h3 className="m-0 fs-2xl fw-800">Editar Cuenta de Usuario</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('user', () => setShowUserModal(false))}>
                 <X size={18} />
@@ -1555,9 +1586,9 @@ export const Empleados: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveUser}>
-              <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de Usuario:</label>
+              <div className="pos-modal-body flex-col gap-xl">
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Nombre de Usuario:</label>
                   <div
                     style={{
                       display: 'flex',
@@ -1599,14 +1630,14 @@ export const Empleados: React.FC = () => {
                     />
                   </div>
                   {editingUser.username === 'jscAdmin' && (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--color-warning)' }}>
+                    <span className="fs-sm text-warning">
                       🔒 El nombre del Administrador Principal no se puede cambiar.
                     </span>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Teléfono de Contacto (WhatsApp):</label>
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Teléfono de Contacto (WhatsApp):</label>
                   <div
                     style={{
                       display: 'flex',
@@ -1652,13 +1683,13 @@ export const Empleados: React.FC = () => {
                       onChange={(e) => setUserTelefono(formatPhoneInput(e.target.value))}
                     />
                   </div>
-                  <span style={{ fontSize: '0.725rem', color: 'var(--color-text-dim)' }}>
+                  <span className="fs-xs text-dim">
                     Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
                   </span>
                 </div>
               </div>
 
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer mt-xl">
                 <Button variant="secondary" type="button" onClick={() => closeModal('user', () => setShowUserModal(false))}>
                   Cancelar
                 </Button>
@@ -1675,25 +1706,25 @@ export const Empleados: React.FC = () => {
       {/* Modal 5: Confirmar Eliminación de Usuario */}
       {showDeleteUserModal && userToDelete && (
         <div className={`pos-modal-overlay ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
+          <div className={`pos-modal-card w-full ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} style={{ maxWidth: "420px" }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <AlertTriangle size={20} style={{ color: 'var(--color-error)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Eliminar Usuario</h3>
+              <div className="flex-align-center gap-lg">
+                <AlertTriangle size={20} className="text-error" />
+                <h3 className="m-0 fs-2xl fw-800">Eliminar Usuario</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 <X size={18} />
               </button>
             </div>
 
-            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'center', padding: '0.75rem 0' }}>
-              <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+            <div className="pos-modal-body flex-col text-center" style={{ gap: "0.75rem", padding: "0.75rem 0" }}>
+              <p className="m-0 fs-lg text-secondary" style={{ lineHeight: 1.5 }}>
                 ¿Está seguro de que desea eliminar la cuenta del usuario{' '}
-                <strong style={{ color: 'var(--color-text-main)' }}>@{userToDelete.username}</strong>?
+                <strong className="text-main">@{userToDelete.username}</strong>?
               </p>
             </div>
 
-            <div className="pos-modal-footer" style={{ marginTop: '0.5rem' }}>
+            <div className="pos-modal-footer mt-sm">
               <Button variant="secondary" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 Cancelar
               </Button>
@@ -1709,11 +1740,11 @@ export const Empleados: React.FC = () => {
       {/* Modal 6: Crear / Editar Disciplina & Cargo */}
       {showCargoModal && (
         <div className={`pos-modal-overlay ${closingModal === 'cargo' ? 'is-closing' : ''}`} onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'cargo' ? 'is-closing' : ''}`} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+          <div className={`pos-modal-card w-full ${closingModal === 'cargo' ? 'is-closing' : ''}`} style={{ maxWidth: "440px" }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <Award size={20} style={{ color: 'var(--color-primary)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
+              <div className="flex-align-center gap-lg">
+                <Award size={20} className="text-primary" />
+                <h3 className="m-0 fs-2xl fw-800">
                   {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
                 </h3>
               </div>
@@ -1723,27 +1754,18 @@ export const Empleados: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveCargo}>
-              <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de la Disciplina / Cargo:</label>
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <div className="pos-modal-body flex-col gap-xl">
+                <div className="flex-col gap-sm">
+                  <label className="fs-lg fw-700">Nombre de la Disciplina / Cargo:</label>
+                  <div className="input-icon-wrapper">
                     <div
-                      style={{
-                        position: 'absolute',
-                        left: '12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: 'var(--color-primary)',
-                        pointerEvents: 'none',
-                      }}
+className="input-icon"
                     >
                       <Award size={18} />
                     </div>
                     <input
                       type="text"
-                      className="enterprise-input"
-                      style={{ paddingLeft: '2.5rem', width: '100%' }}
+                      className="enterprise-input input-with-icon"
                       placeholder="ej. Boxeo, Calistenia, Krav Maga, Recepción..."
                       value={cargoNombre}
                       onChange={(e) => setCargoNombre(e.target.value)}
@@ -1766,7 +1788,7 @@ export const Empleados: React.FC = () => {
                 />
               </div>
 
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer mt-xl">
                 <Button variant="secondary" type="button" onClick={() => closeModal('cargo', () => setShowCargoModal(false))}>
                   Cancelar
                 </Button>
@@ -1783,25 +1805,25 @@ export const Empleados: React.FC = () => {
       {/* Modal 7: Confirmar Eliminación de Disciplina / Cargo */}
       {showDeleteCargoModal && cargoToDelete && (
         <div className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
+          <div className={`pos-modal-card w-full ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`} style={{ maxWidth: "420px" }} onClick={(e) => e.stopPropagation()}>
             <div className="pos-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <AlertTriangle size={20} style={{ color: 'var(--color-error)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Eliminar Disciplina</h3>
+              <div className="flex-align-center gap-lg">
+                <AlertTriangle size={20} className="text-error" />
+                <h3 className="m-0 fs-2xl fw-800">Eliminar Disciplina</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
                 <X size={18} />
               </button>
             </div>
 
-            <div className="pos-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'center', padding: '0.75rem 0' }}>
-              <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+            <div className="pos-modal-body flex-col text-center" style={{ gap: "0.75rem", padding: "0.75rem 0" }}>
+              <p className="m-0 fs-lg text-secondary" style={{ lineHeight: 1.5 }}>
                 ¿Está seguro de que desea eliminar la disciplina o cargo{' '}
-                <strong style={{ color: 'var(--color-text-main)' }}>"{cargoToDelete.nombre}"</strong>?
+                <strong className="text-main">"{cargoToDelete.nombre}"</strong>?
               </p>
             </div>
 
-            <div className="pos-modal-footer" style={{ marginTop: '0.5rem' }}>
+            <div className="pos-modal-footer mt-sm">
               <Button variant="secondary" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
                 Cancelar
               </Button>
