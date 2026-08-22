@@ -17,7 +17,6 @@ import {
   Edit2,
   Trash2,
   X,
-  ArrowRight,
   ReceiptText,
   Phone,
   AlertTriangle,
@@ -1476,8 +1475,7 @@ export const Empleados: React.FC = () => {
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <CheckCircle2 size={16} />
-                  <span>{editingEmpleado ? 'Guardar Cambios' : 'Guardar en Nómina'}</span>
+                  {editingEmpleado ? 'Guardar Cambios' : 'Guardar en Nómina'}
                 </Button>
               </div>
             </form>
@@ -1577,8 +1575,7 @@ export const Empleados: React.FC = () => {
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <CheckCircle2 size={16} />
-                  <span>Guardar Asistencia</span>
+                  Guardar Asistencia
                 </Button>
               </div>
             </form>
@@ -1689,9 +1686,8 @@ export const Empleados: React.FC = () => {
                 <Button variant="secondary" type="button" onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
                   Cancelar
                 </Button>
-                <Button type="submit">
-                  <DollarSign size={16} />
-                  <span>Generar Liquidación</span>
+                <Button type="submit" icon={<DollarSign size={16} />}>
+                  Generar Liquidación
                 </Button>
               </div>
             </form>
@@ -1765,8 +1761,7 @@ export const Empleados: React.FC = () => {
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <CheckCircle2 size={16} />
-                  <span>Guardar Cambios</span>
+                  Guardar Cambios
                 </Button>
               </div>
             </form>
@@ -1799,9 +1794,8 @@ export const Empleados: React.FC = () => {
               <Button variant="secondary" type="button" onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
                 Cancelar
               </Button>
-              <Button variant="danger" type="button" onClick={handleConfirmDeleteUser}>
-                <Trash2 size={16} />
-                <span>Eliminar Usuario</span>
+              <Button variant="danger" type="button" onClick={handleConfirmDeleteUser} icon={<Trash2 size={16} />}>
+                Eliminar Usuario
               </Button>
             </div>
           </div>
@@ -1862,8 +1856,7 @@ export const Empleados: React.FC = () => {
                   Cancelar
                 </Button>
                 <Button type="submit">
-                  <CheckCircle2 size={16} />
-                  <span>{editingCargo ? 'Guardar Cambios' : 'Registrar Disciplina'}</span>
+                  {editingCargo ? 'Guardar Cambios' : 'Registrar Disciplina'}
                 </Button>
               </div>
             </form>
@@ -1878,7 +1871,7 @@ export const Empleados: React.FC = () => {
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-3xl fw-800">Eliminar Disciplina</h3>
+                <h3 className="m-0 fs-2xl fw-800">Eliminar Disciplina</h3>
               </div>
               <button className="pos-modal-close-btn" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
                 <X size={18} />
@@ -1896,9 +1889,8 @@ export const Empleados: React.FC = () => {
               <Button variant="secondary" type="button" onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}>
                 Cancelar
               </Button>
-              <Button variant="danger" type="button" onClick={handleConfirmDeleteCargo}>
-                <Trash2 size={16} />
-                <span>Eliminar Disciplina</span>
+              <Button variant="danger" type="button" onClick={handleConfirmDeleteCargo} icon={<Trash2 size={16} />}>
+                Eliminar Disciplina
               </Button>
             </div>
           </div>

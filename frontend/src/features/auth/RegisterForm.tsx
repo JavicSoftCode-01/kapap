@@ -320,6 +320,8 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
         type="submit"
         className="auth-submit-btn"
         isLoading={isLoading}
+        icon={null}
+        loadingText="Creando cuenta..."
       >
         <span>Crear Cuenta & Acceder</span>
         {!isLoading && <ArrowRight size={20} />}

@@ -139,6 +139,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister }) => {
         type="submit"
         className="auth-submit-btn"
         isLoading={isLoading}
+        icon={null}
+        loadingText="Verificando..."
       >
         <span>Entrar al Sistema</span>
         {!isLoading && <ArrowRight size={20} />}
