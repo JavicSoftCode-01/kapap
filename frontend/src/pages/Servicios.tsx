@@ -261,14 +261,6 @@ export const Servicios: React.FC = () => {
 
         <div className="servicios-actions">
           <button
-            className="btn-secondary-action"
-            onClick={() => setActiveView(activeView === 'CARDS' ? 'CALENDAR' : 'CARDS')}
-          >
-            <Calendar size={16} />
-            <span>{activeView === 'CARDS' ? 'Ver Horarios Semanales' : 'Ver Catálogo de Tarjetas'}</span>
-          </button>
-
-          <button
             className="btn-primary-action"
             onClick={() => {
               setEditingServicio(null);

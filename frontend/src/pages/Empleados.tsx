@@ -30,6 +30,7 @@ import { Table, type Column } from '../components/Table';
 import { RoleSelector } from '../components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../components/CargoSelector';
 import { TipoPagoSelector } from '../components/TipoPagoSelector';
+import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
@@ -730,38 +731,32 @@ export const Empleados: React.FC = () => {
       width: '6%',
       align: 'right',
       render: (u) => (
-        <div className="flex-justify-end gap-sm">
-          {u.username !== 'jscAdmin' && (
-            <button
-              className="btn-card-action"
-              onClick={() => {
-                setEditingUser(u);
-                setUserUsername(u.username);
-                let rawPhone = u.telefono || '';
-                if (rawPhone.startsWith('+593')) {
-                  rawPhone = rawPhone.substring(4);
+        <ActionButtons
+          onEdit={
+            u.username !== 'jscAdmin'
+              ? () => {
+                  setEditingUser(u);
+                  setUserUsername(u.username);
+                  let rawPhone = u.telefono || '';
+                  if (rawPhone.startsWith('+593')) {
+                    rawPhone = rawPhone.substring(4);
+                  }
+                  setUserTelefono(formatPhoneInput(rawPhone));
+                  setShowUserModal(true);
                 }
-                setUserTelefono(formatPhoneInput(rawPhone));
-                setShowUserModal(true);
-              }}
-              title="Editar usuario y teléfono"
-            >
-              <Edit2 size={13} />
-            </button>
-          )}
-          {u.username !== 'jscAdmin' && (
-            <button
-              className="btn-card-action btn-card-action--delete"
-              onClick={() => {
-                setUserToDelete(u);
-                setShowDeleteUserModal(true);
-              }}
-              title="Eliminar usuario"
-            >
-              <Trash2 size={13} />
-            </button>
-          )}
-        </div>
+              : undefined
+          }
+          onDelete={
+            u.username !== 'jscAdmin'
+              ? () => {
+                  setUserToDelete(u);
+                  setShowDeleteUserModal(true);
+                }
+              : undefined
+          }
+          editTitle="Editar usuario y teléfono"
+          deleteTitle="Eliminar usuario"
+        />
       ),
     },
   ];

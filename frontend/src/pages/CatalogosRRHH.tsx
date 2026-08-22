@@ -20,6 +20,7 @@ import { Pagination } from '../components/Pagination';
 import { Table, type Column } from '../components/Table';
 import { ActionButtons } from '../components/ActionButtons';
 import type { CargoItem } from '../components/CargoSelector';
+import { formatNombreInput } from '../utils/formatters';
 import './Empleados.css'; // Reutilizamos los estilos base de Empleados
 
 interface ModalidadPago {
@@ -221,7 +222,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Disciplina / Cargo',
-      width: '24%',
       render: (c) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -241,7 +241,7 @@ export const CatalogosRRHH: React.FC = () => {
           >
             {c.nombre.trim().charAt(0).toUpperCase()}
           </div>
-          <span className="cargo-title-text">{c.nombre}</span>
+          <span className="cargo-title-text">{c.nombre.toUpperCase()}</span>
         </div>
       ),
     },
@@ -257,7 +257,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'empleados_count',
       header: 'Personal Asignado',
-      width: '16%',
       render: (c) => (
         <span
           style={{
@@ -281,7 +280,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
-      width: '12%',
       render: (c) => (
         <div className="custom-toggle-container">
           <button
@@ -302,7 +300,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
-      width: '16%',
       render: (c) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(c.fecha_creacion)}
@@ -312,7 +309,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'acciones',
       header: 'Acciones',
-      width: '6%',
       align: 'right',
       render: (row) => (
         <ActionButtons
@@ -420,17 +416,15 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Modalidad',
-      width: '24%',
       render: (row) => (
         <div className="cargo-title-text">
-          {row.nombre}
+          {row.nombre.toUpperCase()}
         </div>
       ),
     },
     {
       key: 'tarifa',
       header: 'Tarifa Base',
-      width: '14%',
       render: (row) => (
         <div className="fw-700 text-success" style={{ fontSize: '0.9rem' }}>
           ${Number(row.valor_defecto).toFixed(2)}
@@ -449,7 +443,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
-      width: '12%',
       render: (row) => (
         <div className="custom-toggle-container">
           <button
@@ -470,7 +463,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'fecha_creacion',
       header: 'Fecha Registro',
-      width: '18%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(row.fecha_creacion)}
@@ -480,7 +472,6 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'acciones',
       header: 'Acciones',
-      width: '6%',
       align: 'right',
       render: (row) => (
         <ActionButtons
@@ -761,9 +752,10 @@ export const CatalogosRRHH: React.FC = () => {
                       type="text"
                       className="enterprise-input input-with-icon"
                       value={cargoNombre}
-                      onChange={(e) => setCargoNombre(e.target.value.toUpperCase())}
+                      onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
                       placeholder="Ej. KRAV MAGA, BOXEO, RECEPCIÓN"
                       required
+                      maxLength={40}
                       autoFocus
                     />
                   </div>
@@ -777,6 +769,8 @@ export const CatalogosRRHH: React.FC = () => {
                   onChange={(e) => setCargoDescripcion(e.target.value)}
                   placeholder="Breve descripción del rol o disciplina..."
                   rows={3}
+                  maxLength={100}
+                  showCount={true}
                 />
               </div>
 
@@ -884,9 +878,10 @@ export const CatalogosRRHH: React.FC = () => {
                         type="text"
                         className="enterprise-input input-with-icon"
                         value={modNombre}
-                        onChange={(e) => setModNombre(e.target.value.toUpperCase())}
+                        onChange={(e) => setModNombre(formatNombreInput(e.target.value))}
                         placeholder="Ej. MENSUAL, QUINCENAL..."
                         required
+                        maxLength={40}
                         autoFocus
                       />
                     </div>
@@ -920,6 +915,8 @@ export const CatalogosRRHH: React.FC = () => {
                   onChange={(e) => setModDescripcion(e.target.value)}
                   placeholder="Breve descripción de la modalidad de pago..."
                   rows={3}
+                  maxLength={100}
+                  showCount={true}
                 />
               </div>
 

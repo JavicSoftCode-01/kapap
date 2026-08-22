@@ -24,6 +24,10 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'El nombre es requerido' });
     }
 
+    if (descripcion && descripcion.trim().length > 100) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
+    }
+
     const existe = await prisma.modalidadPago.findUnique({
       where: { nombre },
     });
@@ -66,6 +70,10 @@ router.put('/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const { nombre, descripcion, valor_defecto, estado } = req.body;
+
+    if (descripcion && descripcion.trim().length > 100) {
+      return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
+    }
 
     if (nombre) {
       const existe = await prisma.modalidadPago.findFirst({
