@@ -91,11 +91,12 @@ export const CatalogosRRHH: React.FC = () => {
   const [closingModal, setClosingModal] = useState<string | null>(null);
 
   const closeModal = (modalKey: string, onClose: () => void) => {
+    if (closingModal) return;
     setClosingModal(modalKey);
     setTimeout(() => {
       onClose();
       setClosingModal(null);
-    }, 210);
+    }, 250);
   };
 
   const loadData = async (showLoading = false) => {
@@ -770,14 +771,10 @@ export const CatalogosRRHH: React.FC = () => {
 
       {/* ================= MODALES DISCIPLINAS/CARGOS ================= */}
       {showCargoModal && (
-        <div
-          className={`pos-modal-overlay ${closingModal === 'cargoForm' ? 'is-closing' : ''}`}
-          onClick={() => closeModal('cargoForm', () => setShowCargoModal(false))}
-        >
+        <div className={`pos-modal-overlay ${closingModal === 'cargoForm' ? 'is-closing' : ''}`}>
           <div
             className={`pos-modal-card w-full ${closingModal === 'cargoForm' ? 'is-closing' : ''}`}
             style={{ maxWidth: '520px' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
@@ -847,14 +844,10 @@ export const CatalogosRRHH: React.FC = () => {
       )}
 
       {showDeleteCargoModal && cargoToDelete && (
-        <div
-          className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`}
-          onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}
-        >
+        <div className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`}>
           <div
             className={`pos-modal-card w-full ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`}
             style={{ maxWidth: '420px' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
@@ -895,14 +888,10 @@ export const CatalogosRRHH: React.FC = () => {
 
       {/* ================= MODALES MODALIDADES PAGO ================= */}
       {showModalidadModal && (
-        <div
-          className={`pos-modal-overlay ${closingModal === 'modalidadForm' ? 'is-closing' : ''}`}
-          onClick={() => closeModal('modalidadForm', () => setShowModalidadModal(false))}
-        >
+        <div className={`pos-modal-overlay ${closingModal === 'modalidadForm' ? 'is-closing' : ''}`}>
           <div
             className={`pos-modal-card w-full ${closingModal === 'modalidadForm' ? 'is-closing' : ''}`}
             style={{ maxWidth: '520px' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
@@ -993,14 +982,10 @@ export const CatalogosRRHH: React.FC = () => {
       )}
 
       {showDeleteModalidadModal && modalidadToDelete && (
-        <div
-          className={`pos-modal-overlay ${closingModal === 'deleteModalidad' ? 'is-closing' : ''}`}
-          onClick={() => closeModal('deleteModalidad', () => setShowDeleteModalidadModal(false))}
-        >
+        <div className={`pos-modal-overlay ${closingModal === 'deleteModalidad' ? 'is-closing' : ''}`}>
           <div
             className={`pos-modal-card w-full ${closingModal === 'deleteModalidad' ? 'is-closing' : ''}`}
             style={{ maxWidth: '420px' }}
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
