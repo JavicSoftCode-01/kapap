@@ -169,11 +169,12 @@ export const Empleados: React.FC = () => {
   const [closingModal, setClosingModal] = useState<string | null>(null);
 
   const closeModal = (modalKey: string, onClose: () => void) => {
+    if (closingModal) return;
     setClosingModal(modalKey);
     setTimeout(() => {
       onClose();
       setClosingModal(null);
-    }, 210);
+    }, 250);
   };
 
   // 1. Cargar datos
@@ -1141,8 +1142,11 @@ export const Empleados: React.FC = () => {
 
       {/* 4. Modal: Crear / Editar Empleado */}
       {showEmpleadoModal && (
-        <div className={`pos-modal-overlay ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={() => closeModal('empleado', () => setShowEmpleadoModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'empleado' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`pos-modal-overlay ${closingModal === 'empleado' ? 'is-closing' : ''}`}>
+          <div
+            className={`pos-modal-card w-full ${closingModal === 'empleado' ? 'is-closing' : ''}`}
+            style={{ maxWidth: '580px' }}
+          >
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 {editingEmpleado ? (
@@ -1158,37 +1162,40 @@ export const Empleados: React.FC = () => {
             </div>
             <form onSubmit={handleSaveEmpleado}>
               <div className="pos-modal-body flex-col gap-xl">
-                <div className="flex-col gap-sm">
-                  <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
-                  <div className="input-icon-wrapper">
-                    <div className="input-icon">
-                      <User size={18} />
+                <div className="grid-2-cols gap-xl">
+                  <div className="flex-col gap-sm">
+                    <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <User size={18} />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Ej. Juan Pérez"
+                        className="enterprise-input input-with-icon"
+                        value={empNombre}
+                        onChange={(e) => setEmpNombre(formatNombreInput(e.target.value))}
+                        required
+                        autoFocus
+                      />
                     </div>
-                    <input
-                      type="text"
-                      placeholder="Ej. Juan Pérez"
-                      className="enterprise-input input-with-icon"
-                      value={empNombre}
-                      onChange={(e) => setEmpNombre(formatNombreInput(e.target.value))}
-                      required
-                    />
                   </div>
-                </div>
 
-                <div className="flex-col gap-sm">
-                  <label className="fs-xl fw-700">Cédula:</label>
-                  <div className="input-icon-wrapper">
-                    <div className="input-icon">
-                      <CreditCard size={18} />
+                  <div className="flex-col gap-sm">
+                    <label className="fs-xl fw-700">Cédula:</label>
+                    <div className="input-icon-wrapper">
+                      <div className="input-icon">
+                        <CreditCard size={18} />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="1234567890"
+                        className="enterprise-input input-with-icon"
+                        value={empCedula}
+                        onChange={(e) => setEmpCedula(formatCedulaInput(e.target.value))}
+                        required
+                      />
                     </div>
-                    <input
-                      type="text"
-                      placeholder="1234567890"
-                      className="enterprise-input input-with-icon"
-                      value={empCedula}
-                      onChange={(e) => setEmpCedula(formatCedulaInput(e.target.value))}
-                      required
-                    />
                   </div>
                 </div>
 
@@ -1214,14 +1221,14 @@ export const Empleados: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex-col gap-sm">
+                <div className="flex-col gap-sm" style={{ position: 'relative', zIndex: 20 }}>
                   <div className="flex-justify-between">
                     <label className="fs-xl fw-700">Disciplina / Cargo:</label>
                     <button
                       type="button"
                       onClick={() => {
                         setShowEmpleadoModal(false);
-                        setActiveTab('cargos');
+                        navigate(SEC_ROUTES.PARAMETROS_RRHH);
                       }}
                       className="btn-modal-action-link"
                     >
@@ -1235,7 +1242,7 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div className="grid-2-cols gap-xl">
+                <div className="grid-2-cols gap-xl" style={{ position: 'relative', zIndex: 10 }}>
                   <div className="flex-col gap-sm">
                     <label className="fs-xl fw-700">Modalidad de Pago:</label>
                     <TipoPagoSelector
@@ -1287,8 +1294,8 @@ export const Empleados: React.FC = () => {
 
       {/* 5. Modal: Registrar Asistencia */}
       {showAsistenciaModal && targetEmpAsistencia && (
-        <div className={`pos-modal-overlay ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={() => closeModal('asistencia', () => setShowAsistenciaModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'asistencia' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`pos-modal-overlay ${closingModal === 'asistencia' ? 'is-closing' : ''}`}>
+          <div className={`pos-modal-card ${closingModal === 'asistencia' ? 'is-closing' : ''}`}>
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <Clock size={20} className="text-primary" />
@@ -1387,8 +1394,8 @@ export const Empleados: React.FC = () => {
 
       {/* 6. Modal: Generar Pago / Liquidación Nómina */}
       {showPagoModal && targetEmpPago && (
-        <div className={`pos-modal-overlay ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={() => closeModal('pago', () => setShowPagoModal(false))}>
-          <div className={`pos-modal-card ${closingModal === 'pago' ? 'is-closing' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`pos-modal-overlay ${closingModal === 'pago' ? 'is-closing' : ''}`}>
+          <div className={`pos-modal-card ${closingModal === 'pago' ? 'is-closing' : ''}`}>
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <ReceiptText size={20} className="text-primary" />
@@ -1499,8 +1506,8 @@ export const Empleados: React.FC = () => {
 
       {/* Modal 4: Editar Usuario (Usuario y Teléfono) */}
       {showUserModal && editingUser && (
-        <div className={`pos-modal-overlay ${closingModal === 'user' ? 'is-closing' : ''}`} onClick={() => closeModal('user', () => setShowUserModal(false))}>
-          <div className={`pos-modal-card w-full ${closingModal === 'user' ? 'is-closing' : ''}`} style={{ maxWidth: "440px" }} onClick={(e) => e.stopPropagation()}>
+        <div className={`pos-modal-overlay ${closingModal === 'user' ? 'is-closing' : ''}`}>
+          <div className={`pos-modal-card w-full ${closingModal === 'user' ? 'is-closing' : ''}`} style={{ maxWidth: "440px" }}>
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <KeyRound size={20} className="text-primary" />
@@ -1573,8 +1580,8 @@ export const Empleados: React.FC = () => {
 
       {/* Modal 5: Confirmar Eliminación de Usuario */}
       {showDeleteUserModal && userToDelete && (
-        <div className={`pos-modal-overlay ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} onClick={() => closeModal('deleteUser', () => setShowDeleteUserModal(false))}>
-          <div className={`pos-modal-card w-full ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} style={{ maxWidth: "420px" }} onClick={(e) => e.stopPropagation()}>
+        <div className={`pos-modal-overlay ${closingModal === 'deleteUser' ? 'is-closing' : ''}`}>
+          <div className={`pos-modal-card w-full ${closingModal === 'deleteUser' ? 'is-closing' : ''}`} style={{ maxWidth: "420px" }}>
             <div className="pos-modal-header">
               <div className="flex-align-center gap-lg">
                 <AlertTriangle size={20} className="text-error" />

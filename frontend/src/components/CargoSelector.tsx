@@ -63,7 +63,11 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
   }, [availableCargos, searchTerm]);
 
   return (
-    <div className="custom-client-dropdown-container" ref={dropdownRef} style={{ width: '100%' }}>
+    <div
+      className="custom-client-dropdown-container"
+      ref={dropdownRef}
+      style={{ width: '100%', position: 'relative', zIndex: isOpen ? 60 : 1 }}
+    >
       <button
         type="button"
         className={`custom-client-trigger ${isOpen ? 'custom-client-trigger--open' : ''}`}
@@ -137,7 +141,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
             )}
           </div>
 
-          <div className="custom-client-options-list">
+          <div className="custom-client-options-list" style={{ maxHeight: '180px', overflowY: 'auto' }}>
             {filteredCargos.map((cargo) => {
               const isSelected = selectedCargo.trim().toLowerCase() === cargo.nombre.trim().toLowerCase();
               const initial = cargo.nombre.trim().charAt(0).toUpperCase();

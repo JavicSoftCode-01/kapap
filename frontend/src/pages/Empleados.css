@@ -474,7 +474,7 @@
 }
 
 .custom-client-options-list {
-  max-height: 220px;
+  max-height: 180px;
   overflow-y: auto;
   padding: 0.35rem;
 }

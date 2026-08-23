@@ -44,7 +44,11 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
   const selectedOption = activeModalidades.find((m) => m.nombre === value);
 
   return (
-    <div className="custom-client-dropdown-container" ref={dropdownRef} style={{ width: '100%' }}>
+    <div
+      className="custom-client-dropdown-container"
+      ref={dropdownRef}
+      style={{ width: '100%', position: 'relative', zIndex: isOpen ? 50 : 1 }}
+    >
       <button
         type="button"
         className={`custom-client-trigger ${isOpen ? 'custom-client-trigger--open' : ''}`}
@@ -102,7 +106,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
             width: '100%',
           }}
         >
-          <div className="custom-client-options-list" style={{ padding: '0.4rem' }}>
+          <div className="custom-client-options-list" style={{ maxHeight: '180px', overflowY: 'auto', padding: '0.4rem' }}>
             {activeModalidades.length > 0 ? (
               activeModalidades.map((op) => {
                 const isSelected = op.nombre === value;
