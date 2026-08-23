@@ -113,9 +113,20 @@ export const Empleados: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser, syncUser, logout } = useAuthStore();
   const stateTab = (location.state as any)?.tab;
-  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina' | 'cargos'>(
-    stateTab === 'usuarios' ? 'roles' : stateTab === 'cargos' ? 'cargos' : 'staff'
-  );
+  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina' | 'cargos'>(() => {
+    if (stateTab === 'usuarios' || stateTab === 'roles') return 'roles';
+    if (stateTab === 'cargos') return 'cargos';
+    if (stateTab === 'nomina') return 'nomina';
+    if (stateTab === 'staff') return 'staff';
+    const saved = localStorage.getItem('empleados_active_tab');
+    if (saved === 'roles' || saved === 'nomina' || saved === 'staff') return saved as any;
+    return 'staff';
+  });
+
+  const handleTabChange = (tab: 'staff' | 'roles' | 'nomina') => {
+    setActiveTab(tab);
+    localStorage.setItem('empleados_active_tab', tab);
+  };
 
   const { showToast } = useToast();
 
@@ -834,7 +845,7 @@ export const Empleados: React.FC = () => {
         <div className="empleados-filter-pills">
           <button
             className={`filter-pill-btn ${activeTab === 'staff' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('staff')}
+            onClick={() => handleTabChange('staff')}
           >
             <Users size={17} />
             <span>Instructores</span>
@@ -842,7 +853,7 @@ export const Empleados: React.FC = () => {
 
           <button
             className={`filter-pill-btn ${activeTab === 'roles' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('roles')}
+            onClick={() => handleTabChange('roles')}
           >
             <KeyRound size={17} />
             <span>Permisos & Roles</span>
@@ -850,7 +861,7 @@ export const Empleados: React.FC = () => {
 
           <button
             className={`filter-pill-btn ${activeTab === 'nomina' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('nomina')}
+            onClick={() => handleTabChange('nomina')}
           >
             <ReceiptText size={17} />
             <span>Nómina & Liquidaciones</span>
@@ -1227,8 +1238,9 @@ export const Empleados: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
+                        localStorage.setItem('catalogos_active_tab', 'disciplinas');
                         setShowEmpleadoModal(false);
-                        navigate(SEC_ROUTES.PARAMETROS_RRHH);
+                        navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'disciplinas' } });
                       }}
                       className="btn-modal-action-link"
                     >
@@ -1242,39 +1254,50 @@ export const Empleados: React.FC = () => {
                   />
                 </div>
 
-                <div className="grid-2-cols gap-xl" style={{ position: 'relative', zIndex: 10 }}>
-                  <div className="flex-col gap-sm">
+                <div className="flex-col gap-sm" style={{ position: 'relative', zIndex: 10 }}>
+                  <div className="flex-justify-between">
                     <label className="fs-xl fw-700">Modalidad de Pago:</label>
-                    <TipoPagoSelector
-                      value={empTipoPago}
-                      onChange={handleTipoPagoChange}
-                      modalidades={modalidadesPago}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        localStorage.setItem('catalogos_active_tab', 'modalidades');
+                        setShowEmpleadoModal(false);
+                        navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'modalidades' } });
+                      }}
+                      className="btn-modal-action-link"
+                    >
+                      + Gestionar Modalidades
+                    </button>
                   </div>
+                  <TipoPagoSelector
+                    value={empTipoPago}
+                    onChange={handleTipoPagoChange}
+                    modalidades={modalidadesPago}
+                  />
+                </div>
 
-                  <div className="flex-col gap-sm">
-                    <label className="fs-xl fw-700">
-                      {empTipoPago === 'POR_HORA'
-                        ? 'Tarifa por Hora ($):'
-                        : empTipoPago === 'FIJO'
-                        ? 'Sueldo Base ($):'
-                        : 'Sueldo Base ($):'}
-                    </label>
-                    <div className="input-icon-wrapper">
-                      <div className="input-icon">
-                        <DollarSign size={18} />
-                      </div>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        className="enterprise-input input-with-icon"
-                        value={empSalarioBase}
-                        onChange={(e) => setEmpSalarioBase(e.target.value)}
-                        placeholder={empTipoPago === 'POR_HORA' ? '2.81' : '450.00'}
-                        required
-                      />
+                <div className="flex-col gap-sm">
+                  <label className="fs-xl fw-700">
+                    {empTipoPago === 'POR_HORA'
+                      ? 'Tarifa por Hora ($):'
+                      : empTipoPago === 'FIJO'
+                      ? 'Sueldo Base ($):'
+                      : 'Sueldo Base ($):'}
+                  </label>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon">
+                      <DollarSign size={18} />
                     </div>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="enterprise-input input-with-icon"
+                      value={empSalarioBase}
+                      onChange={(e) => setEmpSalarioBase(e.target.value)}
+                      placeholder={empTipoPago === 'POR_HORA' ? '2.81' : '450.00'}
+                      required
+                    />
                   </div>
                 </div>
               </div>

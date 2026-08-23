@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import {
   Award,
@@ -37,6 +38,7 @@ interface ModalidadPago {
 const formatDateTime = (dateStr?: string | null) => {
   if (!dateStr) return '---';
   const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '---';
   const datePart = d.toLocaleDateString('es-EC');
   const timePart = d.toLocaleTimeString('es-EC', {
     hour: 'numeric',
@@ -47,8 +49,11 @@ const formatDateTime = (dateStr?: string | null) => {
 };
 
 export const CatalogosRRHH: React.FC = () => {
+  const location = useLocation();
+  const stateTab = (location.state as any)?.tab;
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades'>(() => {
+    if (stateTab === 'modalidades' || stateTab === 'disciplinas') return stateTab;
     const saved = localStorage.getItem('catalogos_active_tab');
     return saved === 'modalidades' || saved === 'disciplinas' ? saved : 'disciplinas';
   });
