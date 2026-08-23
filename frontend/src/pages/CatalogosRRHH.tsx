@@ -33,6 +33,7 @@ interface ModalidadPago {
   estado: boolean;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
+  empleados_count?: number;
 }
 
 const formatDateTime = (dateStr?: string | null) => {
@@ -68,6 +69,7 @@ export const CatalogosRRHH: React.FC = () => {
   const [modalidades, setModalidades] = useState<ModalidadPago[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCard, setSelectedCard] = useState<string | null>(null);
 
   // Pagination states
   const [cargoPage, setCargoPage] = useState(1);
@@ -126,22 +128,85 @@ export const CatalogosRRHH: React.FC = () => {
 
   useEffect(() => {
     setSearchTerm('');
+    setSelectedCard(null);
     setCargoPage(1);
     setModalidadPage(1);
   }, [activeTab]);
 
+  // Dynamic stats calculation
+  const dynamicStats = useMemo(() => {
+    const stats: Record<string, number> = {};
+    if (activeTab === 'disciplinas') {
+      cargos.forEach((c) => {
+        if (!c.nombre) return;
+        const firstWord = c.nombre.trim().split(/\s+/)[0].toUpperCase();
+        if (firstWord) {
+          stats[firstWord] = (stats[firstWord] || 0) + 1;
+        }
+      });
+    } else {
+      modalidades.forEach((m) => {
+        if (!m.nombre) return;
+        const firstWord = m.nombre.trim().split(/\s+/)[0].toUpperCase();
+        if (firstWord) {
+          stats[firstWord] = (stats[firstWord] || 0) + 1;
+        }
+      });
+    }
+
+    const sortedStats = Object.entries(stats).map(([label, count]) => {
+      const capitalized = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+      return { label: capitalized, count };
+    });
+
+    if (activeTab === 'modalidades') {
+      const timeOrder = ['Hora', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+      sortedStats.sort((a, b) => {
+        const indexA = timeOrder.indexOf(a.label);
+        const indexB = timeOrder.indexOf(b.label);
+        
+        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+        if (indexA !== -1) return -1;
+        if (indexB !== -1) return 1;
+        return b.count - a.count; // fallback
+      });
+    } else {
+      sortedStats.sort((a, b) => b.count - a.count);
+    }
+
+    return sortedStats;
+  }, [activeTab, cargos, modalidades]);
+
   // Filtros (Búsqueda estricta por la columna principal)
   const filteredCargos = useMemo(() => {
+    let result = cargos;
+    if (selectedCard) {
+      result = result.filter(c => {
+        const firstWord = c.nombre?.trim().split(/\s+/)[0].toUpperCase();
+        return firstWord === selectedCard.toUpperCase();
+      });
+    }
     const term = searchTerm.toLowerCase().trim();
-    if (!term) return cargos;
-    return cargos.filter((c) => c.nombre.toLowerCase().includes(term));
-  }, [cargos, searchTerm]);
+    if (term) {
+      result = result.filter((c) => c.nombre.toLowerCase().includes(term));
+    }
+    return result;
+  }, [cargos, searchTerm, selectedCard]);
 
   const filteredModalidades = useMemo(() => {
+    let result = modalidades;
+    if (selectedCard) {
+      result = result.filter(m => {
+        const firstWord = m.nombre?.trim().split(/\s+/)[0].toUpperCase();
+        return firstWord === selectedCard.toUpperCase();
+      });
+    }
     const term = searchTerm.toLowerCase().trim();
-    if (!term) return modalidades;
-    return modalidades.filter((m) => m.nombre.toLowerCase().includes(term));
-  }, [modalidades, searchTerm]);
+    if (term) {
+      result = result.filter((m) => m.nombre.toLowerCase().includes(term));
+    }
+    return result;
+  }, [modalidades, searchTerm, selectedCard]);
 
   // Paginación
   const paginatedCargos = useMemo(() => {
@@ -165,9 +230,13 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleCreateOrEditCargo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanNombre = cargoNombre.trim();
+    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+      return showToast('El nombre de la disciplina/cargo debe tener entre 3 y 40 caracteres.', 'error');
+    }
     try {
       const payload = {
-        nombre: cargoNombre,
+        nombre: cleanNombre,
         descripcion: cargoDescripcion,
       };
 
@@ -229,7 +298,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Disciplina / Cargo',
-      width: '24%',
+      width: '22%',
       render: (c) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -256,7 +325,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'descripcion',
       header: 'Descripción',
-      width: '26%',
+      width: '34%',
       render: (c) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
           {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
@@ -355,6 +424,10 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleCreateOrEditModalidad = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanNombre = modNombre.trim();
+    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+      return showToast('El nombre de la modalidad de pago debe tener entre 3 y 40 caracteres.', 'error');
+    }
     const val = parseFloat(modValor);
     if (isNaN(val) || val < 0) {
       return showToast('El valor por defecto debe ser un número válido', 'error');
@@ -362,7 +435,7 @@ export const CatalogosRRHH: React.FC = () => {
     
     try {
       const payload = {
-        nombre: modNombre,
+        nombre: cleanNombre,
         descripcion: modDescripcion,
         valor_defecto: val,
       };
@@ -430,7 +503,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Modalidad de Pago',
-      width: '24%',
+      width: '20%',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -467,7 +540,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'tarifa',
       header: 'Tarifa Base',
-      width: '15%',
+      width: '10%',
       render: (row) => (
         <span
           style={{
@@ -485,6 +558,30 @@ export const CatalogosRRHH: React.FC = () => {
         >
           <Banknote size={15} />
           <span>${Number(row.valor_defecto).toFixed(2)}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'empleados_count',
+      header: 'Personal Asignado',
+      width: '15%',
+      render: (row) => (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            padding: '0.2rem 0.65rem',
+            borderRadius: 'var(--radius-full)',
+            fontSize: '0.9rem',
+            fontWeight: 700,
+            background: (row.empleados_count || 0) > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.1)',
+            color: (row.empleados_count || 0) > 0 ? '#38BDF8' : 'var(--color-text-dim)',
+            border: (row.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
+          }}
+        >
+          <Users size={16} />
+          <span>{row.empleados_count || 0} asignado(s)</span>
         </span>
       ),
     },
@@ -537,6 +634,7 @@ export const CatalogosRRHH: React.FC = () => {
             setModalidadToDelete(row);
             setShowDeleteModalidadModal(true);
           }}
+          disableDelete={(row.empleados_count || 0) > 0}
           editTitle="Editar modalidad"
           deleteTitle="Eliminar modalidad"
         />
@@ -548,36 +646,41 @@ export const CatalogosRRHH: React.FC = () => {
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
-        <div className="empleados-stats-row">
-          <div
-            className="stat-pill"
-            style={{ cursor: 'pointer' }}
-            onClick={() => handleTabChange('disciplinas')}
-            title="Ver Disciplinas & Cargos"
-          >
-            <div className="stat-pill-icon stat-pill-icon--primary">
-              <Award size={18} />
+        <div className="empleados-stats-row" style={{ flexWrap: 'wrap' }}>
+          {dynamicStats.length > 0 ? (
+            dynamicStats.map((stat, idx) => (
+              <div 
+                key={idx} 
+                className={`stat-pill stat-pill-clickable ${selectedCard === stat.label ? 'stat-pill--selected' : ''}`}
+                onClick={() => {
+                  setSelectedCard(prev => prev === stat.label ? null : stat.label);
+                  if (activeTab === 'disciplinas') setCargoPage(1);
+                  else setModalidadPage(1);
+                }}
+                title={`Filtrar por ${stat.label}`}
+              >
+                <div className={`stat-pill-icon ${activeTab === 'disciplinas' ? 'stat-pill-icon--primary' : 'stat-pill-icon--cyan'}`}>
+                  {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">{stat.label}</span>
+                  <span className="stat-pill-value">{stat.count}</span>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="stat-pill">
+              <div className={`stat-pill-icon ${activeTab === 'disciplinas' ? 'stat-pill-icon--primary' : 'stat-pill-icon--cyan'}`}>
+                 {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
+              </div>
+              <div className="stat-pill-info">
+                <span className="stat-pill-label">
+                  {activeTab === 'disciplinas' ? 'Sin Disciplinas' : 'Sin Modalidades'}
+                </span>
+                <span className="stat-pill-value">0</span>
+              </div>
             </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">Disciplinas & Cargos</span>
-              <span className="stat-pill-value">{cargos.length}</span>
-            </div>
-          </div>
-
-          <div
-            className="stat-pill"
-            style={{ cursor: 'pointer' }}
-            onClick={() => handleTabChange('modalidades')}
-            title="Ver Modalidades de Pago"
-          >
-            <div className="stat-pill-icon stat-pill-icon--cyan">
-              <CreditCard size={18} />
-            </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">Modalidades de Pago</span>
-              <span className="stat-pill-value">{modalidades.length}</span>
-            </div>
-          </div>
+          )}
         </div>
 
         {activeTab === 'disciplinas' ? (
@@ -650,7 +753,21 @@ export const CatalogosRRHH: React.FC = () => {
         <div className="kardex-table-card animate-fade-in">
           <div className="flex-justify-between mb-sm">
             <div className="flex-align-center gap-md">
-              <Award size={20} className="text-primary" />
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: 'var(--radius-lg)',
+                  background: 'var(--color-primary-subtle)',
+                  color: 'var(--color-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Award size={18} />
+              </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Disciplinas & Cargos</h3>
             </div>
             <div className="flex-align-center gap-md">
@@ -713,7 +830,21 @@ export const CatalogosRRHH: React.FC = () => {
         <div className="kardex-table-card animate-fade-in">
           <div className="flex-justify-between mb-sm">
             <div className="flex-align-center gap-md">
-              <CreditCard size={20} className="text-cyan" />
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: 'var(--radius-lg)',
+                  background: 'rgba(56, 189, 248, 0.15)',
+                  color: '#38BDF8',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <CreditCard size={18} />
+              </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Modalidades de Pago</h3>
             </div>
             <div className="flex-align-center gap-md">
@@ -812,6 +943,7 @@ export const CatalogosRRHH: React.FC = () => {
                       onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
                       placeholder="Ej. KRAV MAGA, BOXEO, RECEPCIÓN"
                       required
+                      minLength={3}
                       maxLength={40}
                       autoFocus
                     />
@@ -930,6 +1062,7 @@ export const CatalogosRRHH: React.FC = () => {
                         onChange={(e) => setModNombre(formatNombreInput(e.target.value))}
                         placeholder="Ej. MENSUAL, QUINCENAL..."
                         required
+                        minLength={3}
                         maxLength={40}
                         autoFocus
                       />

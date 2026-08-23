@@ -30,8 +30,8 @@ export const containsSqlInjection = (input: string): boolean => {
   return SQL_INJECTION_PATTERNS.some((pattern) => pattern.test(input));
 };
 
-// Usuario: 3-20 caracteres, solo letras, números, punto y guion bajo
-const USERNAME_REGEX = /^[a-zA-Z0-9._]{3,20}$/;
+// Usuario: 3-40 caracteres, solo letras, números, punto y guion bajo
+const USERNAME_REGEX = /^[a-zA-Z0-9._]{3,40}$/;
 // Rechaza si INICIA con punto o guion bajo o los tiene consecutivos
 const USERNAME_INVALID_PATTERN = /^[._]|[._]{2,}|[._]$/;
 
@@ -47,8 +47,8 @@ export const validateUsername = (username: string): UsernameValidationResult => 
   if (trimmed.length < 3) {
     return { isValid: false, error: 'Mínimo 3 caracteres' };
   }
-  if (trimmed.length > 20) {
-    return { isValid: false, error: 'Máximo 20 caracteres' };
+  if (trimmed.length > 40) {
+    return { isValid: false, error: 'Máximo 40 caracteres' };
   }
   if (!USERNAME_REGEX.test(trimmed)) {
     return {

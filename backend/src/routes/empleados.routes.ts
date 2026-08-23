@@ -11,23 +11,11 @@ const empleadoCtrl = crudFactory(prisma.empleado);
 
 router.use(authenticate);
 
-// Listar empleados activos con historial de asistencias y pagos
+// Listar empleados activos
 router.get('/', async (req, res) => {
   try {
     const data = await prisma.empleado.findMany({
       where: { eliminado: false },
-      include: {
-        _count: {
-          select: {
-            asistencias: true,
-            pagos: true,
-          }
-        },
-        asistencias: {
-          take: 5,
-          orderBy: { fecha: 'desc' }
-        }
-      },
       orderBy: { fecha_actualizacion: 'desc' }
     });
     res.json({ data });

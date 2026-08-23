@@ -53,6 +53,9 @@ router.post('/', async (req, res) => {
     }
 
     const cleanNombre = nombre.trim().toLowerCase();
+    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+      return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
+    }
 
     // Validar si ya existe en la base de datos
     const allCargos = await prisma.cargo.findMany();
@@ -106,6 +109,9 @@ router.put('/:id', async (req, res) => {
     }
 
     const cleanNombre = nombre.trim().toLowerCase();
+    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+      return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
+    }
 
     // Validar duplicados en otros registros
     const allOtherCargos = await prisma.cargo.findMany({

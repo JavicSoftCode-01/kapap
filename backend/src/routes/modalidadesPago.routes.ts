@@ -9,7 +9,26 @@ router.get('/', async (req, res) => {
       where: { eliminado: false },
       orderBy: { fecha_actualizacion: 'desc' },
     });
-    res.json({ data: modalidades });
+
+    const empleados = await prisma.empleado.findMany({
+      where: { eliminado: false },
+      select: { tipo_pago: true },
+    });
+
+    const counts: Record<string, number> = {};
+    empleados.forEach((e) => {
+      const tp = e.tipo_pago?.trim().toLowerCase();
+      if (tp) {
+        counts[tp] = (counts[tp] || 0) + 1;
+      }
+    });
+
+    const data = modalidades.map((mod) => ({
+      ...mod,
+      empleados_count: counts[mod.nombre.trim().toLowerCase()] || 0,
+    }));
+
+    res.json({ data });
   } catch (error: any) {
     res.status(500).json({ error: 'Error al obtener modalidades de pago' });
   }
@@ -29,6 +48,9 @@ router.post('/', async (req, res) => {
     }
 
     const cleanNombre = nombre.trim();
+    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+      return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
+    }
     const allMods = await prisma.modalidadPago.findMany();
     const existe = allMods.find(
       (m) => m.nombre.trim().toLowerCase() === cleanNombre.toLowerCase()
@@ -80,6 +102,9 @@ router.put('/:id', async (req, res) => {
 
     if (nombre) {
       const cleanNombre = nombre.trim();
+      if (cleanNombre.length < 3 || cleanNombre.length > 40) {
+        return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
+      }
       const allOtherMods = await prisma.modalidadPago.findMany({
         where: { NOT: { id }, eliminado: false }
       });
@@ -111,6 +136,24 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);
+
+    const modalidad = await prisma.modalidadPago.findUnique({ where: { id } });
+    if (!modalidad) {
+      return res.status(404).json({ error: 'Modalidad no encontrada' });
+    }
+
+    const empleados = await prisma.empleado.findMany({
+      where: { eliminado: false },
+      select: { tipo_pago: true },
+    });
+
+    const isLinked = empleados.some(
+      (e) => e.tipo_pago?.trim().toLowerCase() === modalidad.nombre.trim().toLowerCase()
+    );
+
+    if (isLinked) {
+      return res.status(400).json({ error: 'No se puede eliminar la modalidad porque tiene personal asignado.' });
+    }
 
     await prisma.modalidadPago.update({
       where: { id },

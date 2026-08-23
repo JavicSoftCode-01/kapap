@@ -71,6 +71,30 @@ const formatDateTime = (dateStr?: string | null) => {
   return `${datePart} - ${timePart}`;
 };
 
+const isTarifaPorHora = (tipoPago?: string | null): boolean => {
+  if (!tipoPago) return false;
+  const lower = tipoPago.toLowerCase().trim();
+  return lower.includes('hora') || lower === 'por_hora';
+};
+
+const getPagoBadgeLabel = (tipoPago?: string | null): string => {
+  if (!tipoPago) return 'Pago Estándar';
+  const clean = tipoPago.trim();
+  const lower = clean.toLowerCase();
+  if (lower.startsWith('por hora') || lower === 'hora' || lower.startsWith('hora ')) {
+    return 'Pago por Hora';
+  }
+  const words = clean.split(/\s+/);
+  let mainWord = words[0];
+  if (mainWord.toLowerCase() === 'pago' && words.length > 1) {
+    mainWord = words[1].toLowerCase() === 'por' && words.length > 2 ? words[2] : words[1];
+  } else if (mainWord.toLowerCase() === 'por' && words.length > 1) {
+    mainWord = words[1];
+  }
+  const cap = mainWord.charAt(0).toUpperCase() + mainWord.slice(1).toLowerCase();
+  return `Pago por ${cap}`;
+};
+
 interface Empleado {
   id: number;
   nombre: string;
@@ -223,8 +247,8 @@ export const Empleados: React.FC = () => {
 
   // 2. Métricas
   const totalStaff = empleados.length;
-  const staffFijo = useMemo(() => empleados.filter((e) => e.tipo_pago === 'FIJO').length, [empleados]);
-  const staffPorHora = totalStaff - staffFijo;
+  const staffPorHora = useMemo(() => empleados.filter((e) => isTarifaPorHora(e.tipo_pago)).length, [empleados]);
+  const staffFijo = totalStaff - staffPorHora;
 
   // 3. Filtrar datos
   const filteredStaff = useMemo(() => {
@@ -940,20 +964,20 @@ export const Empleados: React.FC = () => {
                         </span>
                         <span
                           className={`pay-type-badge ${
-                            e.tipo_pago === 'FIJO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
+                            isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
                           }`}
                         >
-                          {e.tipo_pago === 'FIJO' ? 'Sueldo Fijo Mensual' : 'Pago por Hora'}
+                          {getPagoBadgeLabel(e.tipo_pago)}
                         </span>
                       </div>
 
                       <div className="flex-col align-end gap-xs">
                         <span className="fs-xs text-muted fw-600">
-                          {e.tipo_pago === 'FIJO' ? 'Salario Base:' : 'Tarifa / Hora:'}
+                          {isTarifaPorHora(e.tipo_pago) ? 'Tarifa / Hora:' : 'Salario Base:'}
                         </span>
                         <span className="pay-amount-tag">
                           ${Number(e.salario_base).toFixed(2)}
-                          {e.tipo_pago === 'POR_HORA' && <span className="fs-sm fw-600">/h</span>}
+                          {isTarifaPorHora(e.tipo_pago) && <span className="fs-sm fw-600">/h</span>}
                         </span>
                       </div>
                     </div>
@@ -1278,10 +1302,8 @@ export const Empleados: React.FC = () => {
 
                 <div className="flex-col gap-sm">
                   <label className="fs-xl fw-700">
-                    {empTipoPago === 'POR_HORA'
+                    {isTarifaPorHora(empTipoPago)
                       ? 'Tarifa por Hora ($):'
-                      : empTipoPago === 'FIJO'
-                      ? 'Sueldo Base ($):'
                       : 'Sueldo Base ($):'}
                   </label>
                   <div className="input-icon-wrapper">
@@ -1295,7 +1317,7 @@ export const Empleados: React.FC = () => {
                       className="enterprise-input input-with-icon"
                       value={empSalarioBase}
                       onChange={(e) => setEmpSalarioBase(e.target.value)}
-                      placeholder={empTipoPago === 'POR_HORA' ? '2.81' : '450.00'}
+                      placeholder={isTarifaPorHora(empTipoPago) ? '2.81' : '450.00'}
                       required
                     />
                   </div>
@@ -1425,7 +1447,7 @@ export const Empleados: React.FC = () => {
                 <div>
                   <h3 className="m-0 fs-2xl fw-800">Generar Liquidación de Nómina</h3>
                   <span className="fs-md text-primary">
-                    {targetEmpPago.nombre} ({targetEmpPago.tipo_pago === 'FIJO' ? 'Sueldo Fijo' : 'Por Hora'})
+                    {targetEmpPago.nombre} ({getPagoBadgeLabel(targetEmpPago.tipo_pago)})
                   </span>
                 </div>
               </div>

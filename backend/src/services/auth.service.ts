@@ -92,11 +92,15 @@ export class AuthService {
       if (targetUser.username === 'jscAdmin') {
         throw new Error('El usuario del Administrador Principal (@jscAdmin) no puede ser modificado.');
       }
-      const existing = await prisma.usuario.findUnique({ where: { username: data.username } });
+      const cleanU = data.username.trim();
+      if (cleanU.length < 3 || cleanU.length > 40) {
+        throw new Error('El nombre de usuario debe tener entre 3 y 40 caracteres');
+      }
+      const existing = await prisma.usuario.findUnique({ where: { username: cleanU } });
       if (existing) {
         throw new Error('El nombre de usuario ya está registrado por otra cuenta');
       }
-      updateData.username = data.username;
+      updateData.username = cleanU;
     }
 
     if (data.telefono !== undefined) {

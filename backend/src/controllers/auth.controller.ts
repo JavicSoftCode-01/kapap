@@ -9,7 +9,7 @@ const authService = new AuthService();
 const registerSchema = z.object({
   username: z.string()
     .min(3, 'El usuario debe tener al menos 3 caracteres')
-    .max(20, 'El usuario no puede superar los 20 caracteres')
+    .max(40, 'El usuario no puede superar los 40 caracteres')
     .regex(/^[a-zA-Z0-9._]+$/, 'El usuario solo puede contener letras, números, punto (.) y guion bajo (_)')
     .refine((u) => !/^[._]|[._]$/.test(u), 'No puede iniciar ni terminar con punto o guion bajo')
     .refine((u) => !/[._]{2,}/.test(u), 'No puede tener puntos o guiones bajos consecutivos'),
@@ -24,7 +24,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   username: z.string()
     .min(3, 'El usuario debe tener al menos 3 caracteres')
-    .max(20, 'El usuario no puede superar los 20 caracteres')
+    .max(40, 'El usuario no puede superar los 40 caracteres')
     .regex(/^[a-zA-Z0-9._]+$/, 'El usuario contiene caracteres no permitidos'),
   password: z.string()
     .min(1, 'La contraseña es requerida')
