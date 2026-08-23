@@ -40,7 +40,6 @@ const formatDateTime = (dateStr?: string | null) => {
   const timePart = d.toLocaleTimeString('es-EC', {
     hour: 'numeric',
     minute: '2-digit',
-    second: '2-digit',
     hour12: true,
   });
   return `${datePart} - ${timePart}`;
@@ -59,7 +58,7 @@ export const CatalogosRRHH: React.FC = () => {
   // Pagination states
   const [cargoPage, setCargoPage] = useState(1);
   const [modalidadPage, setModalidadPage] = useState(1);
-  const ITEMS_PER_PAGE = 5;
+  const ITEMS_PER_PAGE = 10;
 
   // Modals for Disciplinas & Cargos
   const [showCargoModal, setShowCargoModal] = useState(false);
@@ -600,7 +599,7 @@ export const CatalogosRRHH: React.FC = () => {
           </div>
 
           {filteredCargos.length > 0 ? (
-            <div className="overflow-x-auto">
+            <>
               <Table
                 columns={cargosColumns}
                 data={paginatedCargos}
@@ -612,9 +611,9 @@ export const CatalogosRRHH: React.FC = () => {
                 totalItems={filteredCargos.length}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setCargoPage}
-                itemLabel="cargos"
+                itemLabel="disciplina & cargos"
               />
-            </div>
+            </>
           ) : (
             <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
               <div className="empty-icon-orb">
@@ -663,7 +662,7 @@ export const CatalogosRRHH: React.FC = () => {
           </div>
 
           {filteredModalidades.length > 0 ? (
-            <div className="overflow-x-auto">
+            <>
               <Table
                 columns={modalidadesColumns}
                 data={paginatedModalidades}
@@ -677,7 +676,7 @@ export const CatalogosRRHH: React.FC = () => {
                 onPageChange={setModalidadPage}
                 itemLabel="modalidades"
               />
-            </div>
+            </>
           ) : (
             <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
               <div className="empty-icon-orb">

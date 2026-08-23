@@ -28,9 +28,11 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
     }
 
-    const existe = await prisma.modalidadPago.findUnique({
-      where: { nombre },
-    });
+    const cleanNombre = nombre.trim();
+    const allMods = await prisma.modalidadPago.findMany();
+    const existe = allMods.find(
+      (m) => m.nombre.trim().toLowerCase() === cleanNombre.toLowerCase()
+    );
 
     if (existe && !existe.eliminado) {
       return res.status(400).json({ error: 'Ya existe una modalidad con ese nombre' });
@@ -41,6 +43,7 @@ router.post('/', async (req, res) => {
       const modalidadReactivada = await prisma.modalidadPago.update({
         where: { id: existe.id },
         data: {
+          nombre: cleanNombre,
           descripcion,
           valor_defecto: valor_defecto || 0,
           estado: estado !== undefined ? estado : true,
@@ -52,7 +55,7 @@ router.post('/', async (req, res) => {
 
     const nuevaModalidad = await prisma.modalidadPago.create({
       data: {
-        nombre,
+        nombre: cleanNombre,
         descripcion,
         valor_defecto: valor_defecto || 0,
         estado: estado !== undefined ? estado : true,
@@ -76,10 +79,14 @@ router.put('/:id', async (req, res) => {
     }
 
     if (nombre) {
-      const existe = await prisma.modalidadPago.findFirst({
-        where: { nombre, NOT: { id } },
+      const cleanNombre = nombre.trim();
+      const allOtherMods = await prisma.modalidadPago.findMany({
+        where: { NOT: { id }, eliminado: false }
       });
-      if (existe && !existe.eliminado) {
+      const existe = allOtherMods.find(
+        (m) => m.nombre.trim().toLowerCase() === cleanNombre.toLowerCase()
+      );
+      if (existe) {
         return res.status(400).json({ error: 'Ya existe otra modalidad con ese nombre' });
       }
     }

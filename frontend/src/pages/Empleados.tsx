@@ -66,7 +66,6 @@ const formatDateTime = (dateStr?: string | null) => {
   const timePart = d.toLocaleTimeString('es-EC', {
     hour: 'numeric',
     minute: '2-digit',
-    second: '2-digit',
     hour12: true,
   });
   return `${datePart} - ${timePart}`;

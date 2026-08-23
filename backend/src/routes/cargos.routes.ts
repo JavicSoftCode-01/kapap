@@ -23,7 +23,7 @@ router.get('/', async (req, res) => {
 
     const counts: Record<string, number> = {};
     empleados.forEach((e) => {
-      const c = e.cargo?.trim();
+      const c = e.cargo?.trim().toLowerCase();
       if (c) {
         counts[c] = (counts[c] || 0) + 1;
       }
@@ -31,7 +31,7 @@ router.get('/', async (req, res) => {
 
     const data = cargos.map((cargo) => ({
       ...cargo,
-      empleados_count: counts[cargo.nombre.trim()] || 0,
+      empleados_count: counts[cargo.nombre.trim().toLowerCase()] || 0,
     }));
 
     res.json({ data });
@@ -52,25 +52,23 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
     }
 
-    const cleanNombre = nombre.trim();
+    const cleanNombre = nombre.trim().toLowerCase();
 
-    // Validar si ya existe (incluso si está eliminado lógicamente)
-    const existing = await prisma.cargo.findFirst({
-      where: {
-        nombre: {
-          equals: cleanNombre,
-        },
-      },
-    });
+    // Validar si ya existe en la base de datos
+    const allCargos = await prisma.cargo.findMany();
+    const existing = allCargos.find(
+      (c) => c.nombre.trim().toLowerCase() === cleanNombre
+    );
 
     if (existing && !existing.eliminado) {
-      return res.status(400).json({ error: `La disciplina o cargo "${cleanNombre}" ya está registrado.` });
+      return res.status(400).json({ error: `La disciplina o cargo "${nombre.trim()}" ya está registrado.` });
     }
 
     if (existing && existing.eliminado) {
       const reactivated = await prisma.cargo.update({
         where: { id: existing.id },
         data: {
+          nombre: cleanNombre,
           descripcion: descripcion ? descripcion.trim() : null,
           estado: estado !== undefined ? Boolean(estado) : true,
           eliminado: false,
@@ -107,19 +105,21 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
     }
 
-    const cleanNombre = nombre.trim();
+    const cleanNombre = nombre.trim().toLowerCase();
 
     // Validar duplicados en otros registros
-    const existing = await prisma.cargo.findFirst({
+    const allOtherCargos = await prisma.cargo.findMany({
       where: {
-        nombre: cleanNombre,
         id: { not: id },
         eliminado: false,
       },
     });
+    const existing = allOtherCargos.find(
+      (c) => c.nombre.trim().toLowerCase() === cleanNombre
+    );
 
     if (existing) {
-      return res.status(400).json({ error: `Ya existe otra disciplina o cargo registrado con el nombre "${cleanNombre}".` });
+      return res.status(400).json({ error: `Ya existe otra disciplina o cargo registrado con el nombre "${nombre.trim()}".` });
     }
 
     // Obtener cargo actual
