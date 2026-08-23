@@ -615,8 +615,12 @@
   font-size: 0.9rem;
 }
 
-.empleados-table .table tr:hover td {
-  background-color: rgba(255, 255, 255, 0.02) !important;
+.empleados-table .table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.empleados-table .table tbody tr:hover td {
+  background-color: rgba(56, 189, 248, 0.075) !important;
 }
 
 /* Empty State Styling */

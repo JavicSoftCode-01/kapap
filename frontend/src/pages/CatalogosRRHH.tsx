@@ -9,6 +9,7 @@ import {
   X,
   AlignLeft,
   DollarSign,
+  Banknote,
   Users,
   AlertTriangle
 } from 'lucide-react';
@@ -47,7 +48,15 @@ const formatDateTime = (dateStr?: string | null) => {
 
 export const CatalogosRRHH: React.FC = () => {
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades'>('disciplinas');
+  const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades'>(() => {
+    const saved = localStorage.getItem('catalogos_active_tab');
+    return saved === 'modalidades' || saved === 'disciplinas' ? saved : 'disciplinas';
+  });
+
+  const handleTabChange = (tab: 'disciplinas' | 'modalidades') => {
+    setActiveTab(tab);
+    localStorage.setItem('catalogos_active_tab', tab);
+  };
 
   // Data states
   const [cargos, setCargos] = useState<CargoItem[]>([]);
@@ -115,25 +124,17 @@ export const CatalogosRRHH: React.FC = () => {
     setModalidadPage(1);
   }, [activeTab]);
 
-  // Filtros
+  // Filtros (Búsqueda estricta por la columna principal)
   const filteredCargos = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return cargos;
-    return cargos.filter(
-      (c) =>
-        c.nombre.toLowerCase().includes(term) ||
-        (c.descripcion && c.descripcion.toLowerCase().includes(term))
-    );
+    return cargos.filter((c) => c.nombre.toLowerCase().includes(term));
   }, [cargos, searchTerm]);
 
   const filteredModalidades = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return modalidades;
-    return modalidades.filter(
-      (m) =>
-        m.nombre.toLowerCase().includes(term) ||
-        (m.descripcion && m.descripcion.toLowerCase().includes(term))
-    );
+    return modalidades.filter((m) => m.nombre.toLowerCase().includes(term));
   }, [modalidades, searchTerm]);
 
   // Paginación
@@ -181,6 +182,7 @@ export const CatalogosRRHH: React.FC = () => {
         setShowCargoModal(false);
         resetCargoForm();
       });
+      setCargoPage(1);
       loadData();
     } catch (error: any) {
       showToast(error.message || 'Error al guardar el cargo/disciplina', 'error');
@@ -221,6 +223,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Disciplina / Cargo',
+      width: '24%',
       render: (c) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -247,6 +250,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'descripcion',
       header: 'Descripción',
+      width: '26%',
       render: (c) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
           {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
@@ -256,6 +260,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'empleados_count',
       header: 'Personal Asignado',
+      width: '15%',
       render: (c) => (
         <span
           style={{
@@ -271,7 +276,7 @@ export const CatalogosRRHH: React.FC = () => {
             border: (c.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
           }}
         >
-          <Users size={20} />
+          <Users size={16} />
           <span>{c.empleados_count || 0} asignado(s)</span>
         </span>
       ),
@@ -279,6 +284,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
+      width: '8%',
       render: (c) => (
         <div className="custom-toggle-container">
           <button
@@ -299,6 +305,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
+      width: '15%',
       render: (c) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(c.fecha_creacion)}
@@ -308,6 +315,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'acciones',
       header: 'Acciones',
+      width: '8%',
       align: 'right',
       render: (row) => (
         <ActionButtons
@@ -370,6 +378,7 @@ export const CatalogosRRHH: React.FC = () => {
         setShowModalidadModal(false);
         resetModalidadForm();
       });
+      setModalidadPage(1);
       loadData();
     } catch (error: any) {
       showToast(error.message || 'Error al guardar la modalidad de pago', 'error');
@@ -414,25 +423,35 @@ export const CatalogosRRHH: React.FC = () => {
   const modalidadesColumns: Column<ModalidadPago>[] = [
     {
       key: 'nombre',
-      header: 'Modalidad',
+      header: 'Modalidad de Pago',
+      width: '24%',
       render: (row) => (
-        <div className="cargo-title-text">
-          {row.nombre.toUpperCase()}
-        </div>
-      ),
-    },
-    {
-      key: 'tarifa',
-      header: 'Tarifa Base',
-      render: (row) => (
-        <div className="fw-700 text-success" style={{ fontSize: '0.9rem' }}>
-          ${Number(row.valor_defecto).toFixed(2)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: 'var(--radius-lg)',
+              background: 'rgba(56, 189, 248, 0.15)',
+              color: '#38BDF8',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              fontSize: '0.85rem',
+              flexShrink: 0,
+            }}
+          >
+            {row.nombre.trim().charAt(0).toUpperCase()}
+          </div>
+          <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
         </div>
       ),
     },
     {
       key: 'descripcion',
       header: 'Descripción',
+      width: '26%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
           {row.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
@@ -440,8 +459,33 @@ export const CatalogosRRHH: React.FC = () => {
       ),
     },
     {
+      key: 'tarifa',
+      header: 'Tarifa Base',
+      width: '15%',
+      render: (row) => (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            padding: '0.2rem 0.65rem',
+            borderRadius: 'var(--radius-full)',
+            fontSize: '0.9rem',
+            fontWeight: 700,
+            background: 'rgba(16, 185, 129, 0.12)',
+            color: '#10B981',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+          }}
+        >
+          <Banknote size={15} />
+          <span>${Number(row.valor_defecto).toFixed(2)}</span>
+        </span>
+      ),
+    },
+    {
       key: 'estado',
       header: 'Estado',
+      width: '8%',
       render: (row) => (
         <div className="custom-toggle-container">
           <button
@@ -461,7 +505,8 @@ export const CatalogosRRHH: React.FC = () => {
     },
     {
       key: 'fecha_creacion',
-      header: 'Fecha Registro',
+      header: 'Fecha de Registro',
+      width: '15%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(row.fecha_creacion)}
@@ -471,6 +516,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'acciones',
       header: 'Acciones',
+      width: '8%',
       align: 'right',
       render: (row) => (
         <ActionButtons
@@ -497,7 +543,12 @@ export const CatalogosRRHH: React.FC = () => {
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
         <div className="empleados-stats-row">
-          <div className="stat-pill">
+          <div
+            className="stat-pill"
+            style={{ cursor: 'pointer' }}
+            onClick={() => handleTabChange('disciplinas')}
+            title="Ver Disciplinas & Cargos"
+          >
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Award size={18} />
             </div>
@@ -507,7 +558,12 @@ export const CatalogosRRHH: React.FC = () => {
             </div>
           </div>
 
-          <div className="stat-pill">
+          <div
+            className="stat-pill"
+            style={{ cursor: 'pointer' }}
+            onClick={() => handleTabChange('modalidades')}
+            title="Ver Modalidades de Pago"
+          >
             <div className="stat-pill-icon stat-pill-icon--cyan">
               <CreditCard size={18} />
             </div>
@@ -567,7 +623,7 @@ export const CatalogosRRHH: React.FC = () => {
         <div className="empleados-filter-pills">
           <button
             className={`filter-pill-btn ${activeTab === 'disciplinas' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('disciplinas')}
+            onClick={() => handleTabChange('disciplinas')}
           >
             <Award size={17} />
             <span>Disciplinas & Cargos</span>
@@ -575,7 +631,7 @@ export const CatalogosRRHH: React.FC = () => {
           
           <button
             className={`filter-pill-btn ${activeTab === 'modalidades' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveTab('modalidades')}
+            onClick={() => handleTabChange('modalidades')}
           >
             <CreditCard size={17} />
             <span>Modalidades de Pago</span>

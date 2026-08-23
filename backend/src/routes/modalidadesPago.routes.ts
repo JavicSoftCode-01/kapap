@@ -7,7 +7,7 @@ router.get('/', async (req, res) => {
   try {
     const modalidades = await prisma.modalidadPago.findMany({
       where: { eliminado: false },
-      orderBy: { fecha_creacion: 'asc' },
+      orderBy: { fecha_actualizacion: 'desc' },
     });
     res.json({ data: modalidades });
   } catch (error: any) {

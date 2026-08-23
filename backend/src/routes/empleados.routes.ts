@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
           orderBy: { fecha: 'desc' }
         }
       },
-      orderBy: { fecha_creacion: 'desc' }
+      orderBy: { fecha_actualizacion: 'desc' }
     });
     res.json({ data });
   } catch (err: any) {
