@@ -179,7 +179,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
                     )}
                   </div>
                   {isSelected && (
-                    <CheckCircle2 size={16} className="custom-client-check-icon" />
+                    <CheckCircle2 size={18} className="custom-client-check-icon" />
                   )}
                 </div>
               );

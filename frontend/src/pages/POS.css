@@ -653,8 +653,9 @@
 .custom-client-empty {
   padding: 1.25rem 0.75rem;
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 0.9rem;
   color: var(--color-text-dim);
+  line-height: 1.4;
 }
 
 /* Cart Items List */

@@ -185,7 +185,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                     >
                       {initial}
                     </div>
-                    <div className="custom-client-option-info">
+                    <div className="custom-client-option-info" style={{ minWidth: 0, flex: 1 }}>
                       <span
                         className="custom-client-option-name"
                         style={{
@@ -195,13 +195,42 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                       >
                         {op.nombre}
                       </span>
-                      <span className="custom-client-option-meta">
-                        {op.descripcion || `Tarifa base: $${Number(op.valor_defecto).toFixed(2)}`}
-                      </span>
+                      {op.descripcion && (
+                        <span className="custom-client-option-meta">
+                          {op.descripcion}
+                        </span>
+                      )}
                     </div>
-                    {isSelected && (
-                      <CheckCircle2 size={16} className="custom-client-check-icon" />
-                    )}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.65rem',
+                        marginLeft: 'auto',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '0.85rem',
+                          fontWeight: 700,
+                          color: isSelected ? 'var(--color-primary)' : 'var(--color-text-main)',
+                          background: isSelected ? 'rgba(255, 107, 0, 0.12)' : 'rgba(255, 255, 255, 0.04)',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: 'var(--radius-md)',
+                          border: isSelected
+                            ? '1px solid rgba(255, 107, 0, 0.3)'
+                            : '1px solid var(--color-border)',
+                          letterSpacing: '0.01em',
+                          fontFamily: 'var(--font-mono, monospace)',
+                        }}
+                      >
+                        ${Number(op.valor_defecto).toFixed(2)}
+                      </span>
+                      {isSelected && (
+                        <CheckCircle2 size={18} className="custom-client-check-icon" />
+                      )}
+                    </div>
                   </div>
                 );
               })
