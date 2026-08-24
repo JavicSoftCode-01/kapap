@@ -840,48 +840,48 @@ export const CatalogosRRHH: React.FC = () => {
             <div className="table-segmented-filters">
               <button 
                 type="button"
-                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter('all')}
+                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
               >
-                <Layers size={14} />
-                <span>Total</span>
-                <span className="table-filter-badge">{tabStats.total}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
-              >
-                <CheckCircle2 size={14} />
-                <span>Activos</span>
-                <span className="table-filter-badge">{tabStats.active}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
-              >
-                <XCircle size={14} />
-                <span>Inactivos</span>
-                <span className="table-filter-badge">{tabStats.inactive}</span>
+                <UserX size={16} />
+                <span>No Asignados</span>
+                <span className="table-filter-badge">{tabStats.unassigned}</span>
               </button>
               <button 
                 type="button"
                 className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
                 onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
               >
-                <Users size={14} />
+                <Users size={16} />
                 <span>Asignados</span>
                 <span className="table-filter-badge">{tabStats.assigned}</span>
               </button>
               <button 
                 type="button"
-                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
+                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
               >
-                <UserX size={14} />
-                <span>No Asignados</span>
-                <span className="table-filter-badge">{tabStats.unassigned}</span>
+                <XCircle size={16} />
+                <span>Inactivos</span>
+                <span className="table-filter-badge">{tabStats.inactive}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+              >
+                <CheckCircle2 size={16} />
+                <span>Activos</span>
+                <span className="table-filter-badge">{tabStats.active}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter('all')}
+              >
+                <Layers size={16} />
+                <span>Total</span>
+                <span className="table-filter-badge">{tabStats.total}</span>
               </button>
             </div>
           </div>
@@ -959,48 +959,48 @@ export const CatalogosRRHH: React.FC = () => {
             <div className="table-segmented-filters">
               <button 
                 type="button"
-                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter('all')}
+                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
               >
-                <Layers size={14} />
-                <span>Total</span>
-                <span className="table-filter-badge">{tabStats.total}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
-              >
-                <CheckCircle2 size={14} />
-                <span>Activos</span>
-                <span className="table-filter-badge">{tabStats.active}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
-              >
-                <XCircle size={14} />
-                <span>Inactivos</span>
-                <span className="table-filter-badge">{tabStats.inactive}</span>
+                <UserX size={16} />
+                <span>No Asignados</span>
+                <span className="table-filter-badge">{tabStats.unassigned}</span>
               </button>
               <button 
                 type="button"
                 className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
                 onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
               >
-                <Users size={14} />
+                <Users size={16} />
                 <span>Asignados</span>
                 <span className="table-filter-badge">{tabStats.assigned}</span>
               </button>
               <button 
                 type="button"
-                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
+                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
               >
-                <UserX size={14} />
-                <span>No Asignados</span>
-                <span className="table-filter-badge">{tabStats.unassigned}</span>
+                <XCircle size={16} />
+                <span>Inactivos</span>
+                <span className="table-filter-badge">{tabStats.inactive}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+              >
+                <CheckCircle2 size={16} />
+                <span>Activos</span>
+                <span className="table-filter-badge">{tabStats.active}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter('all')}
+              >
+                <Layers size={16} />
+                <span>Total</span>
+                <span className="table-filter-badge">{tabStats.total}</span>
               </button>
             </div>
           </div>
