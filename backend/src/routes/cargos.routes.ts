@@ -100,6 +100,11 @@ router.put('/:id', async (req, res) => {
     const id = Number(req.params.id);
     const { nombre, descripcion, estado } = req.body;
 
+    const currentCargo = await prisma.cargo.findUnique({ where: { id } });
+    if (!currentCargo) {
+      return res.status(404).json({ error: 'La disciplina o cargo no existe.' });
+    }
+
     if (!nombre || !nombre.trim()) {
       return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
     }
@@ -128,8 +133,17 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ error: `Ya existe otra disciplina o cargo registrado con el nombre "${nombre.trim()}".` });
     }
 
-    // Obtener cargo actual
-    const currentCargo = await prisma.cargo.findUnique({ where: { id } });
+    // Validar si se intenta desactivar un cargo con empleados asignados
+    if (estado !== undefined && !Boolean(estado)) {
+      const empleadosAsignados = await prisma.empleado.count({
+        where: { cargo: currentCargo?.nombre || cleanNombre, eliminado: false },
+      });
+      if (empleadosAsignados > 0) {
+        return res.status(400).json({
+          error: `No se puede desactivar el cargo "${nombre.trim()}" porque tiene ${empleadosAsignados} empleado(s) activo(s) asignado(s).`,
+        });
+      }
+    }
 
     const data = await prisma.cargo.update({
       where: { id },

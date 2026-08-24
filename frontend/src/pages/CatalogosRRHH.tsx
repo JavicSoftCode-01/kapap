@@ -12,7 +12,11 @@ import {
   DollarSign,
   Banknote,
   Users,
-  AlertTriangle
+  AlertTriangle,
+  Layers,
+  CheckCircle2,
+  XCircle,
+  UserX
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -70,6 +74,7 @@ export const CatalogosRRHH: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'assigned' | 'unassigned'>('all');
 
   // Pagination states
   const [cargoPage, setCargoPage] = useState(1);
@@ -129,6 +134,7 @@ export const CatalogosRRHH: React.FC = () => {
   useEffect(() => {
     setSearchTerm('');
     setSelectedCard(null);
+    setStatusFilter('all');
     setCargoPage(1);
     setModalidadPage(1);
   }, [activeTab]);
@@ -177,9 +183,34 @@ export const CatalogosRRHH: React.FC = () => {
     return sortedStats;
   }, [activeTab, cargos, modalidades]);
 
-  // Filtros (Búsqueda estricta por la columna principal)
+  // Computed stats for the current tab
+  const tabStats = useMemo(() => {
+    const list = activeTab === 'disciplinas' ? cargos : modalidades;
+    let active = 0, inactive = 0, assigned = 0, unassigned = 0;
+    
+    list.forEach(item => {
+      if (item.estado !== false) active++; else inactive++;
+      if ((item.empleados_count || 0) > 0) assigned++; else unassigned++;
+    });
+    
+    return {
+      total: list.length,
+      active,
+      inactive,
+      assigned,
+      unassigned
+    };
+  }, [activeTab, cargos, modalidades]);
+
+  // Filtros (Búsqueda estricta por la columna principal y estados)
   const filteredCargos = useMemo(() => {
     let result = cargos;
+    
+    if (statusFilter === 'active') result = result.filter(c => c.estado !== false);
+    if (statusFilter === 'inactive') result = result.filter(c => c.estado === false);
+    if (statusFilter === 'assigned') result = result.filter(c => (c.empleados_count || 0) > 0);
+    if (statusFilter === 'unassigned') result = result.filter(c => (c.empleados_count || 0) === 0);
+
     if (selectedCard) {
       result = result.filter(c => {
         const firstWord = c.nombre?.trim().split(/\s+/)[0].toUpperCase();
@@ -191,10 +222,16 @@ export const CatalogosRRHH: React.FC = () => {
       result = result.filter((c) => c.nombre.toLowerCase().includes(term));
     }
     return result;
-  }, [cargos, searchTerm, selectedCard]);
+  }, [cargos, searchTerm, selectedCard, statusFilter]);
 
   const filteredModalidades = useMemo(() => {
     let result = modalidades;
+    
+    if (statusFilter === 'active') result = result.filter(m => m.estado !== false);
+    if (statusFilter === 'inactive') result = result.filter(m => m.estado === false);
+    if (statusFilter === 'assigned') result = result.filter(m => (m.empleados_count || 0) > 0);
+    if (statusFilter === 'unassigned') result = result.filter(m => (m.empleados_count || 0) === 0);
+
     if (selectedCard) {
       result = result.filter(m => {
         const firstWord = m.nombre?.trim().split(/\s+/)[0].toUpperCase();
@@ -206,7 +243,7 @@ export const CatalogosRRHH: React.FC = () => {
       result = result.filter((m) => m.nombre.toLowerCase().includes(term));
     }
     return result;
-  }, [modalidades, searchTerm, selectedCard]);
+  }, [modalidades, searchTerm, selectedCard, statusFilter]);
 
   // Paginación
   const paginatedCargos = useMemo(() => {
@@ -265,9 +302,11 @@ export const CatalogosRRHH: React.FC = () => {
   };
 
   const handleToggleCargoEstado = async (cargo: CargoItem) => {
+    const estadoInvertido = cargo.estado === false ? true : false;
+    if (!estadoInvertido && (cargo.empleados_count || 0) > 0) {
+      return showToast(`No se puede desactivar "${cargo.nombre}" porque tiene personal asignado.`, 'error');
+    }
     try {
-      const estadoInvertido = cargo.estado === false ? true : false;
-      
       await fetchApi(`/cargos/${cargo.id}`, {
         method: 'PUT',
         body: JSON.stringify({ nombre: cargo.nombre, descripcion: cargo.descripcion, estado: estadoInvertido }),
@@ -360,27 +399,40 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'estado',
       header: 'Estado',
       width: '8%',
-      render: (c) => (
-        <div className="custom-toggle-container">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={c.estado !== false}
-            className={`custom-toggle-btn ${c.estado !== false ? 'is-active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleToggleCargoEstado(c);
-            }}
+      render: (c) => {
+        const isLinked = (c.empleados_count || 0) > 0;
+        const isBlocked = isLinked && c.estado !== false;
+        return (
+          <div 
+            className="custom-toggle-container"
+            title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
           >
-            <span className="custom-toggle-thumb" />
-          </button>
-        </div>
-      ),
+            <button
+              type="button"
+              role="switch"
+              disabled={isBlocked}
+              aria-checked={c.estado !== false}
+              className={`custom-toggle-btn ${c.estado !== false ? 'is-active' : ''}`}
+              style={isBlocked ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isBlocked) {
+                  showToast(`No se puede desactivar "${c.nombre}" porque tiene personal asignado.`, 'error');
+                  return;
+                }
+                handleToggleCargoEstado(c);
+              }}
+            >
+              <span className="custom-toggle-thumb" />
+            </button>
+          </div>
+        );
+      },
     },
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
-      width: '15%',
+      width: '13%',
       render: (c) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(c.fecha_creacion)}
@@ -419,7 +471,7 @@ export const CatalogosRRHH: React.FC = () => {
     setEditingModalidad(null);
     setModNombre('');
     setModDescripcion('');
-    setModValor('0.00');
+    setModValor('1.00');
   };
 
   const handleCreateOrEditModalidad = async (e: React.FormEvent) => {
@@ -429,8 +481,8 @@ export const CatalogosRRHH: React.FC = () => {
       return showToast('El nombre de la modalidad de pago debe tener entre 3 y 40 caracteres.', 'error');
     }
     const val = parseFloat(modValor);
-    if (isNaN(val) || val < 0) {
-      return showToast('El valor por defecto debe ser un número válido', 'error');
+    if (isNaN(val) || val < 1 || val > 700) {
+      return showToast('La tarifa base debe ser un valor entre $1 y $700', 'error');
     }
     
     try {
@@ -465,9 +517,11 @@ export const CatalogosRRHH: React.FC = () => {
   };
 
   const handleToggleModalidadEstado = async (modalidad: ModalidadPago) => {
+    const nuevoEstado = !modalidad.estado;
+    if (!nuevoEstado && (modalidad.empleados_count || 0) > 0) {
+      return showToast(`No se puede desactivar "${modalidad.nombre}" porque tiene personal asignado.`, 'error');
+    }
     try {
-      const nuevoEstado = !modalidad.estado;
-      
       await fetchApi(`/modalidades-pago/${modalidad.id}`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -503,7 +557,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Modalidad de Pago',
-      width: '20%',
+      width: '22%',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <div
@@ -530,7 +584,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'descripcion',
       header: 'Descripción',
-      width: '26%',
+      width: '24%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
           {row.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
@@ -589,27 +643,40 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'estado',
       header: 'Estado',
       width: '8%',
-      render: (row) => (
-        <div className="custom-toggle-container">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={row.estado !== false}
-            className={`custom-toggle-btn ${row.estado !== false ? 'is-active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleToggleModalidadEstado(row);
-            }}
+      render: (row) => {
+        const isLinked = (row.empleados_count || 0) > 0;
+        const isBlocked = isLinked && row.estado !== false;
+        return (
+          <div 
+            className="custom-toggle-container"
+            title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
           >
-            <span className="custom-toggle-thumb" />
-          </button>
-        </div>
-      ),
+            <button
+              type="button"
+              role="switch"
+              disabled={isBlocked}
+              aria-checked={row.estado !== false}
+              className={`custom-toggle-btn ${row.estado !== false ? 'is-active' : ''}`}
+              style={isBlocked ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isBlocked) {
+                  showToast(`No se puede desactivar "${row.nombre}" porque tiene personal asignado.`, 'error');
+                  return;
+                }
+                handleToggleModalidadEstado(row);
+              }}
+            >
+              <span className="custom-toggle-thumb" />
+            </button>
+          </div>
+        );
+      },
     },
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
-      width: '15%',
+      width: '13%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
           {formatDateTime(row.fecha_creacion)}
@@ -770,10 +837,52 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Disciplinas & Cargos</h3>
             </div>
-            <div className="flex-align-center gap-md">
-              <span className="fs-lg text-dim">
-                {filteredCargos.length} {filteredCargos.length === 1 ? 'registro' : 'registros'}
-              </span>
+            <div className="table-segmented-filters">
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter('all')}
+              >
+                <Layers size={14} />
+                <span>Total</span>
+                <span className="table-filter-badge">{tabStats.total}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+              >
+                <CheckCircle2 size={14} />
+                <span>Activos</span>
+                <span className="table-filter-badge">{tabStats.active}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
+              >
+                <XCircle size={14} />
+                <span>Inactivos</span>
+                <span className="table-filter-badge">{tabStats.inactive}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
+              >
+                <Users size={14} />
+                <span>Asignados</span>
+                <span className="table-filter-badge">{tabStats.assigned}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
+              >
+                <UserX size={14} />
+                <span>No Asignados</span>
+                <span className="table-filter-badge">{tabStats.unassigned}</span>
+              </button>
             </div>
           </div>
 
@@ -847,10 +956,52 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Modalidades de Pago</h3>
             </div>
-            <div className="flex-align-center gap-md">
-              <span className="fs-lg text-dim">
-                {filteredModalidades.length} {filteredModalidades.length === 1 ? 'registro' : 'registros'}
-              </span>
+            <div className="table-segmented-filters">
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter('all')}
+              >
+                <Layers size={14} />
+                <span>Total</span>
+                <span className="table-filter-badge">{tabStats.total}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+              >
+                <CheckCircle2 size={14} />
+                <span>Activos</span>
+                <span className="table-filter-badge">{tabStats.active}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
+              >
+                <XCircle size={14} />
+                <span>Inactivos</span>
+                <span className="table-filter-badge">{tabStats.inactive}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
+              >
+                <Users size={14} />
+                <span>Asignados</span>
+                <span className="table-filter-badge">{tabStats.assigned}</span>
+              </button>
+              <button 
+                type="button"
+                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
+              >
+                <UserX size={14} />
+                <span>No Asignados</span>
+                <span className="table-filter-badge">{tabStats.unassigned}</span>
+              </button>
             </div>
           </div>
 
@@ -1078,11 +1229,12 @@ export const CatalogosRRHH: React.FC = () => {
                       <input
                         type="number"
                         step="0.01"
-                        min="0"
+                        min="1"
+                        max="700"
                         className="enterprise-input input-with-icon"
                         value={modValor}
                         onChange={(e) => setModValor(e.target.value)}
-                        placeholder="0.00"
+                        placeholder="1.00"
                         required
                       />
                     </div>

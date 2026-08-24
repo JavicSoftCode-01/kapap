@@ -47,6 +47,13 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
     }
 
+    if (valor_defecto !== undefined) {
+      const tarifa = Number(valor_defecto);
+      if (isNaN(tarifa) || tarifa < 1 || tarifa > 700) {
+        return res.status(400).json({ error: 'La Tarifa Base debe ser un valor entre $1 y $700' });
+      }
+    }
+
     const cleanNombre = nombre.trim();
     if (cleanNombre.length < 3 || cleanNombre.length > 40) {
       return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
@@ -100,6 +107,13 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
     }
 
+    if (valor_defecto !== undefined) {
+      const tarifa = Number(valor_defecto);
+      if (isNaN(tarifa) || tarifa < 1 || tarifa > 700) {
+        return res.status(400).json({ error: 'La Tarifa Base debe ser un valor entre $1 y $700' });
+      }
+    }
+
     if (nombre) {
       const cleanNombre = nombre.trim();
       if (cleanNombre.length < 3 || cleanNombre.length > 40) {
@@ -113,6 +127,25 @@ router.put('/:id', async (req, res) => {
       );
       if (existe) {
         return res.status(400).json({ error: 'Ya existe otra modalidad con ese nombre' });
+      }
+    }
+
+    // Validar si se intenta desactivar una modalidad con empleados asignados
+    if (estado !== undefined && !Boolean(estado)) {
+      const modalidad = await prisma.modalidadPago.findUnique({ where: { id } });
+      if (modalidad) {
+        const empleados = await prisma.empleado.findMany({
+          where: { eliminado: false },
+          select: { tipo_pago: true },
+        });
+        const isLinked = empleados.some(
+          (e) => e.tipo_pago?.trim().toLowerCase() === modalidad.nombre.trim().toLowerCase()
+        );
+        if (isLinked) {
+          return res.status(400).json({
+            error: `No se puede desactivar la modalidad "${modalidad.nombre}" porque tiene personal asignado.`,
+          });
+        }
       }
     }
 
