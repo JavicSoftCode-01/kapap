@@ -33,43 +33,9 @@ import { TipoPagoSelector } from '../components/TipoPagoSelector';
 import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatDateTime, formatPhoneObfuscated, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import './Empleados.css';
-
-const formatPhoneObfuscated = (phone: string | null | undefined) => {
-  if (!phone) return '---';
-  const cleanPhone = phone.replace(/\s+/g, '');
-  if (cleanPhone.startsWith('+593') && cleanPhone.length >= 13) {
-    const p1 = cleanPhone.substring(0, 4);
-    const p2 = cleanPhone.substring(4, 6);
-    const p3 = cleanPhone.substring(cleanPhone.length - 4);
-    return `${p1} ${p2} *** ${p3}`;
-  }
-  return phone;
-};
-
-const formatPhoneInput = (val: string) => {
-  let digits = val.replace(/\D/g, '');
-  if (digits.startsWith('0')) digits = digits.substring(1);
-  if (digits.length > 9) digits = digits.substring(0, 9);
-  
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
-  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
-};
-
-const formatDateTime = (dateStr?: string | null) => {
-  if (!dateStr) return '---';
-  const d = new Date(dateStr);
-  const datePart = d.toLocaleDateString('es-EC');
-  const timePart = d.toLocaleTimeString('es-EC', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${datePart} - ${timePart}`;
-};
 
 const isTarifaPorHora = (tipoPago?: string | null): boolean => {
   if (!tipoPago) return false;

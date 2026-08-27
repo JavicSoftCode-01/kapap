@@ -1,17 +1,6 @@
 import { Request, Response } from 'express';
-
-// Colores ANSI para terminal
-const c = {
-  reset:   '\x1b[0m',
-  bold:    '\x1b[1m',
-  dim:     '\x1b[2m',
-  red:     '\x1b[31m',
-  bgRed:   '\x1b[41m',
-  white:   '\x1b[97m',
-  yellow:  '\x1b[33m',
-  gray:    '\x1b[90m',
-  cyan:    '\x1b[36m',
-};
+import { c } from './consoleColors';
+import { getClientIp } from './requestUtils';
 
 export const handleApiError = (
   err: any,
@@ -25,9 +14,7 @@ export const handleApiError = (
     minute: '2-digit',
     second: '2-digit',
   });
-  const ip = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || 'unknown')
-    .replace('::ffff:', '')
-    .replace('::1', '127.0.0.1');
+  const ip = getClientIp(req);
 
   // 1. Log detallado y llamativo en la consola del BACKEND para el desarrollador
   console.log('\n' + c.red + c.bold + '┌─────────────────────────────────────────────────────────────┐');

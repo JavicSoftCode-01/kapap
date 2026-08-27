@@ -1,28 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-
-// Patrones regex para detectar vectores de Inyección SQL y comandos destructivos
-const SQL_INJECTION_PATTERNS = [
-  /(\%27)|(\')|(\-\-)|(\%23)|(#)/i,
-  /((\%3D)|(=))[^\n]*((\%27)|(\')|(\-\-)|(\%3B)|(;))/i,
-  /\w*((\%27)|(\'))(\s)*((\%6F)|o|(\%4F))((\%72)|r|(\%52))/i,
-  /((\%27)|(\'))?(\s)*(union|select|insert|update|delete|drop|truncate|alter|create|exec|execute|cast|declare)\s+/i,
-  /union(\s)+select/i,
-  /or(\s)+(\d+)(\s)*=(\s)*(\d+)/i,
-  /or(\s)+['"]\w*['"](\s)*=(\s)*['"]\w*['"]/i,
-  /\/\*.*?\*\//i,
-  /benchmark\s*\(|sleep\s*\(/i,
-  /xp_cmdshell|information_schema/i,
-];
-
-const containsSqlInjection = (value: unknown): boolean => {
-  if (typeof value === 'string') {
-    return SQL_INJECTION_PATTERNS.some((pattern) => pattern.test(value));
-  }
-  if (typeof value === 'object' && value !== null) {
-    return Object.values(value).some((v) => containsSqlInjection(v));
-  }
-  return false;
-};
+import { containsSqlInjection } from '../utils/security';
+import { getClientIp } from '../utils/requestUtils';
 
 export const antiSqlInjection = (req: Request, res: Response, next: NextFunction) => {
   // Inspecciona URL params, Query strings y Request Body
@@ -31,7 +9,7 @@ export const antiSqlInjection = (req: Request, res: Response, next: NextFunction
   const isMaliciousParams = req.params && containsSqlInjection(req.params);
 
   if (isMaliciousBody || isMaliciousQuery || isMaliciousParams) {
-    const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     console.warn(`[SECURITY GUARD - SQLi BLOCKED] Intento de inyección detectado y bloqueado desde IP: ${clientIp} en ruta: ${req.method} ${req.originalUrl}`);
 
     return res.status(400).json({

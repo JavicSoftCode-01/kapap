@@ -20,16 +20,16 @@ export const formatDate = (date: string | Date | null | undefined): string => {
 };
 
 export const formatDateTime = (date: string | Date | null | undefined): string => {
-  if (!date) return '-';
+  if (!date) return '---';
   const d = typeof date === 'string' ? new Date(date) : date;
-  if (isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('es-EC', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
+  if (isNaN(d.getTime())) return '---';
+  const datePart = d.toLocaleDateString('es-EC');
+  const timePart = d.toLocaleTimeString('es-EC', {
+    hour: 'numeric',
     minute: '2-digit',
-  }).format(d);
+    hour12: true,
+  });
+  return `${datePart} - ${timePart}`;
 };
 
 export const formatPhone = (phone: string | null | undefined): string => {
@@ -39,6 +39,28 @@ export const formatPhone = (phone: string | null | undefined): string => {
     return `${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`;
   }
   return phone;
+};
+
+export const formatPhoneObfuscated = (phone: string | null | undefined): string => {
+  if (!phone) return '---';
+  const cleanPhone = phone.replace(/\s+/g, '');
+  if (cleanPhone.startsWith('+593') && cleanPhone.length >= 13) {
+    const p1 = cleanPhone.substring(0, 4);
+    const p2 = cleanPhone.substring(4, 6);
+    const p3 = cleanPhone.substring(cleanPhone.length - 4);
+    return `${p1} ${p2} *** ${p3}`;
+  }
+  return phone;
+};
+
+export const formatPhoneInput = (val: string): string => {
+  let digits = val.replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = digits.substring(1);
+  if (digits.length > 9) digits = digits.substring(0, 9);
+  
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
 };
 
 export const formatNombreInput = (val: string): string => {

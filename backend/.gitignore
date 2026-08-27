@@ -1,8 +1,20 @@
 node_modules
-# Keep environment variables out of version control
-.env
 dist
 
+# Archivos de Entorno
+.env
+.env.*.local
+
+# Bases de Datos Locales SQLite
+*.db
+*.db-journal
+
+# Prisma
+# Nota: La carpeta prisma/ SÍ debe rastrearse (schema.prisma y migraciones)
+# pero ignoramos la carpeta de cliente autogenerado si está en src
 /src/generated/prisma
-prisma
 /prisma/test
+
+# Archivos subidos por los usuarios (Imágenes, Comprobantes)
+uploads/
+/uploads

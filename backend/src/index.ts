@@ -1,13 +1,17 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
 
 dotenv.config();
 
-const app = express();
-const PORT = process.env.PORT || 3000;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+// Middlewares & Utils
+import { requestLogger } from './middlewares/logger.middleware';
+import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
+import { handleApiError } from './utils/errorHandler';
+import { initDatabaseDefaults } from './utils/dbInit';
 
+// Rutas
 import authRoutes from './routes/auth.routes';
 import proveedoresRoutes from './routes/proveedores.routes';
 import clientesRoutes from './routes/clientes.routes';
@@ -26,10 +30,10 @@ import telemetryRoutes from './routes/telemetry.routes';
 import auditoriaRoutes from './routes/auditoria.routes';
 import uploadRoutes from './routes/upload.routes';
 import modalidadesPagoRoutes from './routes/modalidadesPago.routes';
-import path from 'path';
 
-import { requestLogger }    from './middlewares/logger.middleware';
-import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
+const app = express();
+const PORT = process.env.PORT || 3000;
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 // CORS — solo acepta peticiones del frontend configurado en .env
 app.use(cors({ origin: FRONTEND_URL, credentials: true }));
@@ -44,6 +48,7 @@ app.use(requestLogger);
 // Middleware: Protección Anti-SQLi global
 app.use(antiSqlInjection);
 
+// Endpoints
 app.use('/api/v1/auth',        authRoutes);
 app.use('/api/v1/proveedores', proveedoresRoutes);
 app.use('/api/v1/clientes',    clientesRoutes);
@@ -63,17 +68,15 @@ app.use('/api/v1/auditoria',   auditoriaRoutes);
 app.use('/api/v1/uploads',     uploadRoutes);
 app.use('/api/v1/modalidades-pago', modalidadesPagoRoutes);
 
-import { handleApiError } from './utils/errorHandler';
-
-app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  handleApiError(err, req, res, err.status || 500);
-});
-
+// Health Check
 app.get('/api/v1/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-import { initDatabaseDefaults } from './utils/dbInit';
+// Middleware Global de Manejo de Errores
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  handleApiError(err, req, res, err.status || 500);
+});
 
 app.listen(PORT, async () => {
   await initDatabaseDefaults();

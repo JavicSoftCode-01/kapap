@@ -12,11 +12,7 @@ import {
   DollarSign,
   Banknote,
   Users,
-  AlertTriangle,
-  Layers,
-  CheckCircle2,
-  XCircle,
-  UserX
+  AlertTriangle
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -26,8 +22,9 @@ import { Pagination } from '../components/Pagination';
 import { Table, type Column } from '../components/Table';
 import { ActionButtons } from '../components/ActionButtons';
 import type { CargoItem } from '../components/CargoSelector';
-import { formatNombreInput } from '../utils/formatters';
-import './Empleados.css'; // Reutilizamos los estilos base de Empleados
+import { formatNombreInput, formatDateTime } from '../utils/formatters';
+import { TableSegmentedFilters } from '../components/TableSegmentedFilters';
+import './CatalogosRRHH.css';
 
 interface ModalidadPago {
   id: number;
@@ -40,18 +37,7 @@ interface ModalidadPago {
   empleados_count?: number;
 }
 
-const formatDateTime = (dateStr?: string | null) => {
-  if (!dateStr) return '---';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '---';
-  const datePart = d.toLocaleDateString('es-EC');
-  const timePart = d.toLocaleTimeString('es-EC', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${datePart} - ${timePart}`;
-};
+
 
 export const CatalogosRRHH: React.FC = () => {
   const location = useLocation();
@@ -837,53 +823,11 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Disciplinas & Cargos</h3>
             </div>
-            <div className="table-segmented-filters">
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
-              >
-                <UserX size={16} />
-                <span>No Asignados</span>
-                <span className="table-filter-badge">{tabStats.unassigned}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
-              >
-                <Users size={16} />
-                <span>Asignados</span>
-                <span className="table-filter-badge">{tabStats.assigned}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
-              >
-                <XCircle size={16} />
-                <span>Inactivos</span>
-                <span className="table-filter-badge">{tabStats.inactive}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
-              >
-                <CheckCircle2 size={16} />
-                <span>Activos</span>
-                <span className="table-filter-badge">{tabStats.active}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter('all')}
-              >
-                <Layers size={16} />
-                <span>Total</span>
-                <span className="table-filter-badge">{tabStats.total}</span>
-              </button>
-            </div>
+            <TableSegmentedFilters 
+              statusFilter={statusFilter} 
+              setStatusFilter={setStatusFilter} 
+              tabStats={tabStats} 
+            />
           </div>
 
           {filteredCargos.length > 0 ? (
@@ -956,53 +900,11 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
               <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Modalidades de Pago</h3>
             </div>
-            <div className="table-segmented-filters">
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
-              >
-                <UserX size={16} />
-                <span>No Asignados</span>
-                <span className="table-filter-badge">{tabStats.unassigned}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
-              >
-                <Users size={16} />
-                <span>Asignados</span>
-                <span className="table-filter-badge">{tabStats.assigned}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'inactive' ? 'all' : 'inactive')}
-              >
-                <XCircle size={16} />
-                <span>Inactivos</span>
-                <span className="table-filter-badge">{tabStats.inactive}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
-              >
-                <CheckCircle2 size={16} />
-                <span>Activos</span>
-                <span className="table-filter-badge">{tabStats.active}</span>
-              </button>
-              <button 
-                type="button"
-                className={`table-filter-btn ${statusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setStatusFilter('all')}
-              >
-                <Layers size={16} />
-                <span>Total</span>
-                <span className="table-filter-badge">{tabStats.total}</span>
-              </button>
-            </div>
+            <TableSegmentedFilters 
+              statusFilter={statusFilter} 
+              setStatusFilter={setStatusFilter} 
+              tabStats={tabStats} 
+            />
           </div>
 
           {filteredModalidades.length > 0 ? (

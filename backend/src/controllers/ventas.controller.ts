@@ -1,23 +1,86 @@
 import { Request, Response } from 'express';
-import { VentaService } from '../services/ventas.service';
-import { handleApiError } from '../utils/errorHandler';
+import { AuthRequest } from '../middlewares/auth.middleware';
+import { catchAsync } from '../utils/catchAsync';
+import prisma from '../db';
 
-const ventaService = new VentaService();
+export const createVenta = catchAsync(async (req: AuthRequest, res: Response) => {
+  const data = req.body;
 
-export const createVenta = async (req: Request, res: Response) => {
-  try {
-    const data = await ventaService.createVenta(req.body);
-    res.status(201).json({ data });
-  } catch (err: any) {
-    handleApiError(err, req, res, 400);
+  if (!data.detalles || !Array.isArray(data.detalles) || data.detalles.length === 0) {
+    return res.status(400).json({ error: 'La venta debe contener al menos un producto o servicio.' });
   }
-};
 
-export const getVentas = async (req: Request, res: Response) => {
-  try {
-    const data = await ventaService.getAll();
-    res.json({ data });
-  } catch (err: any) {
-    handleApiError(err, req, res, 500);
+  if (!data.pagos || !Array.isArray(data.pagos) || data.pagos.length === 0) {
+    return res.status(400).json({ error: 'Debe especificar al menos un método de pago.' });
   }
-};
+
+  const result = await prisma.$transaction(async (tx) => {
+    // 1. Calcular total
+    const total = data.detalles.reduce((acc: number, d: any) => acc + (d.precio_unitario * d.cantidad), 0);
+    
+    // 2. Crear Venta
+    const venta = await tx.venta.create({
+      data: {
+        cliente_id: data.cliente_id,
+        caja_id: data.caja_id,
+        membresia_id: data.membresia_id,
+        tipo_venta: data.tipo_venta,
+        total
+      }
+    });
+
+    // 3. Crear Detalles y reducir stock si es producto
+    for (const d of data.detalles) {
+      await tx.detalleVenta.create({
+        data: {
+          venta_id: venta.id,
+          producto_id: d.producto_id,
+          cantidad: d.cantidad,
+          precio_unitario: d.precio_unitario,
+          subtotal: d.cantidad * d.precio_unitario
+        }
+      });
+
+      if (d.producto_id) {
+        const product = await tx.producto.findUnique({ where: { id: d.producto_id } });
+        if (!product || product.stock < d.cantidad) {
+          throw new Error(`Stock insuficiente para el producto seleccionado (Disponibles: ${product?.stock ?? 0})`);
+        }
+        
+        await tx.producto.update({
+          where: { id: d.producto_id },
+          data: { stock: product.stock - d.cantidad }
+        });
+      }
+    }
+
+    // 4. Registrar Pagos
+    for (const p of data.pagos) {
+      await tx.pago.create({
+        data: {
+          venta_id: venta.id,
+          metodo_pago_id: p.metodo_pago_id,
+          monto: p.monto,
+          vuelto: p.vuelto || 0,
+          comprobante_url: p.comprobante_url || null
+        }
+      });
+    }
+
+    return venta;
+  });
+
+  res.status(201).json({ data: result });
+});
+
+export const getVentas = catchAsync(async (req: Request, res: Response) => {
+  const data = await prisma.venta.findMany({
+    orderBy: { fecha_creacion: 'desc' },
+    include: {
+      cliente: true,
+      pagos: { include: { metodo_pago: true } },
+      detalles: true
+    }
+  });
+  res.json({ data });
+});
