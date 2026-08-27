@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, UserPlus, Shield, ChevronRight, CheckCheck, Sparkles } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
+import { useClickOutside, useLocalStorage } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './NotificationCenter.css';
+import './styles/NotificationCenter.css';
 
 interface UsuarioNotif {
   id: number;
@@ -13,16 +14,12 @@ interface UsuarioNotif {
   fecha_creacion: string;
 }
 
+const DEFAULT_READ_NOTIFS: number[] = [];
+
 export const NotificationCenter: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [usuarios, setUsuarios] = useState<UsuarioNotif[]>([]);
-  const [readIds, setReadIds] = useState<number[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem('kapack_read_notifs') || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [readIds, setReadIds] = useLocalStorage<number[]>('kapack_read_notifs', DEFAULT_READ_NOTIFS);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -32,7 +29,6 @@ export const NotificationCenter: React.FC = () => {
     setIsLoading(true);
     try {
       const response = await fetchApi('/auth/usuarios');
-      // Filtramos para mostrar los usuarios registrados (excluyendo o priorizando los más recientes)
       setUsuarios(response.data || []);
     } catch (err) {
       console.error('Error cargando notificaciones:', err);
@@ -47,35 +43,19 @@ export const NotificationCenter: React.FC = () => {
     }
   }, [currentUser]);
 
-  // Click outside to close
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
+  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
 
   const unreadCount = usuarios.filter((u) => !readIds.includes(u.id)).length;
 
   const markAllAsRead = () => {
     const allIds = usuarios.map((u) => u.id);
     setReadIds(allIds);
-    localStorage.setItem('kapack_read_notifs', JSON.stringify(allIds));
   };
 
   const handleNotificationClick = (userId: number) => {
     if (currentUser?.rol === 'ADMIN') {
       if (!readIds.includes(userId)) {
-        const updated = [...readIds, userId];
-        setReadIds(updated);
-        localStorage.setItem('kapack_read_notifs', JSON.stringify(updated));
+        setReadIds((prev) => [...prev, userId]);
       }
       setIsOpen(false);
       navigate(SEC_ROUTES.EMPLEADOS, { state: { tab: 'usuarios' } });
@@ -151,13 +131,13 @@ export const NotificationCenter: React.FC = () => {
                         <span className="notification-item-heading">
                           Nuevo usuario: <strong>@{u.username}</strong>
                         </span>
-                        {isUnread && <span className="notification-unread-dot"></span>}
+                        {isUnread && <span className="notification-unread-dot" />}
                       </div>
 
                       <p className="notification-item-desc">
                         {u.rol === 'PENDIENTE' ? (
                           <>
-                            <span className="badge badge-warning" style={{ marginRight: '6px' }}>Sin Rol Asignado</span>
+                            <span className="badge badge-warning notification-badge-gap">Sin Rol Asignado</span>
                             Requiere que el administrador le asigne un rol para habilitar su acceso.
                           </>
                         ) : (

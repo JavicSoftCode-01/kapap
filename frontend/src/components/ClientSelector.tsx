@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Users, ChevronDown, Search, X, CheckCircle2 } from 'lucide-react';
+import { useClickOutside } from '../hooks';
+import './styles/ClientSelector.css';
 
 interface Cliente {
   id: number;
@@ -19,22 +21,7 @@ export const ClientSelector: React.FC<ClientSelectorProps> = ({ clientes, select
   const [clientSearchTerm, setClientSearchTerm] = useState('');
   const clientDropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        clientDropdownRef.current &&
-        !clientDropdownRef.current.contains(event.target as Node)
-      ) {
-        setShowClientDropdown(false);
-      }
-    };
-    if (showClientDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showClientDropdown]);
+  useClickOutside(clientDropdownRef, () => setShowClientDropdown(false), showClientDropdown);
 
   const filteredDropdownClientes = useMemo(() => {
     if (!clientSearchTerm.trim()) return clientes;

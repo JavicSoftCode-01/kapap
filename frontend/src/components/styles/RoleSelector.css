@@ -1,0 +1,170 @@
+/* ==========================================================================
+   ROLE SELECTOR COMPONENT STYLES
+   ========================================================================== */
+
+.role-selector-container {
+  position: relative;
+  width: 220px;
+}
+
+.role-selector-trigger {
+  width: 100%;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--color-bg-main);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.4rem 0.75rem;
+  color: var(--color-text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.role-selector-trigger:hover:not(:disabled) {
+  border-color: var(--color-border-hover);
+}
+
+.role-selector-trigger--open {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+}
+
+.role-selector-trigger--pending {
+  border-color: var(--color-warning);
+}
+
+.role-selector-trigger--locked {
+  cursor: default;
+  border: 1px solid rgba(255, 107, 0, 0.35);
+  background: rgba(255, 107, 0, 0.08);
+}
+
+.role-selector-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.role-selector-trigger-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.role-selector-trigger-icon--pending {
+  color: var(--color-warning);
+}
+
+.role-selector-trigger-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.role-selector-trigger-name {
+  font-size: 0.825rem;
+  font-weight: 500;
+  color: var(--color-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-selector-trigger-name--locked {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.role-selector-lock-icon {
+  color: var(--color-primary);
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.role-selector-chevron {
+  color: var(--color-text-dim);
+  flex-shrink: 0;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.role-selector-chevron--rotated {
+  transform: rotate(180deg);
+  color: var(--color-primary);
+}
+
+/* Dropdown Menu */
+.role-selector-menu {
+  position: fixed;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  z-index: 9999;
+}
+
+.role-selector-options-list {
+  max-height: none;
+  overflow-y: auto;
+  padding: 0.35rem;
+}
+
+.role-selector-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.role-selector-option:hover {
+  background: var(--color-bg-surface-hover);
+}
+
+.role-selector-option--selected {
+  background: var(--color-primary-subtle);
+}
+
+.role-selector-option-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.role-selector-option-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-selector-option-name--pending {
+  color: var(--color-warning);
+}
+
+.role-selector-option-meta {
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-selector-check-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+  margin-left: auto;
+}

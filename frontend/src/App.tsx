@@ -1,8 +1,16 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+// Context & State
 import { ToastProvider } from './components/ToastContext';
 import { useAuthStore } from './store/authStore';
+
+// Layout & Global Components
 import { MainLayout } from './layouts/MainLayout';
+import { NavigationTracker } from './components/NavigationTracker';
+import { AuthSessionSync } from './components/AuthSessionSync';
+
+// Pages
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Proveedores } from './pages/Proveedores';
@@ -13,9 +21,14 @@ import { Clientes } from './pages/Clientes';
 import { Marcas } from './pages/Marcas';
 import { Empleados } from './pages/Empleados';
 import { CatalogosRRHH } from './pages/CatalogosRRHH';
-import { SEC_ROUTES } from './utils/routeSecurity';
 
-// Capa de Seguridad 1: Guard para Rutas Privadas (Requiere Autenticación)
+// Security & Constants
+import { SEC_ROUTES } from './utils/routeSecurity';
+import { USER_ROLES } from './utils/constants';
+
+// ─── Route Security Guards ───────────────────────────────────────────────────
+
+/** Capa 1: Requiere sesión activa; redirige a Login si no está autenticado */
 const ProtectedRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, token } = useAuthStore();
   if (!isAuthenticated || !token) {
@@ -24,8 +37,7 @@ const ProtectedRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children
   return <>{children}</>;
 };
 
-// Capa de Seguridad 2: Guard para Rutas Públicas (Solo Usuarios NO Autenticados)
-// Si ya inició sesión y presiona "Atrás", no lo devuelve al login, sino que lo mantiene seguro en el panel
+/** Capa 2: Solo para visitantes; redirige a Dashboard si ya tiene sesión */
 const PublicOnlyRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, token } = useAuthStore();
   if (isAuthenticated && token) {
@@ -34,8 +46,11 @@ const PublicOnlyRouteGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   return <>{children}</>;
 };
 
-// Capa de Seguridad 3: Guard para Rutas por Rol
-const RoleRouteGuard: React.FC<{ allowedRoles: string[], children: React.ReactNode }> = ({ allowedRoles, children }) => {
+/** Capa 3: Control de acceso basado en rol; redirige a Dashboard si no tiene permiso */
+const RoleRouteGuard: React.FC<{ allowedRoles: string[]; children: React.ReactNode }> = ({
+  allowedRoles,
+  children,
+}) => {
   const { user } = useAuthStore();
   if (!user || !allowedRoles.includes(user.rol)) {
     return <Navigate to={SEC_ROUTES.DASHBOARD} replace />;
@@ -43,8 +58,7 @@ const RoleRouteGuard: React.FC<{ allowedRoles: string[], children: React.ReactNo
   return <>{children}</>;
 };
 
-import { NavigationTracker } from './components/NavigationTracker';
-import { AuthSessionSync } from './components/AuthSessionSync';
+// ─── Application Root ─────────────────────────────────────────────────────────
 
 const App: React.FC = () => {
   return (
@@ -53,7 +67,7 @@ const App: React.FC = () => {
         <NavigationTracker />
         <AuthSessionSync />
         <Routes>
-          {/* Rutas Públicas con Hashing de Seguridad y Guard Público */}
+          {/* Rutas Públicas de Acceso */}
           <Route
             path={SEC_ROUTES.LOGIN}
             element={
@@ -71,11 +85,11 @@ const App: React.FC = () => {
             }
           />
 
-          {/* Redirecciones automáticas de compatibilidad hacia URLs con Hash de Seguridad */}
+          {/* Redirecciones de compatibilidad */}
           <Route path="/login" element={<Navigate to={SEC_ROUTES.LOGIN} replace />} />
           <Route path="/register" element={<Navigate to={SEC_ROUTES.REGISTER} replace />} />
 
-          {/* Rutas Protegidas de Alta Seguridad */}
+          {/* Rutas Protegidas dentro de MainLayout */}
           <Route
             element={
               <ProtectedRouteGuard>
@@ -90,21 +104,21 @@ const App: React.FC = () => {
             <Route path={SEC_ROUTES.PRODUCTOS} element={<Productos />} />
             <Route path={SEC_ROUTES.PROVEEDORES} element={<Proveedores />} />
             <Route path={SEC_ROUTES.MARCAS} element={<Marcas />} />
-            <Route 
-              path={SEC_ROUTES.EMPLEADOS} 
+            <Route
+              path={SEC_ROUTES.EMPLEADOS}
               element={
-                <RoleRouteGuard allowedRoles={['ADMIN']}>
+                <RoleRouteGuard allowedRoles={[USER_ROLES.ADMIN]}>
                   <Empleados />
                 </RoleRouteGuard>
-              } 
+              }
             />
-            <Route 
-              path={SEC_ROUTES.PARAMETROS_RRHH} 
+            <Route
+              path={SEC_ROUTES.PARAMETROS_RRHH}
               element={
-                <RoleRouteGuard allowedRoles={['ADMIN']}>
+                <RoleRouteGuard allowedRoles={[USER_ROLES.ADMIN]}>
                   <CatalogosRRHH />
                 </RoleRouteGuard>
-              } 
+              }
             />
           </Route>
 
@@ -119,7 +133,7 @@ const App: React.FC = () => {
           <Route path="/empleados" element={<Navigate to={SEC_ROUTES.EMPLEADOS} replace />} />
           <Route path="/parametros-rrhh" element={<Navigate to={SEC_ROUTES.PARAMETROS_RRHH} replace />} />
 
-          {/* Ruta de contingencia con reemplazo de historial */}
+          {/* Ruta fallback 404 / comodín */}
           <Route path="*" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />
         </Routes>
       </BrowserRouter>

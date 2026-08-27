@@ -1,7 +1,6 @@
 import React from 'react';
 import { Shield, Zap, Award, Sparkles } from 'lucide-react';
-import fondoKapap from '../assets/fondo_kapap.png';
-import './AuthLayout.css';
+import './styles/AuthLayout.css';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -12,7 +11,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
     <div className="auth-layout">
       {/* Visual Branding Section */}
       <div className="auth-visual-side">
-        <div className="auth-visual-glow"></div>
+        <div className="auth-visual-glow" />
         <div className="auth-visual-content">
           <div className="auth-badge">
             <Sparkles size={18} className="auth-badge-icon" />
@@ -66,11 +65,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children }) => {
 
       {/* Form Container Side with Translucent Thematic Background */}
       <div className="auth-form-side">
-        <div
-          className="auth-form-bg-image"
-          style={{ backgroundImage: `url(${fondoKapap})` }}
-          aria-hidden="true"
-        />
+        <div className="auth-form-bg-image" aria-hidden="true" />
         <div className="auth-form-bg-overlay" aria-hidden="true" />
         <div className="auth-form-glow-spot" aria-hidden="true" />
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { fetchApi } from '../services/api';
+
 import { useToast } from '../components/ToastContext';
 import {
   Tag,
@@ -8,13 +9,14 @@ import {
   Search,
   Edit2,
   Trash2,
-  X,
   ArrowRight,
   LayoutGrid,
   ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
-import './Marcas.css';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
+import './styles/Marcas.css';
 
 interface ProductoMini {
   id: number;
@@ -166,15 +168,15 @@ export const Marcas: React.FC = () => {
       </div>
 
       {/* 2. Toolbar: Búsqueda y Switcher de Vista */}
-      <div className="marcas-toolbar">
-        <div className="marcas-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
             placeholder="Buscar marca o producto asociado..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="marcas-search-input"
+            className="page-search-input"
           />
         </div>
 
@@ -201,7 +203,7 @@ export const Marcas: React.FC = () => {
       {/* 3. Vista Principal: Tarjetas o Tabla */}
       {activeView === 'CARDS' ? (
         filteredMarcas.length > 0 ? (
-          <div className="marcas-cards-grid">
+          <div className="grid-cards-md">
             {filteredMarcas.map((m) => {
               const prodCount = m._count?.productos || m.productos?.length || 0;
               return (
@@ -220,7 +222,7 @@ export const Marcas: React.FC = () => {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <div className="marca-actions-group">
                       <button
                         className="btn-card-action"
                         onClick={() => {
@@ -244,7 +246,7 @@ export const Marcas: React.FC = () => {
 
                   {/* Vista Previa de Productos Asociados */}
                   <div className="marca-products-preview">
-                    <span className="preview-header-label">Productos Vinculados</span>
+                    <span className="preview-header-label">Catálogo Asociado</span>
                     {m.productos && m.productos.length > 0 ? (
                       <div className="preview-products-list">
                         {m.productos.slice(0, 3).map((p) => (
@@ -253,19 +255,19 @@ export const Marcas: React.FC = () => {
                               • {p.nombre}
                             </span>
                             <span className="preview-product-stock">
-                              ${Number(p.pvp).toFixed(2)} ({p.stock} disp.)
+                              Stock: {p.stock}
                             </span>
                           </div>
                         ))}
                         {m.productos.length > 3 && (
-                          <span style={{ fontSize: '0.725rem', color: 'var(--color-primary)', marginTop: '0.2rem' }}>
-                            + {m.productos.length - 3} productos adicionales
+                          <span className="marca-more-products-text">
+                            +{m.productos.length - 3} producto(s) más en inventario...
                           </span>
                         )}
                       </div>
                     ) : (
-                      <span style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>
-                        Sin artículos asignados a esta marca todavía.
+                      <span className="marca-no-products-text">
+                        No hay productos registrados bajo esta marca.
                       </span>
                     )}
                   </div>
@@ -274,77 +276,50 @@ export const Marcas: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="marcas-cards-grid animate-fade-in">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="marca-card skeleton-loading" style={{ height: '140px' }}></div>
-            ))}
+          <div className="marcas-loading-box">
+            <span className="loader" />
           </div>
         ) : (
-          <div className="servicios-empty-state">
-            <div className="empty-icon-orb">
-              <Tag size={32} />
-            </div>
-            <div className="empty-state-text">
-              <h3>
-                {data.length === 0
-                  ? 'No hay marcas comerciales registradas'
-                  : `No se encontraron marcas para "${searchTerm.trim()}"`}
-              </h3>
-              <p>
-                {data.length === 0
-                  ? 'Organiza tu tienda y catálogo asociando guantes, uniformes y accesorios a sus marcas oficiales (KAPAP, Venum, Hayabusa, Everlast...).'
-                  : 'No existe ninguna marca que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o registrar una nueva marca.'}
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button
-                onClick={() => {
-                  setEditingMarca(null);
-                  setMarcaNombre('');
-                  setShowModal(true);
-                }}
-              >
+          <EmptyState
+            icon={<Tag size={32} />}
+            title="No hay marcas comerciales registradas"
+            description="Organiza tu inventario por fabricantes, distribuidores de equipamiento y líneas de indumentaria deportiva."
+            action={
+              <Button onClick={() => setShowModal(true)}>
                 <Plus size={16} />
-                <span>
-                  {data.length > 0
-                    ? 'Registrar Nueva Marca'
-                    : 'Registrar Primera Marca'}
-                </span>
+                <span>Registrar Primera Marca</span>
               </Button>
-              {searchTerm.trim() && (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Búsqueda
-                </Button>
-              )}
-            </div>
-          </div>
+            }
+          />
         )
       ) : isLoading ? (
-        <div className="kardex-table-card skeleton-loading animate-fade-in" style={{ minHeight: '340px' }} />
+        <div className="kardex-table-card animate-fade-in marcas-loading-box">
+          <span className="loader" />
+        </div>
       ) : (
         <div className="kardex-table-card">
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          <div className="marcas-table-container">
+            <table className="marcas-table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>ID</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Nombre de la Marca</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Productos Vinculados</th>
-                  <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                <tr className="marcas-table-header-row">
+                  <th className="marcas-table-th">ID</th>
+                  <th className="marcas-table-th">Nombre de la Marca</th>
+                  <th className="marcas-table-th">Productos Vinculados</th>
+                  <th className="marcas-table-th--right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredMarcas.map((m) => (
-                  <tr key={m.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)' }}>#{m.id}</td>
-                    <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                  <tr key={m.id} className="marcas-table-row">
+                    <td className="marcas-table-td--id">#{m.id}</td>
+                    <td className="marcas-table-td--name">
                       {m.nombre}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-primary)', fontWeight: 700 }}>
+                    <td className="marcas-table-td--products">
                       {m._count?.productos || m.productos?.length || 0} artículos
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                    <td className="marcas-table-td--right">
+                      <div className="marcas-actions-wrapper">
                         <button
                           className="btn-card-action"
                           onClick={() => {
@@ -372,43 +347,37 @@ export const Marcas: React.FC = () => {
       )}
 
       {/* 4. Modal: Crear / Editar Marca */}
-      {showModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>{editingMarca ? 'Editar Marca' : 'Nueva Marca Comercial'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveMarca}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de la Marca:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
-                    value={marcaNombre}
-                    onChange={(e) => setMarcaNombre(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>{editingMarca ? 'Actualizar Marca' : 'Guardar Marca'}</span>
-                  <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={editingMarca ? 'Editar Marca' : 'Nueva Marca Comercial'}
+        icon={<Tag size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="marcaForm">
+              <span>{editingMarca ? 'Actualizar Marca' : 'Guardar Marca'}</span>
+              <ArrowRight size={16} />
+            </Button>
+          </>
+        }
+      >
+        <form id="marcaForm" onSubmit={handleSaveMarca} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombre de la Marca:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
+              value={marcaNombre}
+              onChange={(e) => setMarcaNombre(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 };

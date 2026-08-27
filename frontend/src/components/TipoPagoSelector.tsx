@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { CreditCard, ChevronDown, CheckCircle2, Search, X } from 'lucide-react';
+import { useClickOutside } from '../hooks';
+import './styles/TipoPagoSelector.css';
 
 export interface ModalidadPagoItem {
   id: number;
@@ -11,7 +13,7 @@ export interface ModalidadPagoItem {
 
 interface TipoPagoSelectorProps {
   modalidades: ModalidadPagoItem[];
-  value: string; // The nombre of the Modalidad
+  value: string;
   onChange: (val: string) => void;
   placeholder?: string;
 }
@@ -26,21 +28,8 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
+  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
 
-  // Use only active modalities
   const activeModalidades = useMemo(() => {
     return modalidades.filter(
       (m) => m.estado !== false || m.nombre.trim().toLowerCase() === value.trim().toLowerCase()
@@ -65,49 +54,29 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
 
   return (
     <div
-      className="custom-client-dropdown-container"
+      className={`tipo-pago-selector-container ${isOpen ? 'is-open' : ''}`}
       ref={dropdownRef}
-      style={{ width: '100%', position: 'relative', zIndex: isOpen ? 60 : 1 }}
     >
       <button
         type="button"
-        className={`custom-client-trigger ${isOpen ? 'custom-client-trigger--open' : ''}`}
+        className={`tipo-pago-selector-trigger ${isOpen ? 'tipo-pago-selector-trigger--open' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
         title="Seleccionar modalidad de pago"
-        style={{
-          background: 'var(--color-bg-main)',
-          minHeight: '44px',
-        }}
       >
-        <div className="custom-client-trigger-left" style={{ minWidth: 0 }}>
-          <div
-            style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'var(--color-primary-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--color-primary)',
-              flexShrink: 0,
-            }}
-          >
+        <div className="tipo-pago-selector-trigger-left">
+          <div className="tipo-pago-selector-icon-box">
             <CreditCard size={16} />
           </div>
-          <div className="custom-client-trigger-details" style={{ minWidth: 0 }}>
+          <div className="tipo-pago-selector-trigger-details">
             <span
-              className="custom-client-trigger-name"
-              style={{
-                color: selectedOption ? 'var(--color-text-main)' : 'var(--color-text-dim)',
-                fontWeight: selectedOption ? 700 : 500,
-                textTransform: selectedOption ? 'uppercase' : 'none',
-              }}
+              className={`tipo-pago-selector-trigger-name ${
+                selectedOption ? 'tipo-pago-selector-trigger-name--selected' : ''
+              }`}
             >
               {selectedOption ? selectedOption.nombre : placeholder}
             </span>
             {selectedOption?.descripcion && (
-              <span className="custom-client-trigger-sub">
+              <span className="tipo-pago-selector-trigger-sub">
                 {selectedOption.descripcion}
               </span>
             )}
@@ -115,33 +84,26 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
         </div>
         <ChevronDown
           size={16}
-          className={`custom-client-chevron ${isOpen ? 'custom-client-chevron--rotated' : ''}`}
+          className={`tipo-pago-selector-chevron ${isOpen ? 'tipo-pago-selector-chevron--rotated' : ''}`}
         />
       </button>
 
       {isOpen && (
-        <div
-          className="custom-client-menu animate-scale-in"
-          style={{
-            zIndex: 130,
-            minWidth: '100%',
-            width: '100%',
-          }}
-        >
-          <div className="custom-client-search-wrapper">
-            <Search size={14} className="custom-client-search-icon" />
+        <div className="tipo-pago-selector-menu animate-scale-in">
+          <div className="tipo-pago-selector-search-wrapper">
+            <Search size={14} className="tipo-pago-selector-search-icon" />
             <input
               type="text"
               placeholder="Buscar modalidad de pago..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="custom-client-search-input"
+              className="tipo-pago-selector-search-input"
               autoFocus
             />
             {searchTerm && (
               <button
                 type="button"
-                className="custom-client-search-clear"
+                className="tipo-pago-selector-search-clear"
                 onClick={() => setSearchTerm('')}
               >
                 <X size={12} />
@@ -149,14 +111,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
             )}
           </div>
 
-          <div
-            className="custom-client-options-list"
-            style={{
-              maxHeight: '180px',
-              overflowY: 'auto',
-              padding: '0.35rem',
-            }}
-          >
+          <div className="tipo-pago-selector-options-list">
             {filteredModalidades.length > 0 ? (
               filteredModalidades.map((op) => {
                 const isSelected =
@@ -166,7 +121,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                 return (
                   <div
                     key={op.id}
-                    className={`custom-client-option ${isSelected ? 'custom-client-option--selected' : ''}`}
+                    className={`tipo-pago-selector-option ${isSelected ? 'tipo-pago-selector-option--selected' : ''}`}
                     onClick={() => {
                       onChange(op.nombre);
                       setIsOpen(false);
@@ -174,68 +129,39 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                     }}
                   >
                     <div
-                      className="custom-client-avatar"
-                      style={{
-                        background: isSelected
-                          ? 'linear-gradient(135deg, var(--color-primary) 0%, #EA580C 100%)'
-                          : 'linear-gradient(135deg, rgba(255, 107, 0, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%)',
-                        color: isSelected ? '#FFFFFF' : 'var(--color-primary)',
-                        border: isSelected ? 'none' : '1px solid rgba(255, 107, 0, 0.3)',
-                      }}
+                      className={`tipo-pago-selector-avatar ${
+                        isSelected ? 'tipo-pago-selector-avatar--selected' : ''
+                      }`}
                     >
                       {initial}
                     </div>
-                    <div className="custom-client-option-info" style={{ minWidth: 0, flex: 1 }}>
-                      <span
-                        className="custom-client-option-name"
-                        style={{
-                          color: 'var(--color-text-main)',
-                          textTransform: 'uppercase',
-                        }}
-                      >
+                    <div className="tipo-pago-selector-option-info">
+                      <span className="tipo-pago-selector-option-name">
                         {op.nombre}
                       </span>
                       {op.descripcion && (
-                        <span className="custom-client-option-meta">
+                        <span className="tipo-pago-selector-option-meta">
                           {op.descripcion}
                         </span>
                       )}
                     </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.65rem',
-                        marginLeft: 'auto',
-                        flexShrink: 0,
-                      }}
-                    >
+                    <div className="tipo-pago-selector-right-box">
                       <span
-                        style={{
-                          fontSize: '0.85rem',
-                          fontWeight: 700,
-                          color: isSelected ? 'var(--color-primary)' : 'var(--color-text-main)',
-                          background: isSelected ? 'rgba(255, 107, 0, 0.12)' : 'rgba(255, 255, 255, 0.04)',
-                          padding: '0.2rem 0.5rem',
-                          borderRadius: 'var(--radius-md)',
-                          border: isSelected
-                            ? '1px solid rgba(255, 107, 0, 0.3)'
-                            : '1px solid var(--color-border)',
-                          letterSpacing: '0.01em',
-                          fontFamily: 'var(--font-mono, monospace)',
-                        }}
+                        className={`tipo-pago-selector-price-tag ${
+                          isSelected ? 'tipo-pago-selector-price-tag--selected' : ''
+                        }`}
                       >
                         ${Number(op.valor_defecto).toFixed(2)}
                       </span>
                       {isSelected && (
-                        <CheckCircle2 size={18} className="custom-client-check-icon" />
+                        <CheckCircle2 size={18} className="tipo-pago-selector-check-icon" />
                       )}
                     </div>
                   </div>
                 );
               })
             ) : (
-              <div className="custom-client-empty">
+              <div className="tipo-pago-selector-empty">
                 <span>No se encontró ninguna modalidad de pago con "{searchTerm}"</span>
               </div>
             )}

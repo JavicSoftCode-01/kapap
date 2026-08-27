@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { fetchApi } from '../services/api';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 
 const ROUTE_LABELS: Record<string, string> = {
@@ -28,22 +29,16 @@ export const NavigationTracker: React.FC = () => {
     lastTracked.current = currentPath;
 
     const label = ROUTE_LABELS[currentPath] || 'Página';
-    const payload = JSON.stringify({
-      path: currentPath,
-      label,
-      user: user?.username || undefined,
-    });
 
-    // Enviar de forma asíncrona no bloqueante al backend
-    try {
-      fetch('http://localhost:3000/api/v1/telemetry/navigate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-      }).catch(() => {});
-    } catch {
-      // Silencioso en caso de desconexión momentánea
-    }
+    // Enviar de forma asíncrona no bloqueante al backend usando fetchApi
+    fetchApi('/telemetry/navigate', {
+      method: 'POST',
+      body: JSON.stringify({
+        path: currentPath,
+        label,
+        user: user?.username || undefined,
+      }),
+    }).catch(() => {});
   }, [location.pathname, user?.username]);
 
   return null;

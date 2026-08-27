@@ -1,9 +1,9 @@
 import React, { type ButtonHTMLAttributes } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import './Button.css';
+import './styles/Button.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'warning';
   isLoading?: boolean;
   icon?: React.ReactNode;
   loadingText?: string;
@@ -17,7 +17,7 @@ export const Button: React.FC<ButtonProps> = ({
   loadingText = 'Guardando...',
   className = '', 
   disabled,
-  type,
+  type = 'button',
   ...props 
 }) => {
   // Por defecto, los botones de acción principal (submit) en formularios incluyen automáticamente el icono de check

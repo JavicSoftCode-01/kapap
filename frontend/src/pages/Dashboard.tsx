@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './Dashboard.css';
+import './styles/Dashboard.css';
 
 interface Resumen {
   clientes: number;
@@ -36,8 +36,7 @@ interface KPICardProps {
   value: string | number;
   sub?: string;
   icon: React.ElementType;
-  accentColor: string;
-  bgGradient: string;
+  variant: 'primary' | 'cyan' | 'amber' | 'emerald' | 'purple' | 'rose';
   isCurrency?: boolean;
 }
 
@@ -46,15 +45,14 @@ const KPICard: React.FC<KPICardProps> = ({
   value,
   sub,
   icon: Icon,
-  accentColor,
-  bgGradient,
+  variant,
 }) => (
-  <div className="kpi-card" style={{ '--kpi-accent': accentColor } as React.CSSProperties}>
-    <div className="kpi-card-glow" style={{ background: bgGradient }}></div>
+  <div className={`kpi-card kpi-card--${variant}`}>
+    <div className="kpi-card-glow" />
     <div className="kpi-card-inner">
       <div className="kpi-card-header">
         <span className="kpi-label">{label}</span>
-        <div className="kpi-icon-wrapper" style={{ color: accentColor, background: `${accentColor}18` }}>
+        <div className="kpi-icon-wrapper">
           <Icon size={20} />
         </div>
       </div>
@@ -130,8 +128,7 @@ export const Dashboard: React.FC = () => {
                 value={`$${Number(r.ingresos_mes || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 sub="Ventas totales & suscripciones"
                 icon={TrendingUp}
-                accentColor="#FF6B00"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(255, 107, 0, 0.25) 0%, transparent 60%)"
+                variant="primary"
               />
 
               {/* 2. Ventas Hoy */}
@@ -140,8 +137,7 @@ export const Dashboard: React.FC = () => {
                 value={`$${Number(r.ingresos_hoy || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 sub={`${r.ventas_hoy_count} ${r.ventas_hoy_count === 1 ? 'transacción registrada' : 'transacciones registradas'}`}
                 icon={ShoppingCart}
-                accentColor="#10B981"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.25) 0%, transparent 60%)"
+                variant="emerald"
               />
 
               {/* 3. Membresías Activas */}
@@ -150,8 +146,7 @@ export const Dashboard: React.FC = () => {
                 value={r.membresias_activas}
                 sub="Alumnos con acceso vigente"
                 icon={Users}
-                accentColor="#38BDF8"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.25) 0%, transparent 60%)"
+                variant="cyan"
               />
 
               {/* 4. Total Clientes */}
@@ -160,8 +155,7 @@ export const Dashboard: React.FC = () => {
                 value={r.clientes}
                 sub="Registrados en la base de datos"
                 icon={Users}
-                accentColor="#818CF8"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(129, 140, 248, 0.2) 0%, transparent 60%)"
+                variant="purple"
               />
 
               {/* 5. Staff / Instructores */}
@@ -170,8 +164,7 @@ export const Dashboard: React.FC = () => {
                 value={r.empleados}
                 sub="Personal e instructores activos"
                 icon={UserCheck}
-                accentColor="#F59E0B"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.2) 0%, transparent 60%)"
+                variant="amber"
               />
 
               {/* 6. Nómina Pendiente */}
@@ -180,8 +173,7 @@ export const Dashboard: React.FC = () => {
                 value={`$${Number(r.nomina_pendiente || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 sub="Liquidaciones por pagar este mes"
                 icon={DollarSign}
-                accentColor="#F43F5E"
-                bgGradient="radial-gradient(circle at 100% 0%, rgba(244, 63, 94, 0.2) 0%, transparent 60%)"
+                variant="rose"
               />
             </div>
           );

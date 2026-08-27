@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+
 import {
   Dumbbell,
   Plus,
@@ -10,7 +11,6 @@ import {
   Trash2,
   Edit2,
   Search,
-  X,
   ArrowRight,
   Flame,
   Swords,
@@ -18,7 +18,9 @@ import {
   LayoutGrid,
 } from 'lucide-react';
 import { Button } from '../components/Button';
-import './Servicios.css';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
+import './styles/Servicios.css';
 
 interface Plan {
   id: number;
@@ -276,15 +278,15 @@ export const Servicios: React.FC = () => {
       </div>
 
       {/* 2. Toolbar: Búsqueda & Selector de Vista */}
-      <div className="servicios-toolbar">
-        <div className="servicios-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
             placeholder="Buscar por disciplina, plan o descripción..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="servicios-search-input"
+            className="page-search-input"
           />
         </div>
 
@@ -309,7 +311,7 @@ export const Servicios: React.FC = () => {
       {/* 3. Vista Principal: Tarjetas o Calendario */}
       {activeView === 'CARDS' ? (
         filteredServicios.length > 0 ? (
-          <div className="servicios-cards-grid">
+          <div className="grid-cards-md">
             {filteredServicios.map((s) => (
               <div key={s.id} className="servicio-card">
                 {/* Header de la tarjeta */}
@@ -394,7 +396,7 @@ export const Servicios: React.FC = () => {
                       ))}
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>
+                    <span className="card-section-empty-msg">
                       No tiene planes configurados. Haz clic en "Agregar Plan".
                     </span>
                   )}
@@ -423,13 +425,13 @@ export const Servicios: React.FC = () => {
                     <div className="horarios-list">
                       {s.horarios.map((h) => (
                         <div key={h.id} className="horario-item-row">
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+                          <div className="horario-info-col">
                             <span className="horario-days-badge">{h.dias}</span>
                             <span className="horario-time-text">
                               {h.hora_inicio} - {h.hora_fin}
                             </span>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <div className="horario-actions-group">
                             <span className="horario-capacity-tag">{h.cupo_maximo} cupos</span>
                             <button
                               className="btn-delete-item-mini"
@@ -443,7 +445,7 @@ export const Servicios: React.FC = () => {
                       ))}
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>
+                    <span className="card-section-empty-msg">
                       Sin horarios semanales asignados.
                     </span>
                   )}
@@ -452,51 +454,34 @@ export const Servicios: React.FC = () => {
             ))}
           </div>
         ) : isLoading ? (
-          <div className="servicios-cards-grid animate-fade-in">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="servicio-card skeleton-loading" style={{ height: '240px' }}></div>
-            ))}
+          <div className="servicios-loading-box">
+            <span className="loader" />
           </div>
         ) : (
-          <div className="servicios-empty-state">
-            <div className="empty-icon-orb">
-              <Dumbbell size={32} />
-            </div>
-            <div className="empty-state-text">
-              <h3>
-                {data.length === 0
-                  ? 'No hay disciplinas o servicios registrados'
-                  : `No se encontraron disciplinas para "${searchTerm.trim()}"`}
-              </h3>
-              <p>
-                {data.length === 0
-                  ? 'Configura los programas de artes marciales de tu academia (Krav Maga, Jiu-Jitsu, Kickboxing) con sus planes de cobro y horarios semanales.'
-                  : 'No existe ninguna disciplina o servicio que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o crear una nueva disciplina.'}
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button
-                onClick={() => {
-                  setEditingServicio(null);
-                  setServicioNombre('');
-                  setServicioDesc('');
-                  setShowServicioModal(true);
-                }}
-              >
-                <Plus size={16} />
-                <span>
-                  {data.length > 0
-                    ? 'Crear Nueva Disciplina'
-                    : 'Crear Primera Disciplina'}
-                </span>
-              </Button>
-              {searchTerm.trim() && (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Búsqueda
+          <EmptyState
+            icon={<Dumbbell size={32} />}
+            title={data.length === 0 ? 'No hay disciplinas registradas' : 'No se encontraron resultados'}
+            description={
+              data.length === 0
+                ? 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
+                : 'Prueba con otros términos de búsqueda.'
+            }
+            action={
+              data.length === 0 ? (
+                <Button
+                  onClick={() => {
+                    setEditingServicio(null);
+                    setServicioNombre('');
+                    setServicioDesc('');
+                    setShowServicioModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Registrar Primera Disciplina</span>
                 </Button>
-              )}
-            </div>
-          </div>
+              ) : undefined
+            }
+          />
         )
       ) : (
         /* Vista de Calendario Semanal */
@@ -527,7 +512,7 @@ export const Servicios: React.FC = () => {
                       </div>
                     ))
                   ) : (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', textAlign: 'center', marginTop: '1rem' }}>
+                    <span className="calendar-empty-day-msg">
                       Sin clases
                     </span>
                   )}
@@ -539,188 +524,173 @@ export const Servicios: React.FC = () => {
       )}
 
       {/* 4. Modal: Crear / Editar Disciplina */}
-      {showServicioModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>{editingServicio ? 'Editar Disciplina' : 'Nueva Disciplina / Servicio'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowServicioModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveServicio}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre de la Disciplina:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Krav Maga Táctico, Boxeo, BJJ..."
-                    value={servicioNombre}
-                    onChange={(e) => setServicioNombre(e.target.value)}
-                    required
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Descripción / Enfoque:</label>
-                  <textarea
-                    className="enterprise-input"
-                    rows={3}
-                    placeholder="ej. Entrenamiento enfocado en defensa personal y acondicionamiento..."
-                    value={servicioDesc}
-                    onChange={(e) => setServicioDesc(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowServicioModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>{editingServicio ? 'Actualizar Disciplina' : 'Guardar Disciplina'}</span>
-                  <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showServicioModal}
+        onClose={() => setShowServicioModal(false)}
+        title={editingServicio ? 'Editar Disciplina' : 'Nueva Disciplina / Servicio'}
+        icon={<Dumbbell size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowServicioModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="servicioForm">
+              <span>{editingServicio ? 'Actualizar Disciplina' : 'Guardar Disciplina'}</span>
+              <ArrowRight size={16} />
+            </Button>
+          </>
+        }
+      >
+        <form id="servicioForm" onSubmit={handleSaveServicio} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombre de la Disciplina:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Krav Maga Táctico, Boxeo, BJJ..."
+              value={servicioNombre}
+              onChange={(e) => setServicioNombre(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Descripción / Enfoque:</label>
+            <textarea
+              className="enterprise-input"
+              rows={3}
+              placeholder="ej. Entrenamiento enfocado en defensa personal y acondicionamiento..."
+              value={servicioDesc}
+              onChange={(e) => setServicioDesc(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
 
       {/* 5. Modal: Agregar Plan de Precios */}
-      {showPlanModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>Añadir Plan de Membresía</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowPlanModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleAddPlan}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Tipo de Plan:</label>
-                  <select
-                    className="enterprise-input"
-                    value={planTipo}
-                    onChange={(e) => setPlanTipo(e.target.value)}
-                  >
-                    <option value="MENSUAL">Plan Mensual</option>
-                    <option value="BIMESTRAL">Plan Bimestral</option>
-                    <option value="TRIMESTRAL">Plan Trimestral</option>
-                    <option value="SEMESTRAL">Plan Semestral</option>
-                    <option value="ANUAL">Plan Anual</option>
-                    <option value="CLASE_SUELTA">Clase Individual / Suelta</option>
-                  </select>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Precio ($ USD):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={planPrecio}
-                      onChange={(e) => setPlanPrecio(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Matrícula ($):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={planMatricula}
-                      onChange={(e) => setPlanMatricula(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowPlanModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>Guardar Plan</span>
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showPlanModal}
+        onClose={() => setShowPlanModal(false)}
+        title="Añadir Plan de Membresía"
+        icon={<Layers size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowPlanModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="planForm">
+              <span>Guardar Plan</span>
+            </Button>
+          </>
+        }
+      >
+        <form id="planForm" onSubmit={handleAddPlan} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Tipo de Plan:</label>
+            <select
+              className="enterprise-input"
+              value={planTipo}
+              onChange={(e) => setPlanTipo(e.target.value)}
+            >
+              <option value="MENSUAL">Plan Mensual</option>
+              <option value="BIMESTRAL">Plan Bimestral</option>
+              <option value="TRIMESTRAL">Plan Trimestral</option>
+              <option value="SEMESTRAL">Plan Semestral</option>
+              <option value="ANUAL">Plan Anual</option>
+              <option value="CLASE_SUELTA">Clase Individual / Suelta</option>
+            </select>
           </div>
-        </div>
-      )}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Precio ($ USD):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input"
+                value={planPrecio}
+                onChange={(e) => setPlanPrecio(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Matrícula ($):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input"
+                value={planMatricula}
+                onChange={(e) => setPlanMatricula(e.target.value)}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
 
       {/* 6. Modal: Asignar Horario */}
-      {showHorarioModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>Asignar Horario de Clase</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowHorarioModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleAddHorario}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Días de Entrenamiento:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Lunes, Miércoles, Viernes o Martes y Jueves"
-                    value={horarioDias}
-                    onChange={(e) => setHorarioDias(e.target.value)}
-                    required
-                  />
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Hora Inicio:</label>
-                    <input
-                      type="time"
-                      className="enterprise-input"
-                      value={horarioInicio}
-                      onChange={(e) => setHorarioInicio(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Hora Fin:</label>
-                    <input
-                      type="time"
-                      className="enterprise-input"
-                      value={horarioFin}
-                      onChange={(e) => setHorarioFin(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Cupo Máximo de Alumnos:</label>
-                  <input
-                    type="number"
-                    min="1"
-                    className="enterprise-input"
-                    value={horarioCupo}
-                    onChange={(e) => setHorarioCupo(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowHorarioModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>Asignar Horario</span>
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showHorarioModal}
+        onClose={() => setShowHorarioModal(false)}
+        title="Asignar Horario de Clase"
+        icon={<Clock size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowHorarioModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="horarioForm">
+              <span>Asignar Horario</span>
+            </Button>
+          </>
+        }
+      >
+        <form id="horarioForm" onSubmit={handleAddHorario} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Días de Entrenamiento:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Lunes, Miércoles, Viernes o Martes y Jueves"
+              value={horarioDias}
+              onChange={(e) => setHorarioDias(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Hora Inicio:</label>
+              <input
+                type="time"
+                className="enterprise-input"
+                value={horarioInicio}
+                onChange={(e) => setHorarioInicio(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Hora Fin:</label>
+              <input
+                type="time"
+                className="enterprise-input"
+                value={horarioFin}
+                onChange={(e) => setHorarioFin(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Cupo Máximo de Alumnos:</label>
+            <input
+              type="number"
+              min="1"
+              className="enterprise-input"
+              value={horarioCupo}
+              onChange={(e) => setHorarioCupo(e.target.value)}
+              required
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

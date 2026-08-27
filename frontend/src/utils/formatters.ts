@@ -93,3 +93,8 @@ export const formatRucCedulaInput = (val: string): string => {
   }
   return formatted;
 };
+
+export const formatUsernameInput = (val: string, maxLength = 20): string => {
+  // Solo permite letras, números, punto y guion bajo
+  return val.replace(/[^a-zA-Z0-9._]/g, '').slice(0, maxLength);
+};

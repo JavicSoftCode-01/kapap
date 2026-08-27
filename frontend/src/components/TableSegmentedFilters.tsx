@@ -1,6 +1,6 @@
 import React from 'react';
 import { UserX, Users, XCircle, CheckCircle2, Layers } from 'lucide-react';
-import './TableSegmentedFilters.css';
+import './styles/TableSegmentedFilters.css';
 
 export type FilterStatus = 'all' | 'active' | 'inactive' | 'assigned' | 'unassigned';
 

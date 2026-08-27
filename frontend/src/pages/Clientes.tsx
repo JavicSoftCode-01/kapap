@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+
 import {
   Users,
   Plus,
@@ -9,11 +10,11 @@ import {
   Search,
   Edit2,
   Trash2,
-  X,
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
   Clock,
+
   LayoutGrid,
   ListOrdered,
   AlertCircle,
@@ -21,7 +22,9 @@ import {
 import { Button } from '../components/Button';
 import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
-import './Clientes.css';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
+import './styles/Clientes.css';
 
 interface Horario {
   id: number;
@@ -242,8 +245,6 @@ export const Clientes: React.FC = () => {
     }
   };
 
-  
-
   return (
     <div className="clientes-page">
       {/* 1. Header Bar & KPIs */}
@@ -296,19 +297,19 @@ export const Clientes: React.FC = () => {
       </div>
 
       {/* 2. Toolbar: Búsqueda, Filtros y Switcher */}
-      <div className="clientes-toolbar">
-        <div className="clientes-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
             placeholder="Buscar alumno por nombre, cédula o teléfono..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="clientes-search-input"
+            className="page-search-input"
           />
         </div>
 
-        <div className="clientes-filter-pills">
+        <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${statusFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setStatusFilter('ALL')}
@@ -329,7 +330,7 @@ export const Clientes: React.FC = () => {
           </button>
         </div>
 
-        <div className="clientes-filter-pills">
+        <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveView('CARDS')}
@@ -352,7 +353,7 @@ export const Clientes: React.FC = () => {
       {/* 3. Vista Principal: Tarjetas o Tabla */}
       {activeView === 'CARDS' ? (
         filteredClientes.length > 0 ? (
-          <div className="clientes-cards-grid">
+          <div className="grid-cards-md">
             {filteredClientes.map((c) => {
               const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
               const initials = c.nombre
@@ -364,7 +365,6 @@ export const Clientes: React.FC = () => {
 
               return (
                 <div key={c.id} className="cliente-card">
-                  {/* Header de la tarjeta */}
                   <div className="cliente-card-header">
                     <div className="cliente-avatar-group">
                       <div className="cliente-avatar">{initials}</div>
@@ -373,13 +373,13 @@ export const Clientes: React.FC = () => {
                           {c.nombre}
                         </h3>
                         <span className="cliente-id-code">
-                          <FileText size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                          <FileText size={12} className="cliente-cedula-icon" />
                           CI: {c.cedula} · Tel: {c.telefono}
                         </span>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <div className="cliente-actions-group">
                       <button
                         className="btn-card-action"
                         onClick={() => {
@@ -403,7 +403,6 @@ export const Clientes: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Bloque de Membresía */}
                   <div className="cliente-membership-block">
                     <div className="membership-status-row">
                       <span
@@ -416,7 +415,7 @@ export const Clientes: React.FC = () => {
                       </span>
 
                       {activeMembresia && (
-                        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--color-primary)' }}>
+                        <span className="cliente-plan-tag">
                           ${Number(activeMembresia.plan?.precio || 0).toFixed(2)}/mes
                         </span>
                       )}
@@ -430,7 +429,7 @@ export const Clientes: React.FC = () => {
 
                         {activeMembresia.horario && (
                           <span className="membership-schedule-text">
-                            <Clock size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                            <Clock size={12} className="cliente-schedule-icon" />
                             {activeMembresia.horario.dias} ({activeMembresia.horario.hora_inicio} - {activeMembresia.horario.hora_fin})
                           </span>
                         )}
@@ -440,18 +439,17 @@ export const Clientes: React.FC = () => {
                             Vigente desde: {new Date(activeMembresia.fecha_inicio).toLocaleDateString('es-EC')}
                           </span>
                           {activeMembresia.fecha_fin && (
-                            <strong style={{ color: 'var(--color-text-main)' }}>
+                            <strong className="cliente-membership-bold">
                               Hasta: {new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')}
                             </strong>
                           )}
                         </div>
                       </>
                     ) : (
-                      <span style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>
+                      <span className="cliente-no-membership-msg">
                         El alumno no tiene un plan activo. Asigna una membresía para habilitar su acceso a clases.
                       </span>
                     )}
-                    {/* Footer con botón de asignación */}
                     <div className="cliente-card-footer">
                       <button
                         className="btn-assign-membership"
@@ -470,64 +468,56 @@ export const Clientes: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="clientes-cards-grid animate-fade-in">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="cliente-card skeleton-loading" style={{ height: '220px' }}></div>
-            ))}
+          <div className="clientes-loading-box">
+            <span className="loader" />
           </div>
         ) : (
-          <div className="servicios-empty-state">
-            <div className="empty-icon-orb">
-              <Users size={32} />
-            </div>
-            <div className="empty-state-text">
-              <h3>No hay alumnos registrados</h3>
-              <p>
-                Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de
-                todos los alumnos de la academia.
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <EmptyState
+            icon={<Users size={32} />}
+            title="No hay alumnos registrados"
+            description="Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia."
+            action={
               <Button onClick={() => setShowClienteModal(true)}>
                 <Plus size={16} />
                 <span>Registrar Primer Alumno</span>
               </Button>
-              
-            </div>
-          </div>
+            }
+          />
         )
       ) : isLoading ? (
-        <div className="kardex-table-card skeleton-loading animate-fade-in" style={{ minHeight: '340px' }} />
+        <div className="kardex-table-card animate-fade-in clientes-loading-box">
+          <span className="loader" />
+        </div>
       ) : (
         <div className="kardex-table-card">
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          <div className="clientes-table-container">
+            <table className="clientes-table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Alumno</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Cédula</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Teléfono</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Estado Membresía</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Disciplina & Plan</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Vencimiento</th>
-                  <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                <tr className="clientes-table-header-row">
+                  <th className="clientes-table-th">Alumno</th>
+                  <th className="clientes-table-th">Cédula</th>
+                  <th className="clientes-table-th">Teléfono</th>
+                  <th className="clientes-table-th">Estado Membresía</th>
+                  <th className="clientes-table-th">Disciplina & Plan</th>
+                  <th className="clientes-table-th">Vencimiento</th>
+                  <th className="clientes-table-th--right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredClientes.map((c) => {
                   const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
                   return (
-                    <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                    <tr key={c.id} className="clientes-table-row">
+                      <td className="clientes-table-td--name">
                         {c.nombre}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', fontFamily: 'var(--font-mono)' }}>{c.cedula}</td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
-                        <a href={`tel:${c.telefono}`} style={{ color: 'var(--color-primary)', textDecoration: 'none' }}>
+                      <td className="clientes-table-td--mono">{c.cedula}</td>
+                      <td className="clientes-table-td">
+                        <a href={`tel:${c.telefono}`} className="clientes-phone-link">
                           {c.telefono}
                         </a>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
+                      <td className="clientes-table-td">
                         <span
                           className={`membership-pill ${
                             activeMembresia ? 'membership-pill--active' : 'membership-pill--inactive'
@@ -536,18 +526,18 @@ export const Clientes: React.FC = () => {
                           {activeMembresia ? 'ACTIVA' : 'INACTIVA'}
                         </span>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-secondary)' }}>
+                      <td className="clientes-table-td--secondary">
                         {activeMembresia?.plan?.servicio?.nombre
                           ? `${activeMembresia.plan.servicio.nombre} (${activeMembresia.plan.tipo_plan})`
                           : '---'}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
+                      <td className="clientes-table-td--dim">
                         {activeMembresia?.fecha_fin
                           ? new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')
                           : '---'}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                      <td className="clientes-table-td--right">
+                        <div className="clientes-actions-wrapper">
                           <button
                             className="btn-card-action"
                             onClick={() => {
@@ -588,155 +578,141 @@ export const Clientes: React.FC = () => {
       )}
 
       {/* 4. Modal: Crear / Editar Alumno */}
-      {showClienteModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>{editingCliente ? 'Editar Alumno' : 'Nuevo Alumno en Directorio'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowClienteModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveCliente}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombres y Apellidos Completos:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Mateo Alejandro Vera"
-                    value={nombre}
-                    onChange={(e) => setNombre(formatNombreInput(e.target.value))}
-                    required
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Cédula / Identificación:</label>
-                    <input
-                      type="text"
-                      className="enterprise-input"
-                      placeholder="ej. 0928345612"
-                      value={cedula}
-                      onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Teléfono / WhatsApp:</label>
-                    <input
-                      type="tel"
-                      className="enterprise-input"
-                      placeholder="ej. 0981122334"
-                      value={telefono}
-                      onChange={(e) => setTelefono(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowClienteModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>{editingCliente ? 'Actualizar Alumno' : 'Guardar Alumno'}</span>
-                  <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showClienteModal}
+        onClose={() => setShowClienteModal(false)}
+        title={editingCliente ? 'Editar Alumno' : 'Nuevo Alumno en Directorio'}
+        icon={<Users size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowClienteModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="clienteForm">
+              <span>{editingCliente ? 'Actualizar Alumno' : 'Guardar Alumno'}</span>
+              <ArrowRight size={16} />
+            </Button>
+          </>
+        }
+      >
+        <form id="clienteForm" onSubmit={handleSaveCliente} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Mateo Alejandro Vera"
+              value={nombre}
+              onChange={(e) => setNombre(formatNombreInput(e.target.value))}
+              required
+            />
           </div>
-        </div>
-      )}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Cédula / Identificación:</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                placeholder="ej. 0928345612"
+                value={cedula}
+                onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Teléfono / WhatsApp:</label>
+              <input
+                type="tel"
+                className="enterprise-input"
+                placeholder="ej. 0981122334"
+                value={telefono}
+                onChange={(e) => setTelefono(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
 
       {/* 5. Modal: Asignar / Renovar Membresía */}
-      {showMembresiaModal && targetCliente && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <div>
-                <h3 style={{ margin: 0 }}>Asignar / Renovar Membresía</h3>
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>
-                  Alumno: {targetCliente.nombre} (CI: {targetCliente.cedula})
-                </span>
-              </div>
-              <button className="pos-modal-close-btn" onClick={() => setShowMembresiaModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleAssignMembresia}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Disciplina & Plan de Membresía:</label>
-                  <select
-                    className="enterprise-input"
-                    value={selectedPlanId}
-                    onChange={(e) => setSelectedPlanId(e.target.value)}
-                    required
-                  >
-                    {servicios.map((s) => (
-                      <optgroup key={s.id} label={`🥋 ${s.nombre}`}>
-                        {s.planes?.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {s.nombre} — {p.tipo_plan} (${Number(p.precio).toFixed(2)})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Horario de Entrenamiento:</label>
-                    <select
-                      className="enterprise-input"
-                      value={selectedHorarioId}
-                      onChange={(e) => setSelectedHorarioId(e.target.value)}
-                    >
-                      <option value="">Sin horario fijo / Libre</option>
-                      {servicios.flatMap((s) =>
-                        s.horarios?.map((h) => (
-                          <option key={h.id} value={h.id}>
-                            {s.nombre}: {h.dias} ({h.hora_inicio}-{h.hora_fin})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Duración (Meses):</label>
-                    <select
-                      className="enterprise-input"
-                      value={duracionMeses}
-                      onChange={(e) => setDuracionMeses(e.target.value)}
-                    >
-                      <option value="1">1 Mes</option>
-                      <option value="2">2 Meses (Bimestral)</option>
-                      <option value="3">3 Meses (Trimestral)</option>
-                      <option value="6">6 Meses (Semestral)</option>
-                      <option value="12">12 Meses (Anual)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowMembresiaModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <CreditCard size={16} />
-                  <span>Confirmar Membresía</span>
-                </Button>
-              </div>
-            </form>
+      {targetCliente && (
+        <Modal
+          isOpen={showMembresiaModal}
+          onClose={() => setShowMembresiaModal(false)}
+          title="Asignar / Renovar Membresía"
+          icon={<CreditCard size={20} />}
+          footer={
+            <>
+              <Button variant="secondary" type="button" onClick={() => setShowMembresiaModal(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" form="membresiaForm">
+                <CreditCard size={16} />
+                <span>Confirmar Membresía</span>
+              </Button>
+            </>
+          }
+        >
+          <div className="mb-md">
+            <span className="fs-sm text-primary">
+              Alumno: {targetCliente.nombre} (CI: {targetCliente.cedula})
+            </span>
           </div>
-        </div>
+          <form id="membresiaForm" onSubmit={handleAssignMembresia} className="flex-col gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Disciplina & Plan de Membresía:</label>
+              <select
+                className="enterprise-input"
+                value={selectedPlanId}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                required
+              >
+                {servicios.map((s) => (
+                  <optgroup key={s.id} label={`🥋 ${s.nombre}`}>
+                    {s.planes?.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {s.nombre} — {p.tipo_plan} (${Number(p.precio).toFixed(2)})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+            <div className="grid-2-cols gap-xl">
+              <div className="flex-col gap-sm">
+                <label className="fs-xl fw-700">Horario de Entrenamiento:</label>
+                <select
+                  className="enterprise-input"
+                  value={selectedHorarioId}
+                  onChange={(e) => setSelectedHorarioId(e.target.value)}
+                >
+                  <option value="">Sin horario fijo / Libre</option>
+                  {servicios.flatMap((s) =>
+                    s.horarios?.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {s.nombre}: {h.dias} ({h.hora_inicio}-{h.hora_fin})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="flex-col gap-sm">
+                <label className="fs-xl fw-700">Duración (Meses):</label>
+                <select
+                  className="enterprise-input"
+                  value={duracionMeses}
+                  onChange={(e) => setDuracionMeses(e.target.value)}
+                >
+                  <option value="1">1 Mes</option>
+                  <option value="2">2 Meses (Bimestral)</option>
+                  <option value="3">3 Meses (Trimestral)</option>
+                  <option value="6">6 Meses (Semestral)</option>
+                  <option value="12">12 Meses (Anual)</option>
+                </select>
+              </div>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

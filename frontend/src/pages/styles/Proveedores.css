@@ -1,0 +1,255 @@
+.proveedores-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+/* Header & KPIs */
+.proveedores-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.proveedores-stats-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.proveedores-view-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--color-bg-main);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 0.25rem;
+}
+
+@media (max-width: 768px) {
+  
+}
+
+.proveedor-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+  transition: all var(--duration-smooth) var(--ease-out);
+  position: relative;
+  overflow: hidden;
+}
+
+.proveedor-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 107, 0, 0.35);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 15px -3px rgba(255, 107, 0, 0.2);
+}
+
+.proveedor-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.proveedor-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  overflow: hidden;
+}
+
+.proveedor-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-xl);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2) 0%, rgba(56, 189, 248, 0.05) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #38BDF8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.proveedor-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  overflow: hidden;
+}
+
+.proveedor-company-name {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--color-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.proveedor-products-badge {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.proveedor-contact-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  background: rgba(10, 16, 30, 0.5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 0.85rem 1rem;
+  font-size: 0.825rem;
+}
+
+.contact-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--color-text-muted);
+}
+
+.contact-detail-row a {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.contact-detail-row a:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.contact-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.proveedor-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.proveedor-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.proveedor-ruc-icon {
+  display: inline;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+.proveedores-loading-box {
+  min-height: 340px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.proveedores-empty-actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.proveedores-table-container {
+  overflow-x: auto;
+}
+
+.proveedores-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.proveedores-table-header-row {
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  color: var(--color-text-muted);
+}
+
+.proveedores-table-th {
+  padding: 0.75rem 0.5rem;
+}
+
+.proveedores-table-th--right {
+  padding: 0.75rem 0.5rem;
+  text-align: right;
+}
+
+.proveedores-table-row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.proveedores-table-td {
+  padding: 0.75rem 0.5rem;
+}
+
+.proveedores-table-td--company {
+  padding: 0.75rem 0.5rem;
+  font-weight: 800;
+  color: var(--color-text-main);
+}
+
+.proveedores-table-td--mono {
+  padding: 0.75rem 0.5rem;
+  font-family: var(--font-mono);
+}
+
+.proveedores-table-td--muted {
+  padding: 0.75rem 0.5rem;
+  color: var(--color-text-muted);
+}
+
+.proveedores-table-td--dim {
+  padding: 0.75rem 0.5rem;
+  color: var(--color-text-dim);
+}
+
+.proveedores-table-td--right {
+  padding: 0.75rem 0.5rem;
+  text-align: right;
+}
+
+.proveedores-phone-link {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.proveedores-phone-link:hover {
+  text-decoration: underline;
+}
+
+.proveedores-actions-wrapper {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+

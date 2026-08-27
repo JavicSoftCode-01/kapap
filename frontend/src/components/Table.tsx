@@ -1,5 +1,5 @@
 import React from 'react';
-import './Table.css';
+import './styles/Table.css';
 
 export interface Column<T> {
   key: keyof T | string;
@@ -35,11 +35,8 @@ export function Table<T>({ columns, data, onRowClick, isLoading, className = '' 
             {columns.map((col, index) => (
               <th
                 key={String(col.key) + index}
-                style={{
-                  width: col.width,
-                  textAlign: col.align || 'left',
-                }}
-                className={col.className || ''}
+                style={col.width ? { width: col.width } : undefined}
+                className={`${col.align ? `text-${col.align}` : ''} ${col.className || ''}`.trim()}
               >
                 {col.header}
               </th>
@@ -56,11 +53,8 @@ export function Table<T>({ columns, data, onRowClick, isLoading, className = '' 
               {columns.map((col, colIndex) => (
                 <td
                   key={String(col.key) + colIndex}
-                  style={{
-                    width: col.width,
-                    textAlign: col.align || 'left',
-                  }}
-                  className={col.className || ''}
+                  style={col.width ? { width: col.width } : undefined}
+                  className={`${col.align ? `text-${col.align}` : ''} ${col.className || ''}`.trim()}
                 >
                   {col.render ? col.render(row) : (row as any)[col.key]}
                 </td>

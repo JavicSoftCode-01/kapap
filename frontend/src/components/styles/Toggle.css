@@ -1,0 +1,56 @@
+.custom-toggle-container {
+  display: inline-flex;
+  align-items: center;
+}
+
+.custom-toggle-btn {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: var(--color-surface-hover);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 0;
+  outline: none;
+}
+
+.custom-toggle-btn:hover:not(:disabled) {
+  background-color: var(--color-border);
+}
+
+.custom-toggle-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-primary);
+}
+
+.custom-toggle-btn.is-active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.custom-toggle-btn.is-active:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+}
+
+.custom-toggle-btn:disabled,
+.custom-toggle-btn.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.custom-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.custom-toggle-btn.is-active .custom-toggle-thumb {
+  transform: translateX(20px);
+}

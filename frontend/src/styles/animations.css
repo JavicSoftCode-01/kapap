@@ -48,22 +48,22 @@
 
 /* Clases de utilidad */
 .main-page-route-transition {
-  animation: routePageEnter 800ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: routePageEnter var(--duration-smooth) var(--ease-out) forwards;
   width: 100%;
   min-height: 100%;
   will-change: transform, opacity;
 }
 
 .animate-fade-in {
-  animation: fadeIn 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 600ms var(--ease-out) forwards;
 }
 
 .animate-scale-in {
-  animation: scaleIn 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: scaleIn 600ms var(--ease-out) forwards;
 }
 
 .animate-slide-in {
-  animation: slideInRight 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideInRight 600ms var(--ease-out) forwards;
 }
 
 /* Modal Fluid Transitions (Emil Kowalski / Apple Motion) */

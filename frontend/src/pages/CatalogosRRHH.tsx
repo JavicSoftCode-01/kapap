@@ -1,18 +1,14 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-
 import {
   Award,
   CreditCard,
   Plus,
-  Search,
-  Trash2,
-  X,
   AlignLeft,
   DollarSign,
   Banknote,
   Users,
-  AlertTriangle
+  Search,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -24,7 +20,12 @@ import { ActionButtons } from '../components/ActionButtons';
 import type { CargoItem } from '../components/CargoSelector';
 import { formatNombreInput, formatDateTime } from '../utils/formatters';
 import { TableSegmentedFilters } from '../components/TableSegmentedFilters';
-import './CatalogosRRHH.css';
+import { Modal } from '../components/Modal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Toggle } from '../components/Toggle';
+import { EmptyState } from '../components/EmptyState';
+import { FieldHint } from '../components/FieldHint';
+import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
   id: number;
@@ -86,16 +87,6 @@ export const CatalogosRRHH: React.FC = () => {
   const [showDeleteModalidadModal, setShowDeleteModalidadModal] = useState(false);
   const [modalidadToDelete, setModalidadToDelete] = useState<ModalidadPago | null>(null);
 
-  const [closingModal, setClosingModal] = useState<string | null>(null);
-
-  const closeModal = (modalKey: string, onClose: () => void) => {
-    if (closingModal) return;
-    setClosingModal(modalKey);
-    setTimeout(() => {
-      onClose();
-      setClosingModal(null);
-    }, 250);
-  };
 
   const loadData = async (showLoading = false) => {
     if (showLoading) setIsLoading(true);
@@ -125,6 +116,41 @@ export const CatalogosRRHH: React.FC = () => {
     setModalidadPage(1);
   }, [activeTab]);
 
+  // Normalización inteligente para categorías de Modalidad de Pago (Hora/Por Hora, Diario, etc.)
+  const normalizeModalidadCategory = (nombre?: string | null): string => {
+    if (!nombre) return '';
+    const clean = nombre.trim();
+    const upper = clean.toUpperCase();
+
+    // Si empieza por 'POR HORA', 'POR HORAS' o solo 'HORA', 'HORAS' -> 'POR HORA'
+    if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) {
+      return 'POR HORA';
+    }
+    // Si empieza por 'DIARIO' o 'DIARIA' -> 'DIARIO'
+    if (/^DIARI[OA]S?(\b|_|\s|$)/i.test(upper)) {
+      return 'DIARIO';
+    }
+    // Si empieza por 'SEMANAL' o 'SEMANALES' -> 'SEMANAL'
+    if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper)) {
+      return 'SEMANAL';
+    }
+    // Si empieza por 'QUINCENAL' o 'QUINCENALES' -> 'QUINCENAL'
+    if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper)) {
+      return 'QUINCENAL';
+    }
+    // Si empieza por 'MENSUAL' o 'MENSUALES' -> 'MENSUAL'
+    if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper)) {
+      return 'MENSUAL';
+    }
+    // Si empieza por 'PAGO POR' o 'PAGO' -> unificar si es por hora
+    if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) {
+      return 'POR HORA';
+    }
+
+    // Por defecto, primera palabra en mayúsculas
+    return clean.split(/\s+/)[0].toUpperCase();
+  };
+
   // Dynamic stats calculation
   const dynamicStats = useMemo(() => {
     const stats: Record<string, number> = {};
@@ -139,20 +165,26 @@ export const CatalogosRRHH: React.FC = () => {
     } else {
       modalidades.forEach((m) => {
         if (!m.nombre) return;
-        const firstWord = m.nombre.trim().split(/\s+/)[0].toUpperCase();
-        if (firstWord) {
-          stats[firstWord] = (stats[firstWord] || 0) + 1;
+        const categoryKey = normalizeModalidadCategory(m.nombre);
+        if (categoryKey) {
+          stats[categoryKey] = (stats[categoryKey] || 0) + 1;
         }
       });
     }
 
     const sortedStats = Object.entries(stats).map(([label, count]) => {
-      const capitalized = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
-      return { label: capitalized, count };
+      // Para POR HORA mantener mayúsculas/formato limpio, para otros capitalizar
+      let displayLabel = label;
+      if (label === 'POR HORA') {
+        displayLabel = 'POR HORA';
+      } else {
+        displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+      }
+      return { label: displayLabel, count, rawKey: label };
     });
 
     if (activeTab === 'modalidades') {
-      const timeOrder = ['Hora', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+      const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
       sortedStats.sort((a, b) => {
         const indexA = timeOrder.indexOf(a.label);
         const indexB = timeOrder.indexOf(b.label);
@@ -220,8 +252,8 @@ export const CatalogosRRHH: React.FC = () => {
 
     if (selectedCard) {
       result = result.filter(m => {
-        const firstWord = m.nombre?.trim().split(/\s+/)[0].toUpperCase();
-        return firstWord === selectedCard.toUpperCase();
+        const categoryKey = normalizeModalidadCategory(m.nombre);
+        return categoryKey === selectedCard.toUpperCase() || categoryKey === normalizeModalidadCategory(selectedCard);
       });
     }
     const term = searchTerm.toLowerCase().trim();
@@ -276,10 +308,8 @@ export const CatalogosRRHH: React.FC = () => {
         });
         showToast('Disciplina/Cargo creado exitosamente', 'success');
       }
-      closeModal('cargoForm', () => {
-        setShowCargoModal(false);
-        resetCargoForm();
-      });
+      setShowCargoModal(false);
+      resetCargoForm();
       setCargoPage(1);
       loadData();
     } catch (error: any) {
@@ -309,10 +339,8 @@ export const CatalogosRRHH: React.FC = () => {
     try {
       await fetchApi(`/cargos/${cargoToDelete.id}`, { method: 'DELETE' });
       showToast('Disciplina/Cargo eliminado correctamente', 'success');
-      closeModal('deleteCargo', () => {
-        setShowDeleteCargoModal(false);
-        setCargoToDelete(null);
-      });
+      setShowDeleteCargoModal(false);
+      setCargoToDelete(null);
       loadData();
     } catch (error: any) {
       showToast(error.message || 'Error al eliminar el cargo/disciplina', 'error');
@@ -325,22 +353,8 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Disciplina / Cargo',
       width: '22%',
       render: (c) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'var(--color-primary-subtle)',
-              color: 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: '0.85rem',
-              flexShrink: 0,
-            }}
-          >
+        <div className="cargo-name-wrapper">
+          <div className="cargo-avatar-box">
             {c.nombre.trim().charAt(0).toUpperCase()}
           </div>
           <span className="cargo-title-text">{c.nombre.toUpperCase()}</span>
@@ -352,8 +366,8 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Descripción',
       width: '34%',
       render: (c) => (
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
-          {c.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
+        <span className="cargo-desc-text">
+          {c.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
         </span>
       ),
     },
@@ -362,20 +376,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Personal Asignado',
       width: '15%',
       render: (c) => (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            padding: '0.2rem 0.65rem',
-            borderRadius: 'var(--radius-full)',
-            fontSize: '0.9rem',
-            fontWeight: 700,
-            background: (c.empleados_count || 0) > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.1)',
-            color: (c.empleados_count || 0) > 0 ? '#38BDF8' : 'var(--color-text-dim)',
-            border: (c.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
-          }}
-        >
+        <span className={(c.empleados_count || 0) > 0 ? 'cargo-badge-info' : 'cargo-badge-neutral'}>
           <Users size={16} />
           <span>{c.empleados_count || 0} asignado(s)</span>
         </span>
@@ -389,29 +390,13 @@ export const CatalogosRRHH: React.FC = () => {
         const isLinked = (c.empleados_count || 0) > 0;
         const isBlocked = isLinked && c.estado !== false;
         return (
-          <div 
-            className="custom-toggle-container"
+          <Toggle
+            checked={c.estado !== false}
+            disabled={isBlocked}
+            onChange={() => handleToggleCargoEstado(c)}
+            onDisabledClick={() => showToast(`No se puede desactivar "${c.nombre}" porque tiene personal asignado.`, 'error')}
             title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
-          >
-            <button
-              type="button"
-              role="switch"
-              disabled={isBlocked}
-              aria-checked={c.estado !== false}
-              className={`custom-toggle-btn ${c.estado !== false ? 'is-active' : ''}`}
-              style={isBlocked ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isBlocked) {
-                  showToast(`No se puede desactivar "${c.nombre}" porque tiene personal asignado.`, 'error');
-                  return;
-                }
-                handleToggleCargoEstado(c);
-              }}
-            >
-              <span className="custom-toggle-thumb" />
-            </button>
-          </div>
+          />
         );
       },
     },
@@ -420,7 +405,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Fecha de Registro',
       width: '13%',
       render: (c) => (
-        <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
+        <span className="cargo-date-text">
           {formatDateTime(c.fecha_creacion)}
         </span>
       ),
@@ -430,19 +415,19 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Acciones',
       width: '8%',
       align: 'right',
-      render: (row) => (
+      render: (c) => (
         <ActionButtons
           onEdit={() => {
-            setEditingCargo(row);
-            setCargoNombre(row.nombre);
-            setCargoDescripcion(row.descripcion || '');
+            setEditingCargo(c);
+            setCargoNombre(c.nombre);
+            setCargoDescripcion(c.descripcion || '');
             setShowCargoModal(true);
           }}
           onDelete={() => {
-            setCargoToDelete(row);
+            setCargoToDelete(c);
             setShowDeleteCargoModal(true);
           }}
-          disableDelete={(row.empleados_count || 0) > 0}
+          disableDelete={(c.empleados_count || 0) > 0}
           editTitle="Editar disciplina o cargo"
           deleteTitle="Eliminar registro"
         />
@@ -462,7 +447,13 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleCreateOrEditModalidad = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanNombre = modNombre.trim();
+    let cleanNombre = modNombre.trim();
+
+    // Auto-estandarización inteligente: si el usuario solo ingresa 'HORA' o 'HORAS' al inicio, estandarizar a 'POR HORA'
+    if (/^HORAS?(\b|_|\s|$)/i.test(cleanNombre) && !/^POR\s+HORAS?/i.test(cleanNombre)) {
+      cleanNombre = cleanNombre.replace(/^HORAS?/i, 'POR HORA');
+    }
+
     if (cleanNombre.length < 3 || cleanNombre.length > 40) {
       return showToast('El nombre de la modalidad de pago debe tener entre 3 y 40 caracteres.', 'error');
     }
@@ -491,10 +482,8 @@ export const CatalogosRRHH: React.FC = () => {
         });
         showToast('Modalidad creada exitosamente', 'success');
       }
-      closeModal('modalidadForm', () => {
-        setShowModalidadModal(false);
-        resetModalidadForm();
-      });
+      setShowModalidadModal(false);
+      resetModalidadForm();
       setModalidadPage(1);
       loadData();
     } catch (error: any) {
@@ -529,10 +518,8 @@ export const CatalogosRRHH: React.FC = () => {
     try {
       await fetchApi(`/modalidades-pago/${modalidadToDelete.id}`, { method: 'DELETE' });
       showToast('Modalidad de pago eliminada correctamente', 'success');
-      closeModal('deleteModalidad', () => {
-        setShowDeleteModalidadModal(false);
-        setModalidadToDelete(null);
-      });
+      setShowDeleteModalidadModal(false);
+      setModalidadToDelete(null);
       loadData();
     } catch (error: any) {
       showToast(error.message || 'Error al eliminar la modalidad de pago', 'error');
@@ -545,22 +532,8 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Modalidad de Pago',
       width: '22%',
       render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'rgba(56, 189, 248, 0.15)',
-              color: '#38BDF8',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 800,
-              fontSize: '0.85rem',
-              flexShrink: 0,
-            }}
-          >
+        <div className="cargo-name-wrapper">
+          <div className="cargo-avatar-box cargo-avatar-box--pago">
             {row.nombre.trim().charAt(0).toUpperCase()}
           </div>
           <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
@@ -572,8 +545,8 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Descripción',
       width: '24%',
       render: (row) => (
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', lineHeight: '1.4' }}>
-          {row.descripcion || <span style={{ color: 'var(--color-text-dim)' }}>Sin descripción</span>}
+        <span className="cargo-desc-text">
+          {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
         </span>
       ),
     },
@@ -582,20 +555,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Tarifa Base',
       width: '10%',
       render: (row) => (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            padding: '0.2rem 0.65rem',
-            borderRadius: 'var(--radius-full)',
-            fontSize: '0.9rem',
-            fontWeight: 700,
-            background: 'rgba(16, 185, 129, 0.12)',
-            color: '#10B981',
-            border: '1px solid rgba(16, 185, 129, 0.25)',
-          }}
-        >
+        <span className="pago-tarifa-badge">
           <Banknote size={15} />
           <span>${Number(row.valor_defecto).toFixed(2)}</span>
         </span>
@@ -606,20 +566,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Personal Asignado',
       width: '15%',
       render: (row) => (
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            padding: '0.2rem 0.65rem',
-            borderRadius: 'var(--radius-full)',
-            fontSize: '0.9rem',
-            fontWeight: 700,
-            background: (row.empleados_count || 0) > 0 ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.1)',
-            color: (row.empleados_count || 0) > 0 ? '#38BDF8' : 'var(--color-text-dim)',
-            border: (row.empleados_count || 0) > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid var(--color-border)',
-          }}
-        >
+        <span className={(row.empleados_count || 0) > 0 ? 'cargo-badge-info' : 'cargo-badge-neutral'}>
           <Users size={16} />
           <span>{row.empleados_count || 0} asignado(s)</span>
         </span>
@@ -633,29 +580,13 @@ export const CatalogosRRHH: React.FC = () => {
         const isLinked = (row.empleados_count || 0) > 0;
         const isBlocked = isLinked && row.estado !== false;
         return (
-          <div 
-            className="custom-toggle-container"
+          <Toggle
+            checked={row.estado !== false}
+            disabled={isBlocked}
+            onChange={() => handleToggleModalidadEstado(row)}
+            onDisabledClick={() => showToast(`No se puede desactivar "${row.nombre}" porque tiene personal asignado.`, 'error')}
             title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
-          >
-            <button
-              type="button"
-              role="switch"
-              disabled={isBlocked}
-              aria-checked={row.estado !== false}
-              className={`custom-toggle-btn ${row.estado !== false ? 'is-active' : ''}`}
-              style={isBlocked ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isBlocked) {
-                  showToast(`No se puede desactivar "${row.nombre}" porque tiene personal asignado.`, 'error');
-                  return;
-                }
-                handleToggleModalidadEstado(row);
-              }}
-            >
-              <span className="custom-toggle-thumb" />
-            </button>
-          </div>
+          />
         );
       },
     },
@@ -664,7 +595,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Fecha de Registro',
       width: '13%',
       render: (row) => (
-        <span style={{ color: 'var(--color-text-dim)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
+        <span className="cargo-date-text">
           {formatDateTime(row.fecha_creacion)}
         </span>
       ),
@@ -699,7 +630,7 @@ export const CatalogosRRHH: React.FC = () => {
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
-        <div className="empleados-stats-row" style={{ flexWrap: 'wrap' }}>
+        <div className="empleados-stats-row">
           {dynamicStats.length > 0 ? (
             dynamicStats.map((stat, idx) => (
               <div 
@@ -761,41 +692,35 @@ export const CatalogosRRHH: React.FC = () => {
         )}
       </div>
 
-      {/* 2. Toolbar Estandarizada */}
-      <div className="empleados-toolbar">
-        <div className="empleados-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
-            className="empleados-search-input"
-            placeholder={
-              activeTab === 'disciplinas'
-                ? 'Buscar disciplina o cargo...'
-                : 'Buscar modalidad de pago...'
-            }
+            placeholder={activeTab === 'disciplinas' ? 'Buscar disciplina o cargo...' : 'Buscar modalidad de pago...'}
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               if (activeTab === 'disciplinas') setCargoPage(1);
               else setModalidadPage(1);
             }}
+            className="page-search-input"
           />
         </div>
 
-        <div className="empleados-filter-pills">
+        <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${activeTab === 'disciplinas' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => handleTabChange('disciplinas')}
           >
-            <Award size={17} />
+            <Award size={16} />
             <span>Disciplinas & Cargos</span>
           </button>
-          
           <button
             className={`filter-pill-btn ${activeTab === 'modalidades' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => handleTabChange('modalidades')}
           >
-            <CreditCard size={17} />
+            <Banknote size={16} />
             <span>Modalidades de Pago</span>
           </button>
         </div>
@@ -806,22 +731,10 @@ export const CatalogosRRHH: React.FC = () => {
         <div className="kardex-table-card animate-fade-in">
           <div className="flex-justify-between mb-sm">
             <div className="flex-align-center gap-md">
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: 'var(--radius-lg)',
-                  background: 'var(--color-primary-subtle)',
-                  color: 'var(--color-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
+              <div className="cargo-title-icon-box">
                 <Award size={18} />
               </div>
-              <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Disciplinas & Cargos</h3>
+              <h3 className="catalogos-card-title">Catálogo de Disciplinas & Cargos</h3>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
@@ -847,58 +760,27 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </>
           ) : (
-            <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
-              <div className="empty-icon-orb">
-                <Award size={32} />
-              </div>
-              <div className="empty-state-text">
-                <h3>
-                  {cargos.length === 0
-                    ? 'No hay disciplinas ni cargos registrados'
-                    : 'No se encontraron resultados'}
-                </h3>
-                <p>
-                  {cargos.length === 0
-                    ? 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Recepción, etc.).'
-                    : 'Intenta con otros términos de búsqueda.'}
-                </p>
-              </div>
-              {cargos.length === 0 && (
-                <div className="flex-justify-center flex-wrap gap-xl">
-                  <Button
-                    onClick={() => {
-                      resetCargoForm();
-                      setShowCargoModal(true);
-                    }}
-                  >
-                    <Plus size={16} />
-                    <span>Crear Primer Registro</span>
-                  </Button>
-                </div>
-              )}
-            </div>
+            <EmptyState
+              icon={<Award size={32} />}
+              title={cargos.length === 0 ? 'No hay disciplinas ni cargos registrados' : 'No se encontraron resultados'}
+              description={cargos.length === 0 ? 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Recepción, etc.).' : 'Intenta con otros términos de búsqueda.'}
+              action={cargos.length === 0 ? (
+                <Button onClick={() => { resetCargoForm(); setShowCargoModal(true); }}>
+                  <Plus size={16} />
+                  <span>Crear Primer Registro</span>
+                </Button>
+              ) : undefined}
+            />
           )}
         </div>
       ) : (
         <div className="kardex-table-card animate-fade-in">
           <div className="flex-justify-between mb-sm">
             <div className="flex-align-center gap-md">
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: 'var(--radius-lg)',
-                  background: 'rgba(56, 189, 248, 0.15)',
-                  color: '#38BDF8',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
+              <div className="cargo-title-icon-box cargo-title-icon-box--pago">
                 <CreditCard size={18} />
               </div>
-              <h3 className="m-0 fw-800" style={{ fontSize: '1.25rem' }}>Catálogo de Modalidades de Pago</h3>
+              <h3 className="catalogos-card-title">Catálogo de Modalidades de Pago</h3>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
@@ -924,296 +806,145 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </>
           ) : (
-            <div className="servicios-empty-state" style={{ padding: '3rem 1rem' }}>
-              <div className="empty-icon-orb">
-                <CreditCard size={32} />
-              </div>
-              <div className="empty-state-text">
-                <h3>
-                  {modalidades.length === 0
-                    ? 'No hay modalidades de pago registradas'
-                    : 'No se encontraron resultados'}
-                </h3>
-                <p>
-                  {modalidades.length === 0
-                    ? 'Agrega formas de pago (Mensual, Quincenal, Por Hora) con sus respectivos valores base.'
-                    : 'Intenta con otros términos de búsqueda.'}
-                </p>
-              </div>
-              {modalidades.length === 0 && (
-                <div className="flex-justify-center flex-wrap gap-xl">
-                  <Button
-                    onClick={() => {
-                      resetModalidadForm();
-                      setShowModalidadModal(true);
-                    }}
-                  >
-                    <Plus size={16} />
-                    <span>Crear Primera Modalidad</span>
-                  </Button>
-                </div>
-              )}
-            </div>
+            <EmptyState
+              icon={<CreditCard size={32} />}
+              title={modalidades.length === 0 ? 'No hay modalidades de pago registradas' : 'No se encontraron resultados'}
+              description={modalidades.length === 0 ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.' : 'Intenta con otros términos de búsqueda.'}
+              action={modalidades.length === 0 ? (
+                <Button onClick={() => { resetModalidadForm(); setShowModalidadModal(true); }}>
+                  <Plus size={16} />
+                  <span>Crear Primera Modalidad</span>
+                </Button>
+              ) : undefined}
+            />
           )}
         </div>
       )}
 
       {/* ================= MODALES DISCIPLINAS/CARGOS ================= */}
-      {showCargoModal && (
-        <div className={`pos-modal-overlay ${closingModal === 'cargoForm' ? 'is-closing' : ''}`}>
-          <div
-            className={`pos-modal-card w-full ${closingModal === 'cargoForm' ? 'is-closing' : ''}`}
-            style={{ maxWidth: '520px' }}
-          >
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <Award size={20} className="text-primary" />
-                <h3 className="m-0 fs-2xl fw-800">
-                  {editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
-                </h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                type="button"
-                onClick={() => closeModal('cargoForm', () => setShowCargoModal(false))}
-              >
-                <X size={18} />
-              </button>
+      <Modal
+        isOpen={showCargoModal}
+        onClose={() => setShowCargoModal(false)}
+        title={editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
+        icon={<Award size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowCargoModal(false)}>Cancelar</Button>
+            <Button type="submit" form="cargoForm">{editingCargo ? 'Guardar Cambios' : 'Guardar'}</Button>
+          </>
+        }
+      >
+        <form id="cargoForm" onSubmit={handleCreateOrEditCargo} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombre del Cargo / Disciplina:</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Award size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                value={cargoNombre}
+                onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
+                placeholder="Ej. Instructor de Boxeo, Recepcionista Planta Uno..."
+                required minLength={3} maxLength={40} autoFocus
+              />
             </div>
-
-            <form onSubmit={handleCreateOrEditCargo}>
-              <div className="pos-modal-body flex-col gap-xl">
-                <div className="flex-col gap-sm">
-                  <label className="fs-xl fw-700">Nombre del Cargo / Disciplina:</label>
-                  <div className="input-icon-wrapper">
-                    <div className="input-icon">
-                      <Award size={18} />
-                    </div>
-                    <input
-                      type="text"
-                      className="enterprise-input input-with-icon"
-                      value={cargoNombre}
-                      onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
-                      placeholder="Ej. KRAV MAGA, BOXEO, RECEPCIÓN"
-                      required
-                      minLength={3}
-                      maxLength={40}
-                      autoFocus
-                    />
-                  </div>
-                </div>
-
-                <Textarea
-                  label="Descripción"
-                  optional={true}
-                  icon={<AlignLeft size={18} />}
-                  value={cargoDescripcion}
-                  onChange={(e) => setCargoDescripcion(e.target.value)}
-                  placeholder="Breve descripción del rol o disciplina..."
-                  rows={3}
-                  maxLength={100}
-                  showCount={true}
-                />
-              </div>
-
-              <div className="pos-modal-footer mt-xl">
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={() => closeModal('cargoForm', () => setShowCargoModal(false))}
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  {editingCargo ? 'Guardar Cambios' : 'Guardar'}
-                </Button>
-              </div>
-            </form>
+            <FieldHint>
+              Debe empezar por el Cargo o Disciplina. Ej: <strong>Instructor de Boxeo</strong>, <strong>Instructor de Karate</strong>, <strong>Recepcionista Planta Uno</strong> o <strong>Recepcionista Planta Dos</strong>.
+            </FieldHint>
           </div>
-        </div>
-      )}
+          <Textarea
+            label="Descripción"
+            optional={true}
+            icon={<AlignLeft size={18} />}
+            value={cargoDescripcion}
+            onChange={(e) => setCargoDescripcion(e.target.value)}
+            placeholder="Breve descripción del rol o disciplina..."
+            rows={3} maxLength={100} showCount={true}
+          />
+        </form>
+      </Modal>
 
-      {showDeleteCargoModal && cargoToDelete && (
-        <div className={`pos-modal-overlay ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`}>
-          <div
-            className={`pos-modal-card w-full ${closingModal === 'deleteCargo' ? 'is-closing' : ''}`}
-            style={{ maxWidth: '420px' }}
-          >
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-2xl fw-800">Eliminar Disciplina / Cargo</h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                type="button"
-                onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="pos-modal-body flex-col text-center" style={{ gap: '0.75rem', padding: '0.75rem 0' }}>
-              <p className="m-0 fs-lg text-secondary" style={{ lineHeight: 1.5 }}>
-                ¿Está seguro de que desea eliminar la disciplina o cargo{' '}
-                <strong className="text-main">{cargoToDelete.nombre}</strong>?
-              </p>
-            </div>
-
-            <div className="pos-modal-footer mt-sm">
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => closeModal('deleteCargo', () => setShowDeleteCargoModal(false))}
-              >
-                Cancelar
-              </Button>
-              <Button variant="danger" type="button" onClick={handleDeleteCargo} icon={<Trash2 size={16} />}>
-                Eliminar Disciplina / Cargo
-              </Button>
-            </div>
-          </div>
-        </div>
+      {cargoToDelete && (
+        <ConfirmDialog
+          isOpen={showDeleteCargoModal}
+          onClose={() => setShowDeleteCargoModal(false)}
+          onConfirm={handleDeleteCargo}
+          title="Eliminar Disciplina / Cargo"
+          message={<>¿Está seguro de que desea eliminar la disciplina o cargo <strong className="text-main">{cargoToDelete.nombre}</strong>?</>}
+          confirmText="Eliminar Disciplina / Cargo"
+        />
       )}
 
       {/* ================= MODALES MODALIDADES PAGO ================= */}
-      {showModalidadModal && (
-        <div className={`pos-modal-overlay ${closingModal === 'modalidadForm' ? 'is-closing' : ''}`}>
-          <div
-            className={`pos-modal-card w-full ${closingModal === 'modalidadForm' ? 'is-closing' : ''}`}
-            style={{ maxWidth: '520px' }}
-          >
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <CreditCard size={20} className="text-primary" />
-                <h3 className="m-0 fs-2xl fw-800">
-                  {editingModalidad ? 'Editar Modalidad de Pago' : 'Nueva Modalidad de Pago'}
-                </h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                type="button"
-                onClick={() => closeModal('modalidadForm', () => setShowModalidadModal(false))}
-              >
-                <X size={18} />
-              </button>
+      <Modal
+        isOpen={showModalidadModal}
+        onClose={() => setShowModalidadModal(false)}
+        title={editingModalidad ? 'Editar Modalidad de Pago' : 'Nueva Modalidad de Pago'}
+        icon={<CreditCard size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowModalidadModal(false)}>Cancelar</Button>
+            <Button type="submit" form="modalidadForm">{editingModalidad ? 'Guardar Cambios' : 'Guardar'}</Button>
+          </>
+        }
+      >
+        <form id="modalidadForm" onSubmit={handleCreateOrEditModalidad} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombre de la Modalidad:</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><CreditCard size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                value={modNombre}
+                onChange={(e) => setModNombre(formatNombreInput(e.target.value))}
+                placeholder="Ej. Mensual, Quincenal, Semanal, Diario, Por Hora..."
+                required minLength={3} maxLength={40} autoFocus
+              />
             </div>
-
-            <form onSubmit={handleCreateOrEditModalidad}>
-              <div className="pos-modal-body flex-col gap-xl">
-                <div className="grid-2-cols gap-xl">
-                  <div className="flex-col gap-sm">
-                    <label className="fs-xl fw-700">Nombre de la Modalidad:</label>
-                    <div className="input-icon-wrapper">
-                      <div className="input-icon">
-                        <CreditCard size={18} />
-                      </div>
-                      <input
-                        type="text"
-                        className="enterprise-input input-with-icon"
-                        value={modNombre}
-                        onChange={(e) => setModNombre(formatNombreInput(e.target.value))}
-                        placeholder="Ej. MENSUAL, QUINCENAL..."
-                        required
-                        minLength={3}
-                        maxLength={40}
-                        autoFocus
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex-col gap-sm">
-                    <label className="fs-xl fw-700">Tarifa Base Estándar ($):</label>
-                    <div className="input-icon-wrapper">
-                      <div className="input-icon">
-                        <DollarSign size={18} />
-                      </div>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="1"
-                        max="700"
-                        className="enterprise-input input-with-icon"
-                        value={modValor}
-                        onChange={(e) => setModValor(e.target.value)}
-                        placeholder="1.00"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <Textarea
-                  label="Descripción"
-                  optional={true}
-                  icon={<AlignLeft size={18} />}
-                  value={modDescripcion}
-                  onChange={(e) => setModDescripcion(e.target.value)}
-                  placeholder="Breve descripción de la modalidad de pago..."
-                  rows={3}
-                  maxLength={100}
-                  showCount={true}
-                />
-              </div>
-
-              <div className="pos-modal-footer mt-xl">
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={() => closeModal('modalidadForm', () => setShowModalidadModal(false))}
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  {editingModalidad ? 'Guardar Cambios' : 'Guardar'}
-                </Button>
-              </div>
-            </form>
+            <FieldHint>
+              Debe empezar por el tipo de frecuencia temporal. Ej: <strong>Hora</strong> (o <em>Por Hora</em>), <strong>Diario</strong>, <strong>Semanal</strong>, <strong>Quincenal</strong> o <strong>Mensual</strong>. (Ej: <em>Quincenal Administrativo</em>, <em>Hora de Clase</em>, etc.).
+            </FieldHint>
           </div>
-        </div>
-      )}
 
-      {showDeleteModalidadModal && modalidadToDelete && (
-        <div className={`pos-modal-overlay ${closingModal === 'deleteModalidad' ? 'is-closing' : ''}`}>
-          <div
-            className={`pos-modal-card w-full ${closingModal === 'deleteModalidad' ? 'is-closing' : ''}`}
-            style={{ maxWidth: '420px' }}
-          >
-            <div className="pos-modal-header">
-              <div className="flex-align-center gap-lg">
-                <AlertTriangle size={20} className="text-error" />
-                <h3 className="m-0 fs-2xl fw-800">Eliminar Modalidad de Pago</h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                type="button"
-                onClick={() => closeModal('deleteModalidad', () => setShowDeleteModalidadModal(false))}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="pos-modal-body flex-col text-center" style={{ gap: '0.75rem', padding: '0.75rem 0' }}>
-              <p className="m-0 fs-lg text-secondary" style={{ lineHeight: 1.5 }}>
-                ¿Está seguro de que desea eliminar la modalidad de pago{' '}
-                <strong className="text-main">{modalidadToDelete.nombre}</strong>?
-              </p>
-            </div>
-
-            <div className="pos-modal-footer mt-sm">
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => closeModal('deleteModalidad', () => setShowDeleteModalidadModal(false))}
-              >
-                Cancelar
-              </Button>
-              <Button variant="danger" type="button" onClick={handleDeleteModalidad} icon={<Trash2 size={16} />}>
-                Eliminar Modalidad
-              </Button>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Tarifa Base Estándar ($):</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><DollarSign size={18} /></div>
+              <input
+                type="number"
+                step="0.01"
+                min="1"
+                max="700"
+                className="enterprise-input input-with-icon"
+                value={modValor}
+                onChange={(e) => setModValor(e.target.value)}
+                placeholder="1.00"
+                required
+              />
             </div>
           </div>
-        </div>
+          <Textarea
+            label="Descripción"
+            optional={true}
+            icon={<AlignLeft size={18} />}
+            value={modDescripcion}
+            onChange={(e) => setModDescripcion(e.target.value)}
+            placeholder="Breve descripción de la modalidad de pago..."
+            rows={3} maxLength={100} showCount={true}
+          />
+        </form>
+      </Modal>
+
+      {modalidadToDelete && (
+        <ConfirmDialog
+          isOpen={showDeleteModalidadModal}
+          onClose={() => setShowDeleteModalidadModal(false)}
+          onConfirm={handleDeleteModalidad}
+          title="Eliminar Modalidad de Pago"
+          message={<>¿Está seguro de que desea eliminar la modalidad de pago <strong className="text-main">{modalidadToDelete.nombre}</strong>?</>}
+          confirmText="Eliminar Modalidad"
+        />
       )}
     </div>
   );

@@ -1,0 +1,279 @@
+/* ==========================================================================
+   TIPO PAGO SELECTOR COMPONENT STYLES
+   ========================================================================== */
+
+.tipo-pago-selector-container {
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+.tipo-pago-selector-container.is-open {
+  z-index: 60;
+}
+
+.tipo-pago-selector-trigger {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--color-bg-main);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.5rem 0.85rem;
+  color: var(--color-text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.tipo-pago-selector-trigger:hover:not(:disabled) {
+  border-color: var(--color-border-hover);
+}
+
+.tipo-pago-selector-trigger--open {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+}
+
+.tipo-pago-selector-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.tipo-pago-selector-icon-box {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.tipo-pago-selector-trigger-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.tipo-pago-selector-trigger-name {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tipo-pago-selector-trigger-name--selected {
+  font-weight: 700;
+  color: var(--color-text-main);
+  text-transform: uppercase;
+}
+
+.tipo-pago-selector-trigger-sub {
+  font-size: 0.78rem;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tipo-pago-selector-chevron {
+  color: var(--color-text-dim);
+  flex-shrink: 0;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.tipo-pago-selector-chevron--rotated {
+  transform: rotate(180deg);
+  color: var(--color-primary);
+}
+
+/* Dropdown Menu */
+.tipo-pago-selector-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  width: 100%;
+  min-width: 100%;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+  z-index: 130;
+}
+
+.tipo-pago-selector-search-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-main);
+}
+
+.tipo-pago-selector-search-icon {
+  color: var(--color-text-dim);
+  flex-shrink: 0;
+}
+
+.tipo-pago-selector-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--color-text-main);
+  font-size: 0.85rem;
+}
+
+.tipo-pago-selector-search-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+.tipo-pago-selector-search-clear {
+  background: transparent;
+  border: none;
+  color: var(--color-text-dim);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.tipo-pago-selector-search-clear:hover {
+  color: var(--color-text-main);
+}
+
+.tipo-pago-selector-options-list {
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 0.35rem;
+}
+
+.tipo-pago-selector-options-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.tipo-pago-selector-options-list::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 2px;
+}
+
+.tipo-pago-selector-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.tipo-pago-selector-option:hover {
+  background: var(--color-bg-surface-hover);
+}
+
+.tipo-pago-selector-option--selected {
+  background: var(--color-primary-subtle);
+}
+
+.tipo-pago-selector-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, rgba(255, 107, 0, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%);
+  color: var(--color-primary);
+  border: 1px solid rgba(255, 107, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.tipo-pago-selector-avatar--selected {
+  background: linear-gradient(135deg, var(--color-primary) 0%, #EA580C 100%);
+  color: #FFFFFF;
+  border: none;
+}
+
+.tipo-pago-selector-option-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.tipo-pago-selector-option-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text-main);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tipo-pago-selector-option-meta {
+  font-size: 0.76rem;
+  color: var(--color-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tipo-pago-selector-right-box {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.tipo-pago-selector-price-tag {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  letter-spacing: 0.01em;
+  font-family: var(--font-mono, monospace);
+}
+
+.tipo-pago-selector-price-tag--selected {
+  color: var(--color-primary);
+  background: rgba(255, 107, 0, 0.12);
+  border-color: rgba(255, 107, 0, 0.3);
+}
+
+.tipo-pago-selector-check-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.tipo-pago-selector-empty {
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--color-text-dim);
+  font-size: 0.85rem;
+}

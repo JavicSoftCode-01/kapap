@@ -5,6 +5,7 @@ import {
   Truck,
   Plus,
   Building2,
+
   User,
   Phone,
   Mail,
@@ -13,16 +14,17 @@ import {
   Search,
   Edit2,
   Trash2,
-  X,
   ArrowRight,
   Package,
   LayoutGrid,
   ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
 import { formatRucCedulaInput } from '../utils/formatters';
 import { validateCedulaEcuador } from '../utils/validators';
-import './Proveedores.css';
+import './styles/Proveedores.css';
 
 interface Proveedor {
   id: number;
@@ -224,15 +226,15 @@ export const Proveedores: React.FC = () => {
       </div>
 
       {/* 2. Toolbar: Búsqueda y Switcher de Vista */}
-      <div className="proveedores-toolbar">
-        <div className="proveedores-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
             placeholder="Buscar por empresa, contacto, RUC, teléfono, correo o ciudad..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="proveedores-search-input"
+            className="page-search-input"
           />
         </div>
 
@@ -259,7 +261,7 @@ export const Proveedores: React.FC = () => {
       {/* 3. Vista Principal: Tarjetas o Tabla */}
       {activeView === 'CARDS' ? (
         filteredProveedores.length > 0 ? (
-          <div className="proveedores-cards-grid">
+          <div className="grid-cards-md">
             {filteredProveedores.map((p) => {
               const initials = p.nombre_empresa
                 .split(' ')
@@ -284,7 +286,7 @@ export const Proveedores: React.FC = () => {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <div className="proveedor-actions-group">
                       <button
                         className="btn-card-action"
                         onClick={() => {
@@ -341,7 +343,7 @@ export const Proveedores: React.FC = () => {
                   {/* Footer con RUC */}
                   <div className="proveedor-card-footer">
                     <span className="proveedor-ruc-tag">
-                      <FileText size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                      <FileText size={12} className="proveedor-ruc-icon" />
                       RUC: {p.ruc_cedula || 'No registrado'}
                     </span>
                   </div>
@@ -350,72 +352,64 @@ export const Proveedores: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="proveedores-cards-grid animate-fade-in">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="proveedor-card skeleton-loading" style={{ height: '220px' }}></div>
-            ))}
+          <div className="proveedores-loading-box">
+            <span className="loader" />
           </div>
         ) : (
-          <div className="servicios-empty-state">
-            <div className="empty-icon-orb">
-              <Truck size={32} />
-            </div>
-            <div className="empty-state-text">
-              <h3>No hay proveedores registrados</h3>
-              <p>
-                Lleva el control de tus distribuidores de material marcial, fabricantes de tatamis, uniformes y
-                equipamiento deportivo.
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <EmptyState
+            icon={<Truck size={32} />}
+            title="No hay proveedores registrados"
+            description="Lleva el control de tus distribuidores de material marcial, fabricantes de tatamis, uniformes y equipamiento deportivo."
+            action={
               <Button onClick={() => setShowModal(true)}>
                 <Plus size={16} />
                 <span>Registrar Primer Proveedor</span>
               </Button>
-              
-            </div>
-          </div>
+            }
+          />
         )
       ) : isLoading ? (
-        <div className="kardex-table-card skeleton-loading animate-fade-in" style={{ minHeight: '340px' }} />
+        <div className="kardex-table-card animate-fade-in proveedores-loading-box">
+          <span className="loader" />
+        </div>
       ) : (
         <div className="kardex-table-card">
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          <div className="proveedores-table-container">
+            <table className="proveedores-table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Empresa</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Contacto</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>RUC / Cédula</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Teléfono</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Correo</th>
-                  <th style={{ padding: '0.75rem 0.5rem' }}>Ubicación</th>
-                  <th style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>Acciones</th>
+                <tr className="proveedores-table-header-row">
+                  <th className="proveedores-table-th">Empresa</th>
+                  <th className="proveedores-table-th">Contacto</th>
+                  <th className="proveedores-table-th">RUC / Cédula</th>
+                  <th className="proveedores-table-th">Teléfono</th>
+                  <th className="proveedores-table-th">Correo</th>
+                  <th className="proveedores-table-th">Ubicación</th>
+                  <th className="proveedores-table-th--right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredProveedores.map((p) => (
-                  <tr key={p.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                    <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, color: 'var(--color-text-main)' }}>
+                  <tr key={p.id} className="proveedores-table-row">
+                    <td className="proveedores-table-td--company">
                       {p.nombre_empresa}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem' }}>{p.nombre_proveedor}</td>
-                    <td style={{ padding: '0.75rem 0.5rem', fontFamily: 'var(--font-mono)' }}>
+                    <td className="proveedores-table-td">{p.nombre_proveedor}</td>
+                    <td className="proveedores-table-td--mono">
                       {p.ruc_cedula || '---'}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem' }}>
-                      <a href={`tel:${p.telefono_empresa}`} style={{ color: 'var(--color-primary)', textDecoration: 'none' }}>
+                    <td className="proveedores-table-td">
+                      <a href={`tel:${p.telefono_empresa}`} className="proveedores-phone-link">
                         {p.telefono_empresa}
                       </a>
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-muted)' }}>
+                    <td className="proveedores-table-td--muted">
                       {p.correo_empresa || '---'}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)' }}>
+                    <td className="proveedores-table-td--dim">
                       {p.ubicacion_empresa || '---'}
                     </td>
-                    <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                    <td className="proveedores-table-td--right">
+                      <div className="proveedores-actions-wrapper">
                         <button
                           className="btn-card-action"
                           onClick={() => {
@@ -448,104 +442,93 @@ export const Proveedores: React.FC = () => {
       )}
 
       {/* 4. Modal: Crear / Editar Proveedor */}
-      {showModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>{editingProveedor ? 'Editar Proveedor' : 'Nuevo Proveedor Aliado'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveProveedor}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Razón Social / Nombre de la Empresa:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Distribuidora Marcial S.A."
-                    value={nombreEmpresa}
-                    onChange={(e) => setNombreEmpresa(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Persona de Contacto / Asesor:</label>
-                    <input
-                      type="text"
-                      className="enterprise-input"
-                      placeholder="ej. Carlos Mendoza"
-                      value={nombreProveedor}
-                      onChange={(e) => setNombreProveedor(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>RUC / Cédula Fiscal:</label>
-                    <input
-                      type="text"
-                      className="enterprise-input"
-                      placeholder="ej. 1792345678001"
-                      value={rucCedula}
-                      onChange={(e) => setRucCedula(formatRucCedulaInput(e.target.value))}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Teléfono / Celular:</label>
-                    <input
-                      type="tel"
-                      className="enterprise-input"
-                      placeholder="ej. 0987654321"
-                      value={telefono}
-                      onChange={(e) => setTelefono(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Correo Electrónico:</label>
-                    <input
-                      type="email"
-                      className="enterprise-input"
-                      placeholder="ej. ventas@empresa.com"
-                      value={correo}
-                      onChange={(e) => setCorreo(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Dirección / Ubicación:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Av. Principal #123 y Secundaria, Guayaquil"
-                    value={ubicacion}
-                    onChange={(e) => setUbicacion(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>{editingProveedor ? 'Actualizar Proveedor' : 'Guardar Proveedor'}</span>
-                  <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={editingProveedor ? 'Editar Proveedor' : 'Nuevo Proveedor Aliado'}
+        icon={<Truck size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="proveedorForm">
+              <span>{editingProveedor ? 'Actualizar Proveedor' : 'Guardar Proveedor'}</span>
+              <ArrowRight size={16} />
+            </Button>
+          </>
+        }
+      >
+        <form id="proveedorForm" onSubmit={handleSaveProveedor} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Razón Social / Nombre de la Empresa:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Distribuidora Marcial S.A."
+              value={nombreEmpresa}
+              onChange={(e) => setNombreEmpresa(e.target.value)}
+              required
+            />
           </div>
-        </div>
-      )}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Persona de Contacto / Asesor:</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                placeholder="ej. Carlos Mendoza"
+                value={nombreProveedor}
+                onChange={(e) => setNombreProveedor(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">RUC / Cédula Fiscal:</label>
+              <input
+                type="text"
+                className="enterprise-input"
+                placeholder="ej. 1792345678001"
+                value={rucCedula}
+                onChange={(e) => setRucCedula(formatRucCedulaInput(e.target.value))}
+              />
+            </div>
+          </div>
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Teléfono / Celular:</label>
+              <input
+                type="tel"
+                className="enterprise-input"
+                placeholder="ej. 0987654321"
+                value={telefono}
+                onChange={(e) => setTelefono(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Correo Electrónico:</label>
+              <input
+                type="email"
+                className="enterprise-input"
+                placeholder="ej. ventas@empresa.com"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Dirección / Ubicación:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Av. Principal #123 y Secundaria, Guayaquil"
+              value={ubicacion}
+              onChange={(e) => setUbicacion(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

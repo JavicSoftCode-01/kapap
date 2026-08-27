@@ -1,10 +1,10 @@
-import React, { useRef, useLayoutEffect, useState } from 'react';
+import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LogIn, UserPlus } from 'lucide-react';
 import { LoginForm } from './LoginForm';
 import { RegisterForm } from './RegisterForm';
 import { SEC_ROUTES } from '../../utils/routeSecurity';
-import './AuthCard.css';
+import './styles/AuthCard.css';
 
 export const AuthCard: React.FC = () => {
   const location = useLocation();
@@ -16,21 +16,6 @@ export const AuthCard: React.FC = () => {
     location.pathname.includes('register') ||
     location.pathname.includes('crear-cuenta');
   const activeTab = isRegister ? 'register' : 'login';
-
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | undefined>(undefined);
-
-  useLayoutEffect(() => {
-    if (contentRef.current) {
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          setHeight(entry.contentRect.height);
-        }
-      });
-      observer.observe(contentRef.current);
-      return () => observer.disconnect();
-    }
-  }, [activeTab]);
 
   const handleSwitchTab = (tab: 'login' | 'register') => {
     if (tab === 'register') {
@@ -78,12 +63,9 @@ export const AuthCard: React.FC = () => {
         </button>
       </div>
 
-      {/* Animated Height Container & Tab Crossfade */}
-      <div
-        className="auth-tab-content-wrapper"
-        style={{ height: height ? `${height}px` : 'auto' }}
-      >
-        <div ref={contentRef} className="auth-tab-content-inner" key={activeTab}>
+      {/* Tab Content Container */}
+      <div className="auth-tab-content-wrapper">
+        <div className="auth-tab-content-inner" key={activeTab}>
           {activeTab === 'login' ? (
             <LoginForm onSwitchToRegister={() => handleSwitchTab('register')} />
           ) : (

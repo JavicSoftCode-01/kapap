@@ -3,6 +3,7 @@ import { User, Lock, Eye, EyeOff, CheckCircle2, XCircle, ArrowRight, AlertCircle
 import { useToast } from '../../components/ToastContext';
 import { fetchApi } from '../../services/api';
 import { validatePassword, validateUsername } from '../../utils/validators';
+import { formatUsernameInput } from '../../utils/formatters';
 import { Button } from '../../components/Button';
 
 interface RegisterFormProps {
@@ -40,11 +41,9 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onSwitchToLogin }) =
   const isConfirmInvalid = confirmPassword.length > 0 && passwordsMismatch;
   const showConfirmError = touched.confirm && !focused.confirm && isConfirmInvalid;
 
-  // Sanitiza el input de usuario en tiempo real (rechaza caracteres inválidos)
+  // Sanitiza el input de usuario en tiempo real
   const handleUsernameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Solo permite letras, números, punto y guion bajo
-    const sanitized = e.target.value.replace(/[^a-zA-Z0-9._]/g, '');
-    setUsername(sanitized);
+    setUsername(formatUsernameInput(e.target.value, 20));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

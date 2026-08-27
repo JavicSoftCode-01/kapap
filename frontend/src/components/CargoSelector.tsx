@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Award, ChevronDown, Search, X, CheckCircle2 } from 'lucide-react';
+import { useClickOutside } from '../hooks';
+import './styles/CargoSelector.css';
 
 export interface CargoItem {
   id: number;
@@ -28,19 +30,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
+  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
 
   const selectedCargoObj = useMemo(() => {
     return cargos.find((c) => c.nombre.trim().toLowerCase() === selectedCargo.trim().toLowerCase());
@@ -64,49 +54,29 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
 
   return (
     <div
-      className="custom-client-dropdown-container"
+      className={`cargo-selector-container ${isOpen ? 'is-open' : ''}`}
       ref={dropdownRef}
-      style={{ width: '100%', position: 'relative', zIndex: isOpen ? 60 : 1 }}
     >
       <button
         type="button"
-        className={`custom-client-trigger ${isOpen ? 'custom-client-trigger--open' : ''}`}
+        className={`cargo-selector-trigger ${isOpen ? 'cargo-selector-trigger--open' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
         title="Seleccionar disciplina o cargo"
-        style={{
-          background: 'var(--color-bg-main)',
-          minHeight: '44px',
-        }}
       >
-        <div className="custom-client-trigger-left">
-          <div
-            style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'var(--color-primary-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--color-primary)',
-              flexShrink: 0,
-            }}
-          >
+        <div className="cargo-selector-trigger-left">
+          <div className="cargo-selector-icon-box">
             <Award size={16} />
           </div>
-          <div className="custom-client-trigger-details">
+          <div className="cargo-selector-trigger-details">
             <span
-              className="custom-client-trigger-name"
-              style={{
-                color: selectedCargo ? 'var(--color-text-main)' : 'var(--color-text-dim)',
-                fontWeight: selectedCargo ? 700 : 500,
-                textTransform: selectedCargo ? 'uppercase' : 'none',
-              }}
+              className={`cargo-selector-trigger-name ${
+                selectedCargo ? 'cargo-selector-trigger-name--selected' : ''
+              }`}
             >
               {selectedCargo || placeholder}
             </span>
             {selectedCargoObj?.descripcion && (
-              <span className="custom-client-trigger-sub">
+              <span className="cargo-selector-trigger-sub">
                 {selectedCargoObj.descripcion}
               </span>
             )}
@@ -114,26 +84,26 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
         </div>
         <ChevronDown
           size={16}
-          className={`custom-client-chevron ${isOpen ? 'custom-client-chevron--rotated' : ''}`}
+          className={`cargo-selector-chevron ${isOpen ? 'cargo-selector-chevron--rotated' : ''}`}
         />
       </button>
 
       {isOpen && (
-        <div className="custom-client-menu animate-scale-in" style={{ zIndex: 120 }}>
-          <div className="custom-client-search-wrapper">
-            <Search size={14} className="custom-client-search-icon" />
+        <div className="cargo-selector-menu animate-scale-in">
+          <div className="cargo-selector-search-wrapper">
+            <Search size={14} className="cargo-selector-search-icon" />
             <input
               type="text"
               placeholder="Buscar disciplina o cargo..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="custom-client-search-input"
+              className="cargo-selector-search-input"
               autoFocus
             />
             {searchTerm && (
               <button
                 type="button"
-                className="custom-client-search-clear"
+                className="cargo-selector-search-clear"
                 onClick={() => setSearchTerm('')}
               >
                 <X size={12} />
@@ -141,7 +111,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
             )}
           </div>
 
-          <div className="custom-client-options-list" style={{ maxHeight: '180px', overflowY: 'auto' }}>
+          <div className="cargo-selector-options-list">
             {filteredCargos.map((cargo) => {
               const isSelected = selectedCargo.trim().toLowerCase() === cargo.nombre.trim().toLowerCase();
               const initial = cargo.nombre.trim().charAt(0).toUpperCase();
@@ -149,7 +119,7 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
               return (
                 <div
                   key={cargo.id}
-                  className={`custom-client-option ${isSelected ? 'custom-client-option--selected' : ''}`}
+                  className={`cargo-selector-option ${isSelected ? 'cargo-selector-option--selected' : ''}`}
                   onClick={() => {
                     onSelectCargo(cargo.nombre);
                     setIsOpen(false);
@@ -157,36 +127,31 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
                   }}
                 >
                   <div
-                    className="custom-client-avatar"
-                    style={{
-                      background: isSelected
-                        ? 'linear-gradient(135deg, var(--color-primary) 0%, #EA580C 100%)'
-                        : 'linear-gradient(135deg, rgba(255, 107, 0, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%)',
-                      color: isSelected ? '#FFFFFF' : 'var(--color-primary)',
-                      border: isSelected ? 'none' : '1px solid rgba(255, 107, 0, 0.3)',
-                    }}
+                    className={`cargo-selector-avatar ${
+                      isSelected ? 'cargo-selector-avatar--selected' : ''
+                    }`}
                   >
                     {initial}
                   </div>
-                  <div className="custom-client-option-info">
-                    <span className="custom-client-option-name" style={{ color: 'var(--color-text-main)', textTransform: 'uppercase' }}>
+                  <div className="cargo-selector-option-info">
+                    <span className="cargo-selector-option-name">
                       {cargo.nombre}
                     </span>
                     {cargo.descripcion && (
-                      <span className="custom-client-option-meta">
+                      <span className="cargo-selector-option-meta">
                         {cargo.descripcion}
                       </span>
                     )}
                   </div>
                   {isSelected && (
-                    <CheckCircle2 size={18} className="custom-client-check-icon" />
+                    <CheckCircle2 size={18} className="cargo-selector-check-icon" />
                   )}
                 </div>
               );
             })}
 
             {filteredCargos.length === 0 && (
-              <div className="custom-client-empty">
+              <div className="cargo-selector-empty">
                 <span>No se encontró ninguna disciplina o cargo con "{searchTerm}"</span>
               </div>
             )}

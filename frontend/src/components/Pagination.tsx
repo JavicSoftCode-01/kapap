@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import './Pagination.css';
+import './styles/Pagination.css';
 
 export interface PaginationProps {
   currentPage: number;

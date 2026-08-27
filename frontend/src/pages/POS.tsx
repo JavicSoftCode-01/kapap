@@ -24,7 +24,7 @@ import {
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
-import './POS.css';
+import './styles/POS.css';
 
 interface Producto {
   id: number;
@@ -756,7 +756,7 @@ export const POS: React.FC = () => {
             <div className="transfer-comprobante-box">
               <div className="transfer-box-header">
                 <span className="transfer-box-title">
-                  <Building2 size={16} style={{ color: 'var(--color-primary)' }} />
+                  <Building2 size={16} className="transfer-icon" />
                   Comprobante de Transferencia
                 </span>
                 <span className="transfer-box-badge">* Obligatorio</span>
@@ -768,7 +768,7 @@ export const POS: React.FC = () => {
                 ref={fileInputRef}
                 accept="image/png, image/jpeg, image/jpg, image/webp"
                 onChange={handleComprobanteChange}
-                style={{ display: 'none' }}
+                className="transfer-hidden-input"
               />
 
               {!comprobanteFile ? (
@@ -852,24 +852,23 @@ export const POS: React.FC = () => {
             </div>
             <form onSubmit={handleAbrirCaja}>
               <div className="pos-modal-body">
-                <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', margin: 0 }}>
+                <p className="pos-modal-hint-text">
                   Ingresa el monto de fondo inicial en efectivo con el que arrancará el turno en caja:
                 </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Monto Inicial ($ USD):</label>
+                <div className="pos-modal-input-group">
+                  <label className="pos-modal-input-label">Monto Inicial ($ USD):</label>
                   <input
                     type="number"
                     step="0.01"
                     min="0"
-                    className="enterprise-input"
+                    className="enterprise-input enterprise-input--lg"
                     value={montoAperturaInput}
                     onChange={(e) => setMontoAperturaInput(e.target.value)}
                     required
-                    style={{ fontSize: '1.2rem', fontWeight: 800 }}
                   />
                 </div>
               </div>
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
+              <div className="pos-modal-footer pos-modal-footer--gap">
                 <Button variant="secondary" type="button" onClick={() => setShowAbrirCajaModal(false)}>
                   Cancelar
                 </Button>
@@ -897,22 +896,15 @@ export const POS: React.FC = () => {
               </button>
             </div>
             <div className="pos-modal-body">
-              <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', margin: 0 }}>
+              <p className="pos-modal-hint-text">
                 ¿Estás seguro de que deseas cerrar el turno de la <strong>Caja #{cajaActiva.id}</strong>?
               </p>
-              <div
-                style={{
-                  background: 'var(--color-bg-main)',
-                  padding: '1rem',
-                  borderRadius: 'var(--radius-lg)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div className="caja-close-details">
+                <div className="flex-justify-between mb-xs">
                   <span>Fondo Inicial:</span>
                   <strong>${Number(cajaActiva.monto_inicial).toFixed(2)}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div className="flex-justify-between">
                   <span>Cajero Responsable:</span>
                   <strong>@{cajaActiva.usuario?.username || 'Usuario'}</strong>
                 </div>
@@ -936,7 +928,7 @@ export const POS: React.FC = () => {
         <div className="pos-modal-overlay">
           <div className="pos-modal-card">
             <div className="pos-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div className="pos-modal-title-row">
                 <CheckCircle2 size={22} className="text-success" />
                 <h3>Comprobante de Venta</h3>
               </div>
@@ -952,7 +944,7 @@ export const POS: React.FC = () => {
               <div className="ticket-brand">
                 <h4>KAPAP POS & ACADEMY</h4>
                 <span>Sistema de Gestión de Artes Marciales</span>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', marginTop: '0.25rem' }}>
+                <div className="ticket-brand-date">
                   Venta #{lastVentaTicket.venta?.id || '---'} · {lastVentaTicket.fecha}
                 </div>
               </div>
@@ -960,7 +952,7 @@ export const POS: React.FC = () => {
               <div className="ticket-lines">
                 <div className="ticket-line">
                   <span>Cliente:</span>
-                  <strong style={{ textAlign: 'right', maxWidth: '65%', wordBreak: 'break-word' }}>
+                  <strong className="ticket-client-name">
                     {lastVentaTicket.cliente}
                   </strong>
                 </div>
@@ -982,7 +974,7 @@ export const POS: React.FC = () => {
                 </div>
               </div>
 
-              <div style={{ borderTop: '1px dashed var(--color-border)', margin: '0.25rem 0' }}></div>
+              <div className="ticket-divider-dashed" />
 
               <div className="ticket-lines">
                 {lastVentaTicket.items.map((it: CartItem) => (
@@ -995,15 +987,15 @@ export const POS: React.FC = () => {
                 ))}
               </div>
 
-              <div style={{ borderTop: '1px dashed var(--color-border)', margin: '0.25rem 0' }}></div>
+              <div className="ticket-divider-dashed" />
 
-              <div className="ticket-lines" style={{ fontSize: '1rem', fontWeight: 800 }}>
-                <div className="ticket-line" style={{ color: 'var(--color-primary)' }}>
+              <div className="ticket-lines ticket-total-line">
+                <div className="ticket-line text-primary">
                   <span>TOTAL:</span>
                   <span>${lastVentaTicket.total.toFixed(2)}</span>
                 </div>
                 {lastVentaTicket.vuelto > 0 && (
-                  <div className="ticket-line" style={{ color: 'var(--color-success)', fontSize: '0.9rem' }}>
+                  <div className="ticket-line text-success fs-sm">
                     <span>VUELTO:</span>
                     <span>${lastVentaTicket.vuelto.toFixed(2)}</span>
                   </div>

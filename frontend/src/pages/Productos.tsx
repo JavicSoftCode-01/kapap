@@ -12,15 +12,15 @@ import {
   Search,
   Edit2,
   Trash2,
-  X,
-  ArrowRight,
   Boxes,
   Barcode,
   LayoutGrid,
   ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
-import './Productos.css';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
+import './styles/Productos.css';
 
 interface Marca {
   id: number;
@@ -338,13 +338,13 @@ export const Productos: React.FC = () => {
           </div>
 
           {stockCriticoCount > 0 && (
-            <div className="stat-pill" style={{ borderColor: 'rgba(245, 158, 11, 0.35)' }}>
-              <div className="stat-pill-icon" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B' }}>
+            <div className="stat-pill stat-pill--warning">
+              <div className="stat-pill-icon stat-pill-icon--warning">
                 <AlertTriangle size={18} />
               </div>
               <div className="stat-pill-info">
                 <span className="stat-pill-label">Stock Crítico</span>
-                <span className="stat-pill-value" style={{ color: '#F59E0B' }}>
+                <span className="stat-pill-value stat-pill-value--warning">
                   {stockCriticoCount} {stockCriticoCount === 1 ? 'producto' : 'productos'}
                 </span>
               </div>
@@ -381,19 +381,19 @@ export const Productos: React.FC = () => {
       </div>
 
       {/* 2. Toolbar: Búsqueda, Filtros y Switcher de Vista */}
-      <div className="productos-toolbar">
-        <div className="productos-search-box">
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
           <Search size={18} className="search-icon" />
           <input
             type="text"
             placeholder="Buscar por nombre, código de barras, marca o proveedor..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="productos-search-input"
+            className="page-search-input"
           />
         </div>
 
-        <div className="productos-filter-pills">
+        <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${stockFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setStockFilter('ALL')}
@@ -420,7 +420,7 @@ export const Productos: React.FC = () => {
           </button>
         </div>
 
-        <div className="productos-filter-pills">
+        <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setActiveView('CARDS')}
@@ -443,7 +443,7 @@ export const Productos: React.FC = () => {
       {/* 3. Vista Principal: Catálogo de Productos */}
       {activeView === 'CARDS' ? (
         filteredProductos.length > 0 ? (
-          <div className="productos-cards-grid">
+          <div className="grid-cards-sm">
             {filteredProductos.map((p) => {
               const stockStatus =
                 p.stock <= 0
@@ -477,7 +477,7 @@ export const Productos: React.FC = () => {
                     <h3 className="producto-name">{p.nombre}</h3>
                     {p.codigo_barras && (
                       <span className="producto-code">
-                        <Barcode size={13} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                        <Barcode size={13} className="producto-barcode-icon" />
                         {p.codigo_barras}
                       </span>
                     )}
@@ -550,84 +550,65 @@ export const Productos: React.FC = () => {
             })}
           </div>
         ) : isLoading ? (
-          <div className="productos-cards-grid animate-fade-in">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="producto-card skeleton-loading" style={{ height: '280px' }}></div>
-            ))}
+          <div className="kardex-loading-box">
+            <span className="loader" />
           </div>
         ) : (
-          <div className="servicios-empty-state">
-            <div className="empty-icon-orb">
-              <Package size={32} />
-            </div>
-            <div className="empty-state-text">
-              <h3>
-                {productos.length === 0
-                  ? 'No hay productos registrados en el inventario'
-                  : `No se encontraron productos para "${searchTerm.trim()}"`}
-              </h3>
-              <p>
-                {productos.length === 0
-                  ? 'Lleva el control de existencias, costos, precios al público y movimientos de Kardex para uniformes, guantes, vendas y equipamiento marcial.'
-                  : 'No existe ningún producto que coincida con tu criterio de búsqueda. Puedes limpiar el filtro o registrar un nuevo producto.'}
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <Button
-                onClick={() => {
-                  setEditingProducto(null);
-                  resetProductoForm();
-                  setShowProductoModal(true);
-                }}
-              >
-                <Plus size={16} />
-                <span>
-                  {productos.length > 0
-                    ? 'Registrar Nuevo Producto'
-                    : 'Registrar Primer Producto'}
-                </span>
-              </Button>
-              {searchTerm.trim() && (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Búsqueda
+          <EmptyState
+            icon={<Package size={32} />}
+            title={
+              productos.length === 0
+                ? 'No hay productos registrados'
+                : 'No se encontraron resultados'
+            }
+            description={
+              productos.length === 0
+                ? 'Empieza creando el primer artículo de tu inventario.'
+                : 'Prueba con otros términos de búsqueda o filtros.'
+            }
+            action={
+              productos.length === 0 ? (
+                <Button onClick={() => setShowProductoModal(true)}>
+                  <Plus size={16} />
+                  <span>Registrar Primer Producto</span>
                 </Button>
-              )}
-            </div>
-          </div>
+              ) : undefined
+            }
+          />
         )
       ) : (
         /* Vista de Movimientos de Kardex Globales */
         <div className="kardex-table-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Historial de Movimientos de Kardex</h3>
-            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
+          <div className="kardex-header-row">
+            <h3 className="kardex-header-title">Historial de Movimientos de Kardex</h3>
+            <span className="kardex-header-meta">
               Últimos {movimientosGlobales.length} registros
             </span>
           </div>
 
           {movimientosGlobales.length > 0 ? (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+            <div className="kardex-table-wrapper">
+              <table className="kardex-table">
                 <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Fecha / Hora</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Producto</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Tipo</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Cantidad</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Motivo</th>
-                    <th style={{ padding: '0.75rem 0.5rem' }}>Usuario</th>
+                  <tr>
+                    <th className="kardex-table-th">Fecha / Hora</th>
+                    <th className="kardex-table-th">Producto</th>
+                    <th className="kardex-table-th">Tipo</th>
+                    <th className="kardex-table-th">Cantidad</th>
+                    <th className="kardex-table-th">Motivo</th>
+                    <th className="kardex-table-th">Usuario</th>
                   </tr>
                 </thead>
                 <tbody>
                   {movimientosGlobales.map((m) => (
-                    <tr key={m.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-dim)', fontSize: '0.8rem' }}>
+                    <tr key={m.id}>
+                      <td className="kardex-table-td--date">
                         {new Date(m.fecha_creacion).toLocaleString('es-EC')}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 700 }}>
+                      <td className="kardex-table-td--bold">
                         {m.producto?.nombre || `Producto #${m.producto_id}`}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
+                      <td className="kardex-table-td">
                         <span
                           className={`kardex-badge-tipo ${
                             m.tipo === 'ENTRADA' ? 'kardex-badge-tipo--entrada' : 'kardex-badge-tipo--salida'
@@ -636,13 +617,13 @@ export const Productos: React.FC = () => {
                           {m.tipo === 'ENTRADA' ? '+ ENTRADA' : '- SALIDA'}
                         </span>
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: 800, fontSize: '0.95rem' }}>
+                      <td className="kardex-table-td--qty">
                         {m.cantidad}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-text-muted)' }}>
+                      <td className="kardex-table-td--muted">
                         {m.motivo}
                       </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: 'var(--color-primary)' }}>
+                      <td className="kardex-table-td--user">
                         @{m.usuario?.username || 'Sistema'}
                       </td>
                     </tr>
@@ -651,7 +632,7 @@ export const Productos: React.FC = () => {
               </table>
             </div>
           ) : (
-            <p style={{ color: 'var(--color-text-dim)', textAlign: 'center', margin: '2rem 0' }}>
+            <p className="kardex-empty-msg">
               No hay movimientos de inventario registrados todavía.
             </p>
           )}
@@ -659,294 +640,280 @@ export const Productos: React.FC = () => {
       )}
 
       {/* 4. Modal: Crear / Editar Producto */}
-      {showProductoModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>{editingProducto ? 'Editar Producto' : 'Nuevo Producto en Inventario'}</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowProductoModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveProducto}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Nombre del Producto:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Guantes de Boxeo Pro 14oz, Vendas, Gi..."
-                    value={prodNombre}
-                    onChange={(e) => setProdNombre(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Marca:</label>
-                    <select
-                      className="enterprise-input"
-                      value={prodMarcaId}
-                      onChange={(e) => setProdMarcaId(e.target.value)}
-                    >
-                      {marcas.length > 0 ? (
-                        marcas.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nombre}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="1">KAPAP Oficial (Auto)</option>
-                      )}
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Proveedor:</label>
-                    <select
-                      className="enterprise-input"
-                      value={prodProveedorId}
-                      onChange={(e) => setProdProveedorId(e.target.value)}
-                    >
-                      {proveedores.length > 0 ? (
-                        proveedores.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.nombre_empresa}
-                          </option>
-                        ))
-                      ) : (
-                        <option value="1">KAPAP Logistics (Auto)</option>
-                      )}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Precio Costo ($):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={prodPrecioCompra}
-                      onChange={(e) => setProdPrecioCompra(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>PVP / Venta ($):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="enterprise-input"
-                      value={prodPvp}
-                      onChange={(e) => setProdPvp(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  {!editingProducto && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                      <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Stock Inicial:</label>
-                      <input
-                        type="number"
-                        min="0"
-                        className="enterprise-input"
-                        value={prodStockInicial}
-                        onChange={(e) => setProdStockInicial(e.target.value)}
-                        required
-                      />
-                    </div>
-                  )}
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Stock Mínimo (Alerta):</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="enterprise-input"
-                      value={prodStockMinimo}
-                      onChange={(e) => setProdStockMinimo(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Código de Barras / SKU (Opcional):</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. KAP-EQ-001"
-                    value={prodCodigo}
-                    onChange={(e) => setProdCodigo(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowProductoModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <span>{editingProducto ? 'Actualizar Producto' : 'Guardar en Inventario'}</span>
-                  <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showProductoModal}
+        onClose={() => {
+          setShowProductoModal(false);
+          setEditingProducto(null);
+          resetProductoForm();
+        }}
+        title={editingProducto ? 'Editar Producto de Inventario' : 'Registrar Nuevo Producto'}
+        icon={editingProducto ? <Edit2 size={20} /> : <Plus size={20} />}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setShowProductoModal(false);
+                setEditingProducto(null);
+                resetProductoForm();
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" form="productoForm">
+              {editingProducto ? 'Guardar Cambios' : 'Registrar Producto'}
+            </Button>
+          </>
+        }
+      >
+        <form id="productoForm" onSubmit={handleSaveProducto} className="form-layout flex-col gap-lg">
+          <div className="input-group">
+            <label className="input-label">Nombre del Producto *</label>
+            <input
+              type="text"
+              placeholder="Ej: Guantes de Boxeo 14oz, Kimono BJJ A2..."
+              value={prodNombre}
+              onChange={(e) => setProdNombre(e.target.value)}
+              className="enterprise-input"
+              required
+              autoFocus
+            />
           </div>
-        </div>
-      )}
+
+          <div className="input-group">
+            <label className="input-label">Código de Barras (Opcional)</label>
+            <input
+              type="text"
+              placeholder="Ej: 7861234567890 (o escanear con lector)"
+              value={prodCodigo}
+              onChange={(e) => setProdCodigo(e.target.value)}
+              className="enterprise-input"
+            />
+          </div>
+
+          <div className="grid-2 gap-md">
+            <div className="input-group">
+              <label className="input-label">Marca Comercial *</label>
+              <select
+                value={prodMarcaId}
+                onChange={(e) => setProdMarcaId(e.target.value)}
+              >
+                {marcas.length > 0 ? (
+                  marcas.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))
+                ) : (
+                  <option value="1">KAPAP Oficial (Auto)</option>
+                )}
+              </select>
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Proveedor:</label>
+              <select
+                className="enterprise-input"
+                value={prodProveedorId}
+                onChange={(e) => setProdProveedorId(e.target.value)}
+              >
+                {proveedores.length > 0 ? (
+                  proveedores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre_empresa}
+                    </option>
+                  ))
+                ) : (
+                  <option value="1">KAPAP Logistics (Auto)</option>
+                )}
+              </select>
+            </div>
+          </div>
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Precio Costo ($):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input"
+                value={prodPrecioCompra}
+                onChange={(e) => setProdPrecioCompra(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">PVP / Venta ($):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input"
+                value={prodPvp}
+                onChange={(e) => setProdPvp(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="grid-2-cols gap-xl">
+            {!editingProducto && (
+              <div className="flex-col gap-sm">
+                <label className="fs-xl fw-700">Stock Inicial:</label>
+                <input
+                  type="number"
+                  min="0"
+                  className="enterprise-input"
+                  value={prodStockInicial}
+                  onChange={(e) => setProdStockInicial(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Stock Mínimo (Alerta):</label>
+              <input
+                type="number"
+                min="1"
+                className="enterprise-input"
+                value={prodStockMinimo}
+                onChange={(e) => setProdStockMinimo(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Código de Barras / SKU (Opcional):</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. KAP-EQ-001"
+              value={prodCodigo}
+              onChange={(e) => setProdCodigo(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
 
       {/* 5. Modal: Registrar Movimiento Kardex */}
-      {showKardexModal && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>Registrar Movimiento en Kardex</h3>
-              <button className="pos-modal-close-btn" onClick={() => setShowKardexModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveKardex}>
-              <div className="pos-modal-body">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Seleccionar Producto:</label>
-                  <select
-                    className="enterprise-input"
-                    value={kardexProductoId || ''}
-                    onChange={(e) => setKardexProductoId(Number(e.target.value))}
-                    required
-                  >
-                    {productos.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre} (Stock actual: {p.stock})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Tipo de Movimiento:</label>
-                    <select
-                      className="enterprise-input"
-                      value={kardexTipo}
-                      onChange={(e) => setKardexTipo(e.target.value as any)}
-                    >
-                      <option value="ENTRADA">+ ENTRADA (Reabastecimiento)</option>
-                      <option value="SALIDA">- SALIDA (Ajuste / Merma)</option>
-                    </select>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Cantidad:</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="enterprise-input"
-                      value={kardexCantidad}
-                      onChange={(e) => setKardexCantidad(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <label style={{ fontSize: '0.85rem', fontWeight: 700 }}>Motivo / Justificación:</label>
-                  <input
-                    type="text"
-                    className="enterprise-input"
-                    placeholder="ej. Factura de compra #1234, ajuste de inventario..."
-                    value={kardexMotivo}
-                    onChange={(e) => setKardexMotivo(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="pos-modal-footer" style={{ marginTop: '1.5rem' }}>
-                <Button variant="secondary" type="button" onClick={() => setShowKardexModal(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit">
-                  <ArrowUpDown size={16} />
-                  <span>Aplicar Movimiento</span>
-                </Button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showKardexModal}
+        onClose={() => setShowKardexModal(false)}
+        title="Registrar Movimiento en Kardex"
+        icon={<ArrowUpDown size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowKardexModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="kardexForm">
+              <ArrowUpDown size={16} />
+              <span>Aplicar Movimiento</span>
+            </Button>
+          </>
+        }
+      >
+        <form id="kardexForm" onSubmit={handleSaveKardex} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Seleccionar Producto:</label>
+            <select
+              className="enterprise-input"
+              value={kardexProductoId || ''}
+              onChange={(e) => setKardexProductoId(Number(e.target.value))}
+              required
+            >
+              {productos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre} (Stock actual: {p.stock})
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Tipo de Movimiento:</label>
+              <select
+                className="enterprise-input"
+                value={kardexTipo}
+                onChange={(e) => setKardexTipo(e.target.value as any)}
+              >
+                <option value="ENTRADA">+ ENTRADA (Reabastecimiento)</option>
+                <option value="SALIDA">- SALIDA (Ajuste / Merma)</option>
+              </select>
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Cantidad:</label>
+              <input
+                type="number"
+                min="1"
+                className="enterprise-input"
+                value={kardexCantidad}
+                onChange={(e) => setKardexCantidad(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Motivo / Justificación:</label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="ej. Factura de compra #1234, ajuste de inventario..."
+              value={kardexMotivo}
+              onChange={(e) => setKardexMotivo(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
 
       {/* 6. Modal: Historial de Kardex de Producto Específico */}
-      {showProductHistoryModal && historyTargetProduct && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card" style={{ maxWidth: '600px' }}>
-            <div className="pos-modal-header">
-              <div>
-                <h3 style={{ margin: 0 }}>Historial de Kardex</h3>
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-primary)' }}>
-                  {historyTargetProduct.nombre} (Stock actual: {historyTargetProduct.stock})
-                </span>
-              </div>
-              <button className="pos-modal-close-btn" onClick={() => setShowProductHistoryModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="pos-modal-body" style={{ maxHeight: '350px', overflowY: 'auto' }}>
-              {productHistory.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {productHistory.map((h) => (
-                    <div
-                      key={h.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '0.65rem 0.85rem',
-                        background: 'var(--color-bg-main)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-lg)',
-                        fontSize: '0.85rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                        <span style={{ fontWeight: 700 }}>{h.motivo}</span>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
-                          {new Date(h.fecha_creacion).toLocaleString('es-EC')} · @{h.usuario?.username || 'Admin'}
-                        </span>
-                      </div>
-                      <span
-                        className={`kardex-badge-tipo ${
-                          h.tipo === 'ENTRADA' ? 'kardex-badge-tipo--entrada' : 'kardex-badge-tipo--salida'
-                        }`}
-                      >
-                        {h.tipo === 'ENTRADA' ? `+${h.cantidad}` : `-${h.cantidad}`}
+      {historyTargetProduct && (
+        <Modal
+          isOpen={showProductHistoryModal}
+          onClose={() => setShowProductHistoryModal(false)}
+          title="Historial de Kardex"
+          icon={<History size={20} />}
+          footer={
+            <Button onClick={() => setShowProductHistoryModal(false)}>
+              <span>Cerrar</span>
+            </Button>
+          }
+        >
+          <div className="mb-md">
+            <span className="fs-sm text-primary">
+              {historyTargetProduct.nombre} (Stock actual: {historyTargetProduct.stock})
+            </span>
+          </div>
+          <div className="kardex-modal-list">
+            {productHistory.length > 0 ? (
+              <div className="flex-col gap-sm">
+                {productHistory.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex-between p-md border-radius-lg border-1 kardex-modal-card"
+                  >
+                    <div className="flex-col gap-xs">
+                      <span className="fw-700 fs-md">{h.motivo}</span>
+                      <span className="fs-sm text-dim">
+                        {new Date(h.fecha_creacion).toLocaleString('es-EC')} · @{h.usuario?.username || 'Admin'}
                       </span>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p style={{ color: 'var(--color-text-dim)', textAlign: 'center', margin: '2rem 0' }}>
-                  No hay movimientos registrados para este artículo aún.
-                </p>
-              )}
-            </div>
-
-            <div className="pos-modal-footer">
-              <Button onClick={() => setShowProductHistoryModal(false)}>
-                <span>Cerrar</span>
-              </Button>
-            </div>
+                    <span
+                      className={`kardex-badge-tipo ${
+                        h.tipo === 'ENTRADA' ? 'kardex-badge-tipo--entrada' : 'kardex-badge-tipo--salida'
+                      }`}
+                    >
+                      {h.tipo === 'ENTRADA' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-center text-dim my-2xl">
+                No hay movimientos registrados para este artículo aún.
+              </p>
+            )}
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

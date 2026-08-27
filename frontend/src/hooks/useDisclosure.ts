@@ -1,6 +1,19 @@
 import { useState, useCallback } from 'react';
 
-export function useDisclosure(initialState: boolean = false) {
+export interface UseDisclosureReturn {
+  isOpen: boolean;
+  open: () => void;
+  close: () => void;
+  toggle: () => void;
+  setIsOpen: (value: boolean | ((prev: boolean) => boolean)) => void;
+}
+
+/**
+ * Hook para manejar estados booleanos comunes de apertura/cierre (modales, drawers, dropdowns).
+ *
+ * @param initialState - Estado inicial (por defecto false)
+ */
+export function useDisclosure(initialState: boolean = false): UseDisclosureReturn {
   const [isOpen, setIsOpen] = useState<boolean>(initialState);
 
   const open = useCallback(() => setIsOpen(true), []);

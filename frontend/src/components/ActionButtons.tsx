@@ -1,6 +1,6 @@
 import React from 'react';
 import { Edit2, Trash2 } from 'lucide-react';
-import './ActionButtons.css';
+import './styles/ActionButtons.css';
 
 interface ActionButtonsProps {
   onEdit?: () => void;

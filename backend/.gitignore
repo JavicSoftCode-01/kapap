@@ -16,5 +16,4 @@ dist
 /prisma/test
 
 # Archivos subidos por los usuarios (Imágenes, Comprobantes)
-uploads/
 /uploads

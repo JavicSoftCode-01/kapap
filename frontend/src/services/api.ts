@@ -1,87 +1,105 @@
-const API_URL = 'http://localhost:3000/api/v1';
+import { STORAGE_KEYS } from '../utils/constants';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+
+// ─── Helpers privados ─────────────────────────────────────────────────────────
+
+/** Devuelve un mensaje de error limpio, sin detalles técnicos internos. */
 const sanitizeErrorMessage = (msg: string): string => {
   if (!msg) return 'Ocurrió un error inesperado al procesar la solicitud.';
-  
-  // Si contiene código técnico interno o rutas del sistema de archivos
   const isTechnical = /Prisma|invocation in|Foreign key|at Object|SyntaxError|Constraint|\\|\//i.test(msg);
-  if (isTechnical) {
-    return 'No se pudo completar la operación. Por favor verifique los datos o consulte al administrador.';
-  }
-  return msg;
+  return isTechnical
+    ? 'No se pudo completar la operación. Por favor verifique los datos o consulte al administrador.'
+    : msg;
 };
 
-export const fetchApi = async <T = any>(endpoint: string, options: RequestInit = {}): Promise<T> => {
-  const token = localStorage.getItem('token');
+/** Intenta parsear el body de la respuesta como JSON; devuelve {} si falla. */
+const parseJsonSafe = async (response: Response): Promise<any> => {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+};
+
+/** Construye los headers de autenticación Bearer leyendo el token del storage. */
+const getAuthHeaders = (): Record<string, string> => {
+  const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+/**
+ * Valida el objeto Response. Lanza un Error con mensaje limpio si el status
+ * no es 2xx.
+ */
+const assertOk = (response: Response, data: any, fallbackMsg: string): void => {
+  if (!response.ok) {
+    throw new Error(sanitizeErrorMessage(data.error || fallbackMsg));
+  }
+};
+
+/**
+ * Intercepta errores de red (TypeError "Failed to fetch") y los convierte en
+ * mensajes amigables; re-lanza el resto como errores saneados.
+ */
+const handleNetworkError = (err: any): never => {
+  if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
+    throw new Error('No se pudo establecer conexión con el servidor.');
+  }
+  throw new Error(sanitizeErrorMessage(err.message));
+};
+
+// ─── API pública ──────────────────────────────────────────────────────────────
+
+/**
+ * Realiza una petición JSON autenticada al backend.
+ * @param endpoint  Ruta relativa, ej. `'/productos'`
+ * @param options   Opciones extra de `fetch` (method, body, headers, …)
+ */
+export const fetchApi = async <T = any>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> => {
   const headers = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...getAuthHeaders(),
     ...options.headers,
   };
 
   try {
-    const response = await fetch(`${API_URL}${endpoint}`, {
-      ...options,
-      headers,
-    });
-
-    let data: any = {};
-    try {
-      data = await response.json();
-    } catch {
-      // Si la respuesta no fue JSON
-      data = {};
-    }
-
-    if (!response.ok) {
-      const cleanError = sanitizeErrorMessage(data.error || `Error del servidor (${response.status})`);
-      throw new Error(cleanError);
-    }
-
+    const response = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
+    const data = await parseJsonSafe(response);
+    assertOk(response, data, `Error del servidor (${response.status})`);
     return data;
   } catch (err: any) {
-    if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
-      throw new Error('No se pudo establecer conexión con el servidor.');
-    }
-    throw new Error(sanitizeErrorMessage(err.message));
+    return handleNetworkError(err);
   }
 };
 
-export const uploadFileApi = async (endpoint: string, file: File, fieldName: string = 'file') => {
-  const token = localStorage.getItem('token');
+/**
+ * Sube un archivo al backend mediante `multipart/form-data`.
+ * @param endpoint  Ruta relativa, ej. `'/uploads/comprobante'`
+ * @param file      Archivo a subir
+ * @param fieldName Nombre del campo en el form (por defecto `'file'`)
+ */
+export const uploadFileApi = async (
+  endpoint: string,
+  file: File,
+  fieldName = 'file',
+): Promise<any> => {
   const formData = new FormData();
   formData.append(fieldName, file);
-
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   try {
     const response = await fetch(`${API_URL}${endpoint}`, {
       method: 'POST',
-      headers,
+      headers: getAuthHeaders(),
       body: formData,
     });
-
-    let data: any = {};
-    try {
-      data = await response.json();
-    } catch {
-      data = {};
-    }
-
-    if (!response.ok) {
-      const cleanError = sanitizeErrorMessage(data.error || `Error en la subida (${response.status})`);
-      throw new Error(cleanError);
-    }
-
+    const data = await parseJsonSafe(response);
+    assertOk(response, data, `Error en la subida (${response.status})`);
     return data;
   } catch (err: any) {
-    if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
-      throw new Error('No se pudo establecer conexión con el servidor.');
-    }
-    throw new Error(sanitizeErrorMessage(err.message));
+    return handleNetworkError(err);
   }
 };
-

@@ -19,3 +19,9 @@ export const PAYMENT_METHODS = [
   { id: 3, name: 'Tarjeta Débito/Crédito', requiresVoucher: true, calculatesChange: false },
   { id: 4, name: 'Deuna / QR', requiresVoucher: true, calculatesChange: false },
 ];
+
+/** Claves de localStorage usadas en toda la aplicación */
+export const STORAGE_KEYS = {
+  TOKEN: 'token',
+  USER: 'kapack_user',
+} as const;

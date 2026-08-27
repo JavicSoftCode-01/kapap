@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -14,8 +14,9 @@ import {
   X,
   ArrowRight,
 } from 'lucide-react';
+import { useClickOutside } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './TopbarSearch.css';
+import './styles/TopbarSearch.css';
 
 interface SearchOption {
   id: string;
@@ -123,25 +124,19 @@ export const TopbarSearch: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const filteredOptions = SEARCH_OPTIONS.filter((opt) => {
-    if (!query.trim()) return true;
-    const term = query.toLowerCase().trim();
-    return (
-      opt.title.toLowerCase().includes(term) ||
-      opt.description.toLowerCase().includes(term) ||
-      opt.category.toLowerCase().includes(term)
-    );
-  });
+  useClickOutside(containerRef, () => setIsOpen(false), isOpen);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  const filteredOptions = useMemo(() => {
+    if (!query.trim()) return SEARCH_OPTIONS;
+    const term = query.toLowerCase().trim();
+    return SEARCH_OPTIONS.filter((opt) => {
+      return (
+        opt.title.toLowerCase().includes(term) ||
+        opt.description.toLowerCase().includes(term) ||
+        opt.category.toLowerCase().includes(term)
+      );
+    });
+  }, [query]);
 
   const handleSelect = (path: string) => {
     setIsOpen(false);

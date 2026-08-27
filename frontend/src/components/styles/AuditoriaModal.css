@@ -1,0 +1,292 @@
+/* ==========================================================================
+   AUDITORÍA MODAL — Estilos específicos del panel de logs del sistema
+   ========================================================================== */
+
+/* Botón refrescar en el header */
+.audit-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-main);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.audit-refresh-btn:hover:not(:disabled) {
+  background: var(--color-bg-surface-hover);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.audit-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Spinner animation */
+.audit-spin {
+  animation: auditSpin 1s linear infinite;
+}
+
+.audit-spin--primary {
+  color: var(--color-primary);
+}
+
+@keyframes auditSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Footer */
+.audit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 1rem;
+}
+
+.audit-footer-count {
+  font-size: 0.82rem;
+  color: var(--color-text-dim);
+}
+
+.audit-footer-count strong {
+  color: var(--color-text-main);
+}
+
+/* Toolbar (búsqueda + módulos) */
+.audit-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 0.65rem 1rem;
+}
+
+.audit-search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 220px;
+  background: var(--color-bg-main);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.45rem 0.75rem;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.audit-search-box:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+}
+
+.audit-search-icon {
+  color: var(--color-text-dim);
+  flex-shrink: 0;
+}
+
+.audit-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--color-text-main);
+  font-size: 0.875rem;
+}
+
+.audit-search-input::placeholder {
+  color: var(--color-text-dim);
+}
+
+.audit-module-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+/* Lista de eventos */
+.audit-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.audit-events-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.audit-events-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.audit-events-list::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 2px;
+}
+
+/* Fila de evento */
+.audit-event-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: rgba(15, 23, 42, 0.5);
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.audit-event-row:hover {
+  background: rgba(15, 23, 42, 0.8);
+  border-color: var(--color-border-hover);
+}
+
+/* Accent izquierdo según nivel */
+.audit-event-row--critical {
+  border-left: 3px solid var(--color-error);
+}
+.audit-event-row--warning {
+  border-left: 3px solid var(--color-warning);
+}
+.audit-event-row--success {
+  border-left: 3px solid var(--color-success);
+}
+.audit-event-row--info {
+  border-left: 3px solid #38BDF8;
+}
+
+.audit-event-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.audit-event-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.audit-event-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+}
+
+.audit-event-action {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+}
+
+.audit-event-detail {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}
+
+/* Usuario */
+.audit-event-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  border: 1px solid rgba(255, 107, 0, 0.2);
+  border-radius: var(--radius-lg);
+  padding: 0.3rem 0.65rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Badges de nivel */
+.audit-nivel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-full);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.audit-nivel-badge--info {
+  background: rgba(56, 189, 248, 0.12);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.audit-nivel-badge--success {
+  background: var(--color-success-subtle);
+  color: var(--color-success);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.audit-nivel-badge--warning {
+  background: var(--color-warning-subtle);
+  color: var(--color-warning);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.audit-nivel-badge--critical {
+  background: var(--color-error-subtle);
+  color: var(--color-error);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+/* Estados (vacío / cargando) */
+.audit-state-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.75rem;
+  padding: 3rem 1rem;
+  color: var(--color-text-dim);
+}
+
+.audit-state-icon {
+  color: var(--color-text-dim);
+  opacity: 0.5;
+}
+
+.audit-state-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.audit-state-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-dim);
+  max-width: 360px;
+  line-height: 1.5;
+}

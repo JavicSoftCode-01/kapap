@@ -50,7 +50,13 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
     }
   }
 
-  const cleanNombre = nombre.trim();
+  let cleanNombre = nombre.trim();
+
+  // Auto-estandarización inteligente: Si el nombre inicia solo con 'HORA' o 'HORAS', normalizar a 'POR HORA'
+  if (/^HORAS?(\b|_|\s|$)/i.test(cleanNombre) && !/^POR\s+HORAS?/i.test(cleanNombre)) {
+    cleanNombre = cleanNombre.replace(/^HORAS?/i, 'POR HORA');
+  }
+
   if (cleanNombre.length < 3 || cleanNombre.length > 40) {
     return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
   }
@@ -112,6 +118,10 @@ export const updateModalidad = catchAsync(async (req: Request, res: Response) =>
 
   if (nombre) {
     cleanNombre = nombre.trim();
+    if (/^HORAS?(\b|_|\s|$)/i.test(cleanNombre) && !/^POR\s+HORAS?/i.test(cleanNombre)) {
+      cleanNombre = cleanNombre.replace(/^HORAS?/i, 'POR HORA');
+    }
+
     if (cleanNombre.length < 3 || cleanNombre.length > 40) {
       return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
     }

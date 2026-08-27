@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
@@ -9,8 +9,9 @@ import {
 import { useAuthStore } from '../store/authStore';
 import { useToast } from './ToastContext';
 import { AuditoriaModal } from './AuditoriaModal';
+import { useClickOutside } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './TopbarUserMenu.css';
+import './styles/TopbarUserMenu.css';
 
 export const TopbarUserMenu: React.FC = () => {
   const { user, logout } = useAuthStore();
@@ -21,16 +22,7 @@ export const TopbarUserMenu: React.FC = () => {
   const [showAuditoriaModal, setShowAuditoriaModal] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Cerrar al hacer clic fuera del dropdown
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  useClickOutside(menuRef, () => setIsOpen(false), isOpen);
 
   const handleLogout = () => {
     logout();
@@ -99,6 +91,11 @@ export const TopbarUserMenu: React.FC = () => {
                     <span className="user-dropdown-item-desc">Trazabilidad y logs de acciones del sistema</span>
                   </div>
                 </button>
+              )}
+
+              {/* Divider entre acciones de sistema y cierre de sesión */}
+              {user?.rol === 'ADMIN' && (
+                <div className="user-dropdown-items-divider" />
               )}
 
               <button
