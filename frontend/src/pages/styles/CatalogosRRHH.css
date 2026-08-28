@@ -24,6 +24,8 @@
   overflow-x: auto;
   flex: 1;
   min-width: 0;
+  padding: 6px 4px; /* Espacio de respiro para que el hover, borde y sombra no se corten */
+  margin: -6px -4px;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE y Edge */
 }
@@ -45,22 +47,23 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .stat-pill-clickable {
   cursor: pointer;
-  transition: all 0.2s ease-in-out;
 }
 
 .stat-pill-clickable:hover {
-  transform: scale(1.06);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border-color: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), 0 0 10px rgba(255, 138, 51, 0.15);
+  border-color: var(--color-border-hover);
 }
 
 .stat-pill--selected {
   border-color: var(--color-primary);
   background: rgba(255, 138, 51, 0.08);
+  box-shadow: 0 0 12px rgba(255, 138, 51, 0.2);
 }
 
 .stat-pill-icon {
