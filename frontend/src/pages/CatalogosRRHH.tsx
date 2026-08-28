@@ -427,6 +427,9 @@ export const CatalogosRRHH: React.FC = () => {
                 empleados: matchingEmpleados,
               });
             }}
+            onEmptyClick={() => {
+              showToast(`La disciplina o cargo "${c.nombre}" no cuenta con personal asignado actualmente.`, 'info');
+            }}
           />
         );
       },
@@ -630,6 +633,9 @@ export const CatalogosRRHH: React.FC = () => {
                 tipo: 'modalidad',
                 empleados: matchingEmpleados,
               });
+            }}
+            onEmptyClick={() => {
+              showToast(`La modalidad de pago "${row.nombre}" no cuenta con personal asignado actualmente.`, 'info');
             }}
           />
         );

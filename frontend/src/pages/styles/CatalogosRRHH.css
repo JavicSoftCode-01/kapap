@@ -11,7 +11,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-height: 44px;
   width: 100%;
 }
@@ -19,8 +19,19 @@
 .empleados-stats-row {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE y Edge */
+}
+
+.empleados-stats-row::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Opera */
+  width: 0;
+  height: 0;
 }
 
 .stat-pill {
@@ -33,6 +44,7 @@
   padding: 0.45rem 0.95rem;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  flex-shrink: 0;
 }
 
 .stat-pill-clickable {
@@ -110,6 +122,8 @@
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(255, 107, 0, 0.35);
   transition: all var(--duration-fast) var(--ease-out);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .btn-primary-action:hover {
@@ -771,46 +785,6 @@
   height: 42px;
 }
 
-.custom-toggle-btn {
-  position: relative;
-  width: 44px;
-  height: 24px;
-  background: rgba(148, 163, 184, 0.2);
-  border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  outline: none;
-  padding: 0;
-  transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.custom-toggle-btn:hover {
-  border-color: var(--color-border-hover);
-}
-
-.custom-toggle-btn.is-active {
-  background: #10B981;
-  border-color: #10B981;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
-}
-
-.custom-toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 17px;
-  height: 17px;
-  background: #ffffff;
-  border-radius: var(--radius-full);
-  transition: transform var(--duration-fast) var(--ease-spring);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-
-.custom-toggle-btn.is-active .custom-toggle-thumb {
-  transform: translateX(20px);
-}
 
 .custom-toggle-status-text {
   font-size: 0.9rem;

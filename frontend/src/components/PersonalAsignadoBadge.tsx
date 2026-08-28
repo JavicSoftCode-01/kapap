@@ -5,6 +5,7 @@ import './styles/PersonalAsignadoBadge.css';
 export interface PersonalAsignadoBadgeProps {
   count: number;
   onClick?: () => void;
+  onEmptyClick?: () => void;
   title?: string;
   className?: string;
 }
@@ -12,15 +13,19 @@ export interface PersonalAsignadoBadgeProps {
 export const PersonalAsignadoBadge: React.FC<PersonalAsignadoBadgeProps> = ({
   count,
   onClick,
+  onEmptyClick,
   title,
   className = '',
 }) => {
   const hasAssigned = count > 0;
 
   const handleClick = (e: React.MouseEvent) => {
-    if (!hasAssigned || !onClick) return;
     e.stopPropagation(); // Evita abrir el modal general de la fila de la tabla
-    onClick();
+    if (hasAssigned) {
+      if (onClick) onClick();
+    } else {
+      if (onEmptyClick) onEmptyClick();
+    }
   };
 
   return (
@@ -30,7 +35,6 @@ export const PersonalAsignadoBadge: React.FC<PersonalAsignadoBadgeProps> = ({
         hasAssigned ? 'personal-asignado-badge--active' : 'personal-asignado-badge--neutral'
       } ${className}`.trim()}
       onClick={handleClick}
-      disabled={!hasAssigned}
       title={title || (hasAssigned ? 'Ver personal asignado' : 'Sin personal asignado')}
       data-prevent-row-click="true"
     >

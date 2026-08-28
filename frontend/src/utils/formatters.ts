@@ -34,10 +34,35 @@ export const formatDateTime = (date: string | Date | null | undefined): string =
 
 export const formatPhone = (phone: string | null | undefined): string => {
   if (!phone) return '-';
-  const cleaned = phone.replace(/\D/g, '');
-  if (cleaned.length === 10) {
-    return `${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`;
+  const clean = phone.trim();
+
+  // Si viene con prefijo +593 (ej: +593910025987)
+  if (clean.startsWith('+593')) {
+    const rest = clean.substring(4).replace(/\D/g, ''); // 910025987
+    if (rest.length === 9) {
+      // +593 91 002 5987
+      return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
+    }
   }
+
+  const cleaned = clean.replace(/\D/g, '');
+  // Formato local de 10 dígitos (ej: 0910025987) -> +593 91 002 5987
+  if (cleaned.length === 10 && cleaned.startsWith('0')) {
+    const rest = cleaned.substring(1);
+    return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
+  }
+
+  // Si tiene 9 dígitos (sin el 0 inicial)
+  if (cleaned.length === 9) {
+    return `+593 ${cleaned.slice(0, 2)} ${cleaned.slice(2, 5)} ${cleaned.slice(5)}`;
+  }
+
+  // Si ya tiene 12 dígitos (593910025987)
+  if (cleaned.length === 12 && cleaned.startsWith('593')) {
+    const rest = cleaned.substring(3);
+    return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
+  }
+
   return phone;
 };
 

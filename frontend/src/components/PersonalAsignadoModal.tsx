@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { formatDateTime } from '../utils/formatters';
+import { formatDateTime, formatPhone } from '../utils/formatters';
 import './styles/PersonalAsignadoBadge.css';
 
 export interface EmpleadoAsignado {
@@ -130,7 +130,7 @@ export const PersonalAsignadoModal: React.FC<PersonalAsignadoModalProps> = ({
                       {emp.telefono && (
                         <span className="asignado-meta-item">
                           <Phone size={14} />
-                          <span>Telf: <strong>{emp.telefono}</strong></span>
+                          <span>Telf: <strong>{formatPhone(emp.telefono)}</strong></span>
                         </span>
                       )}
                     </div>

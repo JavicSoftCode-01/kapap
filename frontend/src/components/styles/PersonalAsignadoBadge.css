@@ -22,7 +22,13 @@
   background: rgba(148, 163, 184, 0.08);
   color: var(--color-text-dim);
   border-color: var(--color-border);
-  cursor: default;
+  cursor: pointer;
+}
+
+.personal-asignado-badge--neutral:hover {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: var(--color-border-hover);
+  color: var(--color-text-muted);
 }
 
 .personal-asignado-badge--active {
