@@ -585,7 +585,7 @@ export const CatalogosRRHH: React.FC = () => {
       width: '22%',
       render: (row) => (
         <div className="cargo-name-wrapper">
-          <div className="cargo-avatar-box cargo-avatar-box--pago">
+          <div className="cargo-avatar-box">
             {row.nombre.trim().charAt(0).toUpperCase()}
           </div>
           <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
@@ -712,7 +712,7 @@ export const CatalogosRRHH: React.FC = () => {
                 }}
                 title={`Filtrar por ${stat.label}`}
               >
-                <div className={`stat-pill-icon ${activeTab === 'disciplinas' ? 'stat-pill-icon--primary' : 'stat-pill-icon--cyan'}`}>
+                <div className="stat-pill-icon stat-pill-icon--primary">
                   {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
                 </div>
                 <div className="stat-pill-info">
@@ -723,7 +723,7 @@ export const CatalogosRRHH: React.FC = () => {
             ))
           ) : (
             <div className="stat-pill">
-              <div className={`stat-pill-icon ${activeTab === 'disciplinas' ? 'stat-pill-icon--primary' : 'stat-pill-icon--cyan'}`}>
+              <div className="stat-pill-icon stat-pill-icon--primary">
                  {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
               </div>
               <div className="stat-pill-info">
@@ -847,7 +847,7 @@ export const CatalogosRRHH: React.FC = () => {
         <div className="kardex-table-card animate-fade-in">
           <div className="flex-justify-between mb-sm">
             <div className="flex-align-center gap-md">
-              <div className="cargo-title-icon-box cargo-title-icon-box--pago">
+              <div className="cargo-title-icon-box">
                 <CreditCard size={18} />
               </div>
               <h3 className="catalogos-card-title">Catálogo de Modalidades de Pago</h3>
@@ -1115,7 +1115,7 @@ export const CatalogosRRHH: React.FC = () => {
         {selectedModalidadForDetail && (
           <div className="detail-modal-container">
             <div className="detail-modal-hero">
-              <div className="detail-hero-avatar detail-hero-avatar--pago">
+              <div className="detail-hero-avatar">
                 {selectedModalidadForDetail.nombre.trim().charAt(0).toUpperCase()}
               </div>
               <div className="detail-hero-info">
