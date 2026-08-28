@@ -262,6 +262,10 @@
               border-color var(--duration-fast) var(--ease-out);
 }
 
+.empleados-table.table-container {
+  max-height: calc(100vh - 475px);
+}
+
 .table-filter-btn:hover {
   color: var(--color-text-main);
   background: rgba(255, 255, 255, 0.04);
@@ -703,7 +707,6 @@
 .empleados-table .table tbody tr:hover td {
   background-color: rgba(56, 189, 248, 0.075) !important;
 }
-
 
 .input-icon-wrapper input.enterprise-input:focus,
 .input-icon-wrapper input.input-with-icon:focus {
