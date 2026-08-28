@@ -66,8 +66,12 @@
   cursor: pointer;
 }
 
+.table tr.clickable td {
+  cursor: pointer;
+}
+
 .table tr.clickable:hover td {
-  background-color: rgba(56, 189, 248, 0.095);
+  background-color: rgba(56, 189, 248, 0.1) !important;
 }
 
 .table-loading, .table-empty {

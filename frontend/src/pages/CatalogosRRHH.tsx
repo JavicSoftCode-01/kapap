@@ -9,6 +9,11 @@ import {
   Banknote,
   Users,
   Search,
+  Calendar,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  FileText,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -25,6 +30,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
 import { FieldHint } from '../components/FieldHint';
+import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
+import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
@@ -87,16 +94,37 @@ export const CatalogosRRHH: React.FC = () => {
   const [showDeleteModalidadModal, setShowDeleteModalidadModal] = useState(false);
   const [modalidadToDelete, setModalidadToDelete] = useState<ModalidadPago | null>(null);
 
+  // Modals for Detail View
+  const [selectedCargoForDetail, setSelectedCargoForDetail] = useState<CargoItem | null>(null);
+  const [selectedModalidadForDetail, setSelectedModalidadForDetail] = useState<ModalidadPago | null>(null);
+
+  // Modals for Assigned Personnel View
+  const [allEmpleados, setAllEmpleados] = useState<EmpleadoAsignado[]>([]);
+  const [activeAsignadosModal, setActiveAsignadosModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    categoriaNombre: string;
+    tipo: 'cargo' | 'modalidad';
+    empleados: EmpleadoAsignado[];
+  }>({
+    isOpen: false,
+    title: '',
+    categoriaNombre: '',
+    tipo: 'cargo',
+    empleados: [],
+  });
 
   const loadData = async (showLoading = false) => {
     if (showLoading) setIsLoading(true);
     try {
-      const [cargosRes, modalidadesRes] = await Promise.all([
+      const [cargosRes, modalidadesRes, empleadosRes] = await Promise.all([
         fetchApi('/cargos'),
         fetchApi('/modalidades-pago'),
+        fetchApi('/empleados'),
       ]);
       setCargos(cargosRes.data || []);
       setModalidades(modalidadesRes.data || []);
+      setAllEmpleados(empleadosRes.data || []);
     } catch (err: any) {
       showToast(err.message || 'Error al cargar los catálogos.', 'error');
     } finally {
@@ -201,9 +229,40 @@ export const CatalogosRRHH: React.FC = () => {
     return sortedStats;
   }, [activeTab, cargos, modalidades]);
 
-  // Computed stats for the current tab
+  // Base de elementos filtrados por tarjeta (card) seleccionada y término de búsqueda
+  const baseCargos = useMemo(() => {
+    let result = cargos;
+    if (selectedCard) {
+      result = result.filter(c => {
+        const firstWord = c.nombre?.trim().split(/\s+/)[0].toUpperCase();
+        return firstWord === selectedCard.toUpperCase();
+      });
+    }
+    const term = searchTerm.toLowerCase().trim();
+    if (term) {
+      result = result.filter((c) => c.nombre.toLowerCase().includes(term));
+    }
+    return result;
+  }, [cargos, selectedCard, searchTerm]);
+
+  const baseModalidades = useMemo(() => {
+    let result = modalidades;
+    if (selectedCard) {
+      result = result.filter(m => {
+        const categoryKey = normalizeModalidadCategory(m.nombre);
+        return categoryKey === selectedCard.toUpperCase() || categoryKey === normalizeModalidadCategory(selectedCard);
+      });
+    }
+    const term = searchTerm.toLowerCase().trim();
+    if (term) {
+      result = result.filter((m) => m.nombre.toLowerCase().includes(term));
+    }
+    return result;
+  }, [modalidades, selectedCard, searchTerm]);
+
+  // Computed stats for the current tab (reactivo dinámicamente al filtro de card y búsqueda)
   const tabStats = useMemo(() => {
-    const list = activeTab === 'disciplinas' ? cargos : modalidades;
+    const list = activeTab === 'disciplinas' ? baseCargos : baseModalidades;
     let active = 0, inactive = 0, assigned = 0, unassigned = 0;
     
     list.forEach(item => {
@@ -218,50 +277,26 @@ export const CatalogosRRHH: React.FC = () => {
       assigned,
       unassigned
     };
-  }, [activeTab, cargos, modalidades]);
+  }, [activeTab, baseCargos, baseModalidades]);
 
-  // Filtros (Búsqueda estricta por la columna principal y estados)
+  // Filtros finales por estado (Total, Activos, Inactivos, Asignados, No Asignados)
   const filteredCargos = useMemo(() => {
-    let result = cargos;
-    
+    let result = baseCargos;
     if (statusFilter === 'active') result = result.filter(c => c.estado !== false);
     if (statusFilter === 'inactive') result = result.filter(c => c.estado === false);
     if (statusFilter === 'assigned') result = result.filter(c => (c.empleados_count || 0) > 0);
     if (statusFilter === 'unassigned') result = result.filter(c => (c.empleados_count || 0) === 0);
-
-    if (selectedCard) {
-      result = result.filter(c => {
-        const firstWord = c.nombre?.trim().split(/\s+/)[0].toUpperCase();
-        return firstWord === selectedCard.toUpperCase();
-      });
-    }
-    const term = searchTerm.toLowerCase().trim();
-    if (term) {
-      result = result.filter((c) => c.nombre.toLowerCase().includes(term));
-    }
     return result;
-  }, [cargos, searchTerm, selectedCard, statusFilter]);
+  }, [baseCargos, statusFilter]);
 
   const filteredModalidades = useMemo(() => {
-    let result = modalidades;
-    
+    let result = baseModalidades;
     if (statusFilter === 'active') result = result.filter(m => m.estado !== false);
     if (statusFilter === 'inactive') result = result.filter(m => m.estado === false);
     if (statusFilter === 'assigned') result = result.filter(m => (m.empleados_count || 0) > 0);
     if (statusFilter === 'unassigned') result = result.filter(m => (m.empleados_count || 0) === 0);
-
-    if (selectedCard) {
-      result = result.filter(m => {
-        const categoryKey = normalizeModalidadCategory(m.nombre);
-        return categoryKey === selectedCard.toUpperCase() || categoryKey === normalizeModalidadCategory(selectedCard);
-      });
-    }
-    const term = searchTerm.toLowerCase().trim();
-    if (term) {
-      result = result.filter((m) => m.nombre.toLowerCase().includes(term));
-    }
     return result;
-  }, [modalidades, searchTerm, selectedCard, statusFilter]);
+  }, [baseModalidades, statusFilter]);
 
   // Paginación
   const paginatedCargos = useMemo(() => {
@@ -375,12 +410,26 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'empleados_count',
       header: 'Personal Asignado',
       width: '15%',
-      render: (c) => (
-        <span className={(c.empleados_count || 0) > 0 ? 'cargo-badge-info' : 'cargo-badge-neutral'}>
-          <Users size={16} />
-          <span>{c.empleados_count || 0} asignado(s)</span>
-        </span>
-      ),
+      render: (c) => {
+        const count = c.empleados_count || 0;
+        const matchingEmpleados = allEmpleados.filter(
+          (emp) => emp.cargo?.trim().toLowerCase() === c.nombre?.trim().toLowerCase()
+        );
+        return (
+          <PersonalAsignadoBadge
+            count={count}
+            onClick={() => {
+              setActiveAsignadosModal({
+                isOpen: true,
+                title: 'Personal Asignado por Disciplina / Cargo',
+                categoriaNombre: c.nombre,
+                tipo: 'cargo',
+                empleados: matchingEmpleados,
+              });
+            }}
+          />
+        );
+      },
     },
     {
       key: 'estado',
@@ -565,12 +614,26 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'empleados_count',
       header: 'Personal Asignado',
       width: '15%',
-      render: (row) => (
-        <span className={(row.empleados_count || 0) > 0 ? 'cargo-badge-info' : 'cargo-badge-neutral'}>
-          <Users size={16} />
-          <span>{row.empleados_count || 0} asignado(s)</span>
-        </span>
-      ),
+      render: (row) => {
+        const count = row.empleados_count || 0;
+        const matchingEmpleados = allEmpleados.filter(
+          (emp) => emp.tipo_pago?.trim().toLowerCase() === row.nombre?.trim().toLowerCase()
+        );
+        return (
+          <PersonalAsignadoBadge
+            count={count}
+            onClick={() => {
+              setActiveAsignadosModal({
+                isOpen: true,
+                title: 'Personal Asignado por Modalidad de Pago',
+                categoriaNombre: row.nombre,
+                tipo: 'modalidad',
+                empleados: matchingEmpleados,
+              });
+            }}
+          />
+        );
+      },
     },
     {
       key: 'estado',
@@ -748,6 +811,7 @@ export const CatalogosRRHH: React.FC = () => {
               <Table
                 columns={cargosColumns}
                 data={paginatedCargos}
+                onRowClick={(row) => setSelectedCargoForDetail(row)}
                 isLoading={isLoading}
                 className="empleados-table"
               />
@@ -794,6 +858,7 @@ export const CatalogosRRHH: React.FC = () => {
               <Table
                 columns={modalidadesColumns}
                 data={paginatedModalidades}
+                onRowClick={(row) => setSelectedModalidadForDetail(row)}
                 isLoading={isLoading}
                 className="empleados-table"
               />
@@ -946,6 +1011,188 @@ export const CatalogosRRHH: React.FC = () => {
           confirmText="Eliminar Modalidad"
         />
       )}
+
+      {/* ================= MODAL DETALLE: DISCIPLINA / CARGO ================= */}
+      <Modal
+        isOpen={Boolean(selectedCargoForDetail)}
+        onClose={() => setSelectedCargoForDetail(null)}
+        title="Detalle de Disciplinas & Cargos"
+        icon={<Award size={20} />}
+        maxWidth="560px"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedCargoForDetail(null)}>
+            Cerrar
+          </Button>
+        }
+      >
+        {selectedCargoForDetail && (
+          <div className="detail-modal-container">
+            <div className="detail-modal-hero">
+              <div className="detail-hero-avatar">
+                {selectedCargoForDetail.nombre.trim().charAt(0).toUpperCase()}
+              </div>
+              <div className="detail-hero-info">
+                <h4 className="detail-hero-title">{selectedCargoForDetail.nombre.toUpperCase()}</h4>
+                <span className="detail-hero-subtitle">Registro del Catálogo de Disciplinas & Cargos</span>
+              </div>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <CheckCircle2 size={15} />
+                  <span>Estado del Registro</span>
+                </span>
+                <span className={`detail-status-pill ${selectedCargoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedCargoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedCargoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Users size={15} />
+                  <span>Personal Asignado</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedCargoForDetail.empleados_count || 0} empleado(s)
+                </span>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
+                  <FileText size={15} />
+                  <span>Descripción</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedCargoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={15} />
+                  <span>Fecha de Creación</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedCargoForDetail.fecha_creacion)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Clock size={15} />
+                  <span>Última Actualización</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedCargoForDetail.fecha_actualizacion || selectedCargoForDetail.fecha_creacion)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ================= MODAL DETALLE: MODALIDAD DE PAGO ================= */}
+      <Modal
+        isOpen={Boolean(selectedModalidadForDetail)}
+        onClose={() => setSelectedModalidadForDetail(null)}
+        title="Detalle de Modalidades de Pago"
+        icon={<CreditCard size={20} />}
+        maxWidth="560px"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedModalidadForDetail(null)}>
+            Cerrar
+          </Button>
+        }
+      >
+        {selectedModalidadForDetail && (
+          <div className="detail-modal-container">
+            <div className="detail-modal-hero">
+              <div className="detail-hero-avatar detail-hero-avatar--pago">
+                {selectedModalidadForDetail.nombre.trim().charAt(0).toUpperCase()}
+              </div>
+              <div className="detail-hero-info">
+                <h4 className="detail-hero-title">{selectedModalidadForDetail.nombre.toUpperCase()}</h4>
+                <span className="detail-hero-subtitle">Registro del Catálogo de Modalidades de Pago</span>
+              </div>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Banknote size={15} />
+                  <span>Tarifa Base Estándar</span>
+                </span>
+                <span className="detail-card-value detail-card-value--price">
+                  ${Number(selectedModalidadForDetail.valor_defecto).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <CheckCircle2 size={15} />
+                  <span>Estado del Registro</span>
+                </span>
+                <span className={`detail-status-pill ${selectedModalidadForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedModalidadForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedModalidadForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Users size={15} />
+                  <span>Personal Asignado</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedModalidadForDetail.empleados_count || 0} empleado(s)
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={15} />
+                  <span>Fecha de Creación</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedModalidadForDetail.fecha_creacion)}
+                </span>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
+                  <FileText size={15} />
+                  <span>Descripción</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedModalidadForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
+                </span>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
+                  <Clock size={15} />
+                  <span>Última Actualización</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedModalidadForDetail.fecha_actualizacion || selectedModalidadForDetail.fecha_creacion)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ================= MODAL DETALLE: PERSONAL ASIGNADO (REUTILIZABLE) ================= */}
+      <PersonalAsignadoModal
+        isOpen={activeAsignadosModal.isOpen}
+        onClose={() => setActiveAsignadosModal((prev) => ({ ...prev, isOpen: false }))}
+        title={activeAsignadosModal.title}
+        categoriaNombre={activeAsignadosModal.categoriaNombre}
+        tipo={activeAsignadosModal.tipo}
+        empleados={activeAsignadosModal.empleados}
+      />
     </div>
   );
 };

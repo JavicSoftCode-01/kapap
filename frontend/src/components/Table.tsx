@@ -47,7 +47,15 @@ export function Table<T>({ columns, data, onRowClick, isLoading, className = '' 
           {data.map((row, rowIndex) => (
             <tr 
               key={rowIndex} 
-              onClick={() => onRowClick && onRowClick(row)}
+              onClick={(e) => {
+                if (!onRowClick) return;
+                // Si el clic fue en un botón, toggle, enlace o input de acción, no abrir el modal de fila
+                const target = e.target as HTMLElement;
+                if (target.closest('button, a, input, select, textarea, .action-buttons, .custom-toggle-container, .toggle-container, [data-prevent-row-click]')) {
+                  return;
+                }
+                onRowClick(row);
+              }}
               className={onRowClick ? 'clickable' : ''}
             >
               {columns.map((col, colIndex) => (
