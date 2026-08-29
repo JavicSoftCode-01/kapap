@@ -790,7 +790,7 @@ export const CatalogosRRHH: React.FC = () => {
             className={`filter-pill-btn ${activeTab === 'modalidades' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => handleTabChange('modalidades')}
           >
-            <Banknote size={16} />
+            <Banknote size={20} />
             <span>Modalidades de Pago</span>
           </button>
         </div>
@@ -799,12 +799,12 @@ export const CatalogosRRHH: React.FC = () => {
       {/* 3. Contenido según la pestaña activa */}
       {activeTab === 'disciplinas' ? (
         <div className="kardex-table-card animate-fade-in">
-          <div className="flex-justify-between mb-sm">
-            <div className="flex-align-center gap-md">
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
               <div className="cargo-title-icon-box">
                 <Award size={18} />
               </div>
-              <h3 className="catalogos-card-title">Catálogo de Disciplinas & Cargos</h3>
+              <h3 className="catalogos-card-title">Catálogo - Disciplinas & Cargos</h3>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
@@ -846,12 +846,12 @@ export const CatalogosRRHH: React.FC = () => {
         </div>
       ) : (
         <div className="kardex-table-card animate-fade-in">
-          <div className="flex-justify-between mb-sm">
-            <div className="flex-align-center gap-md">
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
               <div className="cargo-title-icon-box">
                 <CreditCard size={18} />
               </div>
-              <h3 className="catalogos-card-title">Catálogo de Modalidades de Pago</h3>
+              <h3 className="catalogos-card-title">Catálogo - Modalidades de Pago</h3>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
