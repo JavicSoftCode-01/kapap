@@ -20,6 +20,7 @@ import {
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/Productos.css';
 
 interface Marca {
@@ -306,7 +307,7 @@ export const Productos: React.FC = () => {
     <div className="productos-page">
       {/* 1. Header Bar & KPIs */}
       <div className="productos-header-bar">
-        <div className="productos-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Package size={18} />
@@ -350,7 +351,7 @@ export const Productos: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+        </StatsScrollContainer>
 
         <div className="productos-actions">
           <button

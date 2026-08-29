@@ -24,6 +24,7 @@ import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/Clientes.css';
 
 interface Horario {
@@ -249,7 +250,7 @@ export const Clientes: React.FC = () => {
     <div className="clientes-page">
       {/* 1. Header Bar & KPIs */}
       <div className="clientes-header-bar">
-        <div className="clientes-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Users size={18} />
@@ -279,7 +280,7 @@ export const Clientes: React.FC = () => {
               <span className="stat-pill-value">{sinMembresiaCount}</span>
             </div>
           </div>
-        </div>
+        </StatsScrollContainer>
 
         <button
           className="btn-primary-action"

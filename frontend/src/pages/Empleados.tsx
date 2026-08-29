@@ -36,6 +36,7 @@ import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validato
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/Empleados.css';
 
 const isTarifaPorHora = (tipoPago?: string | null): boolean => {
@@ -746,7 +747,7 @@ export const Empleados: React.FC = () => {
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
-        <div className="empleados-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Users size={18} />
@@ -776,7 +777,7 @@ export const Empleados: React.FC = () => {
               <span className="stat-pill-value">{staffPorHora}</span>
             </div>
           </div>
-        </div>
+        </StatsScrollContainer>
 
         {activeTab === 'staff' && (
           <button

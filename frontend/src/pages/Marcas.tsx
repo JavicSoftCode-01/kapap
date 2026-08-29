@@ -16,6 +16,7 @@ import {
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/Marcas.css';
 
 interface ProductoMini {
@@ -132,7 +133,7 @@ export const Marcas: React.FC = () => {
     <div className="marcas-page">
       {/* 1. Header Bar & KPIs */}
       <div className="marcas-header-bar">
-        <div className="marcas-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Tag size={18} />
@@ -152,7 +153,7 @@ export const Marcas: React.FC = () => {
               <span className="stat-pill-value">{totalProductosVinculados}</span>
             </div>
           </div>
-        </div>
+        </StatsScrollContainer>
 
         <button
           className="btn-primary-action"

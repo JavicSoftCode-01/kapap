@@ -40,6 +40,7 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 * **`<Textarea />` (`src/components/Textarea.tsx`)**: Input multilínea con contador de caracteres (`showCount={true}`), iconos laterales y límite de longitud.
 * **`<Toggle />` (`src/components/Toggle.tsx`)**: Interruptor de estado animado con verde esmeralda (`#10B981`), hover verde activo (`#059669`) con resplandor (*glow*) y bloqueo asistido si el registro tiene dependencias activas vinculadas.
 * **`<TableSegmentedFilters />` (`src/components/TableSegmentedFilters.tsx`)**: Barra de control segmentado con contadores dinámicos sincronizados (`Total`, `Activos`, `Inactivos`, `Asignados`, `No Asignados`).
+* **`<StatsScrollContainer />` (`src/components/StatsScrollContainer.tsx`)**: Contenedor con scroll horizontal de tarjetas KPI asistido, detección de límites en tiempo real, máscaras de desvanecimiento dinámico (*fade gradients*) y flechas de navegación táctil/clic.
 * **`<PersonalAsignadoBadge />` (`src/components/PersonalAsignadoBadge.tsx`)**: Píldora interactiva que muestra el número de colaboradores asignados. Si tiene `0`, emite un Toast informativo con el nombre del registro; si tiene `> 0`, activa el modal de colaboradores sin disparar el clic de la fila.
 * **`<PersonalAsignadoModal />` (`src/components/PersonalAsignadoModal.tsx`)**: Modal con Hero header, buscador predictivo instantáneo y tarjetas de personal con C.I., teléfono con formato Ecuador (`+593 9X XXX XXXX`), fecha de asignación y fecha de actualización.
 * **`<FieldHint />` (`src/components/FieldHint.tsx`)**: Guías visuales y ayudas contextuales para formularios administrativos.
@@ -154,6 +155,7 @@ kapap/
 │   │   │   ├── PersonalAsignadoBadge.tsx/.css
 │   │   │   ├── PersonalAsignadoModal.tsx
 │   │   │   ├── RoleSelector.tsx/.css
+│   │   │   ├── StatsScrollContainer.tsx/.css
 │   │   │   ├── Table.tsx/.css
 │   │   │   ├── TableSegmentedFilters.tsx/.css
 │   │   │   ├── Textarea.tsx/.css

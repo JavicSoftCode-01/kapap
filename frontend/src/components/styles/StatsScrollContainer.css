@@ -1,0 +1,144 @@
+/* ==========================================================================
+   STATS SCROLL CONTAINER (REUSABLE COMPONENT)
+   ========================================================================== */
+
+.stats-scroll-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+}
+
+.stats-scroll-track {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  margin: -6px -4px;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE y Edge */
+  scroll-behavior: smooth;
+  transition: mask-image 0.25s ease, -webkit-mask-image 0.25s ease;
+}
+
+.stats-scroll-track::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Máscaras nativas de desvanecimiento suave para que las tarjetas no se vean entrecortadas */
+.stats-scroll-track.has-mask-left:not(.has-mask-right) {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 56px);
+  mask-image: linear-gradient(to right, transparent 0%, black 56px);
+}
+
+.stats-scroll-track.has-mask-right:not(.has-mask-left) {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 68px), transparent 100%);
+  mask-image: linear-gradient(to right, black calc(100% - 68px), transparent 100%);
+}
+
+.stats-scroll-track.has-mask-left.has-mask-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 56px,
+    black calc(100% - 68px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 56px,
+    black calc(100% - 68px),
+    transparent 100%
+  );
+}
+
+/* Indicadores laterales con degradado suave hacia el fondo */
+.stats-scroll-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 58px;
+  display: flex;
+  align-items: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.stats-scroll-indicator.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.stats-scroll-indicator--left {
+  left: -4px;
+  justify-content: flex-start;
+  background: linear-gradient(
+    to right,
+    var(--color-bg-deep) 35%,
+    rgba(9, 13, 22, 0.75) 70%,
+    transparent 100%
+  );
+}
+
+.stats-scroll-indicator--right {
+  right: -4px;
+  justify-content: flex-end;
+  background: linear-gradient(
+    to left,
+    var(--color-bg-deep) 35%,
+    rgba(9, 13, 22, 0.75) 70%,
+    transparent 100%
+  );
+}
+
+/* Botones flotantes circulares ultra-premium */
+.stats-scroll-arrow-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(24, 34, 53, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all var(--duration-fast) var(--ease-out);
+  padding: 0;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.stats-scroll-indicator--left .stats-scroll-arrow-btn {
+  margin-left: 2px;
+}
+
+.stats-scroll-indicator--right .stats-scroll-arrow-btn {
+  margin-right: 2px;
+}
+
+.stats-scroll-arrow-btn:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  transform: scale(1.14);
+  box-shadow: 0 4px 18px rgba(255, 107, 0, 0.5), 0 0 12px rgba(255, 107, 0, 0.3);
+}
+
+.stats-scroll-arrow-btn:active {
+  transform: scale(0.96);
+}

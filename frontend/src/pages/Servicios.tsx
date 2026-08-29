@@ -20,6 +20,7 @@ import {
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/Servicios.css';
 
 interface Plan {
@@ -229,7 +230,7 @@ export const Servicios: React.FC = () => {
     <div className="servicios-page">
       {/* 1. Header Bar & KPI Counters */}
       <div className="servicios-header-bar">
-        <div className="servicios-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Dumbbell size={18} />
@@ -259,7 +260,7 @@ export const Servicios: React.FC = () => {
               <span className="stat-pill-value">{totalHorarios}</span>
             </div>
           </div>
-        </div>
+        </StatsScrollContainer>
 
         <div className="servicios-actions">
           <button

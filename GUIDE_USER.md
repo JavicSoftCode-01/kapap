@@ -183,9 +183,10 @@ graph TD
 ```
 
 #### A. Catálogo de Disciplinas & Cargos
-1. **Tarjetas KPI Dinámicas Superiores**:
+1. **Tarjetas KPI Dinámicas con Contenedor Asistido (`StatsScrollContainer`)**:
    - Agrupación automática por prefijo/categoría (`INSTRUCTOR`, `MAESTRO`, `RECEPCIONISTA`, `CARDIO`, `BOXEO`, etc.).
    - Al pulsar una tarjeta, la tabla y los contadores se filtran instantáneamente por dicha categoría.
+   - **Indicadores Dinámicos de Borde & Navegación (`Fade Gradients & Chevrons`)**: Cuando hay más tarjetas de las que entran en la pantalla, el contenedor activa automáticamente un degradado en el borde correspondiente con botones circulares (`‹` `›`) para avanzar o retroceder suavemente, desapareciendo de forma inteligente cuando se alcanza el inicio o fin del scroll.
    - Contenedor con scroll horizontal suave sin barras visibles, manteniendo el botón `+ Nuevo Registro` fijo a la derecha.
 2. **Filtros Segmentados (`TableSegmentedFilters`)**:
    - Botones con contadores en tiempo real: `No Asignados`, `Asignados`, `Inactivos`, `Activos`, `Total`.

@@ -22,6 +22,7 @@ import {
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { formatRucCedulaInput } from '../utils/formatters';
 import { validateCedulaEcuador } from '../utils/validators';
 import './styles/Proveedores.css';
@@ -180,7 +181,7 @@ export const Proveedores: React.FC = () => {
     <div className="proveedores-page">
       {/* 1. Header Bar & KPIs */}
       <div className="proveedores-header-bar">
-        <div className="proveedores-stats-row">
+        <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
               <Truck size={18} />
@@ -210,7 +211,7 @@ export const Proveedores: React.FC = () => {
               <span className="stat-pill-value">{totalProductosSuministrados}</span>
             </div>
           </div>
-        </div>
+        </StatsScrollContainer>
 
         <button
           className="btn-primary-action"

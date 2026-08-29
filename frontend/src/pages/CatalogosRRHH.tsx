@@ -32,6 +32,7 @@ import { EmptyState } from '../components/EmptyState';
 import { FieldHint } from '../components/FieldHint';
 import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
+import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
@@ -699,7 +700,7 @@ export const CatalogosRRHH: React.FC = () => {
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
-        <div className="empleados-stats-row">
+        <StatsScrollContainer>
           {dynamicStats.length > 0 ? (
             dynamicStats.map((stat, idx) => (
               <div 
@@ -734,7 +735,7 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+        </StatsScrollContainer>
 
         {activeTab === 'disciplinas' ? (
           <button 
