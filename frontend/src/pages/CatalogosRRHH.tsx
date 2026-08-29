@@ -833,7 +833,7 @@ export const CatalogosRRHH: React.FC = () => {
             <EmptyState
               icon={<Award size={32} />}
               title={cargos.length === 0 ? 'No hay disciplinas ni cargos registrados' : 'No se encontraron resultados'}
-              description={cargos.length === 0 ? 'Registra los cargos y disciplinas del personal (ej. Krav Maga, Boxeo, Recepción, etc.).' : 'Intenta con otros términos de búsqueda.'}
+              description={cargos.length === 0 ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).' : 'Intenta con otros términos de búsqueda.'}
               action={cargos.length === 0 ? (
                 <Button onClick={() => { resetCargoForm(); setShowCargoModal(true); }}>
                   <Plus size={16} />
