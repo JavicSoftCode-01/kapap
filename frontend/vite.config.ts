@@ -13,5 +13,8 @@ export default defineConfig(({ mode }) => {
       port,
       strictPort: true, // Falla si el puerto está ocupado en vez de buscar otro
     },
+    build: {
+      sourcemap: false, // Ocultar código fuente en producción
+    },
   };
 })

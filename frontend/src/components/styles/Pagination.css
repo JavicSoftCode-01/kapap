@@ -12,7 +12,7 @@
 
 .custom-pagination-info {
   font-size: 0.9rem;
-  color: var(--color-text-dim, #94A3B8);
+  color: #94A3B8;
   font-weight: 500;
 }
 
@@ -59,7 +59,7 @@
   cursor: not-allowed;
   background: transparent;
   border-color: rgba(255, 255, 255, 0.05);
-  color: var(--color-text-dim, #64748B);
+  color: #64748B;
 }
 
 .custom-pagination-pages {
@@ -78,7 +78,7 @@
   border-radius: var(--radius-md, 8px);
   background: transparent;
   border: 1px solid transparent;
-  color: var(--color-text-dim, #94A3B8);
+  color: #94A3B8;
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;

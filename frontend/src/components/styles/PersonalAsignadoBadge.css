@@ -19,9 +19,9 @@
 }
 
 .personal-asignado-badge--neutral {
-  background: rgba(148, 163, 184, 0.08);
-  color: var(--color-text-dim);
-  border-color: var(--color-border);
+  background: rgba(148, 163, 184, 0.1);
+  color: #94A3B8;
+  border-color: rgba(148, 163, 184, 0.25);
   cursor: pointer;
 }
 

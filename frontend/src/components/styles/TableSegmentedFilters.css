@@ -7,7 +7,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   padding: 0.25rem;
-  flex-wrap: nowrap !important;
+  flex-wrap: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
@@ -17,6 +17,7 @@
   box-sizing: border-box;
   flex-shrink: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .table-segmented-filters::-webkit-scrollbar {

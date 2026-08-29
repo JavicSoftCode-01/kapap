@@ -16,6 +16,7 @@ export const Toggle: React.FC<ToggleProps> = ({ checked, onChange, disabled = fa
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={title || (checked ? 'Estado: Activo' : 'Estado: Inactivo')}
         disabled={disabled}
         className={`custom-toggle-btn ${checked ? 'is-active' : ''} ${disabled ? 'is-disabled' : ''}`}
         onClick={(e) => {

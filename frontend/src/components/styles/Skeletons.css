@@ -1,0 +1,122 @@
+/* Skeletons.css - Estilos base para Shimmer UI */
+
+/* Shimmer Animation */
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.shimmer {
+  animation: shimmer 2.5s infinite linear;
+  background: linear-gradient(
+    to right,
+    var(--bg-glass-heavy) 4%,
+    var(--bg-glass-light) 25%,
+    var(--bg-glass-heavy) 36%
+  );
+  background-size: 1000px 100%;
+}
+
+/* Skeleton Stats */
+.skeleton-stats-container {
+  display: flex;
+  gap: 1rem;
+  overflow: hidden;
+  padding: 0.5rem 0;
+  width: 100%;
+}
+
+.skeleton-stat-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-full);
+  min-width: 160px;
+  background-color: var(--bg-glass-heavy);
+  border: 1px solid var(--border-color);
+}
+
+.skeleton-stat-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--border-color);
+}
+
+.skeleton-stat-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.skeleton-stat-title {
+  height: 10px;
+  width: 80%;
+  border-radius: var(--radius-sm);
+  background-color: var(--border-color);
+}
+
+.skeleton-stat-value {
+  height: 14px;
+  width: 40%;
+  border-radius: var(--radius-sm);
+  background-color: var(--border-color);
+}
+
+/* Skeleton Table */
+.skeleton-table-container {
+  width: 100%;
+  background-color: var(--bg-glass-heavy);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.skeleton-table-header {
+  display: flex;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-glass-light);
+  gap: 1rem;
+}
+
+.skeleton-th {
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background-color: var(--border-color);
+  flex: 1;
+}
+
+.skeleton-table-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.skeleton-tr {
+  display: flex;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+  gap: 1rem;
+  align-items: center;
+}
+
+.skeleton-td {
+  flex: 1;
+}
+
+.skeleton-cell {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--border-color);
+}
+
+/* Variaciones de ancho para que se vea más natural */
+.skeleton-width-1 { width: 40%; }
+.skeleton-width-2 { width: 70%; }
+.skeleton-width-3 { width: 90%; }

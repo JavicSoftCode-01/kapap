@@ -2,24 +2,91 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Listar cargos/especialidades con conteo de personal asignado
+// Caché en memoria para estadísticas de cargos (evita escanear 10,000 filas en cada clic de paginación)
+let cachedStats: { timestamp: number; stats: Record<string, number> } | null = null;
+const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
+
+export const invalidateCargoStatsCache = () => {
+  cachedStats = null;
+};
+
+// Listar cargos/especialidades con conteo de personal asignado y paginación
 export const getCargos = catchAsync(async (req: Request, res: Response) => {
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 10;
+  const search = (req.query.search as string || '').trim().toLowerCase();
+  const statusFilter = req.query.status as string || 'all';
+  const categoria = (req.query.categoria as string || '').toUpperCase();
+
+  const skip = (page - 1) * limit;
+
+  // Construir clausula Where
+  const whereClause: any = { eliminado: false };
+  
+  if (search) {
+    whereClause.nombre = { contains: search };
+  }
+  
+  if (statusFilter === 'active') whereClause.estado = true;
+  if (statusFilter === 'inactive') whereClause.estado = false;
+
+  // Si hay filtro por píldora (categoría = primera palabra)
+  if (categoria) {
+    whereClause.nombre = Object.assign(whereClause.nombre || {}, {
+      startsWith: categoria
+    });
+  }
+
+  // 1. Obtener la página de datos (ultra-rápido: solo 'limit' registros)
   const cargos = await prisma.cargo.findMany({
-    where: { eliminado: false },
+    where: whereClause,
     orderBy: { fecha_actualizacion: 'desc' },
+    skip,
+    take: limit,
   });
 
-  // Obtener conteo de empleados activos por cargo
-  const empleados = await prisma.empleado.findMany({
-    where: { eliminado: false },
-    select: { cargo: true },
+  // 2. Obtener conteo total para la paginación de esta búsqueda
+  const total = await prisma.cargo.count({ where: whereClause });
+
+  // 3. Obtener estadísticas globales desde caché en memoria si están vigentes
+  let stats: Record<string, number> = {};
+  if (cachedStats && (Date.now() - cachedStats.timestamp < STATS_TTL_MS)) {
+    stats = cachedStats.stats;
+  } else {
+    const allNombres = await prisma.cargo.findMany({
+      where: { eliminado: false },
+      select: { nombre: true }
+    });
+
+    allNombres.forEach((c) => {
+      if (!c.nombre) return;
+      const firstWord = c.nombre.trim().split(/\s+/)[0].toUpperCase();
+      if (firstWord) {
+        stats[firstWord] = (stats[firstWord] || 0) + 1;
+      }
+    });
+
+    cachedStats = { timestamp: Date.now(), stats };
+  }
+
+  // 4. Obtener conteo de empleados activos por cargo (solo para la página actual)
+  const nombresPagina = cargos.map(c => c.nombre);
+  const empleadosEnPagina = await prisma.empleado.groupBy({
+    by: ['cargo'],
+    where: { 
+      eliminado: false,
+      cargo: { in: nombresPagina }
+    },
+    _count: {
+      id: true
+    }
   });
 
   const counts: Record<string, number> = {};
-  empleados.forEach((e) => {
+  empleadosEnPagina.forEach((e) => {
     const c = e.cargo?.trim().toLowerCase();
     if (c) {
-      counts[c] = (counts[c] || 0) + 1;
+      counts[c] = e._count.id;
     }
   });
 
@@ -28,7 +95,26 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     empleados_count: counts[cargo.nombre.trim().toLowerCase()] || 0,
   }));
 
-  res.json({ data });
+  // Filtros adicionales post-consulta si el usuario pide 'assigned' o 'unassigned'
+  // Nota: Idealmente esto iría en la consulta SQL si empleados_count fuera una columna,
+  // pero como es derivado, hacemos un filtro manual post-DB (para 100 items es instantáneo)
+  let finalData = data;
+  if (statusFilter === 'assigned') {
+    finalData = finalData.filter(c => c.empleados_count > 0);
+  } else if (statusFilter === 'unassigned') {
+    finalData = finalData.filter(c => c.empleados_count === 0);
+  }
+
+  res.json({
+    data: finalData,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit)
+    },
+    stats
+  });
 });
 
 // Crear nueva disciplina / cargo
@@ -78,6 +164,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
     },
   });
 
+  invalidateCargoStatsCache();
   res.status(201).json({ data });
 });
 

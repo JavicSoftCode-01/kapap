@@ -2,23 +2,118 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Obtener todas las modalidades (no eliminadas)
+// Helper para normalizar categoría en el servidor
+const normalizeModalidadCategory = (nombre: string): string => {
+  const upper = nombre.trim().toUpperCase();
+  if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
+  if (/^DIARI[OA]S?(\b|_|\s|$)/i.test(upper)) return 'DIARIO';
+  if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'SEMANAL';
+  if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'QUINCENAL';
+  if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'MENSUAL';
+  if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
+  return upper.split(/\s+/)[0];
+};
+
+// Caché en memoria para estadísticas de modalidades (evita escaneos repetitivos de 10,000 filas)
+let cachedModalidadesStats: { timestamp: number; stats: Record<string, number> } | null = null;
+const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
+
+export const invalidateModalidadesStatsCache = () => {
+  cachedModalidadesStats = null;
+};
+
+// Obtener todas las modalidades (no eliminadas) con paginación
 export const getModalidades = catchAsync(async (req: Request, res: Response) => {
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 10;
+  const search = (req.query.search as string || '').trim().toLowerCase();
+  const statusFilter = req.query.status as string || 'all';
+  const categoria = (req.query.categoria as string || '').toUpperCase();
+
+  const skip = (page - 1) * limit;
+
+  // 1. Estadísticas globales desde caché en memoria si están vigentes
+  let stats: Record<string, number> = {};
+  if (cachedModalidadesStats && (Date.now() - cachedModalidadesStats.timestamp < STATS_TTL_MS)) {
+    stats = cachedModalidadesStats.stats;
+  } else {
+    const todasModalidades = await prisma.modalidadPago.findMany({
+      where: { eliminado: false },
+      select: { nombre: true, estado: true }
+    });
+
+    todasModalidades.forEach((m) => {
+      const cat = normalizeModalidadCategory(m.nombre);
+      stats[cat] = (stats[cat] || 0) + 1;
+    });
+
+    cachedModalidadesStats = { timestamp: Date.now(), stats };
+  }
+
+  // 2. Filtros para la paginación
+  const whereClause: any = { eliminado: false };
+  
+  if (categoria) {
+    if (categoria === 'POR HORA') {
+      whereClause.OR = [
+        { nombre: { startsWith: 'POR HORA' } },
+        { nombre: { startsWith: 'HORA' } },
+        { nombre: { startsWith: 'PAGO POR HORA' } },
+        { nombre: { startsWith: 'PAGO HORA' } },
+      ];
+    } else if (categoria === 'DIARIO') {
+      whereClause.OR = [
+        { nombre: { startsWith: 'DIARIO' } },
+        { nombre: { startsWith: 'DIARIA' } },
+      ];
+    } else if (categoria === 'SEMANAL') {
+      whereClause.nombre = { startsWith: 'SEMANAL' };
+    } else if (categoria === 'QUINCENAL') {
+      whereClause.nombre = { startsWith: 'QUINCENAL' };
+    } else if (categoria === 'MENSUAL') {
+      whereClause.nombre = { startsWith: 'MENSUAL' };
+    } else {
+      whereClause.nombre = { startsWith: categoria };
+    }
+  }
+  
+  if (search) {
+    if (whereClause.nombre) {
+      whereClause.nombre = { ...whereClause.nombre, contains: search };
+    } else {
+      whereClause.nombre = { contains: search };
+    }
+  }
+  
+  if (statusFilter === 'active') whereClause.estado = true;
+  if (statusFilter === 'inactive') whereClause.estado = false;
+
+  // 3. Obtener página y conteo total
   const modalidades = await prisma.modalidadPago.findMany({
-    where: { eliminado: false },
+    where: whereClause,
     orderBy: { fecha_actualizacion: 'desc' },
+    skip,
+    take: limit,
   });
 
-  const empleados = await prisma.empleado.findMany({
-    where: { eliminado: false },
-    select: { tipo_pago: true },
+  const total = await prisma.modalidadPago.count({ where: whereClause });
+
+  // 4. Conteo de empleados
+  const nombresPagina = modalidades.map(m => m.nombre);
+  const empleados = await prisma.empleado.groupBy({
+    by: ['tipo_pago'],
+    where: { 
+      eliminado: false,
+      tipo_pago: { in: nombresPagina }
+    },
+    _count: { id: true }
   });
 
   const counts: Record<string, number> = {};
   empleados.forEach((e) => {
     const tp = e.tipo_pago?.trim().toLowerCase();
     if (tp) {
-      counts[tp] = (counts[tp] || 0) + 1;
+      counts[tp] = e._count.id;
     }
   });
 
@@ -27,7 +122,24 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     empleados_count: counts[mod.nombre.trim().toLowerCase()] || 0,
   }));
 
-  res.json({ data });
+  // Filtros post-DB de asignados
+  let finalData = data;
+  if (statusFilter === 'assigned') {
+    finalData = finalData.filter(m => m.empleados_count > 0);
+  } else if (statusFilter === 'unassigned') {
+    finalData = finalData.filter(m => m.empleados_count === 0);
+  }
+
+  res.json({ 
+    data: finalData,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit)
+    },
+    stats
+  });
 });
 
 // Crear nueva modalidad

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Award,
@@ -33,6 +33,8 @@ import { FieldHint } from '../components/FieldHint';
 import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { SkeletonTable } from '../components/SkeletonTable';
+import { SkeletonStats } from '../components/SkeletonStats';
 import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
@@ -48,7 +50,33 @@ interface ModalidadPago {
 
 
 
+
+// Caché con TTL de 30 minutos
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const memoryCache = new Map<string, { timestamp: number; data: any }>();
+
+const getCachedData = (key: string) => {
+  const cached = memoryCache.get(key);
+  if (!cached) return null;
+  if (Date.now() - cached.timestamp > CACHE_TTL_MS) {
+    memoryCache.delete(key);
+    return null;
+  }
+  return cached.data;
+};
+
+const setCachedData = (key: string, data: any) => {
+  memoryCache.set(key, { timestamp: Date.now(), data });
+};
+
+const invalidateCache = (prefix: string) => {
+  for (const key of Array.from(memoryCache.keys())) {
+    if (key.startsWith(prefix)) memoryCache.delete(key);
+  }
+};
+
 export const CatalogosRRHH: React.FC = () => {
+
   const location = useLocation();
   const stateTab = (location.state as any)?.tab;
   const { showToast } = useToast();
@@ -61,11 +89,19 @@ export const CatalogosRRHH: React.FC = () => {
   const handleTabChange = (tab: 'disciplinas' | 'modalidades') => {
     setActiveTab(tab);
     localStorage.setItem('catalogos_active_tab', tab);
+    setSearchTerm('');
+    setSelectedCard(null);
+    setStatusFilter('all');
+    if (tab === 'disciplinas') setCargoPage(1);
+    else setModalidadPage(1);
   };
 
   // Data states
   const [cargos, setCargos] = useState<CargoItem[]>([]);
   const [modalidades, setModalidades] = useState<ModalidadPago[]>([]);
+  const [dynamicStats, setDynamicStats] = useState<{label: string, count: number, rawKey: string}[]>([]);
+  const [tabStats, setTabStats] = useState({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
+  
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCard, setSelectedCard] = useState<string | null>(null);
@@ -73,7 +109,9 @@ export const CatalogosRRHH: React.FC = () => {
 
   // Pagination states
   const [cargoPage, setCargoPage] = useState(1);
+  const [cargoTotalItems, setCargoTotalItems] = useState(0);
   const [modalidadPage, setModalidadPage] = useState(1);
+  const [modalidadTotalItems, setModalidadTotalItems] = useState(0);
   const ITEMS_PER_PAGE = 10;
 
   // Modals for Disciplinas & Cargos
@@ -100,7 +138,6 @@ export const CatalogosRRHH: React.FC = () => {
   const [selectedModalidadForDetail, setSelectedModalidadForDetail] = useState<ModalidadPago | null>(null);
 
   // Modals for Assigned Personnel View
-  const [allEmpleados, setAllEmpleados] = useState<EmpleadoAsignado[]>([]);
   const [activeAsignadosModal, setActiveAsignadosModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -115,200 +152,121 @@ export const CatalogosRRHH: React.FC = () => {
     empleados: [],
   });
 
-  const loadData = async (showLoading = false) => {
-    if (showLoading) setIsLoading(true);
+  const handleOpenAsignadosModal = async (nombre: string, tipo: 'cargo' | 'modalidad', count: number) => {
+    if (count === 0) {
+      return showToast(`"${nombre}" no cuenta con personal asignado actualmente.`, 'info');
+    }
     try {
-      const [cargosRes, modalidadesRes, empleadosRes] = await Promise.all([
-        fetchApi('/cargos'),
-        fetchApi('/modalidades-pago'),
-        fetchApi('/empleados'),
-      ]);
-      setCargos(cargosRes.data || []);
-      setModalidades(modalidadesRes.data || []);
-      setAllEmpleados(empleadosRes.data || []);
+      let empData = getCachedData('empleados_all');
+      if (!empData) {
+        const res = await fetchApi('/empleados');
+        empData = res.data || [];
+        setCachedData('empleados_all', empData);
+      }
+      const cleanNombre = nombre.trim().toLowerCase();
+      const matchingEmpleados = empData.filter((emp: any) => 
+        tipo === 'cargo' 
+          ? emp.cargo?.trim().toLowerCase() === cleanNombre
+          : emp.tipo_pago?.trim().toLowerCase() === cleanNombre
+      );
+      setActiveAsignadosModal({
+        isOpen: true,
+        title: tipo === 'cargo' ? 'Personal Asignado por Disciplina / Cargo' : 'Personal Asignado por Modalidad de Pago',
+        categoriaNombre: nombre,
+        tipo,
+        empleados: matchingEmpleados,
+      });
     } catch (err: any) {
-      showToast(err.message || 'Error al cargar los catálogos.', 'error');
+      showToast('Error al obtener la lista de personal asignado.', 'error');
+    }
+  };
+
+  const loadData = async (targetTab = activeTab, showLoading = false) => {
+    if (showLoading) setIsLoading(true);
+
+    try {
+      const page = targetTab === 'disciplinas' ? cargoPage : modalidadPage;
+      const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/modalidades-pago';
+      const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
+      
+      let dataRes = getCachedData(cacheKey);
+      
+      if (!dataRes) {
+        const queryParams = new URLSearchParams({
+          page: String(page),
+          limit: String(ITEMS_PER_PAGE),
+          search: searchTerm,
+          status: statusFilter,
+          categoria: selectedCard || ''
+        }).toString();
+        
+        const response: any = await fetchApi(`${endpoint}?${queryParams}`);
+        dataRes = response;
+        setCachedData(cacheKey, dataRes);
+      }
+
+      if (targetTab === 'disciplinas') {
+        setCargos(dataRes.data || []);
+        setCargoTotalItems(dataRes.meta?.total || 0);
+      } else {
+        setModalidades(dataRes.data || []);
+        setModalidadTotalItems(dataRes.meta?.total || 0);
+      }
+
+      const statsObj = dataRes.stats || {};
+      const sortedStats = Object.entries(statsObj).map(([label, count]) => {
+        let displayLabel = label;
+        if (label !== 'POR HORA') {
+          displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+        }
+        return { label: displayLabel, count: count as number, rawKey: label };
+      });
+      
+      if (targetTab === 'modalidades') {
+        const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+        sortedStats.sort((a, b) => {
+          const indexA = timeOrder.indexOf(a.label);
+          const indexB = timeOrder.indexOf(b.label);
+          if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+          if (indexA !== -1) return -1;
+          if (indexB !== -1) return 1;
+          return (b.count as number) - (a.count as number);
+        });
+      } else {
+        sortedStats.sort((a, b) => (b.count as number) - (a.count as number));
+      }
+      setDynamicStats(sortedStats);
+
+      const totalCount = dataRes.meta?.total || 0;
+      setTabStats({
+        total: totalCount,
+        active: statusFilter === 'active' ? totalCount : totalCount,
+        inactive: statusFilter === 'inactive' ? totalCount : 0,
+        assigned: statusFilter === 'assigned' ? totalCount : 0,
+        unassigned: statusFilter === 'unassigned' ? totalCount : 0,
+      });
+
+    } catch (err: any) {
+      showToast(err.message || 'Error al cargar los datos.', 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Carga inicial y cambios de filtros mayores
   useEffect(() => {
-    loadData(true);
-  }, []);
+    loadData(activeTab, true);
+  }, [activeTab, searchTerm, selectedCard, statusFilter]);
 
+  // Cambios de página (paginación suave sin pantalla blanca ni parpadeo)
   useEffect(() => {
-    setSearchTerm('');
-    setSelectedCard(null);
-    setStatusFilter('all');
-    setCargoPage(1);
-    setModalidadPage(1);
-  }, [activeTab]);
+    loadData(activeTab, false);
+  }, [cargoPage, modalidadPage]);
 
-  // Normalización inteligente para categorías de Modalidad de Pago (Hora/Por Hora, Diario, etc.)
-  const normalizeModalidadCategory = (nombre?: string | null): string => {
-    if (!nombre) return '';
-    const clean = nombre.trim();
-    const upper = clean.toUpperCase();
-
-    // Si empieza por 'POR HORA', 'POR HORAS' o solo 'HORA', 'HORAS' -> 'POR HORA'
-    if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) {
-      return 'POR HORA';
-    }
-    // Si empieza por 'DIARIO' o 'DIARIA' -> 'DIARIO'
-    if (/^DIARI[OA]S?(\b|_|\s|$)/i.test(upper)) {
-      return 'DIARIO';
-    }
-    // Si empieza por 'SEMANAL' o 'SEMANALES' -> 'SEMANAL'
-    if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper)) {
-      return 'SEMANAL';
-    }
-    // Si empieza por 'QUINCENAL' o 'QUINCENALES' -> 'QUINCENAL'
-    if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper)) {
-      return 'QUINCENAL';
-    }
-    // Si empieza por 'MENSUAL' o 'MENSUALES' -> 'MENSUAL'
-    if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper)) {
-      return 'MENSUAL';
-    }
-    // Si empieza por 'PAGO POR' o 'PAGO' -> unificar si es por hora
-    if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) {
-      return 'POR HORA';
-    }
-
-    // Por defecto, primera palabra en mayúsculas
-    return clean.split(/\s+/)[0].toUpperCase();
+  const invalidateAndReload = () => {
+    invalidateCache(activeTab === 'disciplinas' ? '/cargos' : '/modalidades-pago');
+    loadData(activeTab, true);
   };
-
-  // Dynamic stats calculation
-  const dynamicStats = useMemo(() => {
-    const stats: Record<string, number> = {};
-    if (activeTab === 'disciplinas') {
-      cargos.forEach((c) => {
-        if (!c.nombre) return;
-        const firstWord = c.nombre.trim().split(/\s+/)[0].toUpperCase();
-        if (firstWord) {
-          stats[firstWord] = (stats[firstWord] || 0) + 1;
-        }
-      });
-    } else {
-      modalidades.forEach((m) => {
-        if (!m.nombre) return;
-        const categoryKey = normalizeModalidadCategory(m.nombre);
-        if (categoryKey) {
-          stats[categoryKey] = (stats[categoryKey] || 0) + 1;
-        }
-      });
-    }
-
-    const sortedStats = Object.entries(stats).map(([label, count]) => {
-      // Para POR HORA mantener mayúsculas/formato limpio, para otros capitalizar
-      let displayLabel = label;
-      if (label === 'POR HORA') {
-        displayLabel = 'POR HORA';
-      } else {
-        displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
-      }
-      return { label: displayLabel, count, rawKey: label };
-    });
-
-    if (activeTab === 'modalidades') {
-      const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
-      sortedStats.sort((a, b) => {
-        const indexA = timeOrder.indexOf(a.label);
-        const indexB = timeOrder.indexOf(b.label);
-        
-        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-        if (indexA !== -1) return -1;
-        if (indexB !== -1) return 1;
-        return b.count - a.count; // fallback
-      });
-    } else {
-      sortedStats.sort((a, b) => b.count - a.count);
-    }
-
-    return sortedStats;
-  }, [activeTab, cargos, modalidades]);
-
-  // Base de elementos filtrados por tarjeta (card) seleccionada y término de búsqueda
-  const baseCargos = useMemo(() => {
-    let result = cargos;
-    if (selectedCard) {
-      result = result.filter(c => {
-        const firstWord = c.nombre?.trim().split(/\s+/)[0].toUpperCase();
-        return firstWord === selectedCard.toUpperCase();
-      });
-    }
-    const term = searchTerm.toLowerCase().trim();
-    if (term) {
-      result = result.filter((c) => c.nombre.toLowerCase().includes(term));
-    }
-    return result;
-  }, [cargos, selectedCard, searchTerm]);
-
-  const baseModalidades = useMemo(() => {
-    let result = modalidades;
-    if (selectedCard) {
-      result = result.filter(m => {
-        const categoryKey = normalizeModalidadCategory(m.nombre);
-        return categoryKey === selectedCard.toUpperCase() || categoryKey === normalizeModalidadCategory(selectedCard);
-      });
-    }
-    const term = searchTerm.toLowerCase().trim();
-    if (term) {
-      result = result.filter((m) => m.nombre.toLowerCase().includes(term));
-    }
-    return result;
-  }, [modalidades, selectedCard, searchTerm]);
-
-  // Computed stats for the current tab (reactivo dinámicamente al filtro de card y búsqueda)
-  const tabStats = useMemo(() => {
-    const list = activeTab === 'disciplinas' ? baseCargos : baseModalidades;
-    let active = 0, inactive = 0, assigned = 0, unassigned = 0;
-    
-    list.forEach(item => {
-      if (item.estado !== false) active++; else inactive++;
-      if ((item.empleados_count || 0) > 0) assigned++; else unassigned++;
-    });
-    
-    return {
-      total: list.length,
-      active,
-      inactive,
-      assigned,
-      unassigned
-    };
-  }, [activeTab, baseCargos, baseModalidades]);
-
-  // Filtros finales por estado (Total, Activos, Inactivos, Asignados, No Asignados)
-  const filteredCargos = useMemo(() => {
-    let result = baseCargos;
-    if (statusFilter === 'active') result = result.filter(c => c.estado !== false);
-    if (statusFilter === 'inactive') result = result.filter(c => c.estado === false);
-    if (statusFilter === 'assigned') result = result.filter(c => (c.empleados_count || 0) > 0);
-    if (statusFilter === 'unassigned') result = result.filter(c => (c.empleados_count || 0) === 0);
-    return result;
-  }, [baseCargos, statusFilter]);
-
-  const filteredModalidades = useMemo(() => {
-    let result = baseModalidades;
-    if (statusFilter === 'active') result = result.filter(m => m.estado !== false);
-    if (statusFilter === 'inactive') result = result.filter(m => m.estado === false);
-    if (statusFilter === 'assigned') result = result.filter(m => (m.empleados_count || 0) > 0);
-    if (statusFilter === 'unassigned') result = result.filter(m => (m.empleados_count || 0) === 0);
-    return result;
-  }, [baseModalidades, statusFilter]);
-
-  // Paginación
-  const paginatedCargos = useMemo(() => {
-    const start = (cargoPage - 1) * ITEMS_PER_PAGE;
-    return filteredCargos.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredCargos, cargoPage]);
-
-  const paginatedModalidades = useMemo(() => {
-    const start = (modalidadPage - 1) * ITEMS_PER_PAGE;
-    return filteredModalidades.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredModalidades, modalidadPage]);
 
   /* =========================================
      C R U D :  DISCIPLINAS & CARGOS
@@ -347,7 +305,7 @@ export const CatalogosRRHH: React.FC = () => {
       setShowCargoModal(false);
       resetCargoForm();
       setCargoPage(1);
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al guardar el cargo/disciplina', 'error');
     }
@@ -364,7 +322,7 @@ export const CatalogosRRHH: React.FC = () => {
         body: JSON.stringify({ nombre: cargo.nombre, descripcion: cargo.descripcion, estado: estadoInvertido }),
       });
       showToast(`Usted ha ${estadoInvertido ? 'activado' : 'desactivado'} el registro de ${cargo.nombre}`, 'success');
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al actualizar el estado', 'error');
     }
@@ -377,7 +335,7 @@ export const CatalogosRRHH: React.FC = () => {
       showToast('Disciplina/Cargo eliminado correctamente', 'success');
       setShowDeleteCargoModal(false);
       setCargoToDelete(null);
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al eliminar el cargo/disciplina', 'error');
     }
@@ -411,29 +369,15 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'empleados_count',
       header: 'Personal Asignado',
       width: '15%',
-      render: (c) => {
-        const count = c.empleados_count || 0;
-        const matchingEmpleados = allEmpleados.filter(
-          (emp) => emp.cargo?.trim().toLowerCase() === c.nombre?.trim().toLowerCase()
-        );
-        return (
-          <PersonalAsignadoBadge
-            count={count}
-            onClick={() => {
-              setActiveAsignadosModal({
-                isOpen: true,
-                title: 'Personal Asignado por Disciplina / Cargo',
-                categoriaNombre: c.nombre,
-                tipo: 'cargo',
-                empleados: matchingEmpleados,
-              });
-            }}
-            onEmptyClick={() => {
-              showToast(`La disciplina o cargo "${c.nombre}" no cuenta con personal asignado actualmente.`, 'info');
-            }}
-          />
-        );
-      },
+      render: (c) => (
+        <PersonalAsignadoBadge
+          count={c.empleados_count || 0}
+          onClick={() => handleOpenAsignadosModal(c.nombre, 'cargo', c.empleados_count || 0)}
+          onEmptyClick={() => {
+            showToast(`La disciplina o cargo "${c.nombre}" no cuenta con personal asignado actualmente.`, 'info');
+          }}
+        />
+      ),
     },
     {
       key: 'estado',
@@ -541,7 +485,7 @@ export const CatalogosRRHH: React.FC = () => {
       setShowModalidadModal(false);
       resetModalidadForm();
       setModalidadPage(1);
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al guardar la modalidad de pago', 'error');
     }
@@ -563,7 +507,7 @@ export const CatalogosRRHH: React.FC = () => {
         }),
       });
       showToast(`Usted ha ${nuevoEstado ? 'activado' : 'desactivado'} el registro de ${modalidad.nombre}`, 'success');
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al actualizar el estado', 'error');
     }
@@ -576,7 +520,7 @@ export const CatalogosRRHH: React.FC = () => {
       showToast('Modalidad de pago eliminada correctamente', 'success');
       setShowDeleteModalidadModal(false);
       setModalidadToDelete(null);
-      loadData();
+      invalidateAndReload();
     } catch (error: any) {
       showToast(error.message || 'Error al eliminar la modalidad de pago', 'error');
     }
@@ -621,29 +565,15 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'empleados_count',
       header: 'Personal Asignado',
       width: '15%',
-      render: (row) => {
-        const count = row.empleados_count || 0;
-        const matchingEmpleados = allEmpleados.filter(
-          (emp) => emp.tipo_pago?.trim().toLowerCase() === row.nombre?.trim().toLowerCase()
-        );
-        return (
-          <PersonalAsignadoBadge
-            count={count}
-            onClick={() => {
-              setActiveAsignadosModal({
-                isOpen: true,
-                title: 'Personal Asignado por Modalidad de Pago',
-                categoriaNombre: row.nombre,
-                tipo: 'modalidad',
-                empleados: matchingEmpleados,
-              });
-            }}
-            onEmptyClick={() => {
-              showToast(`La modalidad de pago "${row.nombre}" no cuenta con personal asignado actualmente.`, 'info');
-            }}
-          />
-        );
-      },
+      render: (row) => (
+        <PersonalAsignadoBadge
+          count={row.empleados_count || 0}
+          onClick={() => handleOpenAsignadosModal(row.nombre, 'modalidad', row.empleados_count || 0)}
+          onEmptyClick={() => {
+            showToast(`La modalidad de pago "${row.nombre}" no cuenta con personal asignado actualmente.`, 'info');
+          }}
+        />
+      ),
     },
     {
       key: 'estado',
@@ -707,7 +637,9 @@ export const CatalogosRRHH: React.FC = () => {
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-          {dynamicStats.length > 0 ? (
+                    {isLoading ? (
+            <SkeletonStats count={6} />
+          ) : dynamicStats.length > 0 ? (
             dynamicStats.map((stat, idx) => (
               <div 
                 key={idx} 
@@ -810,7 +742,7 @@ export const CatalogosRRHH: React.FC = () => {
               <div className="cargo-title-icon-box">
                 <Award size={18} />
               </div>
-              <h3 className="catalogos-card-title">Catálogo - Disciplinas & Cargos</h3>
+              <h2 className="catalogos-card-title">Catálogo - Disciplinas & Cargos</h2>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
@@ -819,18 +751,20 @@ export const CatalogosRRHH: React.FC = () => {
             />
           </div>
 
-          {filteredCargos.length > 0 ? (
+                    {isLoading ? (
+            <SkeletonTable rows={10} columns={6} />
+          ) : cargoTotalItems > 0 ? (
             <>
               <Table
                 columns={cargosColumns}
-                data={paginatedCargos}
+                data={cargos}
                 onRowClick={(row) => setSelectedCargoForDetail(row)}
                 isLoading={isLoading}
                 className="empleados-table"
               />
               <Pagination
                 currentPage={cargoPage}
-                totalItems={filteredCargos.length}
+                totalItems={cargoTotalItems}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setCargoPage}
                 itemLabel="disciplina & cargos"
@@ -839,9 +773,9 @@ export const CatalogosRRHH: React.FC = () => {
           ) : (
             <EmptyState
               icon={<Award size={32} />}
-              title={cargos.length === 0 ? 'No hay disciplinas ni cargos registrados' : 'No se encontraron resultados'}
-              description={cargos.length === 0 ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).' : 'Intenta con otros términos de búsqueda.'}
-              action={cargos.length === 0 ? (
+              title={cargoTotalItems === 0 ? 'No hay disciplinas ni cargos registrados' : 'No se encontraron resultados'}
+              description={cargoTotalItems === 0 ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).' : 'Intenta con otros términos de búsqueda.'}
+              action={cargoTotalItems === 0 ? (
                 <Button onClick={() => { resetCargoForm(); setShowCargoModal(true); }}>
                   <Plus size={16} />
                   <span>Crear Primer Registro</span>
@@ -849,6 +783,7 @@ export const CatalogosRRHH: React.FC = () => {
               ) : undefined}
             />
           )}
+
         </div>
       ) : (
         <div className="kardex-table-card animate-fade-in">
@@ -857,7 +792,7 @@ export const CatalogosRRHH: React.FC = () => {
               <div className="cargo-title-icon-box">
                 <CreditCard size={18} />
               </div>
-              <h3 className="catalogos-card-title">Catálogo - Modalidades de Pago</h3>
+              <h2 className="catalogos-card-title">Catálogo - Modalidades de Pago</h2>
             </div>
             <TableSegmentedFilters 
               statusFilter={statusFilter} 
@@ -866,18 +801,20 @@ export const CatalogosRRHH: React.FC = () => {
             />
           </div>
 
-          {filteredModalidades.length > 0 ? (
+                    {isLoading ? (
+            <SkeletonTable rows={10} columns={6} />
+          ) : modalidadTotalItems > 0 ? (
             <>
               <Table
                 columns={modalidadesColumns}
-                data={paginatedModalidades}
+                data={modalidades}
                 onRowClick={(row) => setSelectedModalidadForDetail(row)}
                 isLoading={isLoading}
                 className="empleados-table"
               />
               <Pagination
                 currentPage={modalidadPage}
-                totalItems={filteredModalidades.length}
+                totalItems={modalidadTotalItems}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setModalidadPage}
                 itemLabel="modalidades"
@@ -886,9 +823,9 @@ export const CatalogosRRHH: React.FC = () => {
           ) : (
             <EmptyState
               icon={<CreditCard size={32} />}
-              title={modalidades.length === 0 ? 'No hay modalidades de pago registradas' : 'No se encontraron resultados'}
-              description={modalidades.length === 0 ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.' : 'Intenta con otros términos de búsqueda.'}
-              action={modalidades.length === 0 ? (
+              title={modalidadTotalItems === 0 ? 'No hay modalidades de pago registradas' : 'No se encontraron resultados'}
+              description={modalidadTotalItems === 0 ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.' : 'Intenta con otros términos de búsqueda.'}
+              action={modalidadTotalItems === 0 ? (
                 <Button onClick={() => { resetModalidadForm(); setShowModalidadModal(true); }}>
                   <Plus size={16} />
                   <span>Crear Primera Modalidad</span>
@@ -896,6 +833,7 @@ export const CatalogosRRHH: React.FC = () => {
               ) : undefined}
             />
           )}
+
         </div>
       )}
 

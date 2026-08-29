@@ -6,6 +6,8 @@ import path from 'path';
 dotenv.config();
 
 // Middlewares & Utils
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
 import { handleApiError } from './utils/errorHandler';
@@ -34,10 +36,42 @@ import modalidadesPagoRoutes from './routes/modalidadesPago.routes';
 const app = express();
 const PORT = process.env.PORT || 3000;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const ALLOWED_ORIGINS = [
+  FRONTEND_URL,
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+].filter(Boolean);
 
-// CORS — solo acepta peticiones del frontend configurado en .env
-app.use(cors({ origin: FRONTEND_URL, credentials: true }));
+// CORS — acepta peticiones del frontend dev (5173), preview (4173) y variable de entorno
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Bloqueado por política CORS'));
+      }
+    },
+    credentials: true,
+  })
+);
 app.use(express.json());
+
+// Seguridad HTTP con Helmet
+app.use(helmet());
+app.use(helmet.crossOriginResourcePolicy({ policy: "cross-origin" })); // Permite cargar recursos desde otros orígenes si es necesario
+
+// Limitador de peticiones (Rate Limiting) - Protección DDoS básica (20k/min)
+const globalLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minuto
+  max: 20000, // límite de 20,000 peticiones por IP cada minuto
+  message: { error: 'Demasiadas peticiones desde esta IP, por favor inténtelo de nuevo en un minuto.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use(globalLimiter);
 
 // Servir archivos estáticos subidos (comprobantes de transferencias, etc.)
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));

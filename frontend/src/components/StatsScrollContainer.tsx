@@ -52,7 +52,7 @@ export const StatsScrollContainer: React.FC<StatsScrollContainerProps> = ({
       mutationObserver.disconnect();
       window.removeEventListener('resize', checkScroll);
     };
-  }, [checkScroll, children]);
+  }, [checkScroll]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     const el = scrollRef.current;

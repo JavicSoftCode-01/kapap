@@ -212,7 +212,7 @@
 }
 
 .cargo-date-text {
-  color: var(--color-text-dim);
+  color: #94A3B8;
   font-size: 0.9rem;
   white-space: nowrap;
   overflow: hidden;
@@ -260,7 +260,14 @@
 }
 
 @media (max-width: 768px) {
+  .catalogos-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   
+  .table-segmented-filters {
+    width: 100%;
+  }
 }
 
 .empleado-card {
