@@ -457,11 +457,14 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
       width: '13%',
-      render: (c) => (
-        <span className="cargo-date-text">
-          {formatDateTime(c.fecha_creacion)}
-        </span>
-      ),
+      render: (c) => {
+        const formatted = formatDateTime(c.fecha_creacion);
+        return (
+          <span className="cargo-date-text" title={formatted}>
+            {formatted}
+          </span>
+        );
+      },
     },
     {
       key: 'acciones',
@@ -664,11 +667,14 @@ export const CatalogosRRHH: React.FC = () => {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
       width: '13%',
-      render: (row) => (
-        <span className="cargo-date-text">
-          {formatDateTime(row.fecha_creacion)}
-        </span>
-      ),
+      render: (row) => {
+        const formatted = formatDateTime(row.fecha_creacion);
+        return (
+          <span className="cargo-date-text" title={formatted}>
+            {formatted}
+          </span>
+        );
+      },
     },
     {
       key: 'acciones',
@@ -681,7 +687,7 @@ export const CatalogosRRHH: React.FC = () => {
             setEditingModalidad(row);
             setModNombre(row.nombre);
             setModDescripcion(row.descripcion || '');
-            setModValor(Number(row.valor_defecto).toFixed(2));
+            setModValor(String(row.valor_defecto));
             setShowModalidadModal(true);
           }}
           onDelete={() => {
@@ -689,8 +695,8 @@ export const CatalogosRRHH: React.FC = () => {
             setShowDeleteModalidadModal(true);
           }}
           disableDelete={(row.empleados_count || 0) > 0}
-          editTitle="Editar modalidad"
-          deleteTitle="Eliminar modalidad"
+          editTitle="Editar modalidad de pago"
+          deleteTitle="Eliminar registro"
         />
       ),
     },
