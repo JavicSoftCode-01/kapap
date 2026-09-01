@@ -237,14 +237,18 @@ export const CatalogosRRHH: React.FC = () => {
       }
       setDynamicStats(sortedStats);
 
-      const totalCount = dataRes.meta?.total || 0;
-      setTabStats({
-        total: totalCount,
-        active: statusFilter === 'active' ? totalCount : totalCount,
-        inactive: statusFilter === 'inactive' ? totalCount : 0,
-        assigned: statusFilter === 'assigned' ? totalCount : 0,
-        unassigned: statusFilter === 'unassigned' ? totalCount : 0,
-      });
+      if (dataRes.meta?.tabStats) {
+        setTabStats(dataRes.meta.tabStats);
+      } else {
+        const totalCount = dataRes.meta?.total || 0;
+        setTabStats({
+          total: totalCount,
+          active: totalCount,
+          inactive: 0,
+          assigned: 0,
+          unassigned: totalCount,
+        });
+      }
 
     } catch (err: any) {
       showToast(err.message || 'Error al cargar los datos.', 'error');
@@ -265,7 +269,7 @@ export const CatalogosRRHH: React.FC = () => {
 
   const invalidateAndReload = () => {
     invalidateCache(activeTab === 'disciplinas' ? '/cargos' : '/modalidades-pago');
-    loadData(activeTab, true);
+    loadData(activeTab, false);
   };
 
   /* =========================================
@@ -316,14 +320,22 @@ export const CatalogosRRHH: React.FC = () => {
     if (!estadoInvertido && (cargo.empleados_count || 0) > 0) {
       return showToast(`No se puede desactivar "${cargo.nombre}" porque tiene personal asignado.`, 'error');
     }
+    // Actualización optimista instantánea sin desmontar la tabla ni causar parpadeo
+    setCargos((prev) =>
+      prev.map((c) => (c.id === cargo.id ? { ...c, estado: estadoInvertido } : c))
+    );
     try {
       await fetchApi(`/cargos/${cargo.id}`, {
         method: 'PUT',
         body: JSON.stringify({ nombre: cargo.nombre, descripcion: cargo.descripcion, estado: estadoInvertido }),
       });
       showToast(`Usted ha ${estadoInvertido ? 'activado' : 'desactivado'} el registro de ${cargo.nombre}`, 'success');
-      invalidateAndReload();
+      invalidateCache('/cargos');
+      loadData(activeTab, false);
     } catch (error: any) {
+      setCargos((prev) =>
+        prev.map((c) => (c.id === cargo.id ? { ...c, estado: cargo.estado } : c))
+      );
       showToast(error.message || 'Error al actualizar el estado', 'error');
     }
   };
@@ -496,6 +508,10 @@ export const CatalogosRRHH: React.FC = () => {
     if (!nuevoEstado && (modalidad.empleados_count || 0) > 0) {
       return showToast(`No se puede desactivar "${modalidad.nombre}" porque tiene personal asignado.`, 'error');
     }
+    // Actualización optimista instantánea sin desmontar la tabla ni causar parpadeo
+    setModalidades((prev) =>
+      prev.map((m) => (m.id === modalidad.id ? { ...m, estado: nuevoEstado } : m))
+    );
     try {
       await fetchApi(`/modalidades-pago/${modalidad.id}`, {
         method: 'PUT',
@@ -507,8 +523,12 @@ export const CatalogosRRHH: React.FC = () => {
         }),
       });
       showToast(`Usted ha ${nuevoEstado ? 'activado' : 'desactivado'} el registro de ${modalidad.nombre}`, 'success');
-      invalidateAndReload();
+      invalidateCache('/modalidades-pago');
+      loadData(activeTab, false);
     } catch (error: any) {
+      setModalidades((prev) =>
+        prev.map((m) => (m.id === modalidad.id ? { ...m, estado: modalidad.estado } : m))
+      );
       showToast(error.message || 'Error al actualizar el estado', 'error');
     }
   };

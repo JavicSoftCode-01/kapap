@@ -20,21 +20,45 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
 
   const skip = (page - 1) * limit;
 
-  // Construir clausula Where
-  const whereClause: any = { eliminado: false };
-  
+  // Construir clausula baseWhere (sin statusFilter) para calcular tabStats exactos
+  const baseWhere: any = { eliminado: false };
   if (search) {
-    whereClause.nombre = { contains: search };
+    baseWhere.nombre = { contains: search };
   }
-  
-  if (statusFilter === 'active') whereClause.estado = true;
-  if (statusFilter === 'inactive') whereClause.estado = false;
-
-  // Si hay filtro por píldora (categoría = primera palabra)
   if (categoria) {
-    whereClause.nombre = Object.assign(whereClause.nombre || {}, {
+    baseWhere.nombre = Object.assign(baseWhere.nombre || {}, {
       startsWith: categoria
     });
+  }
+
+  // Obtener nombres de cargos con empleados asignados
+  const assignedEmpleados = await prisma.empleado.findMany({
+    where: { eliminado: false },
+    select: { cargo: true },
+    distinct: ['cargo']
+  });
+  const assignedNames = assignedEmpleados.map(e => e.cargo).filter(Boolean);
+
+  // Calcular conteos de tabStats para la vista actual
+  const [totalBase, activeCount, inactiveCount, assignedCount] = await Promise.all([
+    prisma.cargo.count({ where: baseWhere }),
+    prisma.cargo.count({ where: { ...baseWhere, estado: true } }),
+    prisma.cargo.count({ where: { ...baseWhere, estado: false } }),
+    assignedNames.length > 0 
+      ? prisma.cargo.count({ where: { ...baseWhere, nombre: { in: assignedNames } } })
+      : 0
+  ]);
+  const unassignedCount = Math.max(0, totalBase - assignedCount);
+
+  // Construir whereClause para la paginación aplicando statusFilter
+  const whereClause: any = { ...baseWhere };
+  if (statusFilter === 'active') whereClause.estado = true;
+  if (statusFilter === 'inactive') whereClause.estado = false;
+  if (statusFilter === 'assigned') {
+    whereClause.nombre = { in: assignedNames };
+  }
+  if (statusFilter === 'unassigned') {
+    whereClause.nombre = { notIn: assignedNames };
   }
 
   // 1. Obtener la página de datos (ultra-rápido: solo 'limit' registros)
@@ -45,7 +69,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     take: limit,
   });
 
-  // 2. Obtener conteo total para la paginación de esta búsqueda
+  // 2. Obtener conteo total para la paginación de este filtro
   const total = await prisma.cargo.count({ where: whereClause });
 
   // 3. Obtener estadísticas globales desde caché en memoria si están vigentes
@@ -95,23 +119,20 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     empleados_count: counts[cargo.nombre.trim().toLowerCase()] || 0,
   }));
 
-  // Filtros adicionales post-consulta si el usuario pide 'assigned' o 'unassigned'
-  // Nota: Idealmente esto iría en la consulta SQL si empleados_count fuera una columna,
-  // pero como es derivado, hacemos un filtro manual post-DB (para 100 items es instantáneo)
-  let finalData = data;
-  if (statusFilter === 'assigned') {
-    finalData = finalData.filter(c => c.empleados_count > 0);
-  } else if (statusFilter === 'unassigned') {
-    finalData = finalData.filter(c => c.empleados_count === 0);
-  }
-
   res.json({
-    data: finalData,
+    data,
     meta: {
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.ceil(total / limit),
+      tabStats: {
+        total: totalBase,
+        active: activeCount,
+        inactive: inactiveCount,
+        assigned: assignedCount,
+        unassigned: unassignedCount,
+      }
     },
     stats
   });

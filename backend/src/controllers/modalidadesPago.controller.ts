@@ -50,43 +50,70 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     cachedModalidadesStats = { timestamp: Date.now(), stats };
   }
 
-  // 2. Filtros para la paginación
-  const whereClause: any = { eliminado: false };
+  // 2. Construir baseWhere (sin statusFilter) para calcular tabStats exactos
+  const baseWhere: any = { eliminado: false };
   
   if (categoria) {
     if (categoria === 'POR HORA') {
-      whereClause.OR = [
+      baseWhere.OR = [
         { nombre: { startsWith: 'POR HORA' } },
         { nombre: { startsWith: 'HORA' } },
         { nombre: { startsWith: 'PAGO POR HORA' } },
         { nombre: { startsWith: 'PAGO HORA' } },
       ];
     } else if (categoria === 'DIARIO') {
-      whereClause.OR = [
+      baseWhere.OR = [
         { nombre: { startsWith: 'DIARIO' } },
         { nombre: { startsWith: 'DIARIA' } },
       ];
     } else if (categoria === 'SEMANAL') {
-      whereClause.nombre = { startsWith: 'SEMANAL' };
+      baseWhere.nombre = { startsWith: 'SEMANAL' };
     } else if (categoria === 'QUINCENAL') {
-      whereClause.nombre = { startsWith: 'QUINCENAL' };
+      baseWhere.nombre = { startsWith: 'QUINCENAL' };
     } else if (categoria === 'MENSUAL') {
-      whereClause.nombre = { startsWith: 'MENSUAL' };
+      baseWhere.nombre = { startsWith: 'MENSUAL' };
     } else {
-      whereClause.nombre = { startsWith: categoria };
+      baseWhere.nombre = { startsWith: categoria };
     }
   }
   
   if (search) {
-    if (whereClause.nombre) {
-      whereClause.nombre = { ...whereClause.nombre, contains: search };
+    if (baseWhere.nombre) {
+      baseWhere.nombre = { ...baseWhere.nombre, contains: search };
     } else {
-      whereClause.nombre = { contains: search };
+      baseWhere.nombre = { contains: search };
     }
   }
-  
+
+  // Obtener nombres de modalidades con personal asignado
+  const assignedEmpleados = await prisma.empleado.findMany({
+    where: { eliminado: false },
+    select: { tipo_pago: true },
+    distinct: ['tipo_pago']
+  });
+  const assignedNames = assignedEmpleados.map(e => e.tipo_pago).filter(Boolean);
+
+  // Calcular conteos de tabStats para la vista actual
+  const [totalBase, activeCount, inactiveCount, assignedCount] = await Promise.all([
+    prisma.modalidadPago.count({ where: baseWhere }),
+    prisma.modalidadPago.count({ where: { ...baseWhere, estado: true } }),
+    prisma.modalidadPago.count({ where: { ...baseWhere, estado: false } }),
+    assignedNames.length > 0
+      ? prisma.modalidadPago.count({ where: { ...baseWhere, nombre: { in: assignedNames } } })
+      : 0
+  ]);
+  const unassignedCount = Math.max(0, totalBase - assignedCount);
+
+  // Construir whereClause para la paginación aplicando statusFilter
+  const whereClause: any = { ...baseWhere };
   if (statusFilter === 'active') whereClause.estado = true;
   if (statusFilter === 'inactive') whereClause.estado = false;
+  if (statusFilter === 'assigned') {
+    whereClause.nombre = { in: assignedNames };
+  }
+  if (statusFilter === 'unassigned') {
+    whereClause.nombre = { notIn: assignedNames };
+  }
 
   // 3. Obtener página y conteo total
   const modalidades = await prisma.modalidadPago.findMany({
@@ -98,7 +125,7 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
 
   const total = await prisma.modalidadPago.count({ where: whereClause });
 
-  // 4. Conteo de empleados
+  // 4. Conteo de empleados para la página actual
   const nombresPagina = modalidades.map(m => m.nombre);
   const empleados = await prisma.empleado.groupBy({
     by: ['tipo_pago'],
@@ -122,21 +149,20 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     empleados_count: counts[mod.nombre.trim().toLowerCase()] || 0,
   }));
 
-  // Filtros post-DB de asignados
-  let finalData = data;
-  if (statusFilter === 'assigned') {
-    finalData = finalData.filter(m => m.empleados_count > 0);
-  } else if (statusFilter === 'unassigned') {
-    finalData = finalData.filter(m => m.empleados_count === 0);
-  }
-
-  res.json({ 
-    data: finalData,
+  res.json({
+    data,
     meta: {
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit)
+      totalPages: Math.ceil(total / limit),
+      tabStats: {
+        total: totalBase,
+        active: activeCount,
+        inactive: inactiveCount,
+        assigned: assignedCount,
+        unassigned: unassignedCount,
+      }
     },
     stats
   });
