@@ -1,122 +1,159 @@
-/* Skeletons.css - Estilos base para Shimmer UI */
+/* Skeletons.css - Estilos Pixel-Perfect con Shimmer UI */
 
-/* Shimmer Animation */
 @keyframes shimmer {
   0% {
-    background-position: -1000px 0;
+    background-position: -200% 0;
   }
   100% {
-    background-position: 1000px 0;
+    background-position: 200% 0;
   }
 }
 
 .shimmer {
-  animation: shimmer 2.5s infinite linear;
+  animation: shimmer 1.8s infinite ease-in-out;
   background: linear-gradient(
-    to right,
-    var(--bg-glass-heavy) 4%,
-    var(--bg-glass-light) 25%,
-    var(--bg-glass-heavy) 36%
-  );
-  background-size: 1000px 100%;
+    90deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.10) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  ) !important;
+  background-size: 200% 100% !important;
 }
 
-/* Skeleton Stats */
-.skeleton-stats-container {
-  display: flex;
-  gap: 1rem;
-  overflow: hidden;
-  padding: 0.5rem 0;
-  width: 100%;
-}
-
+/* =========================================
+   S K E L E T O N :  S T A T S  P I L L S
+========================================= */
 .skeleton-stat-pill {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-full);
-  min-width: 160px;
-  background-color: var(--bg-glass-heavy);
-  border: 1px solid var(--border-color);
+  min-width: 175px;
+  height: 48px;
+  box-sizing: border-box;
 }
 
 .skeleton-stat-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background-color: var(--border-color);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-lg, 10px);
+  flex-shrink: 0;
 }
 
 .skeleton-stat-info {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3rem;
   flex: 1;
 }
 
-.skeleton-stat-title {
+.skeleton-stat-label {
   height: 10px;
-  width: 80%;
-  border-radius: var(--radius-sm);
-  background-color: var(--border-color);
+  border-radius: var(--radius-sm, 4px);
 }
+.skeleton-stat-label-len-1 { width: 75px; }
+.skeleton-stat-label-len-2 { width: 95px; }
+.skeleton-stat-label-len-3 { width: 65px; }
 
 .skeleton-stat-value {
   height: 14px;
-  width: 40%;
-  border-radius: var(--radius-sm);
-  background-color: var(--border-color);
+  width: 45px;
+  border-radius: var(--radius-sm, 4px);
 }
 
-/* Skeleton Table */
-.skeleton-table-container {
+/* =========================================
+   S K E L E T O N :  T A B L E
+========================================= */
+.skeleton-table-wrapper {
   width: 100%;
-  background-color: var(--bg-glass-heavy);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  overflow: hidden;
-}
-
-.skeleton-table-header {
-  display: flex;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--border-color);
-  background-color: var(--bg-glass-light);
-  gap: 1rem;
 }
 
 .skeleton-th {
-  height: 16px;
-  border-radius: var(--radius-sm);
-  background-color: var(--border-color);
-  flex: 1;
-}
-
-.skeleton-table-body {
-  display: flex;
-  flex-direction: column;
-}
-
-.skeleton-tr {
-  display: flex;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--border-color);
-  gap: 1rem;
-  align-items: center;
-}
-
-.skeleton-td {
-  flex: 1;
-}
-
-.skeleton-cell {
   height: 14px;
-  border-radius: var(--radius-sm);
-  background-color: var(--border-color);
+  border-radius: var(--radius-sm, 4px);
 }
 
-/* Variaciones de ancho para que se vea más natural */
-.skeleton-width-1 { width: 40%; }
-.skeleton-width-2 { width: 70%; }
-.skeleton-width-3 { width: 90%; }
+/* Columna 1: Avatar + Título */
+.skeleton-col-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.skeleton-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md, 8px);
+  flex-shrink: 0;
+}
+
+.skeleton-title-bar {
+  height: 14px;
+  border-radius: var(--radius-sm, 4px);
+}
+.skeleton-len-1 { width: 75%; }
+.skeleton-len-2 { width: 60%; }
+.skeleton-len-3 { width: 85%; }
+
+/* Columna 2: Descripción */
+.skeleton-desc-bar {
+  height: 14px;
+  border-radius: var(--radius-sm, 4px);
+}
+.skeleton-desc-len-1 { width: 90%; }
+.skeleton-desc-len-2 { width: 65%; }
+.skeleton-desc-len-3 { width: 80%; }
+
+/* Columna 3: Badge Personal Asignado */
+.skeleton-badge-pill {
+  height: 28px;
+  width: 98px;
+  border-radius: var(--radius-full, 9999px);
+}
+
+/* Columna 4: Interruptor Toggle */
+.skeleton-switch-pill {
+  height: 24px;
+  width: 44px;
+  border-radius: var(--radius-full, 9999px);
+}
+
+/* Columna 5: Fecha */
+.skeleton-date-bar {
+  height: 14px;
+  width: 110px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+/* Columna 6: Botones de Acción */
+.skeleton-col-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.skeleton-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md, 8px);
+}
+
+/* =========================================
+   S K E L E T O N :  P A G I N A T I O N
+========================================= */
+.skeleton-pagination {
+  border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+}
+
+.skeleton-pagination-info {
+  height: 14px;
+  width: 180px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.skeleton-pagination-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md, 8px);
+}
+
+.skeleton-pagination-btn--active {
+  background: var(--color-primary-subtle, rgba(255, 107, 0, 0.15)) !important;
+}

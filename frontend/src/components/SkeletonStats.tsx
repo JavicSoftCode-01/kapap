@@ -5,18 +5,18 @@ interface SkeletonStatsProps {
   count?: number;
 }
 
-export const SkeletonStats: React.FC<SkeletonStatsProps> = ({ count = 5 }) => {
+export const SkeletonStats: React.FC<SkeletonStatsProps> = ({ count = 6 }) => {
   return (
-    <div className="skeleton-stats-container animate-fade-in">
+    <>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={`stat-${i}`} className="skeleton-stat-pill shimmer">
-          <div className="skeleton-stat-icon" />
-          <div className="skeleton-stat-info">
-            <div className="skeleton-stat-title" />
-            <div className="skeleton-stat-value" />
+        <div key={`sk-stat-${i}`} className="stat-pill skeleton-stat-pill">
+          <div className="stat-pill-icon skeleton-stat-icon shimmer" />
+          <div className="stat-pill-info skeleton-stat-info">
+            <div className={`skeleton-stat-label shimmer skeleton-stat-label-len-${(i % 3) + 1}`} />
+            <div className="skeleton-stat-value shimmer" />
           </div>
         </div>
       ))}
-    </div>
+    </>
   );
 };

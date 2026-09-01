@@ -14,6 +14,9 @@ import {
   CheckCircle2,
   XCircle,
   FileText,
+  UserX,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -137,6 +140,9 @@ export const CatalogosRRHH: React.FC = () => {
   const [selectedCargoForDetail, setSelectedCargoForDetail] = useState<CargoItem | null>(null);
   const [selectedModalidadForDetail, setSelectedModalidadForDetail] = useState<ModalidadPago | null>(null);
 
+  // Estado de error de carga/conexión
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   // Modals for Assigned Personnel View
   const [activeAsignadosModal, setActiveAsignadosModal] = useState<{
     isOpen: boolean;
@@ -183,6 +189,7 @@ export const CatalogosRRHH: React.FC = () => {
 
   const loadData = async (targetTab = activeTab, showLoading = false) => {
     if (showLoading) setIsLoading(true);
+    setLoadError(null);
 
     try {
       const page = targetTab === 'disciplinas' ? cargoPage : modalidadPage;
@@ -251,6 +258,7 @@ export const CatalogosRRHH: React.FC = () => {
       }
 
     } catch (err: any) {
+      setLoadError(err.message || 'Error al conectar con el servidor.');
       showToast(err.message || 'Error al cargar los datos.', 'error');
     } finally {
       setIsLoading(false);
@@ -652,13 +660,187 @@ export const CatalogosRRHH: React.FC = () => {
     },
   ];
 
+  const renderEmptyState = (type: 'disciplinas' | 'modalidades') => {
+    const isDisciplinas = type === 'disciplinas';
+    const totalRegistros = tabStats.total;
+    const isSearching = searchTerm.trim().length > 0;
+    const isFilteringCard = Boolean(selectedCard);
+    const hasSpecificStatus = statusFilter !== 'all';
+
+    // 0. Si ocurrió un error de conexión con el servidor
+    if (loadError) {
+      return (
+        <EmptyState
+          icon={<AlertTriangle size={36} color="#F59E0B" />}
+          title="Problemas de conexión con el servidor"
+          description="¡Ups! Tuvimos un problema al cargar la información. Por favor, intenta nuevamente en unos minutos."
+          action={
+            <Button
+              onClick={() => loadData(activeTab, true)}
+            >
+              <RotateCcw size={16} />
+              <span>Reintentar Conexión</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 1. Si no hay registros en la base de datos para este catálogo
+    if (totalRegistros === 0 && !isSearching && !isFilteringCard && !hasSpecificStatus) {
+      return (
+        <EmptyState
+          icon={isDisciplinas ? <Award size={32} /> : <CreditCard size={32} />}
+          title={isDisciplinas ? 'No hay disciplinas ni cargos registrados' : 'No hay modalidades de pago registradas'}
+          description={
+            isDisciplinas
+              ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).'
+              : 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.'
+          }
+          action={
+            <Button
+              onClick={() => {
+                if (isDisciplinas) {
+                  resetCargoForm();
+                  setShowCargoModal(true);
+                } else {
+                  resetModalidadForm();
+                  setShowModalidadModal(true);
+                }
+              }}
+            >
+              <Plus size={16} />
+              <span>{isDisciplinas ? 'Crear Primer Registro' : 'Crear Primera Modalidad'}</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 2. Si se filtra por Asignados y no hay ninguno
+    if (statusFilter === 'assigned') {
+      return (
+        <EmptyState
+          icon={<Users size={32} />}
+          title={isDisciplinas ? 'Sin personal asignado a disciplinas/cargos' : 'Sin personal asignado a modalidades'}
+          description={`Actualmente no existen ${isDisciplinas ? 'disciplinas o cargos' : 'modalidades de pago'} con personal activo asignado.`}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => setStatusFilter('all')}
+            >
+              <RotateCcw size={16} />
+              <span>Ver Todos los Registros</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 3. Si se filtra por No Asignados y no hay ninguno
+    if (statusFilter === 'unassigned') {
+      return (
+        <EmptyState
+          icon={<UserX size={32} />}
+          title="Todos los registros cuentan con personal asignado"
+          description={`No hay ${isDisciplinas ? 'disciplinas ni cargos' : 'modalidades'} sin personal asignado en este momento.`}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => setStatusFilter('all')}
+            >
+              <RotateCcw size={16} />
+              <span>Ver Todos los Registros</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 4. Si se filtra por Inactivos y no hay ninguno
+    if (statusFilter === 'inactive') {
+      return (
+        <EmptyState
+          icon={<XCircle size={32} />}
+          title={isDisciplinas ? 'Sin disciplinas ni cargos inactivos' : 'Sin modalidades de pago inactivas'}
+          description={`Todos los registros de ${isDisciplinas ? 'disciplinas y cargos' : 'modalidades de pago'} se encuentran activos.`}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => setStatusFilter('all')}
+            >
+              <RotateCcw size={16} />
+              <span>Ver Registros Activos</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 5. Si se filtra por Activos y no hay ninguno
+    if (statusFilter === 'active') {
+      return (
+        <EmptyState
+          icon={<CheckCircle2 size={32} />}
+          title="Sin registros activos"
+          description={`No se encontraron ${isDisciplinas ? 'disciplinas o cargos' : 'modalidades'} activos con los criterios actuales.`}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setStatusFilter('all');
+                setSearchTerm('');
+                setSelectedCard(null);
+              }}
+            >
+              <RotateCcw size={16} />
+              <span>Restablecer Filtros</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    // 6. Si es por búsqueda o tarjeta de categoría
+    return (
+      <EmptyState
+        icon={<Search size={32} />}
+        title="No se encontraron resultados"
+        description={`No hay coincidencias para ${isSearching ? `"${searchTerm}"` : selectedCard ? `la categoría "${selectedCard}"` : 'los filtros seleccionados'}.`}
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setSearchTerm('');
+              setSelectedCard(null);
+              setStatusFilter('all');
+            }}
+          >
+            <RotateCcw size={16} />
+            <span>Limpiar Búsqueda y Filtros</span>
+          </Button>
+        }
+      />
+    );
+  };
+
   return (
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-                    {isLoading ? (
+          {isLoading ? (
             <SkeletonStats count={6} />
+          ) : loadError ? (
+            <div className="stat-pill">
+              <div className="stat-pill-icon stat-pill-icon--amber">
+                <AlertTriangle size={18} />
+              </div>
+              <div className="stat-pill-info">
+                <span className="stat-pill-label">SIN CONEXIÓN</span>
+                <span className="stat-pill-value">--</span>
+              </div>
+            </div>
           ) : dynamicStats.length > 0 ? (
             dynamicStats.map((stat, idx) => (
               <div 
@@ -791,17 +973,7 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </>
           ) : (
-            <EmptyState
-              icon={<Award size={32} />}
-              title={cargoTotalItems === 0 ? 'No hay disciplinas ni cargos registrados' : 'No se encontraron resultados'}
-              description={cargoTotalItems === 0 ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).' : 'Intenta con otros términos de búsqueda.'}
-              action={cargoTotalItems === 0 ? (
-                <Button onClick={() => { resetCargoForm(); setShowCargoModal(true); }}>
-                  <Plus size={16} />
-                  <span>Crear Primer Registro</span>
-                </Button>
-              ) : undefined}
-            />
+            renderEmptyState('disciplinas')
           )}
 
         </div>
@@ -841,17 +1013,7 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </>
           ) : (
-            <EmptyState
-              icon={<CreditCard size={32} />}
-              title={modalidadTotalItems === 0 ? 'No hay modalidades de pago registradas' : 'No se encontraron resultados'}
-              description={modalidadTotalItems === 0 ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.' : 'Intenta con otros términos de búsqueda.'}
-              action={modalidadTotalItems === 0 ? (
-                <Button onClick={() => { resetModalidadForm(); setShowModalidadModal(true); }}>
-                  <Plus size={16} />
-                  <span>Crear Primera Modalidad</span>
-                </Button>
-              ) : undefined}
-            />
+            renderEmptyState('modalidades')
           )}
 
         </div>
