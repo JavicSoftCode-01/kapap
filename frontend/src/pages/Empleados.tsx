@@ -11,6 +11,8 @@ import {
   Trash2,
   Shield,
   DollarSign,
+  Banknote,
+  Calendar,
   CreditCard,
   KeyRound,
   Clock,
@@ -22,6 +24,7 @@ import {
   RotateCcw,
   AlertTriangle,
   Layers,
+  XCircle,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -34,10 +37,11 @@ import { TipoPagoSelector } from '../components/TipoPagoSelector';
 import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import { formatNombreInput, formatCedulaInput, formatDateTime, formatPhoneObfuscated, formatPhoneInput } from '../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatDateTime, formatPhone, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
@@ -60,21 +64,26 @@ const isTarifaPorHora = (tipoPago?: string | null): boolean => {
 };
 
 const getPagoBadgeLabel = (tipoPago?: string | null): string => {
-  if (!tipoPago) return 'Pago Estándar';
+  if (!tipoPago) return 'Estándar';
   const clean = tipoPago.trim();
   const lower = clean.toLowerCase();
-  if (lower.startsWith('por hora') || lower === 'hora' || lower.startsWith('hora ')) {
-    return 'Pago por Hora';
+  if (lower.includes('hora')) {
+    return 'Por Hora';
   }
-  const words = clean.split(/\s+/);
-  let mainWord = words[0];
-  if (mainWord.toLowerCase() === 'pago' && words.length > 1) {
-    mainWord = words[1].toLowerCase() === 'por' && words.length > 2 ? words[2] : words[1];
-  } else if (mainWord.toLowerCase() === 'por' && words.length > 1) {
-    mainWord = words[1];
+  if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
+    return 'Diario';
   }
-  const cap = mainWord.charAt(0).toUpperCase() + mainWord.slice(1).toLowerCase();
-  return `Pago por ${cap}`;
+  if (lower.startsWith('seman') || lower.includes('semanal')) {
+    return 'Semanal';
+  }
+  if (lower.startsWith('quincen') || lower.includes('quincenal')) {
+    return 'Quincenal';
+  }
+  if (lower.startsWith('mensual') || lower.includes('mensual')) {
+    return 'Mensual';
+  }
+  const result = clean.replace(/^(pago\s+por\s+|pago\s+de\s+|pago\s+|por\s+)/i, '').trim();
+  return result.charAt(0).toUpperCase() + result.slice(1);
 };
 
 interface Empleado {
@@ -85,6 +94,9 @@ interface Empleado {
   cargo: string;
   tipo_pago: 'FIJO' | 'POR_HORA' | string;
   salario_base: number | string;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   _count?: {
     asistencias: number;
     pagos: number;
@@ -134,7 +146,8 @@ export const Empleados: React.FC = () => {
   // Estados de datos
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [staffTotalItems, setStaffTotalItems] = useState(0);
-  const [staffBackendStats, setStaffBackendStats] = useState({ total: 0, fijo: 0, hora: 0 });
+  const [staffBackendStats, setStaffBackendStats] = useState<{ total: number; categorias: Record<string, number>; fijo?: number; hora?: number }>({ total: 0, categorias: {} });
+  const [selectedStaffCard, setSelectedStaffCard] = useState<string | null>(null);
 
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
@@ -146,7 +159,6 @@ export const Empleados: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
 
   // Filtros segmentados por pestaña
-  const [staffFilter, setStaffFilter] = useState<'all' | 'fijo' | 'hora'>('all');
   const [rolesFilter, setRolesFilter] = useState<'all' | 'activo' | 'pendiente'>('all');
   const [nominaFilter, setNominaFilter] = useState<'all' | 'pagado' | 'pendiente'>('all');
 
@@ -202,7 +214,7 @@ export const Empleados: React.FC = () => {
     setActiveTab(tab);
     localStorage.setItem('empleados_active_tab', tab);
     setSearchTerm('');
-    setStaffFilter('all');
+    setSelectedStaffCard(null);
     setRolesFilter('all');
     setNominaFilter('all');
     setLoadError(null);
@@ -214,7 +226,7 @@ export const Empleados: React.FC = () => {
   // Cargar datos principales con soporte de caché instantáneo (0 ms)
   const loadData = async (targetTab = activeTab, showLoading = false) => {
     const page = targetTab === 'staff' ? staffPage : targetTab === 'roles' ? rolesPage : nominaPage;
-    const filter = targetTab === 'staff' ? staffFilter : targetTab === 'roles' ? rolesFilter : nominaFilter;
+    const filter = targetTab === 'staff' ? (selectedStaffCard || 'all') : targetTab === 'roles' ? rolesFilter : nominaFilter;
     const cacheKey = `empleados_${targetTab}_p${page}_s${searchTerm}_f${filter}`;
     const cached = getCachedData(cacheKey);
 
@@ -256,7 +268,7 @@ export const Empleados: React.FC = () => {
           page: String(staffPage),
           limit: String(ITEMS_PER_PAGE),
           search: searchTerm,
-          tipo_pago: staffFilter,
+          tipo_pago: selectedStaffCard || 'all',
         }).toString();
         const res: any = await fetchApi(`/empleados?${queryParams}`);
         const staffData = res.data || [];
@@ -286,7 +298,7 @@ export const Empleados: React.FC = () => {
       if (targetTab === 'staff') {
         setEmpleados([]);
         setStaffTotalItems(0);
-        setStaffBackendStats({ total: 0, fijo: 0, hora: 0 });
+        setStaffBackendStats({ total: 0, categorias: {} });
       } else if (targetTab === 'roles') {
         setUsuarios([]);
       } else if (targetTab === 'nomina') {
@@ -304,7 +316,7 @@ export const Empleados: React.FC = () => {
 
   useEffect(() => {
     loadData(activeTab, true);
-  }, [activeTab, staffFilter, rolesFilter, nominaFilter, searchTerm]);
+  }, [activeTab, selectedStaffCard, rolesFilter, nominaFilter, searchTerm]);
 
   useEffect(() => {
     loadData(activeTab, false);
@@ -631,12 +643,36 @@ export const Empleados: React.FC = () => {
     }
   };
 
+  const handleToggleEmpleadoEstado = async (empleado: Empleado) => {
+    const estadoInvertido = empleado.estado === false ? true : false;
+    // Actualización optimista instantánea sin parpadeo ni desmontaje de la tabla
+    setEmpleados((prev) =>
+      prev.map((e) => (e.id === empleado.id ? { ...e, estado: estadoInvertido } : e))
+    );
+    try {
+      await fetchApi(`/empleados/${empleado.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          estado: estadoInvertido,
+        }),
+      });
+      showToast(`Usted ha ${estadoInvertido ? 'activado' : 'desactivado'} el registro de ${empleado.nombre}`, 'success');
+      invalidateCache('empleados_staff');
+      loadData('staff', false);
+    } catch (error: any) {
+      setEmpleados((prev) =>
+        prev.map((e) => (e.id === empleado.id ? { ...e, estado: empleado.estado } : e))
+      );
+      showToast(error.message || 'Error al actualizar el estado', 'error');
+    }
+  };
+
   // Columnas para la Tabla de Personal
   const staffColumns: Column<Empleado>[] = [
     {
       key: 'nombre',
       header: 'Personal',
-      width: '26%',
+      width: '24%',
       render: (e) => {
         const initials = e.nombre
           .split(' ')
@@ -662,7 +698,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'cargo',
       header: 'Disciplina / Cargo',
-      width: '20%',
+      width: '18%',
       render: (e) => (
         <span className="text-main fw-700 fs-md">
           {e.cargo}
@@ -672,7 +708,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'tipo_pago',
       header: 'Modalidad de Pago',
-      width: '16%',
+      width: '15%',
       render: (e) => (
         <span
           className={`pay-type-badge ${
@@ -686,11 +722,14 @@ export const Empleados: React.FC = () => {
     {
       key: 'salario_base',
       header: 'Salario / Tarifa',
-      width: '13%',
+      width: '12%',
       render: (e) => (
-        <span className="pay-amount-tag">
-          ${Number(e.salario_base).toFixed(2)}
-          {isTarifaPorHora(e.tipo_pago) && <span className="fs-xs fw-600">/h</span>}
+        <span className="pago-tarifa-badge">
+          <Banknote size={15} />
+          <span>
+            ${Number(e.salario_base).toFixed(2)}
+            {isTarifaPorHora(e.tipo_pago) && <span className="fs-xs fw-600">/h</span>}
+          </span>
         </span>
       ),
     },
@@ -710,7 +749,7 @@ export const Empleados: React.FC = () => {
               onClick={(ev) => ev.stopPropagation()}
             >
               <Phone size={13} className="text-dim" />
-              <span>{formatPhoneObfuscated(e.telefono)}</span>
+              <span>{formatPhone(e.telefono)}</span>
             </a>
           ) : (
             <span className="text-dim fs-md">---</span>
@@ -719,9 +758,22 @@ export const Empleados: React.FC = () => {
       ),
     },
     {
+      key: 'estado',
+      header: 'Estado',
+      width: '8%',
+      render: (e) => (
+        <div onClick={(ev) => ev.stopPropagation()}>
+          <Toggle
+            checked={e.estado !== false}
+            onChange={() => handleToggleEmpleadoEstado(e)}
+          />
+        </div>
+      ),
+    },
+    {
       key: 'acciones',
       header: 'Acciones',
-      width: '12%',
+      width: '10%',
       align: 'right',
       render: (e) => (
         <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
@@ -807,7 +859,7 @@ export const Empleados: React.FC = () => {
               title="Contactar vía WhatsApp"
             >
               <Phone size={13} className="text-dim" />
-              <span>{formatPhoneObfuscated(u.telefono)}</span>
+              <span>{formatPhone(u.telefono)}</span>
             </a>
           ) : (
             <span className="text-dim fs-md">---</span>
@@ -1007,29 +1059,14 @@ export const Empleados: React.FC = () => {
     }
 
     if (tab === 'staff') {
-      if (staffFilter === 'fijo') {
+      if (selectedStaffCard) {
         return (
           <EmptyState
-            icon={<DollarSign size={32} />}
-            title="Sin personal con contrato fijo"
-            description="No se encontró personal con esquema de sueldo fijo."
+            icon={<Banknote size={32} />}
+            title={`Sin personal con modalidad "${selectedStaffCard}"`}
+            description={`No se encontró personal registrado bajo el esquema de ${selectedStaffCard}.`}
             action={
-              <Button variant="secondary" onClick={() => setStaffFilter('all')}>
-                <RotateCcw size={16} />
-                <span>Ver Todo el Personal</span>
-              </Button>
-            }
-          />
-        );
-      }
-      if (staffFilter === 'hora') {
-        return (
-          <EmptyState
-            icon={<Clock size={32} />}
-            title="Sin personal con tarifa por hora"
-            description="No se encontró personal con esquema de pago por horas trabajadas."
-            action={
-              <Button variant="secondary" onClick={() => setStaffFilter('all')}>
+              <Button variant="secondary" onClick={() => setSelectedStaffCard(null)}>
                 <RotateCcw size={16} />
                 <span>Ver Todo el Personal</span>
               </Button>
@@ -1152,7 +1189,15 @@ export const Empleados: React.FC = () => {
             </div>
           ) : activeTab === 'staff' ? (
             <>
-              <div className="stat-pill">
+              {/* Tarjeta fija: Personal Total */}
+              <div
+                className={`stat-pill stat-pill-clickable ${!selectedStaffCard ? 'stat-pill--selected' : ''}`}
+                onClick={() => {
+                  setSelectedStaffCard(null);
+                  setStaffPage(1);
+                }}
+                title="Mostrar todo el personal"
+              >
                 <div className="stat-pill-icon stat-pill-icon--primary">
                   <Users size={18} />
                 </div>
@@ -1161,24 +1206,30 @@ export const Empleados: React.FC = () => {
                   <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.total}</span>
                 </div>
               </div>
-              <div className="stat-pill">
-                <div className="stat-pill-icon stat-pill-icon--cyan">
-                  <DollarSign size={18} />
-                </div>
-                <div className="stat-pill-info">
-                  <span className="stat-pill-label">Contrato Fijo</span>
-                  <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.fijo}</span>
-                </div>
-              </div>
-              <div className="stat-pill">
-                <div className="stat-pill-icon stat-pill-icon--amber">
-                  <Clock size={18} />
-                </div>
-                <div className="stat-pill-info">
-                  <span className="stat-pill-label">Tarifa por Hora</span>
-                  <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.hora}</span>
-                </div>
-              </div>
+
+              {/* Tarjetas dinámicas ordenadas cronológicamente por modalidad */}
+              {Object.entries(staffBackendStats.categorias || {}).map(([catName, count]) => {
+                const isSelected = selectedStaffCard === catName;
+                return (
+                  <div
+                    key={catName}
+                    className={`stat-pill stat-pill-clickable ${isSelected ? 'stat-pill--selected' : ''}`}
+                    onClick={() => {
+                      setSelectedStaffCard((prev) => (prev === catName ? null : catName));
+                      setStaffPage(1);
+                    }}
+                    title={`Filtrar por modalidad ${catName}`}
+                  >
+                    <div className="stat-pill-icon stat-pill-icon--primary">
+                      <CreditCard size={18} />
+                    </div>
+                    <div className="stat-pill-info">
+                      <span className="stat-pill-label">{catName}</span>
+                      <span className="stat-pill-value">{isLoading ? '...' : count}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </>
           ) : activeTab === 'roles' ? (
             <>
@@ -1325,35 +1376,29 @@ export const Empleados: React.FC = () => {
             </div>
 
             <div className="table-segmented-filters">
+              {Object.entries(staffBackendStats.categorias || {}).map(([catName, count]) => {
+                const isSelected = selectedStaffCard === catName;
+                return (
+                  <button
+                    key={catName}
+                    type="button"
+                    className={`table-filter-btn ${isSelected ? 'table-filter-btn--active' : ''}`}
+                    onClick={() => {
+                      setSelectedStaffCard((prev) => (prev === catName ? null : catName));
+                      setStaffPage(1);
+                    }}
+                  >
+                    <CreditCard size={15} />
+                    <span>{catName}</span>
+                    <span className="table-filter-badge">{count}</span>
+                  </button>
+                );
+              })}
               <button
                 type="button"
-                className={`table-filter-btn ${staffFilter === 'hora' ? 'table-filter-btn--active' : ''}`}
+                className={`table-filter-btn ${!selectedStaffCard ? 'table-filter-btn--active' : ''}`}
                 onClick={() => {
-                  setStaffFilter(staffFilter === 'hora' ? 'all' : 'hora');
-                  setStaffPage(1);
-                }}
-              >
-                <Clock size={15} />
-                <span>Tarifa por Hora</span>
-                <span className="table-filter-badge">{staffBackendStats.hora}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${staffFilter === 'fijo' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => {
-                  setStaffFilter(staffFilter === 'fijo' ? 'all' : 'fijo');
-                  setStaffPage(1);
-                }}
-              >
-                <DollarSign size={15} />
-                <span>Contrato Fijo</span>
-                <span className="table-filter-badge">{staffBackendStats.fijo}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${staffFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => {
-                  setStaffFilter('all');
+                  setSelectedStaffCard(null);
                   setStaffPage(1);
                 }}
               >
@@ -1534,7 +1579,7 @@ export const Empleados: React.FC = () => {
         <form id="empleadoForm" onSubmit={handleSaveEmpleado} className="flex-col gap-xl">
           <div className="grid-2-cols gap-xl">
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
+              <label className="fs-xl fw-700">Nombres y Apellidos:</label>
               <div className="input-icon-wrapper">
                 <div className="input-icon"><User size={18} /></div>
                 <input
@@ -1657,59 +1702,123 @@ export const Empleados: React.FC = () => {
         />
       )}
 
-      {/* 6. Modal: Ficha Detalle de Empleado */}
-      {selectedEmpleadoForDetail && (
-        <Modal
-          isOpen={Boolean(selectedEmpleadoForDetail)}
-          onClose={() => setSelectedEmpleadoForDetail(null)}
-          title="Ficha del Personal"
-          icon={<UserCheck size={20} />}
-          footer={
-            <Button variant="secondary" onClick={() => setSelectedEmpleadoForDetail(null)}>
-              Cerrar
-            </Button>
-          }
-        >
-          <div className="empleado-detail-banner">
-            <div className="empleado-detail-avatar">
-              {selectedEmpleadoForDetail.nombre
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase()}
+      {/* 6. Modal: Detalle del Personal */}
+      <Modal
+        isOpen={Boolean(selectedEmpleadoForDetail)}
+        onClose={() => setSelectedEmpleadoForDetail(null)}
+        title="Detalle del Personal"
+        icon={<UserCheck size={20} />}
+        maxWidth="560px"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedEmpleadoForDetail(null)}>
+            Cerrar
+          </Button>
+        }
+      >
+        {selectedEmpleadoForDetail && (
+          <div className="detail-modal-container">
+            <div className="detail-modal-hero">
+              <div className="detail-hero-avatar">
+                {selectedEmpleadoForDetail.nombre
+                  .trim()
+                  .charAt(0)
+                  .toUpperCase()}
+              </div>
+              <div className="detail-hero-info">
+                <h4 className="detail-hero-title">{selectedEmpleadoForDetail.nombre.toUpperCase()}</h4>
+                <span className="detail-hero-subtitle">{selectedEmpleadoForDetail.cargo.toUpperCase()}</span>
+              </div>
             </div>
-            <div className="flex-col">
-              <h3 className="m-0 fs-xl fw-800 text-main">{selectedEmpleadoForDetail.nombre}</h3>
-              <span className="text-primary fw-700 fs-md">{selectedEmpleadoForDetail.cargo}</span>
-            </div>
-          </div>
 
-          <div className="empleado-detail-grid">
-            <div className="empleado-detail-item">
-              <span className="empleado-detail-label">Cédula:</span>
-              <span className="empleado-detail-value text-mono">{selectedEmpleadoForDetail.cedula}</span>
-            </div>
-            <div className="empleado-detail-item">
-              <span className="empleado-detail-label">Teléfono:</span>
-              <span className="empleado-detail-value text-mono">
-                {selectedEmpleadoForDetail.telefono ? formatPhoneObfuscated(selectedEmpleadoForDetail.telefono) : 'No registrado'}
-              </span>
-            </div>
-            <div className="empleado-detail-item">
-              <span className="empleado-detail-label">Modalidad:</span>
-              <span className="empleado-detail-value">{getPagoBadgeLabel(selectedEmpleadoForDetail.tipo_pago)}</span>
-            </div>
-            <div className="empleado-detail-item">
-              <span className="empleado-detail-label">Salario / Tarifa:</span>
-              <span className="empleado-detail-value text-primary">
-                ${Number(selectedEmpleadoForDetail.salario_base).toFixed(2)}
-                {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && ' / hora'}
-              </span>
+            <div className="detail-grid">
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <CheckCircle2 size={15} />
+                  <span>Estado del Registro</span>
+                </span>
+                <span className={`detail-status-pill ${selectedEmpleadoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedEmpleadoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedEmpleadoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <CreditCard size={15} />
+                  <span>Cédula de Identidad</span>
+                </span>
+                <span className="detail-card-value text-mono">
+                  {selectedEmpleadoForDetail.cedula}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Phone size={15} />
+                  <span>Teléfono</span>
+                </span>
+                <span className="detail-card-value text-mono">
+                  {selectedEmpleadoForDetail.telefono ? (
+                    <a
+                      href={`https://wa.me/${selectedEmpleadoForDetail.telefono.replace('+', '')}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="link-whatsapp"
+                      title="Contactar vía WhatsApp"
+                    >
+                      <Phone size={13} className="text-dim" />
+                      <span>{formatPhone(selectedEmpleadoForDetail.telefono)}</span>
+                    </a>
+                  ) : (
+                    <span className="text-dim">No registrado</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Banknote size={15} />
+                  <span>Modalidad de Pago</span>
+                </span>
+                <span className="detail-card-value">
+                  {getPagoBadgeLabel(selectedEmpleadoForDetail.tipo_pago)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <DollarSign size={15} />
+                  <span>{isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) ? 'Tarifa por Hora' : 'Salario Base'}</span>
+                </span>
+                <span className="detail-card-value detail-card-value--price">
+                  ${Number(selectedEmpleadoForDetail.salario_base).toFixed(2)}
+                  {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && <span className="fs-xs fw-600"> / hora</span>}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={15} />
+                  <span>Fecha de Creación</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedEmpleadoForDetail.fecha_creacion)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Clock size={15} />
+                  <span>Última Actualización</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedEmpleadoForDetail.fecha_actualizacion || selectedEmpleadoForDetail.fecha_creacion)}
+                </span>
+              </div>
             </div>
           </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
 
       {/* 7. Modal: Registrar Asistencia */}
       <Modal

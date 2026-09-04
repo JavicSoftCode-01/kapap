@@ -35,32 +35,34 @@ export const formatDateTime = (date: string | Date | null | undefined): string =
 export const formatPhone = (phone: string | null | undefined): string => {
   if (!phone) return '-';
   const clean = phone.trim();
+  const digits = clean.replace(/\D/g, '');
 
-  // Si viene con prefijo +593 (ej: +593910025987)
-  if (clean.startsWith('+593')) {
-    const rest = clean.substring(4).replace(/\D/g, ''); // 910025987
+  // Si tiene prefijo 593 (ej: 593990009001 o 59390009001)
+  if (digits.startsWith('593')) {
+    const rest = digits.substring(3);
     if (rest.length === 9) {
-      // +593 91 002 5987
+      // +593 99 999 9999
       return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
+    }
+    if (rest.length === 8) {
+      return `+593 9${rest.slice(0, 1)} ${rest.slice(1, 4)} ${rest.slice(4)}`;
     }
   }
 
-  const cleaned = clean.replace(/\D/g, '');
-  // Formato local de 10 dígitos (ej: 0910025987) -> +593 91 002 5987
-  if (cleaned.length === 10 && cleaned.startsWith('0')) {
-    const rest = cleaned.substring(1);
+  // Formato local de 10 dígitos (ej: 0990009001) -> +593 99 000 9001
+  if (digits.length === 10 && digits.startsWith('0')) {
+    const rest = digits.substring(1);
     return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
   }
 
-  // Si tiene 9 dígitos (sin el 0 inicial)
-  if (cleaned.length === 9) {
-    return `+593 ${cleaned.slice(0, 2)} ${cleaned.slice(2, 5)} ${cleaned.slice(5)}`;
+  // Si tiene 9 dígitos (sin el 0 inicial, ej: 990009001)
+  if (digits.length === 9) {
+    return `+593 ${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
   }
 
-  // Si ya tiene 12 dígitos (593910025987)
-  if (cleaned.length === 12 && cleaned.startsWith('593')) {
-    const rest = cleaned.substring(3);
-    return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
+  // Si tiene 8 dígitos (ej: 90009001)
+  if (digits.length === 8) {
+    return `+593 9${digits.slice(0, 1)} ${digits.slice(1, 4)} ${digits.slice(4)}`;
   }
 
   return phone;

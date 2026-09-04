@@ -7,12 +7,12 @@ import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validato
 
 const empleadoCrud = crudFactory(prisma.empleado);
 
-// Listar empleados activos con soporte de paginación, búsqueda y estadísticas globales
+// Listar empleados activos con soporte de paginación, búsqueda y estadísticas dinámicas por modalidad
 export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
-  const tipoPago = ((req.query.tipo_pago as string) || '').trim();
+  const tipoPago = ((req.query.tipo_pago as string) || (req.query.modalidad as string) || '').trim();
 
   const where: any = { eliminado: false };
 
@@ -21,32 +21,87 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
       { nombre: { contains: search } },
       { cedula: { contains: search } },
       { cargo: { contains: search } },
+      { tipo_pago: { contains: search } },
     ];
   }
 
   if (tipoPago && tipoPago !== 'all') {
-    if (tipoPago === 'hora') {
+    const lower = tipoPago.toLowerCase();
+    if (lower === 'hora' || lower === 'por hora' || lower === 'por_hora') {
       where.tipo_pago = { contains: 'hora' };
-    } else if (tipoPago === 'fijo') {
-      where.NOT = { tipo_pago: { contains: 'hora' } };
+    } else if (lower.startsWith('diar')) {
+      where.tipo_pago = { contains: 'diar' };
+    } else if (lower.startsWith('seman')) {
+      where.tipo_pago = { contains: 'seman' };
+    } else if (lower.startsWith('quincen')) {
+      where.tipo_pago = { contains: 'quincen' };
+    } else if (lower.startsWith('mensual')) {
+      where.tipo_pago = { contains: 'mensual' };
+    } else {
+      where.tipo_pago = { contains: tipoPago };
     }
   }
 
-  const [data, total] = await Promise.all([
+  const [data, total, allTiposPago]: [any[], number, any] = await Promise.all([
     prisma.empleado.findMany({
       where,
       orderBy: { fecha_actualizacion: 'desc' },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
     prisma.empleado.count({ where }),
+    prisma.$queryRawUnsafe(`
+      SELECT tipo_pago, COUNT(*) as count 
+      FROM Empleado 
+      WHERE eliminado = 0 
+      GROUP BY tipo_pago
+    `)
   ]);
 
-  // KPIs globales
-  const [totalAll, totalHora] = await Promise.all([
-    prisma.empleado.count({ where: { eliminado: false } }),
-    prisma.empleado.count({ where: { eliminado: false, tipo_pago: { contains: 'hora' } } }),
-  ]);
-  const totalFijo = totalAll - totalHora;
+  // Agrupación dinámica inteligente de modalidades
+  const dynamicCategories: Record<string, number> = {};
+  let totalAll = 0;
+
+  allTiposPago.forEach((row: any) => {
+    const rawName = (row.tipo_pago || '').trim();
+    const count = Number(row.count || 0);
+    totalAll += count;
+
+    const lower = rawName.toLowerCase();
+    let categoryKey = 'Otros';
+
+    if (lower.includes('hora')) {
+      categoryKey = 'Por Hora';
+    } else if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
+      categoryKey = 'Diario';
+    } else if (lower.startsWith('seman') || lower.includes('semanal')) {
+      categoryKey = 'Semanal';
+    } else if (lower.startsWith('quincen') || lower.includes('quincenal')) {
+      categoryKey = 'Quincenal';
+    } else if (lower.startsWith('mensual') || lower.includes('mensual')) {
+      categoryKey = 'Mensual';
+    } else {
+      const firstWord = rawName.split(/\s+/)[0];
+      categoryKey = firstWord ? firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase() : 'Otros';
+    }
+
+    dynamicCategories[categoryKey] = (dynamicCategories[categoryKey] || 0) + count;
+  });
+
+  // Orden jerárquico temporal estándar
+  const temporalOrder = ['Por Hora', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+  const orderedCategories: Record<string, number> = {};
+  
+  temporalOrder.forEach((key) => {
+    if (dynamicCategories[key] && dynamicCategories[key] > 0) {
+      orderedCategories[key] = dynamicCategories[key];
+    }
+  });
+
+  Object.keys(dynamicCategories).forEach((key) => {
+    if (!temporalOrder.includes(key) && dynamicCategories[key] > 0) {
+      orderedCategories[key] = dynamicCategories[key];
+    }
+  });
 
   res.json({
     data,
@@ -56,8 +111,9 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
     stats: {
       total: totalAll,
-      fijo: totalFijo,
-      hora: totalHora,
+      categorias: orderedCategories,
+      fijo: (totalAll - (dynamicCategories['Por Hora'] || 0)),
+      hora: dynamicCategories['Por Hora'] || 0,
     },
   });
 });
@@ -101,7 +157,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
 });
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base } = req.body;
+  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado } = req.body;
 
   if (nombre && !validateNombreCompleto(nombre)) {
     return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).' });
@@ -133,6 +189,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(cargo ? { cargo: cargo.trim() } : {}),
       ...(tipo_pago ? { tipo_pago } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
+      ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
     }
   });
   res.json({ data });
