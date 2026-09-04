@@ -1,9 +1,20 @@
+import './utils/patchExpressRouter';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
 
 dotenv.config();
+
+// Prevención de caídas fatales del proceso ante excepciones no capturadas
+process.on('uncaughtException', (err: any) => {
+  console.error('\x1b[31m[UNCAUGHT EXCEPTION]\x1b[0m', err?.message || err);
+  if (err?.stack) console.error(err.stack);
+});
+
+process.on('unhandledRejection', (reason: any) => {
+  console.error('\x1b[31m[UNHANDLED REJECTION]\x1b[0m Razón:', reason);
+});
 
 // Middlewares & Utils
 import helmet from 'helmet';

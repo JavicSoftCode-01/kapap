@@ -36,8 +36,7 @@ import { FieldHint } from '../components/FieldHint';
 import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import { SkeletonTable } from '../components/SkeletonTable';
-import { SkeletonStats } from '../components/SkeletonStats';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
@@ -95,6 +94,9 @@ export const CatalogosRRHH: React.FC = () => {
     setSearchTerm('');
     setSelectedCard(null);
     setStatusFilter('all');
+    setLoadError(null);
+    setTabStats({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
+    setDynamicStats([]);
     if (tab === 'disciplinas') setCargoPage(1);
     else setModalidadPage(1);
   };
@@ -187,79 +189,97 @@ export const CatalogosRRHH: React.FC = () => {
     }
   };
 
+  const applyDataResponse = (targetTab: string, dataRes: any) => {
+    if (targetTab === 'disciplinas') {
+      setCargos(dataRes.data || []);
+      setCargoTotalItems(dataRes.meta?.total || 0);
+    } else {
+      setModalidades(dataRes.data || []);
+      setModalidadTotalItems(dataRes.meta?.total || 0);
+    }
+
+    const statsObj = dataRes.stats || {};
+    const sortedStats = Object.entries(statsObj).map(([label, count]) => {
+      let displayLabel = label;
+      if (label !== 'POR HORA') {
+        displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+      }
+      return { label: displayLabel, count: count as number, rawKey: label };
+    });
+    
+    if (targetTab === 'modalidades') {
+      const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+      sortedStats.sort((a, b) => {
+        const indexA = timeOrder.indexOf(a.label);
+        const indexB = timeOrder.indexOf(b.label);
+        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+        if (indexA !== -1) return -1;
+        if (indexB !== -1) return 1;
+        return (b.count as number) - (a.count as number);
+      });
+    } else {
+      sortedStats.sort((a, b) => (b.count as number) - (a.count as number));
+    }
+    setDynamicStats(sortedStats);
+
+    if (dataRes.meta?.tabStats) {
+      setTabStats(dataRes.meta.tabStats);
+    } else {
+      const totalCount = dataRes.meta?.total || 0;
+      setTabStats({
+        total: totalCount,
+        active: totalCount,
+        inactive: 0,
+        assigned: 0,
+        unassigned: totalCount,
+      });
+    }
+  };
+
   const loadData = async (targetTab = activeTab, showLoading = false) => {
+    const page = targetTab === 'disciplinas' ? cargoPage : modalidadPage;
+    const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/modalidades-pago';
+    const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
+    
+    const cached = getCachedData(cacheKey);
+    // Si ya existe en caché, renderizar instantáneamente (0ms) sin activar Skeleton
+    if (cached) {
+      setLoadError(null);
+      setIsLoading(false);
+      applyDataResponse(targetTab, cached);
+      return;
+    }
+
     if (showLoading) setIsLoading(true);
     setLoadError(null);
 
     try {
-      const page = targetTab === 'disciplinas' ? cargoPage : modalidadPage;
-      const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/modalidades-pago';
-      const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
+      const queryParams = new URLSearchParams({
+        page: String(page),
+        limit: String(ITEMS_PER_PAGE),
+        search: searchTerm,
+        status: statusFilter,
+        categoria: selectedCard || ''
+      }).toString();
       
-      let dataRes = getCachedData(cacheKey);
-      
-      if (!dataRes) {
-        const queryParams = new URLSearchParams({
-          page: String(page),
-          limit: String(ITEMS_PER_PAGE),
-          search: searchTerm,
-          status: statusFilter,
-          categoria: selectedCard || ''
-        }).toString();
-        
-        const response: any = await fetchApi(`${endpoint}?${queryParams}`);
-        dataRes = response;
-        setCachedData(cacheKey, dataRes);
-      }
-
-      if (targetTab === 'disciplinas') {
-        setCargos(dataRes.data || []);
-        setCargoTotalItems(dataRes.meta?.total || 0);
-      } else {
-        setModalidades(dataRes.data || []);
-        setModalidadTotalItems(dataRes.meta?.total || 0);
-      }
-
-      const statsObj = dataRes.stats || {};
-      const sortedStats = Object.entries(statsObj).map(([label, count]) => {
-        let displayLabel = label;
-        if (label !== 'POR HORA') {
-          displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
-        }
-        return { label: displayLabel, count: count as number, rawKey: label };
-      });
-      
-      if (targetTab === 'modalidades') {
-        const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
-        sortedStats.sort((a, b) => {
-          const indexA = timeOrder.indexOf(a.label);
-          const indexB = timeOrder.indexOf(b.label);
-          if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-          if (indexA !== -1) return -1;
-          if (indexB !== -1) return 1;
-          return (b.count as number) - (a.count as number);
-        });
-      } else {
-        sortedStats.sort((a, b) => (b.count as number) - (a.count as number));
-      }
-      setDynamicStats(sortedStats);
-
-      if (dataRes.meta?.tabStats) {
-        setTabStats(dataRes.meta.tabStats);
-      } else {
-        const totalCount = dataRes.meta?.total || 0;
-        setTabStats({
-          total: totalCount,
-          active: totalCount,
-          inactive: 0,
-          assigned: 0,
-          unassigned: totalCount,
-        });
-      }
-
+      const response: any = await fetchApi(`${endpoint}?${queryParams}`);
+      setCachedData(cacheKey, response);
+      applyDataResponse(targetTab, response);
     } catch (err: any) {
       setLoadError(err.message || 'Error al conectar con el servidor.');
-      showToast(err.message || 'Error al cargar los datos.', 'error');
+      setTabStats({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
+      setDynamicStats([]);
+      if (targetTab === 'disciplinas') {
+        setCargos([]);
+        setCargoTotalItems(0);
+      } else {
+        setModalidades([]);
+        setModalidadTotalItems(0);
+      }
+      const friendlyToast = err.message && !/handler|undefined|endpoint|Route|Prisma|TypeError|servidor/i.test(err.message)
+        ? err.message
+        : 'Problemas de conexión con el servidor. Por favor, intenta de nuevo.';
+      showToast(friendlyToast, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -829,9 +849,7 @@ export const CatalogosRRHH: React.FC = () => {
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-          {isLoading ? (
-            <SkeletonStats count={6} />
-          ) : loadError ? (
+          {loadError ? (
             <div className="stat-pill">
               <div className="stat-pill-icon stat-pill-icon--amber">
                 <AlertTriangle size={18} />
@@ -869,9 +887,9 @@ export const CatalogosRRHH: React.FC = () => {
               </div>
               <div className="stat-pill-info">
                 <span className="stat-pill-label">
-                  {activeTab === 'disciplinas' ? 'Sin Disciplinas' : 'Sin Modalidades'}
+                  {activeTab === 'disciplinas' ? 'Disciplinas & Cargos' : 'Modalidades de Pago'}
                 </span>
-                <span className="stat-pill-value">0</span>
+                <span className="stat-pill-value">{isLoading ? '...' : '0'}</span>
               </div>
             </div>
           )}
@@ -881,9 +899,12 @@ export const CatalogosRRHH: React.FC = () => {
           <button 
             className="btn-primary-action" 
             onClick={() => {
+              if (loadError) return;
               resetCargoForm();
               setShowCargoModal(true);
             }}
+            disabled={Boolean(loadError) || isLoading}
+            title={loadError ? 'Servidor sin conexión: No es posible crear registros en este momento' : 'Nuevo Registro'}
           >
             <Plus size={18} />
             <span>Nuevo Registro</span>
@@ -892,9 +913,12 @@ export const CatalogosRRHH: React.FC = () => {
           <button 
             className="btn-primary-action" 
             onClick={() => {
+              if (loadError) return;
               resetModalidadForm();
               setShowModalidadModal(true);
             }}
+            disabled={Boolean(loadError) || isLoading}
+            title={loadError ? 'Servidor sin conexión: No es posible crear registros en este momento' : 'Nueva Modalidad'}
           >
             <Plus size={18} />
             <span>Nueva Modalidad</span>
@@ -953,8 +977,8 @@ export const CatalogosRRHH: React.FC = () => {
             />
           </div>
 
-                    {isLoading ? (
-            <SkeletonTable rows={10} columns={6} />
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando disciplinas y cargos..." />
           ) : cargoTotalItems > 0 ? (
             <>
               <Table
@@ -993,8 +1017,8 @@ export const CatalogosRRHH: React.FC = () => {
             />
           </div>
 
-                    {isLoading ? (
-            <SkeletonTable rows={10} columns={6} />
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando modalidades de pago..." />
           ) : modalidadTotalItems > 0 ? (
             <>
               <Table

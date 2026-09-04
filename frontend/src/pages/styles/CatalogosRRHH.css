@@ -129,9 +129,17 @@
   white-space: nowrap;
 }
 
-.btn-primary-action:hover {
+.btn-primary-action:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(255, 107, 0, 0.5);
+}
+
+.btn-primary-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+  filter: grayscale(0.5);
 }
 
 /* Control Segmentado de Filtros de Tabla (Total, Activos, Inactivos, Asignados, No Asignados) */
