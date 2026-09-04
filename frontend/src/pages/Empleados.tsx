@@ -18,7 +18,10 @@ import {
   ReceiptText,
   Phone,
   ShieldCheck,
-  AlignLeft
+  AlignLeft,
+  RotateCcw,
+  AlertTriangle,
+  Layers,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -37,7 +40,18 @@ import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import './styles/Empleados.css';
+
+// Caché en memoria para transiciones instantáneas (0 ms)
+const memoryCache = new Map<string, any>();
+const getCachedData = (key: string) => memoryCache.get(key);
+const setCachedData = (key: string, data: any) => memoryCache.set(key, data);
+const invalidateCache = (prefix: string) => {
+  for (const key of Array.from(memoryCache.keys())) {
+    if (key.startsWith(prefix)) memoryCache.delete(key);
+  }
+};
 
 const isTarifaPorHora = (tipoPago?: string | null): boolean => {
   if (!tipoPago) return false;
@@ -105,9 +119,9 @@ export const Empleados: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser, syncUser, logout } = useAuthStore();
   const stateTab = (location.state as any)?.tab;
-  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina' | 'cargos'>(() => {
+  
+  const [activeTab, setActiveTab] = useState<'staff' | 'roles' | 'nomina'>(() => {
     if (stateTab === 'usuarios' || stateTab === 'roles') return 'roles';
-    if (stateTab === 'cargos') return 'cargos';
     if (stateTab === 'nomina') return 'nomina';
     if (stateTab === 'staff') return 'staff';
     const saved = localStorage.getItem('empleados_active_tab');
@@ -115,21 +129,32 @@ export const Empleados: React.FC = () => {
     return 'staff';
   });
 
-  const handleTabChange = (tab: 'staff' | 'roles' | 'nomina') => {
-    setActiveTab(tab);
-    localStorage.setItem('empleados_active_tab', tab);
-  };
-
   const { showToast } = useToast();
 
-  // Data states
+  // Estados de datos
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
+  const [staffTotalItems, setStaffTotalItems] = useState(0);
+  const [staffBackendStats, setStaffBackendStats] = useState({ total: 0, fijo: 0, hora: 0 });
+
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
   const [cargos, setCargos] = useState<CargoItem[]>([]);
   const [modalidadesPago, setModalidadesPago] = useState<any[]>([]);
+  
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Filtros segmentados por pestaña
+  const [staffFilter, setStaffFilter] = useState<'all' | 'fijo' | 'hora'>('all');
+  const [rolesFilter, setRolesFilter] = useState<'all' | 'activo' | 'pendiente'>('all');
+  const [nominaFilter, setNominaFilter] = useState<'all' | 'pagado' | 'pendiente'>('all');
+
+  // Paginación estándar (10 filas por tabla)
+  const ITEMS_PER_PAGE = 10;
+  const [staffPage, setStaffPage] = useState(1);
+  const [rolesPage, setRolesPage] = useState(1);
+  const [nominaPage, setNominaPage] = useState(1);
 
   // Modal 1: Nuevo / Editar Empleado
   const [showEmpleadoModal, setShowEmpleadoModal] = useState(false);
@@ -141,7 +166,11 @@ export const Empleados: React.FC = () => {
   const [empTipoPago, setEmpTipoPago] = useState<string>('');
   const [empSalarioBase, setEmpSalarioBase] = useState('0.00');
 
-  // Modal 2: Registrar Asistencia
+  // Modal 2: Eliminar Empleado
+  const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
+  const [empToDelete, setEmpToDelete] = useState<Empleado | null>(null);
+
+  // Modal 3: Registrar Asistencia
   const [showAsistenciaModal, setShowAsistenciaModal] = useState(false);
   const [targetEmpAsistencia, setTargetEmpAsistencia] = useState<Empleado | null>(null);
   const [asisEntrada, setAsisEntrada] = useState('08:00');
@@ -149,125 +178,198 @@ export const Empleados: React.FC = () => {
   const [asisHoras, setAsisHoras] = useState('4');
   const [asisObservacion, setAsisObservacion] = useState('Clase matutina de Krav Maga');
 
-  // Modal 3: Generar Pago Nómina
+  // Modal 4: Generar Pago Nómina
   const [showPagoModal, setShowPagoModal] = useState(false);
   const [targetEmpPago, setTargetEmpPago] = useState<Empleado | null>(null);
   const [pagoPeriodo, setPagoPeriodo] = useState('2026-08');
   const [pagoBonos, setPagoBonos] = useState('0.00');
   const [pagoDeducciones, setPagoDeducciones] = useState('0.00');
 
-  // Modal 4: Editar Usuario (Usuario y Teléfono)
+  // Modal 5: Editar Usuario (Usuario y Teléfono)
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<UsuarioSistema | null>(null);
   const [userUsername, setUserUsername] = useState('');
   const [userTelefono, setUserTelefono] = useState('');
 
-  // Modal 5: Confirmar Eliminación Lógica de Usuario
+  // Modal 6: Confirmar Eliminación Lógica de Usuario
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
 
+  // Modal 7: Ficha Detalle de Empleado
+  const [selectedEmpleadoForDetail, setSelectedEmpleadoForDetail] = useState<Empleado | null>(null);
 
+  const handleTabChange = (tab: 'staff' | 'roles' | 'nomina') => {
+    setActiveTab(tab);
+    localStorage.setItem('empleados_active_tab', tab);
+    setSearchTerm('');
+    setStaffFilter('all');
+    setRolesFilter('all');
+    setNominaFilter('all');
+    setLoadError(null);
+    if (tab === 'staff') setStaffPage(1);
+    else if (tab === 'roles') setRolesPage(1);
+    else setNominaPage(1);
+  };
 
+  // Cargar datos principales con soporte de caché instantáneo (0 ms)
+  const loadData = async (targetTab = activeTab, showLoading = false) => {
+    const page = targetTab === 'staff' ? staffPage : targetTab === 'roles' ? rolesPage : nominaPage;
+    const filter = targetTab === 'staff' ? staffFilter : targetTab === 'roles' ? rolesFilter : nominaFilter;
+    const cacheKey = `empleados_${targetTab}_p${page}_s${searchTerm}_f${filter}`;
+    const cached = getCachedData(cacheKey);
 
-  // 1. Cargar datos
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      // Siempre cargar catálogo de cargos y modalidades para los selectores del form
-      const [cargosRes, modRes] = await Promise.all([
-        fetchApi('/cargos'),
-        fetchApi('/modalidades-pago')
-      ]);
-      setCargos(cargosRes.data || []);
-      setModalidadesPago(modRes.data || []);
-
-      if (activeTab === 'staff') {
-        const res = await fetchApi('/empleados');
-        setEmpleados(res.data || []);
-      } else if (activeTab === 'roles') {
-        const res = await fetchApi('/auth/usuarios');
-        setUsuarios(res.data || []);
-      } else if (activeTab === 'nomina') {
-        const res = await fetchApi('/nomina');
-        setPagosNomina(res.data || []);
+    if (cached) {
+      setLoadError(null);
+      setIsLoading(false);
+      if (targetTab === 'staff') {
+        setEmpleados(cached.data || []);
+        setStaffTotalItems(cached.total || 0);
+        if (cached.stats) setStaffBackendStats(cached.stats);
+      } else if (targetTab === 'roles') {
+        setUsuarios(cached.data || []);
+      } else if (targetTab === 'nomina') {
+        setPagosNomina(cached.data || []);
       }
+      if (cached.cargos) setCargos(cached.cargos);
+      if (cached.modalidadesPago) setModalidadesPago(cached.modalidadesPago);
+      return;
+    }
+
+    if (showLoading) setIsLoading(true);
+    setLoadError(null);
+
+    try {
+      // Garantizar catálogos para selectores
+      const [cargosRes, modRes] = await Promise.all([
+        fetchApi('/cargos?all=true'),
+        fetchApi('/modalidades-pago?all=true'),
+      ]);
+      const currentCargos = cargosRes.data || [];
+      const currentMods = modRes.data || [];
+      setCargos(currentCargos);
+      setModalidadesPago(currentMods);
+
+      let fetchedData: any = { cargos: currentCargos, modalidadesPago: currentMods };
+
+      if (targetTab === 'staff') {
+        const queryParams = new URLSearchParams({
+          page: String(staffPage),
+          limit: String(ITEMS_PER_PAGE),
+          search: searchTerm,
+          tipo_pago: staffFilter,
+        }).toString();
+        const res: any = await fetchApi(`/empleados?${queryParams}`);
+        const staffData = res.data || [];
+        setEmpleados(staffData);
+        setStaffTotalItems(res.total ?? staffData.length);
+        if (res.stats) setStaffBackendStats(res.stats);
+        fetchedData.data = staffData;
+        fetchedData.total = res.total ?? staffData.length;
+        fetchedData.stats = res.stats;
+      } else if (targetTab === 'roles') {
+        const res: any = await fetchApi('/auth/usuarios');
+        const usersData = res.data || [];
+        setUsuarios(usersData);
+        fetchedData.data = usersData;
+        fetchedData.total = usersData.length;
+      } else if (targetTab === 'nomina') {
+        const res: any = await fetchApi('/nomina');
+        const nominaData = res.data || [];
+        setPagosNomina(nominaData);
+        fetchedData.data = nominaData;
+        fetchedData.total = nominaData.length;
+      }
+
+      setCachedData(cacheKey, fetchedData);
     } catch (err: any) {
-      showToast(err.message || 'Error al cargar información de RR.HH.', 'error');
+      setLoadError(err.message || 'Error al conectar con el servidor.');
+      if (targetTab === 'staff') {
+        setEmpleados([]);
+        setStaffTotalItems(0);
+        setStaffBackendStats({ total: 0, fijo: 0, hora: 0 });
+      } else if (targetTab === 'roles') {
+        setUsuarios([]);
+      } else if (targetTab === 'nomina') {
+        setPagosNomina([]);
+      }
+
+      const friendlyToast = err.message && !/handler|undefined|endpoint|Route|Prisma|TypeError|servidor/i.test(err.message)
+        ? err.message
+        : 'Problemas de conexión con el servidor. Por favor, intenta de nuevo.';
+      showToast(friendlyToast, 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
-  }, [activeTab]);
+    loadData(activeTab, true);
+  }, [activeTab, staffFilter, rolesFilter, nominaFilter, searchTerm]);
 
-  // 2. Métricas
-  const totalStaff = empleados.length;
-  const staffPorHora = useMemo(() => empleados.filter((e) => isTarifaPorHora(e.tipo_pago)).length, [empleados]);
-  const staffFijo = totalStaff - staffPorHora;
+  useEffect(() => {
+    loadData(activeTab, false);
+  }, [staffPage, rolesPage, nominaPage]);
 
-  // 3. Filtrar datos
-  const filteredStaff = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
-    if (!term) return empleados;
-    return empleados.filter(
-      (e) =>
-        e.nombre.toLowerCase().includes(term) ||
-        e.cedula.toLowerCase().includes(term) ||
-        e.cargo.toLowerCase().includes(term)
-    );
-  }, [empleados, searchTerm]);
+  // Métricas para Roles y Nómina
+  const rolesStats = useMemo(() => {
+    const total = usuarios.length;
+    const pendiente = usuarios.filter((u) => u.rol === 'PENDIENTE').length;
+    const activo = total - pendiente;
+    return { total, activo, pendiente };
+  }, [usuarios]);
 
+  const nominaStats = useMemo(() => {
+    const total = pagosNomina.length;
+    const pagado = pagosNomina.filter((p) => p.estado === 'PAGADO').length;
+    const pendiente = total - pagado;
+    return { total, pagado, pendiente };
+  }, [pagosNomina]);
+
+  // Filtrado de Usuarios en cliente
   const filteredUsuarios = useMemo(() => {
+    let list = usuarios;
+    if (rolesFilter === 'activo') {
+      list = list.filter((u) => u.rol !== 'PENDIENTE');
+    } else if (rolesFilter === 'pendiente') {
+      list = list.filter((u) => u.rol === 'PENDIENTE');
+    }
     const term = searchTerm.toLowerCase().trim();
-    if (!term) return usuarios;
-    return usuarios.filter(
+    if (!term) return list;
+    return list.filter(
       (u) => u.username.toLowerCase().includes(term) || u.rol.toLowerCase().includes(term)
     );
-  }, [usuarios, searchTerm]);
+  }, [usuarios, rolesFilter, searchTerm]);
 
+  // Filtrado de Nómina en cliente
   const filteredNomina = useMemo(() => {
+    let list = pagosNomina;
+    if (nominaFilter === 'pagado') {
+      list = list.filter((p) => p.estado === 'PAGADO');
+    } else if (nominaFilter === 'pendiente') {
+      list = list.filter((p) => p.estado === 'PENDIENTE');
+    }
     const term = searchTerm.toLowerCase().trim();
-    if (!term) return pagosNomina;
-    return pagosNomina.filter(
+    if (!term) return list;
+    return list.filter(
       (p) =>
         p.periodo.toLowerCase().includes(term) ||
         (p.empleado?.nombre && p.empleado.nombre.toLowerCase().includes(term)) ||
         p.estado.toLowerCase().includes(term)
     );
-  }, [pagosNomina, searchTerm]);
+  }, [pagosNomina, nominaFilter, searchTerm]);
 
-  // Paginación Inteligente (5 filas por página para tablas, 6 para tarjetas)
-  const ITEMS_PER_PAGE = 5;
-  const STAFF_PER_PAGE = 6;
-  const [usuariosPage, setUsuariosPage] = useState(1);
-  const [nominaPage, setNominaPage] = useState(1);
-  const [staffPage, setStaffPage] = useState(1);
-
-  // Reiniciar a página 1 al cambiar de búsqueda o pestaña
-  useEffect(() => {
-    setUsuariosPage(1);
-    setNominaPage(1);
-    setStaffPage(1);
-  }, [searchTerm, activeTab]);
-
+  // Paginación de Roles y Nómina
   const paginatedUsuarios = useMemo(() => {
-    const start = (usuariosPage - 1) * ITEMS_PER_PAGE;
+    const start = (rolesPage - 1) * ITEMS_PER_PAGE;
     return filteredUsuarios.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredUsuarios, usuariosPage]);
+  }, [filteredUsuarios, rolesPage]);
 
   const paginatedNomina = useMemo(() => {
     const start = (nominaPage - 1) * ITEMS_PER_PAGE;
     return filteredNomina.slice(start, start + ITEMS_PER_PAGE);
   }, [filteredNomina, nominaPage]);
 
-  const paginatedStaff = useMemo(() => {
-    const start = (staffPage - 1) * STAFF_PER_PAGE;
-    return filteredStaff.slice(start, start + STAFF_PER_PAGE);
-  }, [filteredStaff, staffPage]);
-
-  // 4. Guardar / Editar Empleado
+  // Manejadores de Formularios y Acciones
   const handleSaveEmpleado = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!empNombre.trim() || !empCedula.trim() || !empCargo.trim() || !empTipoPago) {
@@ -325,26 +427,30 @@ export const Empleados: React.FC = () => {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        showToast('Empleado registrado en la nómina', 'success');
+        showToast('Empleado registrado en el catálogo', 'success');
       }
 
+      invalidateCache('empleados_staff');
       setShowEmpleadoModal(false);
       setEditingEmpleado(null);
       resetEmpForm();
-      loadData();
+      loadData('staff', false);
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  const handleDeleteEmpleado = async (id: number, nombre: string) => {
-    if (!window.confirm(`¿Estás seguro de dar de baja al instructor "${nombre}"?`)) return;
+  const handleConfirmDeleteEmpleado = async () => {
+    if (!empToDelete) return;
     try {
-      await fetchApi(`/empleados/${id}`, { method: 'DELETE' });
-      showToast(`Empleado "${nombre}" eliminado`, 'info');
-      loadData();
+      await fetchApi(`/empleados/${empToDelete.id}`, { method: 'DELETE' });
+      showToast(`Empleado "${empToDelete.nombre}" eliminado correctamente`, 'info');
+      invalidateCache('empleados_staff');
+      setShowDeleteEmpModal(false);
+      setEmpToDelete(null);
+      loadData('staff', false);
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Error al eliminar empleado', 'error');
     }
   };
 
@@ -359,7 +465,7 @@ export const Empleados: React.FC = () => {
 
   const handleTipoPagoChange = (val: string) => {
     setEmpTipoPago(val);
-    const selectedMod = modalidadesPago.find(m => m.nombre === val);
+    const selectedMod = modalidadesPago.find((m) => m.nombre === val);
     if (selectedMod) {
       setEmpSalarioBase(selectedMod.valor_defecto.toString());
     } else {
@@ -367,7 +473,6 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // 5. Registrar Asistencia
   const handleSaveAsistencia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetEmpAsistencia) return;
@@ -386,13 +491,13 @@ export const Empleados: React.FC = () => {
       showToast(`Asistencia registrada para ${targetEmpAsistencia.nombre} (${asisHoras} horas)`, 'success');
       setShowAsistenciaModal(false);
       setTargetEmpAsistencia(null);
-      loadData();
+      invalidateCache('empleados_staff');
+      loadData('staff', false);
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  // 6. Generar Pago Nómina
   const handleSavePago = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetEmpPago) return;
@@ -411,29 +516,28 @@ export const Empleados: React.FC = () => {
       showToast(`Liquidación generada con éxito para ${targetEmpPago.nombre}`, 'success');
       setShowPagoModal(false);
       setTargetEmpPago(null);
-      setActiveTab('nomina');
+      invalidateCache('empleados_nomina');
+      handleTabChange('nomina');
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  // 7. Marcar Nómina como Pagada
   const handleMarcarPagado = async (pagoId: number) => {
     try {
       await fetchApi(`/nomina/${pagoId}/pagar`, { method: 'PATCH' });
       showToast('Liquidación marcada como pagada', 'success');
-      loadData();
+      invalidateCache('empleados_nomina');
+      loadData('nomina', false);
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  // 8. Actualizar Rol de Usuario
   const handleUpdateRole = async (userId: number, newRole: string) => {
     try {
       const isSelf = currentUser && currentUser.id === userId;
 
-      // Optimistic logout for self-revocation (PENDIENTE)
       if (isSelf && newRole === 'PENDIENTE') {
         logout();
         localStorage.setItem(
@@ -441,8 +545,6 @@ export const Empleados: React.FC = () => {
           'Tu acceso ha sido revocado. Tu cuenta ha quedado en estado pendiente de aprobación.'
         );
         navigate(SEC_ROUTES.LOGIN, { replace: true });
-        
-        // Fire and forget backend update to avoid UI lag
         fetchApi(`/auth/usuarios/${userId}/rol`, {
           method: 'PATCH',
           body: JSON.stringify({ rol: newRole }),
@@ -450,41 +552,27 @@ export const Empleados: React.FC = () => {
         return;
       }
 
-      const res = await fetchApi<{ data: { id: number; username: string; rol: string }; token?: string }>(
-        `/auth/usuarios/${userId}/rol`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ rol: newRole }),
-        }
-      );
+      await fetchApi(`/auth/usuarios/${userId}/rol`, {
+        method: 'PATCH',
+        body: JSON.stringify({ rol: newRole }),
+      });
 
-      // Si el usuario actual se modificó a sí mismo:
-      if (isSelf) {
-        // Actualizar datos del usuario actual y token en el store inmediatamente
-        syncUser({ ...currentUser, rol: newRole }, res.token);
-        
-        // Si ya no es ADMIN y está en una ruta que requiere ADMIN (como RRHH), redirigir al Dashboard
-        if (newRole !== 'ADMIN') {
-          showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
-          navigate(SEC_ROUTES.DASHBOARD, { replace: true });
-          return;
-        } else {
-          showToast(`Tu rol ha cambiado a ${newRole}. Permisos actualizados.`, 'info');
-        }
-      } else {
-        showToast('Rol de usuario actualizado correctamente', 'success');
-      }
-
-      loadData();
+      showToast(`Rol actualizado a "${newRole}"`, 'success');
+      invalidateCache('empleados_roles');
+      loadData('roles', false);
     } catch (err: any) {
-      showToast(err.message || 'Error al actualizar rol', 'error');
+      showToast(err.message || 'Error al actualizar el rol', 'error');
     }
   };
 
-  // 9. Guardar Edición de Usuario (Usuario y Teléfono)
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
+
+    if (!userUsername.trim()) {
+      showToast('El nombre de usuario es obligatorio', 'warning');
+      return;
+    }
 
     try {
       let finalPhone = userTelefono.trim().replace(/[^\d+]/g, '');
@@ -498,6 +586,11 @@ export const Empleados: React.FC = () => {
             }
             finalPhone = `+593${finalPhone}`;
           }
+        }
+        const digitsOnly = finalPhone.replace(/\D/g, '');
+        if (digitsOnly.length !== 12) {
+          showToast('El número de teléfono debe tener 9 dígitos (ej: 99 999 9999)', 'warning');
+          return;
         }
       }
 
@@ -515,29 +608,293 @@ export const Empleados: React.FC = () => {
         syncUser({ ...currentUser, username: userUsername.trim() });
       }
 
+      invalidateCache('empleados_roles');
       setShowUserModal(false);
       setEditingUser(null);
-      loadData();
+      loadData('roles', false);
     } catch (err: any) {
       showToast(err.message || 'Error al actualizar usuario', 'error');
     }
   };
 
-  // 10. Confirmar Eliminación de Usuario
   const handleConfirmDeleteUser = async () => {
     if (!userToDelete) return;
-
     try {
       await fetchApi(`/auth/usuarios/${userToDelete.id}`, { method: 'DELETE' });
       showToast(`Usuario @${userToDelete.username} eliminado correctamente`, 'success');
+      invalidateCache('empleados_roles');
       setShowDeleteUserModal(false);
       setUserToDelete(null);
-      loadData();
+      loadData('roles', false);
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar usuario', 'error');
     }
   };
 
+  // Columnas para la Tabla de Personal
+  const staffColumns: Column<Empleado>[] = [
+    {
+      key: 'nombre',
+      header: 'Personal',
+      width: '26%',
+      render: (e) => {
+        const initials = e.nombre
+          .split(' ')
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join('')
+          .toUpperCase();
+        return (
+          <div className="cargo-name-wrapper">
+            <div className="cargo-avatar-box">{initials}</div>
+            <div className="flex-col">
+              <span className="cargo-name-text" title={e.nombre}>
+                {e.nombre}
+              </span>
+              <span className="text-muted fs-xs text-mono">
+                CI: {e.cedula}
+              </span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'cargo',
+      header: 'Disciplina / Cargo',
+      width: '20%',
+      render: (e) => (
+        <span className="text-main fw-700 fs-md">
+          {e.cargo}
+        </span>
+      ),
+    },
+    {
+      key: 'tipo_pago',
+      header: 'Modalidad de Pago',
+      width: '16%',
+      render: (e) => (
+        <span
+          className={`pay-type-badge ${
+            isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
+          }`}
+        >
+          {getPagoBadgeLabel(e.tipo_pago)}
+        </span>
+      ),
+    },
+    {
+      key: 'salario_base',
+      header: 'Salario / Tarifa',
+      width: '13%',
+      render: (e) => (
+        <span className="pay-amount-tag">
+          ${Number(e.salario_base).toFixed(2)}
+          {isTarifaPorHora(e.tipo_pago) && <span className="fs-xs fw-600">/h</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'telefono',
+      header: 'Teléfono',
+      width: '13%',
+      render: (e) => (
+        <span className="text-mono">
+          {e.telefono ? (
+            <a
+              href={`https://wa.me/${e.telefono.replace('+', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-whatsapp"
+              title="Contactar vía WhatsApp"
+              onClick={(ev) => ev.stopPropagation()}
+            >
+              <Phone size={13} className="text-dim" />
+              <span>{formatPhoneObfuscated(e.telefono)}</span>
+            </a>
+          ) : (
+            <span className="text-dim fs-md">---</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      width: '12%',
+      align: 'right',
+      render: (e) => (
+        <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
+          <button
+            className="btn-card-action"
+            onClick={() => {
+              setTargetEmpAsistencia(e);
+              setShowAsistenciaModal(true);
+            }}
+            title="Registrar asistencia de hoy"
+          >
+            <Clock size={14} />
+          </button>
+          <button
+            className="btn-card-action"
+            onClick={() => {
+              setTargetEmpPago(e);
+              setShowPagoModal(true);
+            }}
+            title="Generar liquidación de nómina"
+          >
+            <DollarSign size={14} />
+          </button>
+          <button
+            className="btn-card-action"
+            onClick={() => {
+              setEditingEmpleado(e);
+              setEmpNombre(e.nombre);
+              setEmpCedula(e.cedula);
+              let rawPhone = e.telefono || '';
+              if (rawPhone.startsWith('+593')) {
+                rawPhone = rawPhone.substring(4);
+              } else if (rawPhone.startsWith('593')) {
+                rawPhone = rawPhone.substring(3);
+              } else if (rawPhone.startsWith('0')) {
+                rawPhone = rawPhone.substring(1);
+              }
+              setEmpTelefono(formatPhoneInput(rawPhone));
+              setEmpCargo(e.cargo);
+              setEmpTipoPago(e.tipo_pago);
+              setEmpSalarioBase(e.salario_base.toString());
+              setShowEmpleadoModal(true);
+            }}
+            title="Editar empleado"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={() => {
+              setEmpToDelete(e);
+              setShowDeleteEmpModal(true);
+            }}
+            title="Eliminar empleado"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  // Columnas para la Tabla de Roles y Permisos
+  const usuariosColumns: Column<UsuarioSistema>[] = [
+    {
+      key: 'username',
+      header: 'Usuario',
+      width: '20%',
+      render: (u) => <span className="fw-800 text-main">@{u.username}</span>,
+    },
+    {
+      key: 'telefono',
+      header: 'Teléfono',
+      width: '18%',
+      render: (u) => (
+        <span className="text-mono">
+          {u.telefono ? (
+            <a
+              href={`https://wa.me/${u.telefono.replace('+', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-whatsapp"
+              title="Contactar vía WhatsApp"
+            >
+              <Phone size={13} className="text-dim" />
+              <span>{formatPhoneObfuscated(u.telefono)}</span>
+            </a>
+          ) : (
+            <span className="text-dim fs-md">---</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado de Acceso',
+      width: '22%',
+      render: (u) =>
+        u.rol === 'PENDIENTE' ? (
+          <div className="flex-align-center gap-sm text-warning">
+            <Clock size={14} />
+            <span className="fw-700 fs-md">Pendiente de Aprobación</span>
+          </div>
+        ) : (
+          <div className="flex-align-center gap-sm text-success">
+            <ShieldCheck size={14} />
+            <span className="fw-700 fs-md">Con Acceso Activo</span>
+          </div>
+        ),
+    },
+    {
+      key: 'rol',
+      header: 'Rol Asignado (Permisos)',
+      width: '20%',
+      render: (u) => (
+        <RoleSelector
+          currentRole={u.rol}
+          isLocked={u.username === 'jscAdmin'}
+          lockTooltip="Administrador Principal (Propietario Inmutable)"
+          onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
+        />
+      ),
+    },
+    {
+      key: 'fecha_creacion',
+      header: 'Fecha de Registro',
+      width: '14%',
+      align: 'center',
+      render: (u) => (
+        <div className="flex-justify-center">
+          <span className="text-main fs-md text-nowrap">
+            {formatDateTime(u.fecha_creacion)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      width: '6%',
+      align: 'right',
+      render: (u) => (
+        <ActionButtons
+          onEdit={
+            u.username !== 'jscAdmin'
+              ? () => {
+                  setEditingUser(u);
+                  setUserUsername(u.username);
+                  let rawPhone = u.telefono || '';
+                  if (rawPhone.startsWith('+593')) {
+                    rawPhone = rawPhone.substring(4);
+                  }
+                  setUserTelefono(formatPhoneInput(rawPhone));
+                  setShowUserModal(true);
+                }
+              : undefined
+          }
+          onDelete={
+            u.username !== 'jscAdmin'
+              ? () => {
+                  setUserToDelete(u);
+                  setShowDeleteUserModal(true);
+                }
+              : undefined
+          }
+          editTitle="Editar usuario y teléfono"
+          deleteTitle="Eliminar usuario"
+        />
+      ),
+    },
+  ];
+
+  // Columnas para la Tabla de Nómina y Liquidaciones
   const nominaColumns: Column<PagoEmpleado>[] = [
     {
       key: 'periodo',
@@ -547,7 +904,7 @@ export const Empleados: React.FC = () => {
     },
     {
       key: 'empleado_id',
-      header: 'Instructor / Empleado',
+      header: 'Personal',
       width: '22%',
       render: (p) => (
         <span className="text-main fw-800">
@@ -631,162 +988,272 @@ export const Empleados: React.FC = () => {
     },
   ];
 
-  const usuariosColumns: Column<UsuarioSistema>[] = [
-    {
-      key: 'username',
-      header: 'Usuario',
-      width: '20%',
-      render: (u) => (
-        <span className="fw-800 text-main">@{u.username}</span>
-      ),
-    },
-    {
-      key: 'telefono',
-      header: 'Teléfono',
-      width: '18%',
-      render: (u) => (
-        <span className="text-mono">
-          {u.telefono ? (
-            <a
-              href={`https://wa.me/${u.telefono.replace('+', '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="link-whatsapp"
-              title="Contactar vía WhatsApp"
+  // Renderizado dinámico y contextual de Estados Vacíos
+  const renderEmptyState = (tab: 'staff' | 'roles' | 'nomina') => {
+    if (loadError) {
+      return (
+        <EmptyState
+          icon={<AlertTriangle size={36} className="text-warning" />}
+          title="Problemas de conexión con el servidor"
+          description="¡Ups! Tuvimos un problema al cargar la información. Por favor, intenta nuevamente en unos minutos."
+          action={
+            <Button variant="primary" onClick={() => loadData(tab, true)}>
+              <RotateCcw size={16} />
+              <span>Reintentar Conexión</span>
+            </Button>
+          }
+        />
+      );
+    }
+
+    if (tab === 'staff') {
+      if (staffFilter === 'fijo') {
+        return (
+          <EmptyState
+            icon={<DollarSign size={32} />}
+            title="Sin personal con contrato fijo"
+            description="No se encontró personal con esquema de sueldo fijo."
+            action={
+              <Button variant="secondary" onClick={() => setStaffFilter('all')}>
+                <RotateCcw size={16} />
+                <span>Ver Todo el Personal</span>
+              </Button>
+            }
+          />
+        );
+      }
+      if (staffFilter === 'hora') {
+        return (
+          <EmptyState
+            icon={<Clock size={32} />}
+            title="Sin personal con tarifa por hora"
+            description="No se encontró personal con esquema de pago por horas trabajadas."
+            action={
+              <Button variant="secondary" onClick={() => setStaffFilter('all')}>
+                <RotateCcw size={16} />
+                <span>Ver Todo el Personal</span>
+              </Button>
+            }
+          />
+        );
+      }
+      if (searchTerm.trim()) {
+        return (
+          <EmptyState
+            icon={<Search size={32} />}
+            title="No se encontraron resultados"
+            description={`No hay coincidencias para "${searchTerm}".`}
+            action={
+              <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                <RotateCcw size={16} />
+                <span>Limpiar Búsqueda</span>
+              </Button>
+            }
+          />
+        );
+      }
+      return (
+        <EmptyState
+          icon={<Users size={32} />}
+          title="No hay personal registrado"
+          description="Lleva el control del personal, sueldos fijos, tarifas por hora y asistencia diaria."
+          action={
+            <Button
+              onClick={() => {
+                setEditingEmpleado(null);
+                resetEmpForm();
+                setShowEmpleadoModal(true);
+              }}
             >
-              <Phone size={13} className="text-dim" />
-              <span>{formatPhoneObfuscated(u.telefono)}</span>
-            </a>
-          ) : (
-            <span className="text-dim fs-md">---</span>
-          )}
-        </span>
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado de Acceso',
-      width: '22%',
-      render: (u) => (
-        u.rol === 'PENDIENTE' ? (
-          <div className="flex-align-center gap-sm text-warning">
-            <Clock size={14} />
-            <span className="fw-700 fs-md">Pendiente de Aprobación</span>
-          </div>
-        ) : (
-          <div className="flex-align-center gap-sm text-success">
-            <ShieldCheck size={14} />
-            <span className="fw-700 fs-md">Con Acceso Activo</span>
-          </div>
-        )
-      ),
-    },
-    {
-      key: 'rol',
-      header: 'Rol Asignado (Permisos)',
-      width: '20%',
-      render: (u) => (
-        <RoleSelector
-          currentRole={u.rol}
-          isLocked={u.username === 'jscAdmin'}
-          lockTooltip="Administrador Principal (Propietario Inmutable)"
-          onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
-        />
-      ),
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
-      align: 'center',
-      render: (u) => (
-        <div className="flex-justify-center">
-          <span className="text-main fs-md text-nowrap">
-            {formatDateTime(u.fecha_creacion)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '6%',
-      align: 'right',
-      render: (u) => (
-        <ActionButtons
-          onEdit={
-            u.username !== 'jscAdmin'
-              ? () => {
-                  setEditingUser(u);
-                  setUserUsername(u.username);
-                  let rawPhone = u.telefono || '';
-                  if (rawPhone.startsWith('+593')) {
-                    rawPhone = rawPhone.substring(4);
-                  }
-                  setUserTelefono(formatPhoneInput(rawPhone));
-                  setShowUserModal(true);
-                }
-              : undefined
+              <Plus size={16} />
+              <span>Registrar Primer Personal</span>
+            </Button>
           }
-          onDelete={
-            u.username !== 'jscAdmin'
-              ? () => {
-                  setUserToDelete(u);
-                  setShowDeleteUserModal(true);
-                }
-              : undefined
-          }
-          editTitle="Editar usuario y teléfono"
-          deleteTitle="Eliminar usuario"
         />
-      ),
-    },
-  ];
+      );
+    }
+
+    if (tab === 'roles') {
+      if (searchTerm.trim() || rolesFilter !== 'all') {
+        return (
+          <EmptyState
+            icon={<Search size={32} />}
+            title="No se encontraron resultados"
+            description="No hay cuentas de usuario que coincidan con los filtros seleccionados."
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchTerm('');
+                  setRolesFilter('all');
+                }}
+              >
+                <RotateCcw size={16} />
+                <span>Limpiar Filtros</span>
+              </Button>
+            }
+          />
+        );
+      }
+      return (
+        <EmptyState
+          icon={<Shield size={32} />}
+          title="No hay cuentas registradas"
+          description="Agrega cuentas de usuario con diferentes roles (ej. Administrador, Cajero, Instructor)."
+        />
+      );
+    }
+
+    // Nomina
+    if (searchTerm.trim() || nominaFilter !== 'all') {
+      return (
+        <EmptyState
+          icon={<Search size={32} />}
+          title="No se encontraron liquidaciones"
+          description="No hay registros de liquidación de nómina con los criterios actuales."
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSearchTerm('');
+                setNominaFilter('all');
+              }}
+            >
+              <RotateCcw size={16} />
+              <span>Limpiar Filtros</span>
+            </Button>
+          }
+        />
+      );
+    }
+    return (
+      <EmptyState
+        icon={<ReceiptText size={32} />}
+        title="No hay historial de nómina"
+        description="Aquí aparecerán los registros de pagos y liquidaciones realizados al personal."
+      />
+    );
+  };
 
   return (
     <div className="empleados-page">
       {/* 1. Header Bar & KPIs */}
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-          <div className="stat-pill">
-            <div className="stat-pill-icon stat-pill-icon--primary">
-              <Users size={18} />
+          {loadError ? (
+            <div className="stat-pill">
+              <div className="stat-pill-icon stat-pill-icon--amber">
+                <AlertTriangle size={18} />
+              </div>
+              <div className="stat-pill-info">
+                <span className="stat-pill-label">SIN CONEXIÓN</span>
+                <span className="stat-pill-value">--</span>
+              </div>
             </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">Instructores</span>
-              <span className="stat-pill-value">{totalStaff}</span>
-            </div>
-          </div>
-
-          <div className="stat-pill">
-            <div className="stat-pill-icon stat-pill-icon--cyan">
-              <DollarSign size={18} />
-            </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">Contrato Fijo</span>
-              <span className="stat-pill-value">{staffFijo}</span>
-            </div>
-          </div>
-
-          <div className="stat-pill">
-            <div className="stat-pill-icon stat-pill-icon--amber">
-              <Clock size={18} />
-            </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">Tarifa por Hora</span>
-              <span className="stat-pill-value">{staffPorHora}</span>
-            </div>
-          </div>
+          ) : activeTab === 'staff' ? (
+            <>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <Users size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Personal</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.total}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--cyan">
+                  <DollarSign size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Contrato Fijo</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.fijo}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--amber">
+                  <Clock size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Tarifa por Hora</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : staffBackendStats.hora}</span>
+                </div>
+              </div>
+            </>
+          ) : activeTab === 'roles' ? (
+            <>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <Shield size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Total Cuentas</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : rolesStats.total}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--emerald">
+                  <ShieldCheck size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Con Acceso Activo</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : rolesStats.activo}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--amber">
+                  <Clock size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Pendientes</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : rolesStats.pendiente}</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <ReceiptText size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Liquidaciones</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : nominaStats.total}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--emerald">
+                  <CheckCircle2 size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Pagadas</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : nominaStats.pagado}</span>
+                </div>
+              </div>
+              <div className="stat-pill">
+                <div className="stat-pill-icon stat-pill-icon--amber">
+                  <Clock size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Pendientes</span>
+                  <span className="stat-pill-value">{isLoading ? '...' : nominaStats.pendiente}</span>
+                </div>
+              </div>
+            </>
+          )}
         </StatsScrollContainer>
 
         {activeTab === 'staff' && (
           <button
             className="btn-primary-action"
             onClick={() => {
+              if (loadError) return;
               setEditingEmpleado(null);
               resetEmpForm();
               setShowEmpleadoModal(true);
             }}
+            disabled={Boolean(loadError) || isLoading}
+            title={loadError ? 'Servidor sin conexión: No es posible crear personal en este momento' : 'Nuevo Personal'}
           >
             <Plus size={18} />
             <span>Nuevo Personal</span>
@@ -802,13 +1269,18 @@ export const Empleados: React.FC = () => {
             type="text"
             placeholder={
               activeTab === 'staff'
-                ? 'Buscar instructor por nombre, cédula o cargo...'
+                ? 'Buscar personal por nombre, cédula o cargo...'
                 : activeTab === 'roles'
                 ? 'Buscar usuario o rol...'
                 : 'Buscar liquidaciones de nómina...'
             }
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              if (activeTab === 'staff') setStaffPage(1);
+              else if (activeTab === 'roles') setRolesPage(1);
+              else setNominaPage(1);
+            }}
             className="page-search-input"
           />
         </div>
@@ -819,7 +1291,7 @@ export const Empleados: React.FC = () => {
             onClick={() => handleTabChange('staff')}
           >
             <Users size={17} />
-            <span>Instructores</span>
+            <span>Personal</span>
           </button>
 
           <button
@@ -842,236 +1314,187 @@ export const Empleados: React.FC = () => {
 
       {/* 3. Contenido según la pestaña activa */}
       {activeTab === 'staff' ? (
-        /* Pestaña 1: Instructores */
-        filteredStaff.length > 0 ? (
-          <div>
-            <div className="grid-cards-md animate-fade-in">
-              {paginatedStaff.map((e) => {
-                const initials = e.nombre
-                  .split(' ')
-                  .slice(0, 2)
-                  .map((w) => w[0])
-                  .join('')
-                  .toUpperCase();
-
-                return (
-                  <div key={e.id} className="empleado-card">
-                    {/* Header de la tarjeta */}
-                    <div className="empleado-card-header">
-                      <div className="empleado-avatar-group">
-                        <div className="empleado-avatar">{initials}</div>
-                        <div className="empleado-header-info">
-                          <h3 className="empleado-name" title={e.nombre}>
-                            {e.nombre}
-                          </h3>
-                          <span className="empleado-cargo-text">{e.cargo}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex-align-center gap-sm">
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingEmpleado(e);
-                            setEmpNombre(e.nombre);
-                            setEmpCedula(e.cedula);
-                            let rawPhone = e.telefono || '';
-                            if (rawPhone.startsWith('+593')) {
-                              rawPhone = rawPhone.substring(4);
-                            } else if (rawPhone.startsWith('593')) {
-                              rawPhone = rawPhone.substring(3);
-                            } else if (rawPhone.startsWith('0')) {
-                              rawPhone = rawPhone.substring(1);
-                            }
-                            setEmpTelefono(formatPhoneInput(rawPhone));
-                            setEmpCargo(e.cargo);
-                            setEmpTipoPago(e.tipo_pago);
-                            setEmpSalarioBase(e.salario_base.toString());
-                            setShowEmpleadoModal(true);
-                          }}
-                          title="Editar empleado"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          className="btn-card-action btn-card-action--delete"
-                          onClick={() => handleDeleteEmpleado(e.id, e.nombre)}
-                          title="Eliminar empleado"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Bloque de Modalidad y Tarifa */}
-                    <div className="empleado-pay-block">
-                      <div className="flex-col gap-xs">
-                        <span className="fs-xs text-muted fw-600">
-                          Modalidad de Pago:
-                        </span>
-                        <span
-                          className={`pay-type-badge ${
-                            isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
-                          }`}
-                        >
-                          {getPagoBadgeLabel(e.tipo_pago)}
-                        </span>
-                      </div>
-
-                      <div className="flex-col align-end gap-xs">
-                        <span className="fs-xs text-muted fw-600">
-                          {isTarifaPorHora(e.tipo_pago) ? 'Tarifa / Hora:' : 'Salario Base:'}
-                        </span>
-                        <span className="pay-amount-tag">
-                          ${Number(e.salario_base).toFixed(2)}
-                          {isTarifaPorHora(e.tipo_pago) && <span className="fs-sm fw-600">/h</span>}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Footer con Acciones Rápidas */}
-                    <div className="empleado-card-footer">
-                      <button
-                        className="btn-empleado-action"
-                        onClick={() => {
-                          setTargetEmpAsistencia(e);
-                          setShowAsistenciaModal(true);
-                        }}
-                        title="Registrar horas trabajadas hoy"
-                      >
-                        <Clock size={13} />
-                        <span>Asistencia</span>
-                      </button>
-
-                      <button
-                        className="btn-empleado-action"
-                        onClick={() => {
-                          setTargetEmpPago(e);
-                          setShowPagoModal(true);
-                        }}
-                        title="Generar liquidación de nómina"
-                      >
-                        <DollarSign size={13} />
-                        <span>Liquidación</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <Pagination
-              currentPage={staffPage}
-              totalItems={filteredStaff.length}
-              itemsPerPage={STAFF_PER_PAGE}
-              onPageChange={setStaffPage}
-              itemLabel="instructores"
-            />
-          </div>
-        ) : isLoading ? (
-          <div className="empleados-loading-center">
-            <span className="loader loader--primary" />
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Users size={32} />}
-            title={
-              empleados.length === 0
-                ? 'No hay personal registrado'
-                : `No se encontró personal para "${searchTerm.trim()}"`
-            }
-            description={
-              empleados.length === 0
-                ? 'Lleva el control del personal de instructores o cargos, sueldos fijos, tarifas por hora y asistencia diaria.'
-                : 'No hay ningún instructor que coincida con el criterio de búsqueda. Puedes limpiar la búsqueda o registrar un nuevo empleado.'
-            }
-            action={
-              <div className="flex-justify-center flex-wrap gap-xl">
-                <Button
-                  onClick={() => {
-                    setEditingEmpleado(null);
-                    resetEmpForm();
-                    setShowEmpleadoModal(true);
-                  }}
-                >
-                  <Plus size={16} />
-                  <span>
-                    {empleados.length > 0
-                      ? 'Registrar Nuevo Personal'
-                      : 'Registrar Primer Personal'}
-                  </span>
-                </Button>
-                {searchTerm.trim() && (
-                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                    Limpiar Búsqueda
-                  </Button>
-                )}
+        /* Pestaña 1: Personal */
+        <div className="kardex-table-card animate-fade-in">
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
+              <div className="cargo-title-icon-box">
+                <Users size={18} />
               </div>
-            }
-          />
-        )
+              <h2 className="catalogos-card-title">Catálogo - Personal</h2>
+            </div>
+
+            <div className="table-segmented-filters">
+              <button
+                type="button"
+                className={`table-filter-btn ${staffFilter === 'hora' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => {
+                  setStaffFilter(staffFilter === 'hora' ? 'all' : 'hora');
+                  setStaffPage(1);
+                }}
+              >
+                <Clock size={15} />
+                <span>Tarifa por Hora</span>
+                <span className="table-filter-badge">{staffBackendStats.hora}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${staffFilter === 'fijo' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => {
+                  setStaffFilter(staffFilter === 'fijo' ? 'all' : 'fijo');
+                  setStaffPage(1);
+                }}
+              >
+                <DollarSign size={15} />
+                <span>Contrato Fijo</span>
+                <span className="table-filter-badge">{staffBackendStats.fijo}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${staffFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => {
+                  setStaffFilter('all');
+                  setStaffPage(1);
+                }}
+              >
+                <Layers size={15} />
+                <span>Total</span>
+                <span className="table-filter-badge">{staffBackendStats.total}</span>
+              </button>
+            </div>
+          </div>
+
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando personal..." />
+          ) : staffTotalItems > 0 ? (
+            <>
+              <Table
+                columns={staffColumns}
+                data={empleados}
+                onRowClick={(row) => setSelectedEmpleadoForDetail(row)}
+                className="empleados-table"
+              />
+              <Pagination
+                currentPage={staffPage}
+                totalItems={staffTotalItems}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setStaffPage}
+                itemLabel="empleados"
+              />
+            </>
+          ) : (
+            renderEmptyState('staff')
+          )}
+        </div>
       ) : activeTab === 'roles' ? (
         /* Pestaña 2: Roles de Usuario */
         <div className="kardex-table-card animate-fade-in">
-          <div className="flex-justify-between mb-sm">
-            <div className="flex-align-center gap-md">
-              <Shield size={20} className="text-primary" />
-              <h3 className="m-0 fs-2xl fw-800">Gestión de Permisos & Cuentas</h3>
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
+              <div className="cargo-title-icon-box">
+                <Shield size={18} />
+              </div>
+              <h2 className="catalogos-card-title">Gestión de Permisos & Cuentas</h2>
             </div>
-            <span className="fs-md text-dim">
-              {filteredUsuarios.length} cuentas registradas
-            </span>
+
+            <div className="table-segmented-filters">
+              <button
+                type="button"
+                className={`table-filter-btn ${rolesFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setRolesFilter(rolesFilter === 'pendiente' ? 'all' : 'pendiente')}
+              >
+                <Clock size={15} />
+                <span>Pendientes</span>
+                <span className="table-filter-badge">{rolesStats.pendiente}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${rolesFilter === 'activo' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setRolesFilter(rolesFilter === 'activo' ? 'all' : 'activo')}
+              >
+                <ShieldCheck size={15} />
+                <span>Con Acceso</span>
+                <span className="table-filter-badge">{rolesStats.activo}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${rolesFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setRolesFilter('all')}
+              >
+                <Layers size={15} />
+                <span>Total</span>
+                <span className="table-filter-badge">{rolesStats.total}</span>
+              </button>
+            </div>
           </div>
 
-          {filteredUsuarios.length > 0 ? (
-            <div className="overflow-x-auto">
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando cuentas y permisos..." />
+          ) : filteredUsuarios.length > 0 ? (
+            <>
               <Table
                 data={paginatedUsuarios}
                 columns={usuariosColumns}
                 className="empleados-table"
               />
               <Pagination
-                currentPage={usuariosPage}
+                currentPage={rolesPage}
                 totalItems={filteredUsuarios.length}
                 itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setUsuariosPage}
+                onPageChange={setRolesPage}
                 itemLabel="cuentas"
               />
-            </div>
+            </>
           ) : (
-            <EmptyState
-              icon={<Shield size={32} />}
-              title={
-                usuarios.length === 0
-                  ? 'No hay permisos ni cuentas registradas'
-                  : 'No se encontraron resultados'
-              }
-              description={
-                usuarios.length === 0
-                  ? 'Agrega cuentas de usuario con diferentes roles (ej. Administrador, Cajero, Instructor).'
-                  : 'Intenta con otros términos de búsqueda.'
-              }
-              action={
-                searchTerm.trim() ? (
-                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                    Limpiar Búsqueda
-                  </Button>
-                ) : undefined
-              }
-            />
+            renderEmptyState('roles')
           )}
         </div>
       ) : activeTab === 'nomina' ? (
         /* Pestaña 3: Nómina & Liquidaciones */
         <div className="kardex-table-card animate-fade-in">
-          <div className="flex-justify-between mb-sm">
-            <h3 className="m-0 fs-2xl fw-800">Historial de Liquidaciones de Nómina</h3>
-            <span className="fs-md text-dim">
-              {filteredNomina.length} pagos registrados
-            </span>
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
+              <div className="cargo-title-icon-box">
+                <ReceiptText size={18} />
+              </div>
+              <h2 className="catalogos-card-title">Historial de Liquidaciones de Nómina</h2>
+            </div>
+
+            <div className="table-segmented-filters">
+              <button
+                type="button"
+                className={`table-filter-btn ${nominaFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setNominaFilter(nominaFilter === 'pendiente' ? 'all' : 'pendiente')}
+              >
+                <Clock size={15} />
+                <span>Pendientes</span>
+                <span className="table-filter-badge">{nominaStats.pendiente}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${nominaFilter === 'pagado' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setNominaFilter(nominaFilter === 'pagado' ? 'all' : 'pagado')}
+              >
+                <CheckCircle2 size={15} />
+                <span>Pagadas</span>
+                <span className="table-filter-badge">{nominaStats.pagado}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${nominaFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setNominaFilter('all')}
+              >
+                <Layers size={15} />
+                <span>Total</span>
+                <span className="table-filter-badge">{nominaStats.total}</span>
+              </button>
+            </div>
           </div>
 
-          {filteredNomina.length > 0 ? (
-            <div className="overflow-x-auto">
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando historial de liquidaciones..." />
+          ) : filteredNomina.length > 0 ? (
+            <>
               <Table
                 data={paginatedNomina}
                 columns={nominaColumns}
@@ -1084,28 +1507,9 @@ export const Empleados: React.FC = () => {
                 onPageChange={setNominaPage}
                 itemLabel="liquidaciones"
               />
-            </div>
+            </>
           ) : (
-            <EmptyState
-              icon={<ReceiptText size={32} />}
-              title={
-                pagosNomina.length === 0
-                  ? 'No hay historial de nómina'
-                  : 'No se encontraron liquidaciones'
-              }
-              description={
-                pagosNomina.length === 0
-                  ? 'Aquí aparecerán los registros de pagos y liquidaciones realizados al personal.'
-                  : 'Intenta con otros términos de búsqueda.'
-              }
-              action={
-                searchTerm.trim() ? (
-                  <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                    Limpiar Búsqueda
-                  </Button>
-                ) : undefined
-              }
-            />
+            renderEmptyState('nomina')
           )}
         </div>
       ) : null}
@@ -1122,7 +1526,7 @@ export const Empleados: React.FC = () => {
               Cancelar
             </Button>
             <Button type="submit" form="empleadoForm">
-              {editingEmpleado ? 'Guardar Cambios' : 'Guardar en Nómina'}
+              {editingEmpleado ? 'Guardar Cambios' : 'Guardar en Catálogo'}
             </Button>
           </>
         }
@@ -1191,7 +1595,7 @@ export const Empleados: React.FC = () => {
                 }}
                 className="btn-modal-action-link"
               >
-                + Gestionar Disciplinas
+                + Gestionar
               </button>
             </div>
             <CargoSelector
@@ -1212,20 +1616,18 @@ export const Empleados: React.FC = () => {
                 }}
                 className="btn-modal-action-link"
               >
-                + Gestionar Modalidades
+                + Gestionar
               </button>
             </div>
             <TipoPagoSelector
+              modalidades={modalidadesPago}
               value={empTipoPago}
               onChange={handleTipoPagoChange}
-              modalidades={modalidadesPago}
             />
           </div>
           <div className="flex-col gap-sm">
             <label className="fs-xl fw-700">
-              {isTarifaPorHora(empTipoPago)
-                ? 'Tarifa por Hora ($):'
-                : 'Sueldo Base ($):'}
+              {isTarifaPorHora(empTipoPago) ? 'Tarifa por Hora ($):' : 'Salario Base Mensual ($):'}
             </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><DollarSign size={18} /></div>
@@ -1233,10 +1635,9 @@ export const Empleados: React.FC = () => {
                 type="number"
                 step="0.01"
                 min="0"
-                className="enterprise-input input-with-icon"
+                className="enterprise-input input-with-icon input-mono"
                 value={empSalarioBase}
                 onChange={(e) => setEmpSalarioBase(e.target.value)}
-                placeholder={isTarifaPorHora(empTipoPago) ? '2.81' : '450.00'}
                 required
               />
             </div>
@@ -1244,251 +1645,278 @@ export const Empleados: React.FC = () => {
         </form>
       </Modal>
 
-      {/* 5. Modal: Registrar Asistencia */}
-      {targetEmpAsistencia && (
-        <Modal
-          isOpen={showAsistenciaModal}
-          onClose={() => setShowAsistenciaModal(false)}
-          title="Registrar Asistencia Diaria"
-          icon={<Clock size={20} />}
-          footer={
-            <>
-              <Button variant="secondary" type="button" onClick={() => setShowAsistenciaModal(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="asistenciaForm">
-                Guardar Asistencia
-              </Button>
-            </>
-          }
-        >
-          <div className="mb-md">
-            <span className="fs-md text-primary">
-              {targetEmpAsistencia.nombre} ({targetEmpAsistencia.cargo})
-            </span>
-          </div>
-          <form id="asistenciaForm" onSubmit={handleSaveAsistencia} className="flex-col gap-xl">
-            <div className="grid-2-cols gap-xl">
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Hora Entrada:</label>
-                <div className="input-icon-wrapper">
-                  <div className="input-icon"><Clock size={18} /></div>
-                  <input
-                    type="time"
-                    className="enterprise-input input-with-icon"
-                    value={asisEntrada}
-                    onChange={(e) => setAsisEntrada(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Hora Salida:</label>
-                <div className="input-icon-wrapper">
-                  <div className="input-icon"><Clock size={18} /></div>
-                  <input
-                    type="time"
-                    className="enterprise-input input-with-icon"
-                    value={asisSalida}
-                    onChange={(e) => setAsisSalida(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Horas Trabajadas:</label>
-              <div className="input-icon-wrapper">
-                <div className="input-icon"><Clock size={18} /></div>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0.5"
-                  className="enterprise-input input-with-icon"
-                  value={asisHoras}
-                  onChange={(e) => setAsisHoras(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Observación / Clases Impartidas:</label>
-              <div className="input-icon-wrapper">
-                <div className="input-icon"><AlignLeft size={18} /></div>
-                <input
-                  type="text"
-                  className="enterprise-input input-with-icon"
-                  placeholder="ej. Clase matutina de Krav Maga y Kickboxing"
-                  value={asisObservacion}
-                  onChange={(e) => setAsisObservacion(e.target.value)}
-                />
-              </div>
-            </div>
-          </form>
-        </Modal>
+      {/* 5. Modal: Confirmar Eliminación de Empleado */}
+      {empToDelete && (
+        <ConfirmDialog
+          isOpen={showDeleteEmpModal}
+          onClose={() => setShowDeleteEmpModal(false)}
+          onConfirm={handleConfirmDeleteEmpleado}
+          title="Eliminar Personal"
+          message={<>¿Está seguro de dar de baja al instructor o empleado <strong className="text-main">{empToDelete.nombre}</strong>?</>}
+          confirmText="Eliminar Personal"
+        />
       )}
 
-      {/* 6. Modal: Generar Pago / Liquidación Nómina */}
-      {targetEmpPago && (
+      {/* 6. Modal: Ficha Detalle de Empleado */}
+      {selectedEmpleadoForDetail && (
         <Modal
-          isOpen={showPagoModal}
-          onClose={() => setShowPagoModal(false)}
-          title="Generar Liquidación de Nómina"
-          icon={<ReceiptText size={20} />}
+          isOpen={Boolean(selectedEmpleadoForDetail)}
+          onClose={() => setSelectedEmpleadoForDetail(null)}
+          title="Ficha del Personal"
+          icon={<UserCheck size={20} />}
           footer={
-            <>
-              <Button variant="secondary" type="button" onClick={() => setShowPagoModal(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="pagoForm" icon={<DollarSign size={16} />}>
-                Generar Liquidación
-              </Button>
-            </>
+            <Button variant="secondary" onClick={() => setSelectedEmpleadoForDetail(null)}>
+              Cerrar
+            </Button>
           }
         >
-          <div className="mb-md">
-            <span className="fs-md text-primary">
-              {targetEmpPago.nombre} ({getPagoBadgeLabel(targetEmpPago.tipo_pago)})
-            </span>
+          <div className="empleado-detail-banner">
+            <div className="empleado-detail-avatar">
+              {selectedEmpleadoForDetail.nombre
+                .split(' ')
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join('')
+                .toUpperCase()}
+            </div>
+            <div className="flex-col">
+              <h3 className="m-0 fs-xl fw-800 text-main">{selectedEmpleadoForDetail.nombre}</h3>
+              <span className="text-primary fw-700 fs-md">{selectedEmpleadoForDetail.cargo}</span>
+            </div>
           </div>
-          <form id="pagoForm" onSubmit={handleSavePago} className="flex-col gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Período (Año-Mes):</label>
-              <div className="input-icon-wrapper">
-                <div className="input-icon"><Clock size={18} /></div>
-                <input
-                  type="month"
-                  className="enterprise-input input-with-icon"
-                  value={pagoPeriodo}
-                  onChange={(e) => setPagoPeriodo(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-            <div className="grid-2-cols gap-xl">
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Bonos Extra ($):</label>
-                <div className="input-icon-wrapper">
-                  <div className="input-icon"><DollarSign size={18} /></div>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="enterprise-input input-with-icon"
-                    value={pagoBonos}
-                    onChange={(e) => setPagoBonos(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Deducciones ($):</label>
-                <div className="input-icon-wrapper">
-                  <div className="input-icon"><DollarSign size={18} /></div>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="enterprise-input input-with-icon"
-                    value={pagoDeducciones}
-                    onChange={(e) => setPagoDeducciones(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="nomina-summary-box">
-              <div className="flex-justify-between mb-xs">
-                <span>Sueldo Base:</span>
-                <strong>${Number(targetEmpPago.salario_base).toFixed(2)}</strong>
-              </div>
-              <div className="flex-justify-between text-primary fw-800">
-                <span>Total Estimado a Liquidar:</span>
-                <span>
-                  $
-                  {(
-                    Number(targetEmpPago.salario_base) +
-                    Number(pagoBonos || 0) -
-                    Number(pagoDeducciones || 0)
-                  ).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          </form>
-        </Modal>
-      )}
 
-      {/* Modal 4: Editar Usuario (Usuario y Teléfono) */}
-      {editingUser && (
-        <Modal
-          isOpen={showUserModal}
-          onClose={() => setShowUserModal(false)}
-          title="Editar Cuenta de Usuario"
-          icon={<KeyRound size={20} />}
-          footer={
-            <>
-              <Button variant="secondary" type="button" onClick={() => setShowUserModal(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="userForm">
-                Guardar Cambios
-              </Button>
-            </>
-          }
-        >
-          <form id="userForm" onSubmit={handleSaveUser} className="flex-col gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Nombre de Usuario:</label>
-              <div className="input-icon-wrapper">
-                <div className="input-icon"><User size={18} /></div>
-                <input
-                  type="text"
-                  className="enterprise-input input-with-icon"
-                  value={userUsername}
-                  onChange={(e) => setUserUsername(e.target.value)}
-                  disabled={editingUser.username === 'jscAdmin'}
-                  required
-                />
-              </div>
-              {editingUser.username === 'jscAdmin' && (
-                <span className="fs-sm text-warning">
-                  🔒 El nombre del Administrador Principal no se puede cambiar.
-                </span>
-              )}
+          <div className="empleado-detail-grid">
+            <div className="empleado-detail-item">
+              <span className="empleado-detail-label">Cédula:</span>
+              <span className="empleado-detail-value text-mono">{selectedEmpleadoForDetail.cedula}</span>
             </div>
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Teléfono de Contacto (WhatsApp):</label>
-              <div className="input-icon-wrapper">
-                <div className="input-prefix-block">
-                  <Phone size={14} />
-                  <span>+593</span>
-                </div>
-                <input
-                  type="text"
-                  className="enterprise-input input-with-prefix input-mono"
-                  placeholder="## ### ####"
-                  maxLength={11}
-                  value={userTelefono}
-                  onChange={(e) => setUserTelefono(formatPhoneInput(e.target.value))}
-                />
-              </div>
-              <span className="fs-xs text-dim">
-                Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
+            <div className="empleado-detail-item">
+              <span className="empleado-detail-label">Teléfono:</span>
+              <span className="empleado-detail-value text-mono">
+                {selectedEmpleadoForDetail.telefono ? formatPhoneObfuscated(selectedEmpleadoForDetail.telefono) : 'No registrado'}
               </span>
             </div>
-          </form>
+            <div className="empleado-detail-item">
+              <span className="empleado-detail-label">Modalidad:</span>
+              <span className="empleado-detail-value">{getPagoBadgeLabel(selectedEmpleadoForDetail.tipo_pago)}</span>
+            </div>
+            <div className="empleado-detail-item">
+              <span className="empleado-detail-label">Salario / Tarifa:</span>
+              <span className="empleado-detail-value text-primary">
+                ${Number(selectedEmpleadoForDetail.salario_base).toFixed(2)}
+                {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && ' / hora'}
+              </span>
+            </div>
+          </div>
         </Modal>
       )}
 
-      {/* Modal 5: Confirmar Eliminación de Usuario */}
+      {/* 7. Modal: Registrar Asistencia */}
+      <Modal
+        isOpen={showAsistenciaModal}
+        onClose={() => setShowAsistenciaModal(false)}
+        title={`Registrar Asistencia: ${targetEmpAsistencia?.nombre || ''}`}
+        icon={<Clock size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowAsistenciaModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="asistenciaForm">
+              Registrar Asistencia
+            </Button>
+          </>
+        }
+      >
+        <form id="asistenciaForm" onSubmit={handleSaveAsistencia} className="flex-col gap-xl">
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Hora de Entrada:</label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><Clock size={18} /></div>
+                <input
+                  type="time"
+                  className="enterprise-input input-with-icon"
+                  value={asisEntrada}
+                  onChange={(e) => setAsisEntrada(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Hora de Salida:</label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><Clock size={18} /></div>
+                <input
+                  type="time"
+                  className="enterprise-input input-with-icon"
+                  value={asisSalida}
+                  onChange={(e) => setAsisSalida(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Horas Trabajadas:</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Clock size={18} /></div>
+              <input
+                type="number"
+                step="0.5"
+                min="0.5"
+                max="24"
+                className="enterprise-input input-with-icon input-mono"
+                value={asisHoras}
+                onChange={(e) => setAsisHoras(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Observación (Opcional):</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><AlignLeft size={18} /></div>
+              <input
+                type="text"
+                placeholder="Ej. Clase matutina de Krav Maga"
+                className="enterprise-input input-with-icon"
+                value={asisObservacion}
+                onChange={(e) => setAsisObservacion(e.target.value)}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {/* 8. Modal: Generar Pago Nómina */}
+      <Modal
+        isOpen={showPagoModal}
+        onClose={() => setShowPagoModal(false)}
+        title={`Liquidar Nómina: ${targetEmpPago?.nombre || ''}`}
+        icon={<DollarSign size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowPagoModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="pagoForm">
+              Generar Liquidación
+            </Button>
+          </>
+        }
+      >
+        <form id="pagoForm" onSubmit={handleSavePago} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Período de Liquidación:</label>
+            <input
+              type="month"
+              className="enterprise-input input-mono"
+              value={pagoPeriodo}
+              onChange={(e) => setPagoPeriodo(e.target.value)}
+              required
+            />
+          </div>
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Bonos Adicionales ($):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input input-mono"
+                value={pagoBonos}
+                onChange={(e) => setPagoBonos(e.target.value)}
+              />
+            </div>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">Deducciones ($):</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input input-mono"
+                value={pagoDeducciones}
+                onChange={(e) => setPagoDeducciones(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="nomina-summary-box flex-justify-between flex-align-center">
+            <span className="text-dim">Monto Base Contratado:</span>
+            <span className="fw-800 text-main fs-lg">
+              ${Number(targetEmpPago?.salario_base || 0).toFixed(2)}
+            </span>
+          </div>
+        </form>
+      </Modal>
+
+      {/* 9. Modal: Editar Usuario y Teléfono */}
+      <Modal
+        isOpen={showUserModal}
+        onClose={() => setShowUserModal(false)}
+        title={`Editar Usuario @${editingUser?.username || ''}`}
+        icon={<UserCheck size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowUserModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="userForm">
+              Guardar Cambios
+            </Button>
+          </>
+        }
+      >
+        <form id="userForm" onSubmit={handleSaveUser} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Nombre de Usuario:</label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><User size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                value={userUsername}
+                onChange={(e) => setUserUsername(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">Teléfono (WhatsApp):</label>
+            <div className="input-icon-wrapper">
+              <div className="input-prefix-block">
+                <Phone size={14} />
+                <span>+593</span>
+              </div>
+              <input
+                type="text"
+                className="enterprise-input input-with-prefix input-mono"
+                placeholder="## ### ####"
+                maxLength={11}
+                value={userTelefono}
+                onChange={(e) => setUserTelefono(formatPhoneInput(e.target.value))}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {/* 10. Modal: Confirmar Eliminación de Usuario */}
       {userToDelete && (
         <ConfirmDialog
           isOpen={showDeleteUserModal}
           onClose={() => setShowDeleteUserModal(false)}
-          title="Eliminar Usuario"
-          message={`¿Está seguro de que desea eliminar la cuenta del usuario @${userToDelete.username}?`}
-          confirmText="Eliminar Usuario"
           onConfirm={handleConfirmDeleteUser}
+          title="Eliminar Cuenta de Usuario"
+          message={
+            <>
+              ¿Está seguro de eliminar la cuenta del usuario <strong className="text-main">@{userToDelete.username}</strong>? Esta acción revocará todos sus permisos de acceso.
+            </>
+          }
+          confirmText="Eliminar Cuenta"
         />
       )}
-
-
     </div>
   );
 };
+export default Empleados;

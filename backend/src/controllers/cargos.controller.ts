@@ -12,6 +12,15 @@ export const invalidateCargoStatsCache = () => {
 
 // Listar cargos/especialidades con conteo de personal asignado y paginación
 export const getCargos = catchAsync(async (req: Request, res: Response) => {
+  if (req.query.all === 'true') {
+    const data = await prisma.cargo.findMany({
+      where: { eliminado: false, estado: true },
+      orderBy: { nombre: 'asc' },
+      select: { id: true, nombre: true, descripcion: true, estado: true }
+    });
+    return res.json({ data });
+  }
+
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || 10;
   const search = (req.query.search as string || '').trim().toLowerCase();
@@ -31,46 +40,75 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     });
   }
 
-  // Obtener nombres de cargos con empleados asignados
-  const assignedEmpleados = await prisma.empleado.findMany({
-    where: { eliminado: false },
-    select: { cargo: true },
-    distinct: ['cargo']
-  });
-  const assignedNames = assignedEmpleados.map(e => e.cargo).filter(Boolean);
+  // Calcular conteos de tabStats para la vista actual de forma optimizada
+  let assignedCount = 0;
+  try {
+    const rawAssigned: any = await prisma.$queryRawUnsafe(`
+      SELECT COUNT(*) as count FROM Cargo 
+      WHERE eliminado = 0 
+        ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
+        ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+        AND nombre IN (SELECT DISTINCT cargo FROM Empleado WHERE eliminado = 0)
+    `);
+    assignedCount = Number(rawAssigned[0]?.count || 0);
+  } catch (e) {
+    assignedCount = 0;
+  }
 
-  // Calcular conteos de tabStats para la vista actual
-  const [totalBase, activeCount, inactiveCount, assignedCount] = await Promise.all([
+  const [totalBase, activeCount, inactiveCount] = await Promise.all([
     prisma.cargo.count({ where: baseWhere }),
     prisma.cargo.count({ where: { ...baseWhere, estado: true } }),
     prisma.cargo.count({ where: { ...baseWhere, estado: false } }),
-    assignedNames.length > 0 
-      ? prisma.cargo.count({ where: { ...baseWhere, nombre: { in: assignedNames } } })
-      : 0
   ]);
   const unassignedCount = Math.max(0, totalBase - assignedCount);
 
-  // Construir whereClause para la paginación aplicando statusFilter
-  const whereClause: any = { ...baseWhere };
-  if (statusFilter === 'active') whereClause.estado = true;
-  if (statusFilter === 'inactive') whereClause.estado = false;
-  if (statusFilter === 'assigned') {
-    whereClause.nombre = { in: assignedNames };
-  }
-  if (statusFilter === 'unassigned') {
-    whereClause.nombre = { notIn: assignedNames };
-  }
+  // 1. Obtener la página de datos y total
+  let cargos: any[] = [];
+  let total = 0;
 
-  // 1. Obtener la página de datos (ultra-rápido: solo 'limit' registros)
-  const cargos = await prisma.cargo.findMany({
-    where: whereClause,
-    orderBy: { fecha_actualizacion: 'desc' },
-    skip,
-    take: limit,
-  });
+  if (statusFilter === 'assigned' || statusFilter === 'unassigned') {
+    const operator = statusFilter === 'assigned' ? 'IN' : 'NOT IN';
+    const whereSql = `
+      eliminado = 0
+      ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
+      ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+      AND nombre ${operator} (SELECT DISTINCT cargo FROM Empleado WHERE eliminado = 0)
+    `;
+    const [rawRows, rawTotal]: [any, any] = await Promise.all([
+      prisma.$queryRawUnsafe(`
+        SELECT * FROM Cargo 
+        WHERE ${whereSql}
+        ORDER BY fecha_actualizacion DESC
+        LIMIT ${limit} OFFSET ${skip}
+      `),
+      prisma.$queryRawUnsafe(`
+        SELECT COUNT(*) as count FROM Cargo 
+        WHERE ${whereSql}
+      `)
+    ]);
+    cargos = rawRows.map((r: any) => ({
+      ...r,
+      estado: Boolean(r.estado),
+      eliminado: Boolean(r.eliminado),
+    }));
+    total = Number(rawTotal[0]?.count || 0);
+  } else {
+    const whereClause: any = { ...baseWhere };
+    if (statusFilter === 'active') whereClause.estado = true;
+    if (statusFilter === 'inactive') whereClause.estado = false;
 
-  // 2. Obtener conteo total para la paginación de este filtro
-  const total = await prisma.cargo.count({ where: whereClause });
+    const [rows, count] = await Promise.all([
+      prisma.cargo.findMany({
+        where: whereClause,
+        orderBy: { fecha_actualizacion: 'desc' },
+        skip,
+        take: limit,
+      }),
+      prisma.cargo.count({ where: whereClause })
+    ]);
+    cargos = rows;
+    total = count;
+  }
 
   // 3. Obtener estadísticas globales desde caché en memoria si están vigentes
   let stats: Record<string, number> = {};
@@ -256,6 +294,7 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
     });
   }
 
+  invalidateCargoStatsCache();
   res.json({ data });
 });
 
@@ -283,5 +322,6 @@ export const deleteCargo = catchAsync(async (req: Request, res: Response) => {
     data: { eliminado: true },
   });
 
+  invalidateCargoStatsCache();
   res.json({ data, message: 'Cargo eliminado correctamente.' });
 });

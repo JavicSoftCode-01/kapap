@@ -7,13 +7,59 @@ import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validato
 
 const empleadoCrud = crudFactory(prisma.empleado);
 
-// Listar empleados activos
+// Listar empleados activos con soporte de paginación, búsqueda y estadísticas globales
 export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
-  const data = await prisma.empleado.findMany({
-    where: { eliminado: false },
-    orderBy: { fecha_actualizacion: 'desc' }
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
+  const search = ((req.query.search as string) || '').trim();
+  const tipoPago = ((req.query.tipo_pago as string) || '').trim();
+
+  const where: any = { eliminado: false };
+
+  if (search) {
+    where.OR = [
+      { nombre: { contains: search } },
+      { cedula: { contains: search } },
+      { cargo: { contains: search } },
+    ];
+  }
+
+  if (tipoPago && tipoPago !== 'all') {
+    if (tipoPago === 'hora') {
+      where.tipo_pago = { contains: 'hora' };
+    } else if (tipoPago === 'fijo') {
+      where.NOT = { tipo_pago: { contains: 'hora' } };
+    }
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.empleado.findMany({
+      where,
+      orderBy: { fecha_actualizacion: 'desc' },
+      ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
+    }),
+    prisma.empleado.count({ where }),
+  ]);
+
+  // KPIs globales
+  const [totalAll, totalHora] = await Promise.all([
+    prisma.empleado.count({ where: { eliminado: false } }),
+    prisma.empleado.count({ where: { eliminado: false, tipo_pago: { contains: 'hora' } } }),
+  ]);
+  const totalFijo = totalAll - totalHora;
+
+  res.json({
+    data,
+    total,
+    page,
+    limit: limit > 0 ? limit : total,
+    totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
+    stats: {
+      total: totalAll,
+      fijo: totalFijo,
+      hora: totalHora,
+    },
   });
-  res.json({ data });
 });
 
 export const getEmpleadoById = empleadoCrud.getById;

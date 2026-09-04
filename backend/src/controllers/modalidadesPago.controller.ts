@@ -24,6 +24,15 @@ export const invalidateModalidadesStatsCache = () => {
 
 // Obtener todas las modalidades (no eliminadas) con paginación
 export const getModalidades = catchAsync(async (req: Request, res: Response) => {
+  if (req.query.all === 'true') {
+    const data = await prisma.modalidadPago.findMany({
+      where: { eliminado: false, estado: true },
+      orderBy: { nombre: 'asc' },
+      select: { id: true, nombre: true, descripcion: true, valor_defecto: true, estado: true }
+    });
+    return res.json({ data });
+  }
+
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || 10;
   const search = (req.query.search as string || '').trim().toLowerCase();
@@ -85,45 +94,76 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
-  // Obtener nombres de modalidades con personal asignado
-  const assignedEmpleados = await prisma.empleado.findMany({
-    where: { eliminado: false },
-    select: { tipo_pago: true },
-    distinct: ['tipo_pago']
-  });
-  const assignedNames = assignedEmpleados.map(e => e.tipo_pago).filter(Boolean);
+  // Calcular conteos de tabStats para la vista actual de forma optimizada
+  let assignedCount = 0;
+  try {
+    const rawAssigned: any = await prisma.$queryRawUnsafe(`
+      SELECT COUNT(*) as count FROM ModalidadPago 
+      WHERE eliminado = 0 
+        ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
+        ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+        AND nombre IN (SELECT DISTINCT tipo_pago FROM Empleado WHERE eliminado = 0)
+    `);
+    assignedCount = Number(rawAssigned[0]?.count || 0);
+  } catch (e) {
+    assignedCount = 0;
+  }
 
-  // Calcular conteos de tabStats para la vista actual
-  const [totalBase, activeCount, inactiveCount, assignedCount] = await Promise.all([
+  const [totalBase, activeCount, inactiveCount] = await Promise.all([
     prisma.modalidadPago.count({ where: baseWhere }),
     prisma.modalidadPago.count({ where: { ...baseWhere, estado: true } }),
     prisma.modalidadPago.count({ where: { ...baseWhere, estado: false } }),
-    assignedNames.length > 0
-      ? prisma.modalidadPago.count({ where: { ...baseWhere, nombre: { in: assignedNames } } })
-      : 0
   ]);
   const unassignedCount = Math.max(0, totalBase - assignedCount);
 
-  // Construir whereClause para la paginación aplicando statusFilter
-  const whereClause: any = { ...baseWhere };
-  if (statusFilter === 'active') whereClause.estado = true;
-  if (statusFilter === 'inactive') whereClause.estado = false;
-  if (statusFilter === 'assigned') {
-    whereClause.nombre = { in: assignedNames };
-  }
-  if (statusFilter === 'unassigned') {
-    whereClause.nombre = { notIn: assignedNames };
-  }
-
   // 3. Obtener página y conteo total
-  const modalidades = await prisma.modalidadPago.findMany({
-    where: whereClause,
-    orderBy: { fecha_actualizacion: 'desc' },
-    skip,
-    take: limit,
-  });
+  let modalidades: any[] = [];
+  let total = 0;
 
-  const total = await prisma.modalidadPago.count({ where: whereClause });
+  if (statusFilter === 'assigned' || statusFilter === 'unassigned') {
+    const operator = statusFilter === 'assigned' ? 'IN' : 'NOT IN';
+    const whereSql = `
+      eliminado = 0
+      ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
+      ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+      AND nombre ${operator} (SELECT DISTINCT tipo_pago FROM Empleado WHERE eliminado = 0)
+    `;
+    const [rawRows, rawTotal]: [any, any] = await Promise.all([
+      prisma.$queryRawUnsafe(`
+        SELECT * FROM ModalidadPago 
+        WHERE ${whereSql}
+        ORDER BY fecha_actualizacion DESC
+        LIMIT ${limit} OFFSET ${skip}
+      `),
+      prisma.$queryRawUnsafe(`
+        SELECT COUNT(*) as count FROM ModalidadPago 
+        WHERE ${whereSql}
+      `)
+    ]);
+    modalidades = rawRows.map((r: any) => ({
+      ...r,
+      estado: Boolean(r.estado),
+      eliminado: Boolean(r.eliminado),
+      valor_defecto: Number(r.valor_defecto),
+    }));
+    total = Number(rawTotal[0]?.count || 0);
+  } else {
+    const whereClause: any = { ...baseWhere };
+    if (statusFilter === 'active') whereClause.estado = true;
+    if (statusFilter === 'inactive') whereClause.estado = false;
+
+    const [rows, count] = await Promise.all([
+      prisma.modalidadPago.findMany({
+        where: whereClause,
+        orderBy: { fecha_actualizacion: 'desc' },
+        skip,
+        take: limit,
+      }),
+      prisma.modalidadPago.count({ where: whereClause })
+    ]);
+    modalidades = rows;
+    total = count;
+  }
 
   // 4. Conteo de empleados para la página actual
   const nombresPagina = modalidades.map(m => m.nombre);
@@ -232,6 +272,7 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
     },
   });
 
+  invalidateModalidadesStatsCache();
   res.json({ message: 'Modalidad creada exitosamente', data: nuevaModalidad });
 });
 
@@ -239,6 +280,11 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
 export const updateModalidad = catchAsync(async (req: Request, res: Response) => {
   const id = parseInt(req.params.id as string, 10);
   const { nombre, descripcion, valor_defecto, estado } = req.body;
+
+  const currentModalidad = await prisma.modalidadPago.findUnique({ where: { id } });
+  if (!currentModalidad) {
+    return res.status(404).json({ error: 'Modalidad no encontrada' });
+  }
 
   if (descripcion && descripcion.trim().length > 100) {
     return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
@@ -279,21 +325,18 @@ export const updateModalidad = catchAsync(async (req: Request, res: Response) =>
 
   // Validar si se intenta desactivar una modalidad con empleados asignados
   if (estado === false) {
-    const modalidad = await prisma.modalidadPago.findUnique({ where: { id } });
-    if (modalidad) {
-      const empleadosAsignados = await prisma.empleado.findMany({
-        where: { eliminado: false },
+    const empleadosAsignados = await prisma.empleado.findMany({
+      where: { eliminado: false },
+    });
+
+    const hasEmpleados = empleadosAsignados.some(
+      (e) => e.tipo_pago?.trim().toLowerCase() === currentModalidad.nombre.trim().toLowerCase()
+    );
+
+    if (hasEmpleados) {
+      return res.status(400).json({
+        error: `No se puede desactivar la modalidad "${currentModalidad.nombre}" porque tiene personal asignado.`,
       });
-
-      const hasEmpleados = empleadosAsignados.some(
-        (e) => e.tipo_pago?.trim().toLowerCase() === modalidad.nombre.trim().toLowerCase()
-      );
-
-      if (hasEmpleados) {
-        return res.status(400).json({
-          error: `No se puede desactivar la modalidad "${modalidad.nombre}" porque tiene personal asignado.`,
-        });
-      }
     }
   }
 
@@ -307,6 +350,15 @@ export const updateModalidad = catchAsync(async (req: Request, res: Response) =>
     },
   });
 
+  // Si el nombre de la modalidad cambió, actualizar en cascada a los empleados asignados
+  if (cleanNombre && currentModalidad.nombre !== cleanNombre) {
+    await prisma.empleado.updateMany({
+      where: { tipo_pago: currentModalidad.nombre },
+      data: { tipo_pago: cleanNombre },
+    });
+  }
+
+  invalidateModalidadesStatsCache();
   res.json({ message: 'Modalidad actualizada', data: modalidadActualizada });
 });
 
@@ -340,5 +392,6 @@ export const deleteModalidad = catchAsync(async (req: Request, res: Response) =>
     },
   });
 
+  invalidateModalidadesStatsCache();
   res.json({ message: 'Modalidad eliminada exitosamente' });
 });
