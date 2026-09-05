@@ -908,3 +908,14 @@
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
+/* Divisor sutil entre items/toggles dentro de tarjetas de formulario */
+.metodo-toggle-divider {
+  height: 1px;
+  margin: 0.35rem 0;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(255, 255, 255, 0.15),
+    transparent
+  );
+}

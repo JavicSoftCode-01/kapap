@@ -1761,26 +1761,32 @@ export const CatalogosRRHH: React.FC = () => {
               <span>Ámbitos de Disponibilidad</span>
             </span>
 
-            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
-              <div className="flex-col">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
+              <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Nómina & RR.HH.</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Habilitar en el selector de desembolsos a empleados</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Habilitar en el selector de desembolsos a empleados</span>
               </div>
-              <Toggle
-                checked={metodoAplicaNomina}
-                onChange={() => setMetodoAplicaNomina(!metodoAplicaNomina)}
-              />
+              <div style={{ flexShrink: 0 }}>
+                <Toggle
+                  checked={metodoAplicaNomina}
+                  onChange={() => setMetodoAplicaNomina(!metodoAplicaNomina)}
+                />
+              </div>
             </div>
 
-            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
-              <div className="flex-col">
+            <div className="metodo-toggle-divider" />
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
+              <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Punto de Venta (POS)</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Habilitar en la caja para cobro de ventas y membresías</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Habilitar en la caja para cobro de ventas y membresías</span>
               </div>
-              <Toggle
-                checked={metodoAplicaPos}
-                onChange={() => setMetodoAplicaPos(!metodoAplicaPos)}
-              />
+              <div style={{ flexShrink: 0 }}>
+                <Toggle
+                  checked={metodoAplicaPos}
+                  onChange={() => setMetodoAplicaPos(!metodoAplicaPos)}
+                />
+              </div>
             </div>
           </div>
 
@@ -1791,26 +1797,32 @@ export const CatalogosRRHH: React.FC = () => {
               <span>Opciones Operativas</span>
             </span>
 
-            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
-              <div className="flex-col">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
+              <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Foto / Comprobante de Pago</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Obliga a adjuntar la foto o captura del comprobante al procesar la transacción</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Obliga a adjuntar la foto o captura del comprobante al procesar la transacción</span>
               </div>
-              <Toggle
-                checked={metodoRequiereImagen}
-                onChange={() => setMetodoRequiereImagen(!metodoRequiereImagen)}
-              />
+              <div style={{ flexShrink: 0 }}>
+                <Toggle
+                  checked={metodoRequiereImagen}
+                  onChange={() => setMetodoRequiereImagen(!metodoRequiereImagen)}
+                />
+              </div>
             </div>
 
-            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
-              <div className="flex-col">
+            <div className="metodo-toggle-divider" />
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
+              <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Descripción / Referencia Escrita</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Obliga a redactar el código de transacción, motivo o justificación en un campo de texto</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Obliga a redactar el código de transacción, motivo o justificación en un campo de texto</span>
               </div>
-              <Toggle
-                checked={metodoRequiereReferencia}
-                onChange={() => setMetodoRequiereReferencia(!metodoRequiereReferencia)}
-              />
+              <div style={{ flexShrink: 0 }}>
+                <Toggle
+                  checked={metodoRequiereReferencia}
+                  onChange={() => setMetodoRequiereReferencia(!metodoRequiereReferencia)}
+                />
+              </div>
             </div>
           </div>
         </form>

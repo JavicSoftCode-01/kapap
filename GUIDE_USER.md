@@ -1,8 +1,8 @@
 # 🥋 KAPAP — Guía Maestra y Manual de Uso del Sistema (GUIDE_USER.md)
 
-Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este documento detalla paso a paso el funcionamiento operativo del sistema, desde la autenticación inicial hasta la administración avanzada de nómina, inventario, ventas, clientes, proveedores y catálogos de recursos humanos.
+Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este documento detalla paso a paso el funcionamiento operativo del sistema, desde la autenticación inicial hasta la administración avanzada de nómina con abonos parciales, inventario, ventas con tickets PDF, clientes, proveedores, métodos de pago unificados y catálogos de recursos humanos.
 
-> **Última Actualización:** Arquitectura Estandarizada Enterprise (v1.2.0-dev)  
+> **Última Actualización:** Arquitectura Estandarizada Enterprise (v1.3.0-dev)  
 > **Organización:** JSC JavicSoftCode
 
 ---
@@ -14,19 +14,22 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
    - [Paso 2: Aprobación y Asignación de Roles por el Administrador](#paso-2-aprobación-y-asignación-de-roles-por-el-administrador)
    - [Paso 3: Inicio de Sesión Seguro](#paso-3-inicio-de-sesión-seguro)
    - [Paso 4: Cierre de Sesión Seguro](#paso-4-cierre-de-sesión-seguro)
+   - [Sincronización de Sesión en Tiempo Real](#sincronización-de-sesión-en-tiempo-real)
 2. [Estructura de Roles y Matriz de Permisos](#2-estructura-de-roles-y-matriz-de-permisos)
 3. [Guía de Módulos del Sistema](#3-guía-de-módulos-del-sistema)
    - [Dashboard Gerencial (Métricas & KPIs)](#dashboard-gerencial)
-   - [Punto de Venta (POS) & Facturación](#punto-de-venta-pos)
+   - [Punto de Venta (POS) & Facturación](#punto-de-venta-pos--facturación)
    - [Clientes & Membresías](#clientes--membresías)
    - [Servicios, Clases & Horarios](#servicios-clases--horarios)
    - [Inventario & Kardex de Productos](#inventario--kardex)
    - [Proveedores & Marcas](#proveedores--marcas)
-   - [Gestión de Empleados, Asistencias y Nómina](#gestión-de-empleados-y-nómina)
+   - [Gestión de Empleados, Usuarios & Nómina](#gestión-de-empleados-usuarios--nómina)
    - [Parámetros de RR.HH. & Catálogos Operativos](#parámetros-de-rrhh--catálogos)
    - [Auditoría del Sistema & Arqueos de Caja](#auditoría-del-sistema--cajas)
-4. [Estándares de Interfaz y Usabilidad (UX)](#4-estándares-de-interfaz-y-usabilidad-ux)
-5. [Buenas Prácticas y Reglas de Operación](#5-buenas-prácticas-y-reglas-de-operación)
+4. [Buscador Global Inteligente](#4-buscador-global-inteligente)
+5. [Centro de Notificaciones](#5-centro-de-notificaciones)
+6. [Estándares de Interfaz y Usabilidad (UX)](#6-estándares-de-interfaz-y-usabilidad-ux)
+7. [Buenas Prácticas y Reglas de Operación](#7-buenas-prácticas-y-reglas-de-operación)
 
 ---
 
@@ -43,6 +46,7 @@ sequenceDiagram
     participant N as Centro de Notificaciones
     participant E as Panel de Empleados / Usuarios
     participant L as Pantalla Login
+    participant S as AuthSessionSync
 
     U->>R: Completa Usuario y Contraseña
     R->>R: Validación estricta en tiempo real
@@ -51,6 +55,7 @@ sequenceDiagram
     A->>E: Selecciona usuario y asigna Rol (ADMIN, INSTRUCTOR, etc.)
     U->>L: Ingresa credenciales aprobadas
     L-->>U: Acceso concedido al Dashboard
+    S->>S: Sincronización continua de rol y sesión
 ```
 
 ### Paso 1: Registro de un Nuevo Usuario
@@ -73,7 +78,7 @@ sequenceDiagram
 1. El Administrador en sesión activa recibe una alerta visual en la campanita superior (**Centro de Notificaciones**).
 2. Al abrir las notificaciones, verá los usuarios registrados recientemente con la etiqueta `Sin Rol Asignado`.
 3. Al pulsar sobre la notificación, el sistema lo dirige directamente a la pestaña **Usuarios** dentro del módulo de **Empleados**.
-4. El Administrador selecciona el rol correspondiente para la persona:
+4. El Administrador selecciona el rol correspondiente para la persona mediante el **`RoleSelector`** (selector de roles con iconos y descripciones contextuales):
    - `ADMIN` (Acceso total administrativo y configuración)
    - `INSTRUCTOR` (Gestión de clases, asistencias y miembros)
    - `CAJERO` (Operaciones del Punto de Venta y cobros)
@@ -91,10 +96,18 @@ sequenceDiagram
 ---
 
 ### Paso 4: Cierre de Sesión Seguro
-1. Para salir, pulsa el botón **"Cerrar sesión"** ubicado al final del menú lateral (sidebar) o en el menú de usuario de la barra superior.
+1. Para salir, pulsa el botón **"Cerrar sesión"** ubicado al final del menú lateral (sidebar) o en el **menú de usuario** de la barra superior (`TopbarUserMenu`).
 2. El sistema elimina de forma instantánea el token de seguridad y las credenciales en memoria.
 3. El usuario es redirigido inmediatamente a la pantalla de Login con reemplazo de historial para evitar retrocesos accidentales.
 4. Se muestra un Toast de confirmación personalizado.
+
+---
+
+### Sincronización de Sesión en Tiempo Real
+El componente **`AuthSessionSync`** se ejecuta de forma invisible en segundo plano y realiza las siguientes operaciones automáticas:
+- **Verificación de rol activo**: Si un Administrador modifica el rol de un usuario mientras está en sesión, el sistema detecta el cambio y actualiza el token y los permisos sin intervención manual.
+- **Detección de sesión expirada**: Si el token JWT expira o el usuario ha sido desactivado, la sesión se cierra automáticamente redirigiendo al Login.
+- **Navegación rastreada**: El componente **`NavigationTracker`** registra cada cambio de módulo en el log de auditoría para trazabilidad completa de la actividad del usuario.
 
 ---
 
@@ -118,68 +131,142 @@ sequenceDiagram
 - **Membresías Activas**: Conteo de alumnos activos y alertas tempranas de vencimiento de planes.
 - **Stock Crítico**: Alerta visual automática de productos con 5 unidades o menos para reposición inmediata.
 - **Nómina Pendiente**: Total estimado acumulado a pagar a instructores fijos o por horas registradas.
+- **Spinner de Carga (`TableSpinnerLoader`)**: Indicador orbital animado mientras se consultan las métricas del servidor.
 
 ---
 
-### Punto de Venta (POS)
+### Punto de Venta (POS) & Facturación
 - **Cobro Rápido**: Búsqueda inmediata de productos e inscripciones a planes por código o nombre.
-- **Múltiples Formas de Pago**: División flexible de pagos (Efectivo, Transferencia, Tarjeta).
-- **Cálculo Automático de Vuelto**: Minimiza errores humanos al recibir efectivo en caja.
+- **Selección de Cliente (`ClientSelector`)**: Selector enterprise con búsqueda por nombre o cédula ecuatoriana para asociar ventas a clientes registrados.
+- **Múltiples Formas de Pago**: División flexible de pagos mediante el catálogo unificado de **Métodos de Pago** (Efectivo, Transferencia Bancaria, Tarjeta, etc.) con indicadores de requisitos (comprobante, referencia, imagen).
+- **Cálculo Automático de Vuelto**: Minimiza errores humanos al recibir efectivo en caja. Solo activo en métodos marcados con `calcula_vuelto: true`.
 - **Descarga de Inventario Atómica**: Cada venta descuenta de forma síncrona el stock físico en inventario.
+- **Generación de Ticket PDF**: Al completar la venta, el sistema genera automáticamente un ticket en formato PDF térmico (`generatePdfTicket`) con los datos del cliente, detalle de ítems, totales, método de pago y vuelto.
+- **Estado de Caja (`CajaStatusBadge`)**: Insignia visual con animación pulsante que indica si la caja está abierta (verde) o cerrada (rojo).
 
 ---
 
 ### Clientes & Membresías
-- **Registro de Alumnos**: Validación de Cédula Ecuatoriana (10 dígitos), nombres completos y teléfono.
+- **Registro de Alumnos**: Validación de Cédula Ecuatoriana (10 dígitos con algoritmo de módulo 10), nombres completos y teléfono.
 - **Suscripción a Planes**: Vinculación con servicios deportivos o de acondicionamiento físico.
 - **Control de Estado**: Alumnos activos, inactivos y con pagos pendientes.
+- **Formato Telefónico**: Presentación estandarizada con prefijo Ecuador `+593 9X XXX XXXX`.
 
 ---
 
 ### Servicios, Clases & Horarios
-- **Planes de Entrenamiento**: Creación de paquetes mensuales, trimestrales, semestrales o anuales.
-- **Control de Aforo & Horarios**: Definición de cupos máximos por disciplina de combate o fitness.
+- **Planes de Entrenamiento**: Creación de paquetes mensuales, trimestrales, semestrales o anuales con precio y matrícula opcional.
+- **Control de Aforo & Horarios**: Definición de cupos máximos por disciplina de combate o fitness, con días de la semana y rango horario.
 
 ---
 
 ### Inventario & Kardex
-- **Control de Productos**: Registro por código de barras, marca, categoría, costo y precio de venta al público.
-- **Trazabilidad Inmutable (Kardex)**: Registro auditado de cada entrada, salida o ajuste, con fecha, hora y usuario responsable.
+- **Control de Productos**: Registro con marca, proveedor, precio de compra, PVP, fecha de vencimiento opcional y stock actual.
+- **Trazabilidad Inmutable (Kardex)**: Registro auditado de cada entrada, salida o ajuste, con fecha, hora y usuario responsable. Los movimientos de Kardex **no se pueden editar ni eliminar** una vez registrados.
+- **Alerta de Stock Crítico**: Indicador visual automático para productos con **≤ 5 unidades** disponibles.
 
 ---
 
 ### Proveedores & Marcas
-- **Directorio de Proveedores**: Registro con Cédula/RUC ecuatoriano, teléfono de contacto y dirección comercial.
+- **Directorio de Proveedores**: Registro con nombre de contacto, nombre de empresa (unique), Cédula/RUC ecuatoriano (unique), teléfono (unique), correo (unique) y ubicación (unique). El sistema impide duplicados en todos los campos clave.
 - **Catálogo de Marcas**: Organización de productos por fabricante para compras y categorización.
 
 ---
 
-### Gestión de Empleados y Nómina
-- **Ficha del Empleado**: Datos personales, cédula ecuatoriana validada, cargo asignado y modalidad de pago (`FIJO` o `POR_HORA`).
-- **Cálculo Automatizado de Nómina**:
-  - Empleados fijos: Salario base mensual pactado.
-  - Empleados por hora: Multiplicación automática de horas registradas en asistencias por su tarifa horaria.
-- **Gestión de Accesos de Usuario**: Vinculación directa entre cuentas de usuario del sistema y el personal de la academia.
+### Gestión de Empleados, Usuarios & Nómina
+
+Este módulo centraliza la administración del personal y se organiza en **tres pestañas** con persistencia de pestaña activa (`localStorage`):
+
+```mermaid
+graph TD
+    A["Módulo de RR.HH. & Nómina"] --> B["Pestaña: Personal"]
+    A --> C["Pestaña: Usuarios & Roles"]
+    A --> D["Pestaña: Nómina & Liquidaciones"]
+
+    B --> B1["Fichas de Empleados con KPI Cards"]
+    B --> B2["Filtros Segmentados: Total, Activos, Inactivos"]
+    B --> B3["Formulario con CargoSelector + TipoPagoSelector"]
+    B --> B4["EnterpriseDatePicker para Fecha de Ingreso"]
+
+    C --> C1["Listado de Usuarios del Sistema"]
+    C --> C2["RoleSelector con iconos descriptivos"]
+    C --> C3["Vinculación Usuario ↔ Empleado"]
+
+    D --> D1["Generación de Liquidaciones por Periodo"]
+    D --> D2["Detalles: Bonos y Deducciones"]
+    D --> D3["Abonos Parciales con MetodoDesembolsoSelector"]
+    D --> D4["Estados: PENDIENTE → PARCIAL → PAGADO"]
+```
+
+#### A. Pestaña: Personal
+1. **Tarjetas KPI Superiores** con contenedor asistido (`StatsScrollContainer`):
+   - Agrupación automática por cargo/disciplina con conteo de empleados por categoría.
+   - Al pulsar una tarjeta, la tabla se filtra instantáneamente por dicha categoría.
+2. **Ficha del Empleado**:
+   - **Nombre completo** (sanitizado con `formatNombreInput`).
+   - **Cédula ecuatoriana** validada con algoritmo de módulo 10.
+   - **Teléfono** con formato Ecuador estandarizado.
+   - **Cargo** seleccionado mediante `CargoSelector` (selector enterprise con búsqueda en vivo desde el catálogo de cargos activos).
+   - **Tipo de Pago** seleccionado mediante `TipoPagoSelector` (FIJO o POR_HORA con descripción contextual y tarifa).
+   - **Salario Base / Tarifa Horaria** ($).
+   - **Fecha de Inicio de Labores** seleccionada mediante `EnterpriseDatePicker` (calendario enterprise en español con navegación mes/año).
+   - **Horario Laboral** (campo descriptivo opcional).
+3. **Filtros Segmentados**: `Total`, `Activos`, `Inactivos` con contadores dinámicos sincronizados.
+4. **Toggle de Estado**: Activación/desactivación con protección visual y bloqueo si el empleado tiene dependencias.
+
+#### B. Pestaña: Usuarios & Roles
+1. **Listado de Cuentas de Usuario** del sistema con username, rol actual y estado.
+2. **Asignación de Rol** mediante el componente `RoleSelector` con iconos descriptivos (`Shield`, `UserCheck`, `KeyRound`, `Clock`).
+3. **Vinculación directa** entre cuentas de usuario del sistema y fichas de personal de la academia.
+4. **Protección del Superadmin**: El usuario administrador principal (`jscAdmin`) tiene su rol bloqueado e inmutable.
+
+#### C. Pestaña: Nómina & Liquidaciones
+1. **Generación de Liquidaciones por Periodo**:
+   - El sistema calcula automáticamente el monto base según la modalidad de pago del empleado.
+   - **Empleados fijos**: Salario base mensual pactado.
+   - **Empleados por hora**: Multiplicación automática de horas registradas en asistencias por su tarifa horaria.
+   - **Tipo de Periodo**: `POR_HORA`, `DIARIO`, `SEMANAL`, `QUINCENAL`, `MENSUAL`.
+2. **Detalles de Liquidación**:
+   - Conceptos de tipo `INGRESO` (bonos, comisiones).
+   - Conceptos de tipo `DEDUCCION` (anticipos, multas, aportes).
+   - Cada concepto con descripción y monto.
+3. **Sistema de Abonos Parciales**:
+   - Si el empleado no recibe el pago completo, se puede registrar un **abono parcial** con:
+     - Monto del abono.
+     - **Método de desembolso** seleccionado mediante `MetodoDesembolsoSelector` (Efectivo, Transferencia, Cheque, etc. desde el catálogo unificado de métodos de pago que apliquen a nómina).
+     - Referencia de pago (para transferencias y cheques).
+     - Observación descriptiva.
+     - Comprobante de pago (imagen adjunta opcional vía upload).
+   - El estado de la liquidación evoluciona automáticamente:
+     - **`PENDIENTE`**: Sin pagos registrados.
+     - **`PARCIAL`**: Al menos un abono registrado, pero saldo pendiente > 0.
+     - **`PAGADO`**: Saldo pendiente = 0 (suma de abonos ≥ total).
+4. **Historial de Abonos**: Vista detallada de todos los abonos realizados a una liquidación con fecha, monto, método y referencia.
 
 ---
 
 ### Parámetros de RR.HH. & Catálogos
 
-Este módulo centraliza la configuración de perfiles profesionales y esquemas de retribución:
+Este módulo centraliza la configuración de perfiles profesionales, esquemas de retribución y métodos de pago:
 
 ```mermaid
 graph TD
-    A[Parámetros de RR.HH.] --> B[Catálogo de Disciplinas & Cargos]
-    A --> C[Catálogo de Modalidades de Pago]
-    
-    B --> B1[Tarjetas KPI Superiores Dinámicas]
-    B --> B2[Filtros Segmentados: Total, Activos, Inactivos, Asignados, No Asignados]
-    B --> B3[Píldora de Personal Asignado con Modal y Buscador en Vivo]
-    B --> B4[Toggle Switch con Protección de Desactivación]
-    
-    C --> C1[Tarjetas KPI de Frecuencia: Por Hora, Diario, Semanal, Quincenal, Mensual]
-    C --> C2[Tarifa Base Estándar con Icono Banknote]
-    C --> C3[Personal Asignado y Modal de Vinculados]
+    A["Parámetros de RR.HH."] --> B["Catálogo de Disciplinas & Cargos"]
+    A --> C["Catálogo de Modalidades de Pago"]
+    A --> D["Catálogo de Métodos de Pago"]
+
+    B --> B1["Tarjetas KPI Superiores Dinámicas"]
+    B --> B2["Filtros Segmentados: Total, Activos, Inactivos, Asignados, No Asignados"]
+    B --> B3["Píldora de Personal Asignado con Modal y Buscador en Vivo"]
+    B --> B4["Toggle Switch con Protección de Desactivación"]
+
+    C --> C1["Tarjetas KPI de Frecuencia: Por Hora, Diario, Semanal, Quincenal, Mensual"]
+    C --> C2["Tarifa Base Estándar con Icono Banknote"]
+    C --> C3["Personal Asignado y Modal de Vinculados"]
+
+    D --> D1["Ámbitos: POS y/o Nómina"]
+    D --> D2["Requisitos: Comprobante, Imagen, Referencia"]
+    D --> D3["Indicador de Cálculo de Vuelto"]
 ```
 
 #### A. Catálogo de Disciplinas & Cargos
@@ -213,15 +300,48 @@ graph TD
 3. **Píldora de Tarifa Base**:
    - Renderizado monetario verde esmeralda con icono de billete (`Banknote`).
 
+#### C. Catálogo de Métodos de Pago (Unificado POS & Nómina)
+1. **Gestión Centralizada**: Un único catálogo de métodos de pago compartido entre el Punto de Venta (POS) y el módulo de Nómina.
+2. **Ámbitos de Aplicación**:
+   - `aplica_pos`: El método estará disponible en la pantalla de cobro del POS.
+   - `aplica_nomina`: El método estará disponible en el selector de desembolso de liquidaciones y abonos.
+3. **Requisitos Operativos Configurables**:
+   - `requiere_comprobante`: Exige adjuntar un comprobante al usar este método.
+   - `requiere_imagen`: Exige subir una imagen del comprobante.
+   - `requiere_referencia`: Exige ingresar un número de referencia bancaria.
+   - `calcula_vuelto`: Habilita el cálculo automático de vuelto (solo para Efectivo).
+4. **Inicialización Automática**: Al iniciar el sistema por primera vez, se crean automáticamente los métodos por defecto: *Efectivo*, *Transferencia Bancaria*, *Cheque Corporativo* y *Tarjeta de Débito/Crédito*.
+
 ---
 
 ### Auditoría del Sistema & Cajas
-- **Logs de Auditoría**: Registro de accesos, creación de registros, modificaciones, ventas y cancelaciones.
+- **Logs de Auditoría**: Registro de accesos, navegación entre módulos, creación de registros, modificaciones, ventas y cancelaciones. El visor de auditoría (`AuditoriaModal`) permite filtrar por módulo, nivel y usuario.
+- **Rastreo Automático de Navegación**: El componente `NavigationTracker` registra silenciosamente cada vez que un usuario cambia de módulo, generando un log de auditoría con la ruta y el nombre del módulo visitado.
 - **Arqueos de Caja**: Apertura y cierre de turnos con balance esperado vs. real.
 
 ---
 
-## 4. Estándares de Interfaz y Usabilidad (UX)
+## 4. Buscador Global Inteligente
+
+La barra superior incluye un **buscador global** (`TopbarSearch`) que permite:
+- **Navegación Rápida a Módulos**: Escribe el nombre de cualquier módulo (Dashboard, POS, Clientes, etc.) y pulsa Enter para ir directamente.
+- **Acciones Rápidas**: Accesos directos a acciones frecuentes como "Nuevo Cliente", "Nueva Venta", "Registrar Empleado", etc.
+- **Filtro Predictivo**: El buscador filtra las opciones en tiempo real mientras se escribe.
+- **Cierre Automático**: Se cierra al hacer clic fuera del área de búsqueda (`useClickOutside`).
+- **Categorización Visual**: Las opciones se agrupan en categorías `MÓDULO` y `ACCIÓN RÁPIDA` con iconos descriptivos.
+
+---
+
+## 5. Centro de Notificaciones
+
+El componente **`NotificationCenter`** en la barra superior proporciona:
+- **Alertas de Usuarios Pendientes**: Notificación visual cuando un nuevo usuario se registra y necesita aprobación de rol.
+- **Navegación Directa**: Al pulsar una notificación, redirige al módulo y pestaña correspondiente (ej. pestaña Usuarios del módulo Empleados).
+- **Indicador Visual**: Campanita con contador numérico de notificaciones pendientes.
+
+---
+
+## 6. Estándares de Interfaz y Usabilidad (UX)
 
 * **Zero Page Scroll**:
   - La aplicación está diseñada para encajar en el alto del viewport.
@@ -230,7 +350,7 @@ graph TD
 * **Paginación Estándar de 10 Filas**:
   - Todas las listas se presentan en bloques de **10 registros por página** para máxima legibilidad y rapidez de navegación.
 * **Búsqueda Predictiva Instantánea**:
-  - El buscador filtra estrictamente por la **columna principal (Nombre)**, evitando falsos positivos por palabras coincidentes en las descripciones.
+  - El buscador de cada módulo filtra estrictamente por la **columna principal (Nombre)**, evitando falsos positivos por palabras coincidentes en las descripciones.
 * **Reordenamiento Cronológico Reactivo**:
   - Al crear o editar un registro, el sistema actualiza su fecha (`fecha_actualizacion`), te redirige a la **Página 1** y posiciona el registro editado en la **Fila 1**.
 * **Persistencia de Pestaña Activa**:
@@ -241,16 +361,30 @@ graph TD
   - Todos los teléfonos se muestran con prefijo y espaciado de bloque legible: `+593 91 002 5987`.
 * **Micro-interacciones sin Cortes**:
   - Animaciones de hover con elevación suave `translateY(-2px)` y resplandores contenidos dentro de los márgenes de respiro.
+* **Spinner Orbital de Carga (`TableSpinnerLoader`)**:
+  - Indicador animado con anillos concéntricos y efecto glow que reemplaza el contenido de las tablas mientras se cargan los datos del servidor.
+* **Calendario Enterprise en Español (`EnterpriseDatePicker`)**:
+  - Selector de fecha con calendario desplegable en español, navegación por mes/año, restricciones de rango (`minDate`, `maxDate`) y posicionamiento automático vía portal React.
+* **Selector de Desembolso (`MetodoDesembolsoSelector`)**:
+  - Selector avanzado con búsqueda predictiva, indicadores visuales de requisitos (comprobante, imagen, referencia) y filtro automático de métodos que aplican a nómina.
+* **Caché en Memoria para Transiciones Instantáneas**:
+  - Los datos consultados se almacenan temporalmente en memoria para evitar parpadeos de carga en navegaciones consecutivas entre pestañas y filtros.
+* **Menú de Usuario Enterprise (`TopbarUserMenu`)**:
+  - Avatar con inicial del usuario, rol activo, acceso directo a auditoría (solo ADMIN/Superadmin) y cierre de sesión con confirmación.
 
 ---
 
-## 5. Buenas Prácticas y Reglas de Operación
+## 7. Buenas Prácticas y Reglas de Operación
 
-1. **Evitar Duplicados**: El sistema no permite registrar nombres idénticos (la validación es insensible a mayúsculas/minúsculas y espacios).
+1. **Evitar Duplicados**: El sistema no permite registrar nombres idénticos (la validación es insensible a mayúsculas/minúsculas y espacios). Aplica también para cédulas, RUC, teléfonos de empresa, correos y direcciones.
 2. **Uso de Descripciones Claras**: Redactar descripciones concisas (menores a 100 caracteres) para mantener la limpieza visual de las tablas.
-3. **Desactivar en lugar de Eliminar**: Si una disciplina o modalidad entra en receso, desactívala con el switch de **Estado** en lugar de eliminarla.
+3. **Desactivar en lugar de Eliminar**: Si una disciplina, modalidad o método de pago entra en receso, desactívalo con el switch de **Estado** en lugar de eliminarlo.
 4. **Reasignación Previa**: Si requieres eliminar un cargo o modalidad, reasigna primero a los colaboradores asociados a otro registro activo.
+5. **Abonos antes de Marcar como Pagado**: Para liquidaciones de nómina, registra los abonos parciales con su método y referencia antes de marcar como pagado completo. El sistema calcula el saldo pendiente automáticamente.
+6. **Comprobantes de Pago**: Cuando un método de pago requiere comprobante o imagen, adjúntalo al momento de registrar el abono para mantener la trazabilidad financiera completa.
+7. **Revisión de Auditoría**: Consulta periódicamente el módulo de Auditoría para verificar accesos, navegación y operaciones realizadas por cada usuario del sistema.
+8. **Apertura y Cierre de Caja**: Siempre abre la caja antes de realizar ventas y ciérrala al finalizar el turno con el arqueo correspondiente.
 
 ---
 
-*Desarrollado con excelencia por **JSC JavicSoftCode** © {new Date().getFullYear()} · Todos los derechos reservados.*
+*Desarrollado con excelencia por **JSC JavicSoftCode** © 2026 · Todos los derechos reservados.*
