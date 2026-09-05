@@ -91,12 +91,38 @@ export const formatPhoneInput = (val: string): string => {
 };
 
 export const formatNombreInput = (val: string): string => {
-  // Allow only letters (including accents/ñ) and spaces
-  // Disallow leading spaces and consecutive spaces
-  let formatted = val
-    .replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, '')
+  // Convertir tildes graves accidentales a agudas estándar (ej. dìa -> día)
+  let normalized = val
+    .replace(/à/g, 'á')
+    .replace(/è/g, 'é')
+    .replace(/ì/g, 'í')
+    .replace(/ò/g, 'ó')
+    .replace(/ù/g, 'ú')
+    .replace(/À/g, 'Á')
+    .replace(/È/g, 'É')
+    .replace(/Ì/g, 'Í')
+    .replace(/Ò/g, 'Ó')
+    .replace(/Ù/g, 'Ú');
+
+  // Combinar teclas muertas o acentos independientes con vocales contiguas (ej. ´ + i -> í)
+  normalized = normalized
+    .replace(/[´`]\s*([aeiouAEIOU])/g, (_, v) => {
+      const map: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú' };
+      return map[v] || v;
+    })
+    .replace(/([aeiouAEIOU])\s*[´`]/g, (_, v) => {
+      const map: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú' };
+      return map[v] || v;
+    });
+
+  // Permitir letras, vocales con tildes, diéresis, ñ y espacios
+  let formatted = normalized
+    .replace(/[^a-zA-ZáéíóúÁÉÍÓÚüÜñÑ\s´`\u0300-\u036f]/g, '')
+    .normalize('NFC')
+    .replace(/[´`\u0300-\u036f]/g, '')
     .replace(/^\s+/, '')
     .replace(/\s{2,}/g, ' ');
+
   if (formatted.length > 40) {
     formatted = formatted.substring(0, 40);
   }

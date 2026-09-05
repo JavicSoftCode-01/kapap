@@ -201,20 +201,32 @@ export const CatalogosRRHH: React.FC = () => {
     const statsObj = dataRes.stats || {};
     const sortedStats = Object.entries(statsObj).map(([label, count]) => {
       let displayLabel = label;
-      if (label !== 'POR HORA') {
+      const upperLabel = label.trim().toUpperCase();
+      if (upperLabel === 'POR HORA') {
+        displayLabel = 'POR HORA';
+      } else if (upperLabel === 'DIA' || upperLabel === 'DÍA') {
+        displayLabel = 'DÍA';
+      } else {
         displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
       }
       return { label: displayLabel, count: count as number, rawKey: label };
     });
     
     if (targetTab === 'modalidades') {
-      const timeOrder = ['POR HORA', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+      const getTemporalRank = (lbl: string): number => {
+        const u = lbl.trim().toUpperCase();
+        if (u.includes('HORA')) return 1;
+        if (u.includes('DÍA') || u.includes('DIA') || u.includes('DIAR')) return 2;
+        if (u.includes('SEMAN')) return 3;
+        if (u.includes('QUINCEN')) return 4;
+        if (u.includes('MENSU')) return 5;
+        return 99;
+      };
+
       sortedStats.sort((a, b) => {
-        const indexA = timeOrder.indexOf(a.label);
-        const indexB = timeOrder.indexOf(b.label);
-        if (indexA !== -1 && indexB !== -1) return indexA - indexB;
-        if (indexA !== -1) return -1;
-        if (indexB !== -1) return 1;
+        const rankA = getTemporalRank(a.label);
+        const rankB = getTemporalRank(b.label);
+        if (rankA !== rankB) return rankA - rankB;
         return (b.count as number) - (a.count as number);
       });
     } else {
@@ -1301,16 +1313,6 @@ export const CatalogosRRHH: React.FC = () => {
             <div className="detail-grid">
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Banknote size={15} />
-                  <span>Tarifa Base Estándar</span>
-                </span>
-                <span className="detail-card-value detail-card-value--price">
-                  ${Number(selectedModalidadForDetail.valor_defecto).toFixed(2)}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
                   <CheckCircle2 size={15} />
                   <span>Estado del Registro</span>
                 </span>
@@ -1322,21 +1324,21 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
+                  <Banknote size={15} />
+                  <span>Tarifa Base Estándar</span>
+                </span>
+                <span className="detail-card-value detail-card-value--price">
+                  ${Number(selectedModalidadForDetail.valor_defecto).toFixed(2)}
+                </span>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
                   <Users size={15} />
                   <span>Personal Asignado</span>
                 </span>
                 <span className="detail-card-value">
                   {selectedModalidadForDetail.empleados_count || 0} empleado(s)
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Calendar size={15} />
-                  <span>Fecha de Creación</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedModalidadForDetail.fecha_creacion)}
                 </span>
               </div>
 
@@ -1350,7 +1352,17 @@ export const CatalogosRRHH: React.FC = () => {
                 </span>
               </div>
 
-              <div className="detail-card-item detail-card-item--full">
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={15} />
+                  <span>Fecha de Creación</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedModalidadForDetail.fecha_creacion)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
                 <span className="detail-card-label">
                   <Clock size={15} />
                   <span>Actualización</span>

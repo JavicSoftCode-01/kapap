@@ -30,8 +30,12 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     const lower = tipoPago.toLowerCase();
     if (lower === 'hora' || lower === 'por hora' || lower === 'por_hora') {
       baseWhere.tipo_pago = { contains: 'hora' };
-    } else if (lower.startsWith('diar')) {
-      baseWhere.tipo_pago = { contains: 'diar' };
+    } else if (lower === 'dia' || lower === 'día' || lower.startsWith('diar') || lower.startsWith('dia') || lower.startsWith('día')) {
+      baseWhere.OR = [
+        { tipo_pago: { contains: 'dia' } },
+        { tipo_pago: { contains: 'día' } },
+        { tipo_pago: { contains: 'diar' } },
+      ];
     } else if (lower.startsWith('seman')) {
       baseWhere.tipo_pago = { contains: 'seman' };
     } else if (lower.startsWith('quincen')) {
@@ -83,8 +87,8 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
 
     if (lower.includes('hora')) {
       categoryKey = 'Por Hora';
-    } else if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
-      categoryKey = 'Diario';
+    } else if (lower.startsWith('dia') || lower.startsWith('día') || lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
+      categoryKey = 'Día';
     } else if (lower.startsWith('seman') || lower.includes('semanal')) {
       categoryKey = 'Semanal';
     } else if (lower.startsWith('quincen') || lower.includes('quincenal')) {
@@ -100,7 +104,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   });
 
   // Orden jerárquico temporal estándar
-  const temporalOrder = ['Por Hora', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
+  const temporalOrder = ['Por Hora', 'Día', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
   const orderedCategories: Record<string, number> = {};
   
   temporalOrder.forEach((key) => {

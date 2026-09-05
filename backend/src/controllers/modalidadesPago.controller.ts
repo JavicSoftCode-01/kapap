@@ -6,12 +6,33 @@ import prisma from '../db';
 const normalizeModalidadCategory = (nombre: string): string => {
   const upper = nombre.trim().toUpperCase();
   if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
-  if (/^DIARI[OA]S?(\b|_|\s|$)/i.test(upper)) return 'DIARIO';
+  if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
+  if (/^(POR\s+)?(D[IÍ]AS?|D[IÍ]ARI[OA]S?)(\b|_|\s|$)/i.test(upper)) return 'DÍA';
   if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'SEMANAL';
   if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'QUINCENAL';
   if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'MENSUAL';
-  if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
   return upper.split(/\s+/)[0];
+};
+
+const getCategoriaSqlCondition = (cat: string) => {
+  if (!cat) return '';
+  const upper = cat.trim().toUpperCase();
+  if (upper === 'POR HORA' || upper === 'HORA') {
+    return `AND (UPPER(nombre) LIKE 'POR HORA%' OR UPPER(nombre) LIKE 'HORA%' OR UPPER(nombre) LIKE 'PAGO POR HORA%' OR UPPER(nombre) LIKE 'PAGO HORA%')`;
+  }
+  if (upper === 'DÍA' || upper === 'DIA' || upper === 'DIARIO' || upper === 'DIARIA') {
+    return `AND (UPPER(nombre) LIKE 'DÍA%' OR UPPER(nombre) LIKE 'DIA%' OR UPPER(nombre) LIKE 'DIARIO%' OR UPPER(nombre) LIKE 'DIARIA%' OR UPPER(nombre) LIKE 'POR DÍA%' OR UPPER(nombre) LIKE 'POR DIA%')`;
+  }
+  if (upper === 'SEMANAL') {
+    return `AND UPPER(nombre) LIKE 'SEMANAL%'`;
+  }
+  if (upper === 'QUINCENAL') {
+    return `AND UPPER(nombre) LIKE 'QUINCENAL%'`;
+  }
+  if (upper === 'MENSUAL') {
+    return `AND UPPER(nombre) LIKE 'MENSUAL%'`;
+  }
+  return `AND UPPER(nombre) LIKE '${cat.replace(/'/g, "''")}%'`;
 };
 
 // Caché en memoria para estadísticas de modalidades (evita escaneos repetitivos de 10,000 filas)
@@ -63,17 +84,25 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
   const baseWhere: any = { eliminado: false };
   
   if (categoria) {
-    if (categoria === 'POR HORA') {
+    if (categoria === 'POR HORA' || categoria === 'HORA') {
       baseWhere.OR = [
         { nombre: { startsWith: 'POR HORA' } },
         { nombre: { startsWith: 'HORA' } },
         { nombre: { startsWith: 'PAGO POR HORA' } },
         { nombre: { startsWith: 'PAGO HORA' } },
       ];
-    } else if (categoria === 'DIARIO') {
+    } else if (categoria === 'DÍA' || categoria === 'DIA' || categoria === 'DIARIO' || categoria === 'DIARIA') {
       baseWhere.OR = [
+        { nombre: { startsWith: 'DÍA' } },
+        { nombre: { startsWith: 'DIA' } },
+        { nombre: { startsWith: 'Día' } },
+        { nombre: { startsWith: 'Dia' } },
         { nombre: { startsWith: 'DIARIO' } },
+        { nombre: { startsWith: 'Diario' } },
         { nombre: { startsWith: 'DIARIA' } },
+        { nombre: { startsWith: 'Diaria' } },
+        { nombre: { startsWith: 'POR DÍA' } },
+        { nombre: { startsWith: 'POR DIA' } },
       ];
     } else if (categoria === 'SEMANAL') {
       baseWhere.nombre = { startsWith: 'SEMANAL' };
@@ -101,7 +130,7 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
       SELECT COUNT(*) as count FROM ModalidadPago 
       WHERE eliminado = 0 
         ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
-        ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+        ${getCategoriaSqlCondition(categoria)}
         AND nombre IN (SELECT DISTINCT tipo_pago FROM Empleado WHERE eliminado = 0)
     `);
     assignedCount = Number(rawAssigned[0]?.count || 0);
@@ -125,7 +154,7 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     const whereSql = `
       eliminado = 0
       ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
-      ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
+      ${getCategoriaSqlCondition(categoria)}
       AND nombre ${operator} (SELECT DISTINCT tipo_pago FROM Empleado WHERE eliminado = 0)
     `;
     const [rawRows, rawTotal]: [any, any] = await Promise.all([
