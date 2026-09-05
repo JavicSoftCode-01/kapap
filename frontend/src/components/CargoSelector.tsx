@@ -1,6 +1,6 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Award, ChevronDown, Search, X, CheckCircle2 } from 'lucide-react';
-import { useClickOutside } from '../hooks';
 import './styles/CargoSelector.css';
 
 export interface CargoItem {
@@ -28,9 +28,68 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [dropdownPosition, setDropdownPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  }>({ left: 0, width: 320, maxHeight: 280 });
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        triggerRef.current &&
+        dropdownRef.current &&
+        !triggerRef.current.contains(target) &&
+        !dropdownRef.current.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const updatePosition = () => {
+      if (isOpen && triggerRef.current) {
+        const rect = triggerRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const estimatedHeight = 260;
+        const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+
+        if (openUpward) {
+          setDropdownPosition({
+            bottom: window.innerHeight - rect.top + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(320, rect.top - 20),
+          });
+        } else {
+          setDropdownPosition({
+            top: rect.bottom + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(320, spaceBelow - 20),
+          });
+        }
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+      updatePosition();
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
 
   const selectedCargoObj = useMemo(() => {
     return cargos.find((c) => c.nombre.trim().toLowerCase() === selectedCargo.trim().toLowerCase());
@@ -53,11 +112,9 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
   }, [availableCargos, searchTerm]);
 
   return (
-    <div
-      className={`cargo-selector-container ${isOpen ? 'is-open' : ''}`}
-      ref={dropdownRef}
-    >
+    <div className={`cargo-selector-container ${isOpen ? 'is-open' : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         className={`cargo-selector-trigger ${isOpen ? 'cargo-selector-trigger--open' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
@@ -88,76 +145,88 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
         />
       </button>
 
-      {isOpen && (
-        <div className="cargo-selector-menu animate-scale-in">
-          <div className="cargo-selector-search-wrapper">
-            <Search size={14} className="cargo-selector-search-icon" />
-            <input
-              type="text"
-              placeholder="Buscar disciplina o cargo..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="cargo-selector-search-input"
-              autoFocus
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                className="cargo-selector-search-clear"
-                onClick={() => setSearchTerm('')}
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
-
-          <div className="cargo-selector-options-list">
-            {filteredCargos.map((cargo) => {
-              const isSelected = selectedCargo.trim().toLowerCase() === cargo.nombre.trim().toLowerCase();
-              const initial = cargo.nombre.trim().charAt(0).toUpperCase();
-
-              return (
-                <div
-                  key={cargo.id}
-                  className={`cargo-selector-option ${isSelected ? 'cargo-selector-option--selected' : ''}`}
-                  onClick={() => {
-                    onSelectCargo(cargo.nombre);
-                    setIsOpen(false);
-                    setSearchTerm('');
-                  }}
+      {isOpen &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="cargo-selector-menu animate-scale-in"
+            style={{
+              top: dropdownPosition.top !== undefined ? `${dropdownPosition.top}px` : 'auto',
+              bottom: dropdownPosition.bottom !== undefined ? `${dropdownPosition.bottom}px` : 'auto',
+              left: `${dropdownPosition.left}px`,
+              width: `${dropdownPosition.width}px`,
+              maxHeight: `${dropdownPosition.maxHeight}px`,
+            }}
+          >
+            <div className="cargo-selector-search-wrapper">
+              <Search size={14} className="cargo-selector-search-icon" />
+              <input
+                type="text"
+                placeholder="Buscar disciplina o cargo..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="cargo-selector-search-input"
+                autoFocus
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="cargo-selector-search-clear"
+                  onClick={() => setSearchTerm('')}
                 >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <div className="cargo-selector-options-list">
+              {filteredCargos.map((cargo) => {
+                const isSelected = selectedCargo.trim().toLowerCase() === cargo.nombre.trim().toLowerCase();
+                const initial = cargo.nombre.trim().charAt(0).toUpperCase();
+
+                return (
                   <div
-                    className={`cargo-selector-avatar ${
-                      isSelected ? 'cargo-selector-avatar--selected' : ''
-                    }`}
+                    key={cargo.id}
+                    className={`cargo-selector-option ${isSelected ? 'cargo-selector-option--selected' : ''}`}
+                    onClick={() => {
+                      onSelectCargo(cargo.nombre);
+                      setIsOpen(false);
+                      setSearchTerm('');
+                    }}
                   >
-                    {initial}
-                  </div>
-                  <div className="cargo-selector-option-info">
-                    <span className="cargo-selector-option-name">
-                      {cargo.nombre}
-                    </span>
-                    {cargo.descripcion && (
-                      <span className="cargo-selector-option-meta">
-                        {cargo.descripcion}
+                    <div
+                      className={`cargo-selector-avatar ${
+                        isSelected ? 'cargo-selector-avatar--selected' : ''
+                      }`}
+                    >
+                      {initial}
+                    </div>
+                    <div className="cargo-selector-option-info">
+                      <span className="cargo-selector-option-name">
+                        {cargo.nombre}
                       </span>
+                      {cargo.descripcion && (
+                        <span className="cargo-selector-option-meta">
+                          {cargo.descripcion}
+                        </span>
+                      )}
+                    </div>
+                    {isSelected && (
+                      <CheckCircle2 size={18} className="cargo-selector-check-icon" />
                     )}
                   </div>
-                  {isSelected && (
-                    <CheckCircle2 size={18} className="cargo-selector-check-icon" />
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
 
-            {filteredCargos.length === 0 && (
-              <div className="cargo-selector-empty">
-                <span>No se encontró ninguna disciplina o cargo con "{searchTerm}"</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              {filteredCargos.length === 0 && (
+                <div className="cargo-selector-empty">
+                  <span>No se encontró ninguna disciplina o cargo con "{searchTerm}"</span>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -1,6 +1,6 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { CreditCard, ChevronDown, CheckCircle2, Search, X } from 'lucide-react';
-import { useClickOutside } from '../hooks';
 import './styles/TipoPagoSelector.css';
 
 export interface ModalidadPagoItem {
@@ -26,9 +26,68 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [dropdownPosition, setDropdownPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  }>({ left: 0, width: 320, maxHeight: 280 });
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        triggerRef.current &&
+        dropdownRef.current &&
+        !triggerRef.current.contains(target) &&
+        !dropdownRef.current.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const updatePosition = () => {
+      if (isOpen && triggerRef.current) {
+        const rect = triggerRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const estimatedHeight = 260;
+        const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+
+        if (openUpward) {
+          setDropdownPosition({
+            bottom: window.innerHeight - rect.top + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(320, rect.top - 20),
+          });
+        } else {
+          setDropdownPosition({
+            top: rect.bottom + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(320, spaceBelow - 20),
+          });
+        }
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+      updatePosition();
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
 
   const activeModalidades = useMemo(() => {
     return modalidades.filter(
@@ -53,11 +112,9 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
   }, [activeModalidades, searchTerm]);
 
   return (
-    <div
-      className={`tipo-pago-selector-container ${isOpen ? 'is-open' : ''}`}
-      ref={dropdownRef}
-    >
+    <div className={`tipo-pago-selector-container ${isOpen ? 'is-open' : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         className={`tipo-pago-selector-trigger ${isOpen ? 'tipo-pago-selector-trigger--open' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
@@ -88,86 +145,99 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
         />
       </button>
 
-      {isOpen && (
-        <div className="tipo-pago-selector-menu animate-scale-in">
-          <div className="tipo-pago-selector-search-wrapper">
-            <Search size={14} className="tipo-pago-selector-search-icon" />
-            <input
-              type="text"
-              placeholder="Buscar modalidad de pago..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="tipo-pago-selector-search-input"
-              autoFocus
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                className="tipo-pago-selector-search-clear"
-                onClick={() => setSearchTerm('')}
-              >
-                <X size={12} />
-              </button>
-            )}
-          </div>
+      {isOpen &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="tipo-pago-selector-menu animate-scale-in"
+            style={{
+              top: dropdownPosition.top !== undefined ? `${dropdownPosition.top}px` : 'auto',
+              bottom: dropdownPosition.bottom !== undefined ? `${dropdownPosition.bottom}px` : 'auto',
+              left: `${dropdownPosition.left}px`,
+              width: `${dropdownPosition.width}px`,
+              maxHeight: `${dropdownPosition.maxHeight}px`,
+            }}
+          >
+            <div className="tipo-pago-selector-search-wrapper">
+              <Search size={14} className="tipo-pago-selector-search-icon" />
+              <input
+                type="text"
+                placeholder="Buscar modalidad de pago..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="tipo-pago-selector-search-input"
+                autoFocus
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="tipo-pago-selector-search-clear"
+                  onClick={() => setSearchTerm('')}
+                  title="Limpiar búsqueda"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
 
-          <div className="tipo-pago-selector-options-list">
-            {filteredModalidades.length > 0 ? (
-              filteredModalidades.map((op) => {
-                const isSelected =
-                  value.trim().toLowerCase() === op.nombre.trim().toLowerCase();
-                const initial = op.nombre.trim().charAt(0).toUpperCase();
+            <div className="tipo-pago-selector-options-list">
+              {filteredModalidades.length > 0 ? (
+                filteredModalidades.map((op) => {
+                  const isSelected =
+                    value.trim().toLowerCase() === op.nombre.trim().toLowerCase();
+                  const initial = op.nombre.trim().charAt(0).toUpperCase();
 
-                return (
-                  <div
-                    key={op.id}
-                    className={`tipo-pago-selector-option ${isSelected ? 'tipo-pago-selector-option--selected' : ''}`}
-                    onClick={() => {
-                      onChange(op.nombre);
-                      setIsOpen(false);
-                      setSearchTerm('');
-                    }}
-                  >
+                  return (
                     <div
-                      className={`tipo-pago-selector-avatar ${
-                        isSelected ? 'tipo-pago-selector-avatar--selected' : ''
-                      }`}
+                      key={op.id}
+                      className={`tipo-pago-selector-option ${isSelected ? 'tipo-pago-selector-option--selected' : ''}`}
+                      onClick={() => {
+                        onChange(op.nombre);
+                        setIsOpen(false);
+                        setSearchTerm('');
+                      }}
                     >
-                      {initial}
-                    </div>
-                    <div className="tipo-pago-selector-option-info">
-                      <span className="tipo-pago-selector-option-name">
-                        {op.nombre}
-                      </span>
-                      {op.descripcion && (
-                        <span className="tipo-pago-selector-option-meta">
-                          {op.descripcion}
-                        </span>
-                      )}
-                    </div>
-                    <div className="tipo-pago-selector-right-box">
-                      <span
-                        className={`tipo-pago-selector-price-tag ${
-                          isSelected ? 'tipo-pago-selector-price-tag--selected' : ''
+                      <div
+                        className={`tipo-pago-selector-avatar ${
+                          isSelected ? 'tipo-pago-selector-avatar--selected' : ''
                         }`}
                       >
-                        ${Number(op.valor_defecto).toFixed(2)}
-                      </span>
-                      {isSelected && (
-                        <CheckCircle2 size={18} className="tipo-pago-selector-check-icon" />
-                      )}
+                        {initial}
+                      </div>
+                      <div className="tipo-pago-selector-option-info">
+                        <span className="tipo-pago-selector-option-name">
+                          {op.nombre}
+                        </span>
+                        {op.descripcion && (
+                          <span className="tipo-pago-selector-option-meta">
+                            {op.descripcion}
+                          </span>
+                        )}
+                      </div>
+                      <div className="tipo-pago-selector-right-box">
+                        <span
+                          className={`tipo-pago-selector-price-tag ${
+                            isSelected ? 'tipo-pago-selector-price-tag--selected' : ''
+                          }`}
+                        >
+                          ${Number(op.valor_defecto).toFixed(2)}
+                        </span>
+                        {isSelected && (
+                          <CheckCircle2 size={18} className="tipo-pago-selector-check-icon" />
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="tipo-pago-selector-empty">
-                <span>No se encontró ninguna modalidad de pago con "{searchTerm}"</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+                  );
+                })
+              ) : (
+                <div className="tipo-pago-selector-empty">
+                  <span>No se encontró ninguna modalidad de pago con "{searchTerm}"</span>
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

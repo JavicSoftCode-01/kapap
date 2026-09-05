@@ -174,6 +174,36 @@ interface PagoEmpleado {
   abonos?: AbonoPago[];
 }
 
+function formatTimeTo24hWithSuffix(timeStr: string): string {
+  const clean = (timeStr || '').trim();
+  const match = clean.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return clean;
+  const hours = parseInt(match[1], 10);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'pm' : 'am';
+  const formattedHours = String(hours).padStart(2, '0');
+  return `${formattedHours}:${minutes} ${period}`;
+}
+
+function formatHorarioDisplay(horario?: string | null): string[] {
+  if (!horario || !horario.trim()) return [];
+
+  const formatRange = (rangeStr: string) => {
+    const parts = rangeStr.split('-').map((s) => s.trim());
+    if (parts.length === 2) {
+      return `${formatTimeTo24hWithSuffix(parts[0])} a ${formatTimeTo24hWithSuffix(parts[1])}`;
+    }
+    return rangeStr;
+  };
+
+  if (horario.includes('/')) {
+    const turnos = horario.split('/').map((t) => t.trim()).filter(Boolean);
+    return turnos.map((t, idx) => `Turno ${idx + 1}: ${formatRange(t)}.`);
+  }
+
+  return [`${formatRange(horario)}.`];
+}
+
 function computePeriodoString(
   tipoPeriodo: string,
   fechaInicioStr: string,
@@ -213,22 +243,23 @@ function computePeriodoString(
   const tipo = (tipoPeriodo || '').toUpperCase();
 
   if (tipo === 'DIARIO') {
-    return `Jornada Diaria (${formatDisplay(dInicio)}/${dInicio.getFullYear()})`;
+    return `Jornada Diaria #${dInicio.getDate()} (${formatDisplay(dInicio)}/${dInicio.getFullYear()})`;
   }
 
   if (tipo === 'POR_HORA') {
-    return `Liquidación por Horas (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+    const weekNo = getISOWeek(dInicio);
+    return `Pago por Horas - Semana #${weekNo} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
   }
 
   if (tipo === 'SEMANAL') {
     const weekNo = getISOWeek(dInicio);
-    return `Semana ${weekNo} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+    return `Semana #${weekNo} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
   }
 
   if (tipo === 'QUINCENAL') {
     const isFirst = dInicio.getDate() <= 15;
-    const qLabel = isFirst ? '1ra Quincena' : '2da Quincena';
-    return `${qLabel} de ${monthNames[dInicio.getMonth()]} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+    const qNum = isFirst ? 1 : 2;
+    return `Quincena #${qNum} - ${monthNames[dInicio.getMonth()]} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
   }
 
   if (tipo === 'MENSUAL') {
@@ -236,12 +267,12 @@ function computePeriodoString(
     const monthLabel = monthNames[dInicio.getMonth()];
     const isFullMonth = dInicio.getDate() === 1 && dFin.getDate() === new Date(dFin.getFullYear(), dFin.getMonth() + 1, 0).getDate();
     if (isFullMonth) {
-      return `Mes ${monthNo} - ${monthLabel} ${dInicio.getFullYear()}`;
+      return `Mes #${monthNo} - ${monthLabel} ${dInicio.getFullYear()}`;
     }
-    return `Mes ${monthNo} - ${monthLabel} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+    return `Mes #${monthNo} - ${monthLabel} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
   }
 
-  return `Período (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+  return `Período #${getISOWeek(dInicio)} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
 }
 
 function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, empleado?: Empleado | null) {
@@ -607,6 +638,20 @@ export const Empleados: React.FC = () => {
     else setNominaPage(1);
   };
 
+  // Refrescar catálogos de RRHH en vivo desde el servidor sin depender de caché estática
+  const refreshCatalogos = async () => {
+    try {
+      const [cargosRes, modRes] = await Promise.all([
+        fetchApi('/cargos?all=true'),
+        fetchApi('/modalidades-pago?all=true'),
+      ]);
+      if (cargosRes.data) setCargos(cargosRes.data);
+      if (modRes.data) setModalidadesPago(modRes.data);
+    } catch (err) {
+      console.error('Error al refrescar catálogos de RRHH:', err);
+    }
+  };
+
   // Cargar datos principales con soporte de caché instantáneo (0 ms)
   const loadData = async (targetTab = activeTab, showLoading = false) => {
     const page = targetTab === 'staff' ? staffPage : targetTab === 'roles' ? rolesPage : nominaPage;
@@ -630,8 +675,7 @@ export const Empleados: React.FC = () => {
       } else if (targetTab === 'nomina') {
         setPagosNomina(cached.data || []);
       }
-      if (cached.cargos) setCargos(cached.cargos);
-      if (cached.modalidadesPago) setModalidadesPago(cached.modalidadesPago);
+      refreshCatalogos();
       return;
     }
 
@@ -714,6 +758,27 @@ export const Empleados: React.FC = () => {
   useEffect(() => {
     loadData(activeTab, false);
   }, [staffPage, rolesPage, nominaPage]);
+
+  // Escuchar eventos de actualización de catálogos y re-enfoque de ventana
+  useEffect(() => {
+    const handleCatalogosChanged = () => {
+      invalidateCache('empleados_');
+      refreshCatalogos();
+    };
+    window.addEventListener('rrhh_catalogos_updated', handleCatalogosChanged);
+    window.addEventListener('focus', handleCatalogosChanged);
+    return () => {
+      window.removeEventListener('rrhh_catalogos_updated', handleCatalogosChanged);
+      window.removeEventListener('focus', handleCatalogosChanged);
+    };
+  }, []);
+
+  // Al abrir el modal de personal o pago, refrescar catálogos en tiempo real
+  useEffect(() => {
+    if (showEmpleadoModal || showPagoModal) {
+      refreshCatalogos();
+    }
+  }, [showEmpleadoModal, showPagoModal]);
 
   // Métricas para Roles y Nómina
   const rolesStats = useMemo(() => {
@@ -1217,10 +1282,11 @@ export const Empleados: React.FC = () => {
     {
       key: 'nombre',
       header: 'Personal',
-      width: '24%',
+      width: '20%',
       render: (e) => {
         const initials = e.nombre
           .split(' ')
+          .filter(Boolean)
           .slice(0, 2)
           .map((w) => w[0])
           .join('')
@@ -1243,24 +1309,37 @@ export const Empleados: React.FC = () => {
     {
       key: 'cargo',
       header: 'Disciplina / Cargo',
-      width: '19%',
+      width: '14%',
       render: (e) => (
-        <div className="flex-col">
-          <span className="cargo-desc-text">
-            {e.cargo}
-          </span>
-          {e.horario_laboral && (
-            <span className="cargo-sub-text" title={`Horario de trabajo: ${e.horario_laboral}`} style={{ fontSize: '0.75rem', opacity: 0.85 }}>
-              🕒 {e.horario_laboral}
-            </span>
-          )}
-        </div>
+        <span className="cargo-desc-text" title={e.cargo}>
+          {e.cargo}
+        </span>
       ),
+    },
+    {
+      key: 'horario_laboral',
+      header: 'Horario Laboral',
+      width: '14%',
+      render: (e) => {
+        const lines = formatHorarioDisplay(e.horario_laboral);
+        if (lines.length === 0) {
+          return <span className="text-dim fs-xs">Sin horario</span>;
+        }
+        return (
+          <div className="flex-col gap-2xs" title={e.horario_laboral || ''}>
+            {lines.map((line, idx) => (
+              <span key={idx} style={{ fontSize: '0.78rem', color: 'var(--color-text-main)', lineHeight: '1.3' }}>
+                {line}
+              </span>
+            ))}
+          </div>
+        );
+      },
     },
     {
       key: 'tipo_pago',
       header: 'Modalidad de Pago',
-      width: '16%',
+      width: '11%',
       render: (e) => (
         <span
           className={`pay-type-badge ${
@@ -1274,7 +1353,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'salario_base',
       header: 'Salario / Tarifa',
-      width: '13%',
+      width: '10%',
       render: (e) => (
         <span className="pago-tarifa-badge">
           <Banknote size={15} />
@@ -1288,7 +1367,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'telefono',
       header: 'Teléfono',
-      width: '8%',
+      width: '5%',
       align: 'center',
       render: (e) => (
         <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
@@ -1311,7 +1390,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
-      width: '6%',
+      width: '5%',
       align: 'center',
       render: (e) => (
         <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
@@ -1323,30 +1402,26 @@ export const Empleados: React.FC = () => {
       ),
     },
     {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
+      key: 'ciclo_laboral',
+      header: 'Ciclo Laboral',
+      width: '15%',
       render: (e) => {
-        const formatted = formatDateTime(e.fecha_creacion);
-        const inicioFormatted = e.fecha_inicio_labores ? formatDate(e.fecha_inicio_labores) : null;
+        const cycle = getInitialPeriodForModality(e.tipo_pago, null, e);
+        const fInicio = cycle.fecha_inicio ? formatDate(cycle.fecha_inicio) : '';
+        const fFin = cycle.fecha_fin ? formatDate(cycle.fecha_fin) : '';
+        const isSingleDay = !fFin || fInicio === fFin;
+
         return (
-          <div className="flex-col">
-            <span className="cargo-date-text" title={`Fecha de registro en sistema: ${formatted}`}>
-              {formatted}
-            </span>
-            {inicioFormatted && (
-              <span className="cargo-sub-text" title={`Inicio formal de labores: ${inicioFormatted}`} style={{ fontSize: '0.75rem', color: 'var(--color-primary-light, #fb923c)', opacity: 0.9 }}>
-                📅 Inicia: {inicioFormatted}
-              </span>
-            )}
-          </div>
+          <span style={{ fontSize: '0.82rem', color: 'var(--color-text-main)' }}>
+            {isSingleDay ? fInicio : `${fInicio} → ${fFin}`}
+          </span>
         );
       },
     },
     {
       key: 'acciones',
       header: 'Acciones',
-      width: '12%',
+      width: '6%',
       align: 'right',
       render: (e) => (
         <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
@@ -2337,6 +2412,7 @@ export const Empleados: React.FC = () => {
                 type="button"
                 onClick={() => {
                   localStorage.setItem('catalogos_active_tab', 'disciplinas');
+                  invalidateCache('empleados_');
                   setShowEmpleadoModal(false);
                   navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'disciplinas' } });
                 }}
@@ -2363,6 +2439,7 @@ export const Empleados: React.FC = () => {
                 type="button"
                 onClick={() => {
                   localStorage.setItem('catalogos_active_tab', 'modalidades');
+                  invalidateCache('empleados_');
                   setShowEmpleadoModal(false);
                   navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'modalidades' } });
                 }}
@@ -2499,7 +2576,7 @@ export const Empleados: React.FC = () => {
                 </div>
                 <div className="horario-summary-preview">
                   <Clock size={13} className="text-secondary" />
-                  <span>Jornada configurada: <strong>{computedHorarioLaboral}</strong></span>
+                  <span>Jornada configurada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
                 </div>
               </div>
             )}
@@ -2526,7 +2603,7 @@ export const Empleados: React.FC = () => {
                 </div>
                 <div className="horario-summary-preview">
                   <Clock size={13} className="text-secondary" />
-                  <span>Jornada configurada: <strong>{computedHorarioLaboral}</strong></span>
+                  <span>Jornada configurada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
                 </div>
               </div>
             )}
@@ -2651,6 +2728,59 @@ export const Empleados: React.FC = () => {
                   {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && <span className="fs-xs fw-600"> / hora</span>}
                 </span>
               </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={15} />
+                  <span>Fecha de Inicio de Labores</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedEmpleadoForDetail.fecha_inicio_labores
+                    ? formatDate(selectedEmpleadoForDetail.fecha_inicio_labores)
+                    : <span className="text-dim">No configurada</span>}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Clock size={15} />
+                  <span>Horario / Jornada Habitual</span>
+                </span>
+                <div className="flex-col gap-2xs" style={{ fontWeight: 400 }}>
+                  {formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).length > 0 ? (
+                    formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).map((line, i) => (
+                      <span key={i} style={{ fontSize: '0.85rem', color: 'var(--color-text-main)', fontWeight: 400 }}>
+                        {line}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-dim">No asignado</span>
+                  )}
+                </div>
+              </div>
+
+              {(() => {
+                const cycleDetail = getInitialPeriodForModality(
+                  selectedEmpleadoForDetail.tipo_pago,
+                  null,
+                  selectedEmpleadoForDetail
+                );
+                const fIni = cycleDetail.fecha_inicio ? formatDate(cycleDetail.fecha_inicio) : '';
+                const fFin = cycleDetail.fecha_fin ? formatDate(cycleDetail.fecha_fin) : '';
+                const isSingle = !fFin || fIni === fFin;
+
+                return (
+                  <div className="detail-card-item detail-card-item--full">
+                    <span className="detail-card-label">
+                      <Layers size={15} />
+                      <span>Ciclo Laboral Actual</span>
+                    </span>
+                    <span style={{ fontSize: '0.92rem', fontWeight: 400, color: 'var(--color-text-main)' }}>
+                      {isSingle ? fIni : `${fIni} al ${fFin}`}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="detail-card-item">
                 <span className="detail-card-label">

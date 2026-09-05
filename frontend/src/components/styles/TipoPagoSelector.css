@@ -101,20 +101,18 @@
   color: var(--color-primary);
 }
 
-/* Dropdown Menu */
+/* Dropdown Menu (Rendered via Portal outside Modal) */
 .tipo-pago-selector-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  width: 100%;
-  min-width: 100%;
+  position: fixed;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
   overflow: hidden;
-  z-index: 130;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 .tipo-pago-selector-search-wrapper {
@@ -161,7 +159,7 @@
 }
 
 .tipo-pago-selector-options-list {
-  max-height: 180px;
+  flex: 1;
   overflow-y: auto;
   padding: 0.35rem;
 }

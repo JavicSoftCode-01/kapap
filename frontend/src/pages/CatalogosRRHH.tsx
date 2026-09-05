@@ -297,6 +297,7 @@ export const CatalogosRRHH: React.FC = () => {
 
   const invalidateAndReload = () => {
     invalidateCache(activeTab === 'disciplinas' ? '/cargos' : '/modalidades-pago');
+    window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
     loadData(activeTab, false);
   };
 
@@ -359,6 +360,7 @@ export const CatalogosRRHH: React.FC = () => {
       });
       showToast(`Usted ha ${estadoInvertido ? 'activado' : 'desactivado'} el registro de ${cargo.nombre}`, 'success');
       invalidateCache('/cargos');
+      window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
       loadData(activeTab, false);
     } catch (error: any) {
       setCargos((prev) =>
@@ -552,6 +554,7 @@ export const CatalogosRRHH: React.FC = () => {
       });
       showToast(`Usted ha ${nuevoEstado ? 'activado' : 'desactivado'} el registro de ${modalidad.nombre}`, 'success');
       invalidateCache('/modalidades-pago');
+      window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
       loadData(activeTab, false);
     } catch (error: any) {
       setModalidades((prev) =>
