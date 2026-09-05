@@ -2418,7 +2418,9 @@ export const Empleados: React.FC = () => {
                 }}
                 className="btn-modal-action-link"
               >
-                + Gestionar
+                <strong>
+                  + Gestionar
+                </strong>
               </button>
             </div>
             <CargoSelector
@@ -2445,7 +2447,9 @@ export const Empleados: React.FC = () => {
                 }}
                 className="btn-modal-action-link"
               >
-                + Gestionar
+                <strong>
+                  + Gestionar
+                </strong>
               </button>
             </div>
             <TipoPagoSelector
@@ -2516,7 +2520,7 @@ export const Empleados: React.FC = () => {
           <div className="flex-col gap-sm">
             <div className="flex-justify-between flex-align-center">
               <label className="fs-xl fw-700">
-                Horario / Jornada Habitual: <span className="text-error">*</span>
+                Jornada / Horario: <span className="text-error">*</span>
               </label>
               <div className="horario-tipo-selector">
                 <button
@@ -2576,7 +2580,7 @@ export const Empleados: React.FC = () => {
                 </div>
                 <div className="horario-summary-preview">
                   <Clock size={13} className="text-secondary" />
-                  <span>Jornada configurada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
+                  <span>Jornada configurada: <br></br> <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
                 </div>
               </div>
             )}
