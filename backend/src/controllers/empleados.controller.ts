@@ -7,17 +7,18 @@ import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validato
 
 const empleadoCrud = crudFactory(prisma.empleado);
 
-// Listar empleados activos con soporte de paginación, búsqueda y estadísticas dinámicas por modalidad
+// Listar empleados activos con soporte de paginación, búsqueda, estado y estadísticas dinámicas por modalidad
 export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
   const tipoPago = ((req.query.tipo_pago as string) || (req.query.modalidad as string) || '').trim();
+  const status = ((req.query.status as string) || (req.query.estado as string) || 'all').trim().toLowerCase();
 
-  const where: any = { eliminado: false };
+  const baseWhere: any = { eliminado: false };
 
   if (search) {
-    where.OR = [
+    baseWhere.OR = [
       { nombre: { contains: search } },
       { cedula: { contains: search } },
       { cargo: { contains: search } },
@@ -28,27 +29,36 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   if (tipoPago && tipoPago !== 'all') {
     const lower = tipoPago.toLowerCase();
     if (lower === 'hora' || lower === 'por hora' || lower === 'por_hora') {
-      where.tipo_pago = { contains: 'hora' };
+      baseWhere.tipo_pago = { contains: 'hora' };
     } else if (lower.startsWith('diar')) {
-      where.tipo_pago = { contains: 'diar' };
+      baseWhere.tipo_pago = { contains: 'diar' };
     } else if (lower.startsWith('seman')) {
-      where.tipo_pago = { contains: 'seman' };
+      baseWhere.tipo_pago = { contains: 'seman' };
     } else if (lower.startsWith('quincen')) {
-      where.tipo_pago = { contains: 'quincen' };
+      baseWhere.tipo_pago = { contains: 'quincen' };
     } else if (lower.startsWith('mensual')) {
-      where.tipo_pago = { contains: 'mensual' };
+      baseWhere.tipo_pago = { contains: 'mensual' };
     } else {
-      where.tipo_pago = { contains: tipoPago };
+      baseWhere.tipo_pago = { contains: tipoPago };
     }
   }
 
-  const [data, total, allTiposPago]: [any[], number, any] = await Promise.all([
+  const whereWithStatus: any = { ...baseWhere };
+  if (status === 'active') {
+    whereWithStatus.estado = true;
+  } else if (status === 'inactive') {
+    whereWithStatus.estado = false;
+  }
+
+  const [data, total, activeCount, inactiveCount, allTiposPago]: [any[], number, number, number, any] = await Promise.all([
     prisma.empleado.findMany({
-      where,
+      where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
-    prisma.empleado.count({ where }),
+    prisma.empleado.count({ where: whereWithStatus }),
+    prisma.empleado.count({ where: { ...baseWhere, estado: true } }),
+    prisma.empleado.count({ where: { ...baseWhere, estado: false } }),
     prisma.$queryRawUnsafe(`
       SELECT tipo_pago, COUNT(*) as count 
       FROM Empleado 
@@ -56,6 +66,8 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
       GROUP BY tipo_pago
     `)
   ]);
+
+  const totalCurrentFilter = activeCount + inactiveCount;
 
   // Agrupación dinámica inteligente de modalidades
   const dynamicCategories: Record<string, number> = {};
@@ -109,11 +121,22 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     page,
     limit: limit > 0 ? limit : total,
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
+    meta: {
+      total: totalCurrentFilter,
+      tabStats: {
+        total: totalCurrentFilter,
+        active: activeCount,
+        inactive: inactiveCount,
+      }
+    },
     stats: {
       total: totalAll,
       categorias: orderedCategories,
-      fijo: (totalAll - (dynamicCategories['Por Hora'] || 0)),
-      hora: dynamicCategories['Por Hora'] || 0,
+      tabStats: {
+        total: totalCurrentFilter,
+        active: activeCount,
+        inactive: inactiveCount,
+      }
     },
   });
 });
