@@ -64,14 +64,22 @@ model Marca {
 model MetodoPago {
   id                   Int      @id @default(autoincrement())
   nombre               String   @unique
+  descripcion          String?
+  aplica_pos           Boolean  @default(true)
+  aplica_nomina        Boolean  @default(true)
   requiere_comprobante Boolean  @default(false)
+  requiere_imagen      Boolean  @default(false)
+  requiere_referencia  Boolean  @default(false)
   calcula_vuelto       Boolean  @default(false)
-  activo               Boolean  @default(true)
+  estado               Boolean  @default(true) // true: activo, false: inactivo
+  activo               Boolean  @default(true) // compatibilidad retroactiva
   eliminado            Boolean  @default(false)
   fecha_creacion       DateTime @default(now())
   fecha_actualizacion  DateTime @updatedAt
 
   pagos Pago[]
+
+  @@index([nombre])
 }
 
 model Producto {
@@ -229,6 +237,7 @@ model Pago {
   monto           Decimal
   vuelto          Decimal  @default(0)
   comprobante_url String?
+  referencia      String?
   fecha_creacion  DateTime @default(now())
 
   venta       Venta      @relation(fields: [venta_id], references: [id])
@@ -312,6 +321,7 @@ model AbonoPagoEmpleado {
   metodo_pago      String       @default("TRANSFERENCIA") // TRANSFERENCIA | EFECTIVO | CHEQUE | OTRO
   referencia       String?
   observacion      String?
+  comprobante_url  String?
   fecha_pago       DateTime     @default(now())
 
   pago             PagoEmpleado @relation(fields: [pago_empleado_id], references: [id], onDelete: Cascade)

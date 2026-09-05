@@ -86,9 +86,17 @@ export const uploadFileApi = async (
   endpoint: string,
   file: File,
   fieldName = 'file',
+  extraFields?: Record<string, string>
 ): Promise<any> => {
   const formData = new FormData();
   formData.append(fieldName, file);
+  if (extraFields) {
+    for (const [key, value] of Object.entries(extraFields)) {
+      if (value !== undefined && value !== null) {
+        formData.append(key, String(value));
+      }
+    }
+  }
 
   try {
     const response = await fetch(`${API_URL}${endpoint}`, {

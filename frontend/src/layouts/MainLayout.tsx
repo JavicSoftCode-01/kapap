@@ -71,7 +71,7 @@ export const MainLayout: React.FC = () => {
                         }
                         title={`${item.label} — ${item.desc}`}
                       >
-                        <Icon size={20} className="sidebar-nav-icon" />
+                        <Icon size={24} className="sidebar-nav-icon" />
                         <div className="sidebar-nav-text-container">
                           <span className="sidebar-nav-label">{item.label}</span>
                           <span className="sidebar-nav-desc">{item.desc}</span>

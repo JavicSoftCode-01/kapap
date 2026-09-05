@@ -16,33 +16,39 @@ interface TableSegmentedFiltersProps {
   statusFilter: FilterStatus;
   setStatusFilter: (filter: FilterStatus) => void;
   tabStats: TabStats;
+  hideAssigned?: boolean;
 }
 
 export const TableSegmentedFilters: React.FC<TableSegmentedFiltersProps> = ({
   statusFilter,
   setStatusFilter,
   tabStats,
+  hideAssigned = false,
 }) => {
   return (
     <div className="table-segmented-filters">
-      <button 
-        type="button"
-        className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
-        onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
-      >
-        <UserX size={16} />
-        <span>No Asignados</span>
-        <span className="table-filter-badge">{tabStats.unassigned}</span>
-      </button>
-      <button 
-        type="button"
-        className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
-        onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
-      >
-        <Users size={16} />
-        <span>Asignados</span>
-        <span className="table-filter-badge">{tabStats.assigned}</span>
-      </button>
+      {!hideAssigned && (
+        <>
+          <button 
+            type="button"
+            className={`table-filter-btn ${statusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+            onClick={() => setStatusFilter(statusFilter === 'unassigned' ? 'all' : 'unassigned')}
+          >
+            <UserX size={16} />
+            <span>No Asignados</span>
+            <span className="table-filter-badge">{tabStats.unassigned}</span>
+          </button>
+          <button 
+            type="button"
+            className={`table-filter-btn ${statusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
+            onClick={() => setStatusFilter(statusFilter === 'assigned' ? 'all' : 'assigned')}
+          >
+            <Users size={16} />
+            <span>Asignados</span>
+            <span className="table-filter-badge">{tabStats.assigned}</span>
+          </button>
+        </>
+      )}
       <button 
         type="button"
         className={`table-filter-btn ${statusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}

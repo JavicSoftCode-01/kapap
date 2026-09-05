@@ -210,6 +210,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     monto_a_pagar_ahora,
     metodo_pago = 'TRANSFERENCIA',
     referencia_pago,
+    comprobante_url,
     notas,
     detalles = []
   } = req.body;
@@ -401,6 +402,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
           monto: pagarAhoraDec,
           metodo_pago: metodo_pago || 'TRANSFERENCIA',
           referencia: referencia_pago || null,
+          comprobante_url: comprobante_url || null,
           observacion: saldoPendienteDec.equals(0) ? 'Liquidación completa inmediata' : 'Desembolso inicial (Pago parcial)',
           fecha_pago: new Date()
         }
@@ -456,7 +458,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
  */
 export const createAbono = catchAsync(async (req: Request, res: Response) => {
   const pagoId = Number(req.params.id);
-  const { monto, metodo_pago = 'TRANSFERENCIA', referencia, observacion } = req.body;
+  const { monto, metodo_pago = 'TRANSFERENCIA', referencia, comprobante_url, observacion } = req.body;
 
   const abonoMontoDec = toDecimal(monto);
   if (abonoMontoDec.lessThanOrEqualTo(0)) {
@@ -486,6 +488,7 @@ export const createAbono = catchAsync(async (req: Request, res: Response) => {
         monto: montoRealAbono,
         metodo_pago,
         referencia: referencia || null,
+        comprobante_url: comprobante_url || null,
         observacion: observacion || (nuevoSaldoPendiente.equals(0) ? 'Liquidación de saldo pendiente' : 'Abono a saldo'),
         fecha_pago: new Date()
       }

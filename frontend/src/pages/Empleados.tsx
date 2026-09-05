@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
@@ -30,12 +30,15 @@ import {
   AlertCircle,
   FileText,
   Lock,
+  Camera,
+  Upload,
+  X,
 } from 'lucide-react';
 import { FieldHint } from '../components/FieldHint';
 import { Textarea } from '../components/Textarea';
 import { MetodoDesembolsoSelector } from '../components/MetodoDesembolsoSelector';
 import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
-import { fetchApi } from '../services/api';
+import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { Pagination } from '../components/Pagination';
@@ -573,6 +576,67 @@ export const Empleados: React.FC = () => {
   const [deudaPreviaInfo, setDeudaPreviaInfo] = useState<{ total_deuda: number; pagos_pendientes: any[]; ultimo_pago?: any } | null>(null);
   const [incluirDeudaPrevia, setIncluirDeudaPrevia] = useState(true);
 
+  // Catálogo de Métodos de Pago para Nómina y comprobante gráfico
+  const [metodosNominaList, setMetodosNominaList] = useState<any[]>([]);
+  const [pagoComprobanteFile, setPagoComprobanteFile] = useState<File | null>(null);
+  const [pagoComprobantePreview, setPagoComprobantePreview] = useState<string | null>(null);
+  const pagoFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const fetchMetodosNomina = async () => {
+      try {
+        const res: any = await fetchApi('/metodos-pago?all=true&scope=nomina');
+        if (res?.data && Array.isArray(res.data)) {
+          setMetodosNominaList(res.data);
+        }
+      } catch (err) {
+        console.error('Error al cargar métodos de pago nómina:', err);
+      }
+    };
+    fetchMetodosNomina();
+    const handleUpdated = () => fetchMetodosNomina();
+    window.addEventListener('rrhh_catalogos_updated', handleUpdated);
+    return () => window.removeEventListener('rrhh_catalogos_updated', handleUpdated);
+  }, []);
+
+  const currentMetodoNomina = useMemo(() => {
+    if (!pagoMetodo) return null;
+    const q = pagoMetodo.toLowerCase().trim();
+    return metodosNominaList.find((m) => m.nombre?.toLowerCase().trim() === q || m.id?.toString().toLowerCase() === q);
+  }, [pagoMetodo, metodosNominaList]);
+
+  const pagoRequiresImage = Boolean(currentMetodoNomina?.requiere_imagen ?? currentMetodoNomina?.requiere_comprobante);
+  const pagoRequiresRef = Boolean(currentMetodoNomina?.requiere_referencia);
+
+  const handlePagoComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+      if (!allowedTypes.includes(file.type)) {
+        showToast('Solo se permiten imágenes (PNG, JPG, WEBP)', 'warning');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        showToast('La imagen no debe superar los 10MB', 'warning');
+        return;
+      }
+      setPagoComprobanteFile(file);
+      setPagoComprobantePreview(URL.createObjectURL(file));
+      showToast('Comprobante adjuntado correctamente', 'info');
+    }
+  };
+
+  const handleRemovePagoComprobante = () => {
+    setPagoComprobanteFile(null);
+    if (pagoComprobantePreview) {
+      URL.revokeObjectURL(pagoComprobantePreview);
+      setPagoComprobantePreview(null);
+    }
+    if (pagoFileInputRef.current) {
+      pagoFileInputRef.current.value = '';
+    }
+  };
+
   // Validación reactiva de período culminado / fecha de corte (no permite liquidación anticipada)
   const isTooEarlyForPayment = useMemo(() => {
     if (!pagoFechaFin) return { tooEarly: false, minDate: '' };
@@ -1023,7 +1087,7 @@ export const Empleados: React.FC = () => {
     setPagoMetodo('');
     setPagoReferencia('');
     setPagoNotas('');
-
+    handleRemovePagoComprobante();
     const calculatedBase = initial.tipo_periodo === 'POR_HORA' ? 0 : Number(baseInitial);
     const initialTotal = Math.max(0, calculatedBase + prevDebt);
     setPagoMontoADesembolsar(initialTotal.toFixed(2));
@@ -1079,7 +1143,38 @@ export const Empleados: React.FC = () => {
       return;
     }
 
+    if (desembolsoVal > 0 && pagoRequiresImage && !pagoComprobanteFile) {
+      showToast(
+        `⚠️ Debes adjuntar la foto o comprobante de pago para "${currentMetodoNomina?.nombre || pagoMetodo}"`,
+        'warning'
+      );
+      return;
+    }
+
+    if (desembolsoVal > 0 && pagoRequiresRef && !pagoReferencia.trim()) {
+      showToast(
+        `⚠️ Debes ingresar la referencia o justificación escrita para "${currentMetodoNomina?.nombre || pagoMetodo}"`,
+        'warning'
+      );
+      return;
+    }
+
     try {
+      let comprobanteUrl: string | null = null;
+      if (desembolsoVal > 0 && pagoComprobanteFile) {
+        try {
+          const uploadRes = await uploadFileApi('/uploads/comprobante', pagoComprobanteFile, 'comprobante', {
+            modulo: 'nomina',
+            persona: targetEmpPago.nombre,
+            metodo: currentMetodoNomina?.nombre || pagoMetodo,
+          });
+          comprobanteUrl = uploadRes.data?.url || null;
+        } catch (uploadErr: any) {
+          showToast(`Error al subir comprobante: ${uploadErr.message}`, 'error');
+          return;
+        }
+      }
+
       await fetchApi('/nomina', {
         method: 'POST',
         body: JSON.stringify({
@@ -1099,10 +1194,12 @@ export const Empleados: React.FC = () => {
           monto_a_pagar_ahora: desembolsoVal,
           metodo_pago: pagoMetodo,
           referencia_pago: pagoReferencia.trim() || null,
+          comprobante_url: comprobanteUrl,
           notas: pagoNotas.trim() || null,
         }),
       });
 
+      handleRemovePagoComprobante();
       const estadoDesc = desembolsoVal === totalDevengado ? 'liquidado completo' : 'registrado con pago parcial';
       showToast(`Pago ${estadoDesc} con éxito para ${targetEmpPago.nombre}`, 'success');
       setShowPagoModal(false);
@@ -3163,7 +3260,10 @@ export const Empleados: React.FC = () => {
             </label>
             <MetodoDesembolsoSelector
               value={pagoMetodo}
-              onChange={setPagoMetodo}
+              onChange={(val) => {
+                setPagoMetodo(val);
+                handleRemovePagoComprobante();
+              }}
               placeholder="Seleccionar método de pago..."
             />
             <FieldHint variant="inline">
@@ -3171,10 +3271,68 @@ export const Empleados: React.FC = () => {
             </FieldHint>
           </div>
 
+          {/* Subida de Foto / Comprobante de Pago (Dinámica) */}
+          {pagoRequiresImage && (
+            <div className="transfer-comprobante-box">
+              <div className="transfer-box-header">
+                <span className="transfer-box-title">
+                  <Camera size={16} className="transfer-icon" />
+                  Foto / Comprobante de Pago
+                </span>
+                <span className="transfer-box-badge">* OBLIGATORIO</span>
+              </div>
+
+              <input
+                type="file"
+                ref={pagoFileInputRef}
+                accept="image/png, image/jpeg, image/jpg, image/webp"
+                onChange={handlePagoComprobanteChange}
+                className="transfer-hidden-input"
+              />
+
+              {!pagoComprobanteFile ? (
+                <div
+                  className="transfer-dropzone"
+                  onClick={() => pagoFileInputRef.current?.click()}
+                  title="Seleccionar foto o captura de comprobante"
+                >
+                  <Upload size={24} className="transfer-dropzone-icon" />
+                  <span className="transfer-dropzone-text">Adjuntar foto o captura de comprobante</span>
+                  <span className="transfer-dropzone-hint">PNG, JPG o WEBP (Máx 10MB)</span>
+                </div>
+              ) : (
+                <div className="transfer-preview-card">
+                  {pagoComprobantePreview && (
+                    <img
+                      src={pagoComprobantePreview}
+                      alt="Comprobante"
+                      className="transfer-thumbnail"
+                    />
+                  )}
+                  <div className="transfer-preview-info">
+                    <span className="transfer-preview-name">{pagoComprobanteFile.name}</span>
+                    <span className="transfer-preview-status">
+                      <CheckCircle2 size={13} />
+                      {(pagoComprobanteFile.size / (1024 * 1024)).toFixed(2)} MB · Listo para registrar
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="transfer-remove-btn"
+                    onClick={handleRemovePagoComprobante}
+                    title="Quitar comprobante"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex-col gap-xs">
             <Textarea
-              label="Referencia / Comprobante:"
-              optional
+              label={pagoRequiresRef ? 'Referencia / Descripción:' : 'Referencia / Comprobante:'}
+              optional={!pagoRequiresRef}
               icon={<FileText size={18} />}
               placeholder="Ej. Transferencia Banco Pichincha #482910 o Nota de liquidación"
               value={pagoReferencia}
@@ -3184,7 +3342,9 @@ export const Empleados: React.FC = () => {
               showCount
             />
             <FieldHint variant="inline">
-              Código de transacción bancaria, cheque o soporte documental para auditoría contable.
+              {pagoRequiresRef
+                ? 'Código de transferencia o justificación requerida para este método de pago.'
+                : 'Código de transacción bancaria, cheque o soporte documental para auditoría contable.'}
             </FieldHint>
           </div>
         </form>

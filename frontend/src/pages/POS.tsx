@@ -20,6 +20,8 @@ import {
   ArrowRight,
   MessageCircle,
   Upload,
+  Camera,
+  FileText,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
@@ -55,6 +57,8 @@ interface MetodoPago {
   nombre: string;
   calcula_vuelto: boolean;
   requiere_comprobante?: boolean;
+  requiere_imagen?: boolean;
+  requiere_referencia?: boolean;
 }
 
 interface CartItem {
@@ -99,9 +103,8 @@ export const POS: React.FC = () => {
   // Transfer Receipt Upload State
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
+  const [referenciaTexto, setReferenciaTexto] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Transfer Receipt Upload State
 
   // Modals
   const [showAbrirCajaModal, setShowAbrirCajaModal] = useState(false);
@@ -130,6 +133,7 @@ export const POS: React.FC = () => {
 
   const handleRemoveComprobante = () => {
     setComprobanteFile(null);
+    setReferenciaTexto('');
     if (comprobantePreview) {
       URL.revokeObjectURL(comprobantePreview);
       setComprobantePreview(null);
@@ -178,22 +182,25 @@ export const POS: React.FC = () => {
       const cliRes = await fetchApi('/clientes');
       setClientes(cliRes.data || []);
 
-      // Métodos de Pago (Solo Efectivo y Transferencia)
+      // Métodos de Pago Habilitados para POS
       try {
-        const metRes = await fetchApi('/metodos-pago');
+        const metRes = await fetchApi('/metodos-pago?all=true&scope=pos');
         if (metRes.data && Array.isArray(metRes.data) && metRes.data.length > 0) {
           const mapped = metRes.data
             .filter(
               (m: any) =>
-                !m.nombre.toLowerCase().includes('tarjeta') &&
+                m.aplica_pos !== false &&
+                m.estado !== false &&
                 m.activo !== false &&
                 m.eliminado !== true
             )
             .map((m: any) => ({
               id: m.id,
               nombre: m.nombre,
-              calcula_vuelto: m.nombre.toLowerCase().includes('efectivo'),
-              requiere_comprobante: m.nombre.toLowerCase().includes('transferencia'),
+              calcula_vuelto: Boolean(m.calcula_vuelto || m.nombre.toLowerCase().includes('efectivo')),
+              requiere_comprobante: Boolean(m.requiere_imagen ?? m.requiere_comprobante),
+              requiere_imagen: Boolean(m.requiere_imagen ?? m.requiere_comprobante),
+              requiere_referencia: Boolean(m.requiere_referencia),
             }));
           setMetodosPago(mapped);
           if (!selectedMetodoPagoId || !mapped.some((m: any) => m.id === selectedMetodoPagoId)) {
@@ -385,16 +392,23 @@ export const POS: React.FC = () => {
     }
 
     const currentMetodo = metodosPago.find((m) => m.id === selectedMetodoPagoId);
-    const isTransferencia = currentMetodo?.nombre.toLowerCase().includes('transferencia');
+    const requiresImage = Boolean(currentMetodo?.requiere_imagen ?? currentMetodo?.requiere_comprobante);
+    const requiresRef = Boolean(currentMetodo?.requiere_referencia);
 
     if (currentMetodo?.calcula_vuelto && numRecibido < totalPagar) {
       showToast(`El monto recibido ($${numRecibido.toFixed(2)}) es menor al total ($${totalPagar.toFixed(2)})`, 'warning');
       return;
     }
 
-    // Regla de Seguridad Obligatoria: Transferencia requiere comprobante
-    if (isTransferencia && !comprobanteFile) {
-      showToast('⚠️ Debes adjuntar la imagen del comprobante de transferencia antes de cobrar.', 'warning');
+    // Regla de Seguridad Obligatoria: Validación de comprobante fotográfico
+    if (requiresImage && !comprobanteFile) {
+      showToast(`⚠️ Debes adjuntar la imagen/comprobante para "${currentMetodo?.nombre || 'el método seleccionado'}" antes de cobrar.`, 'warning');
+      return;
+    }
+
+    // Regla de Seguridad Obligatoria: Validación de referencia / descripción escrita
+    if (requiresRef && !referenciaTexto.trim()) {
+      showToast(`⚠️ Debes ingresar la descripción o referencia para "${currentMetodo?.nombre || 'el método seleccionado'}" antes de cobrar.`, 'warning');
       return;
     }
 
@@ -402,10 +416,15 @@ export const POS: React.FC = () => {
     try {
       let comprobanteUrl: string | null = null;
 
-      // 1. Subir la imagen de la transferencia si aplica
-      if (isTransferencia && comprobanteFile) {
+      // 1. Subir la imagen si aplica, con nombrado y subdirectorio POS
+      if (requiresImage && comprobanteFile) {
         try {
-          const uploadRes = await uploadFileApi('/uploads/comprobante', comprobanteFile, 'comprobante');
+          const clienteNombre = selectedCliente?.nombre || 'consumidor_final';
+          const uploadRes = await uploadFileApi('/uploads/comprobante', comprobanteFile, 'comprobante', {
+            modulo: 'pos',
+            persona: clienteNombre,
+            metodo: currentMetodo?.nombre || 'efectivo',
+          });
           comprobanteUrl = uploadRes.data?.url || null;
         } catch (uploadErr: any) {
           throw new Error(`Error al guardar comprobante: ${uploadErr.message}`);
@@ -426,8 +445,9 @@ export const POS: React.FC = () => {
           {
             metodo_pago_id: selectedMetodoPagoId,
             monto: totalPagar,
-            vuelto: isTransferencia ? 0 : vueltoCalculado,
+            vuelto: currentMetodo?.calcula_vuelto ? vueltoCalculado : 0,
             comprobante_url: comprobanteUrl,
+            referencia: referenciaTexto.trim() || null,
           },
         ],
       };
@@ -444,8 +464,8 @@ export const POS: React.FC = () => {
         clienteObj: selectedCliente ? { ...selectedCliente } : null,
         items: [...cart],
         total: totalPagar,
-        pagado: isTransferencia ? totalPagar : (numRecibido > totalPagar ? numRecibido : totalPagar),
-        vuelto: isTransferencia ? 0 : vueltoCalculado,
+        pagado: currentMetodo?.calcula_vuelto ? (numRecibido > totalPagar ? numRecibido : totalPagar) : totalPagar,
+        vuelto: currentMetodo?.calcula_vuelto ? vueltoCalculado : 0,
         metodo: currentMetodo?.nombre || 'Efectivo',
         fecha: new Date().toLocaleString('es-EC'),
       });
@@ -751,13 +771,13 @@ export const POS: React.FC = () => {
             </div>
           )}
 
-          {/* Subida de Comprobante de Transferencia */}
-          {metodosPago.find((m) => m.id === selectedMetodoPagoId)?.requiere_comprobante && (
+          {/* Subida de Comprobante / Foto de Pago */}
+          {Boolean(metodosPago.find((m) => m.id === selectedMetodoPagoId)?.requiere_imagen ?? metodosPago.find((m) => m.id === selectedMetodoPagoId)?.requiere_comprobante) && (
             <div className="transfer-comprobante-box">
               <div className="transfer-box-header">
                 <span className="transfer-box-title">
-                  <Building2 size={16} className="transfer-icon" />
-                  Comprobante de Transferencia
+                  <Camera size={16} className="transfer-icon" />
+                  Foto / Comprobante de Pago
                 </span>
                 <span className="transfer-box-badge">* Obligatorio</span>
               </div>
@@ -775,10 +795,10 @@ export const POS: React.FC = () => {
                 <div
                   className="transfer-dropzone"
                   onClick={() => fileInputRef.current?.click()}
-                  title="Seleccionar imagen de la transferencia"
+                  title="Seleccionar imagen de comprobante"
                 >
                   <Upload size={24} className="transfer-dropzone-icon" />
-                  <span className="transfer-dropzone-text">Adjuntar captura de transferencia</span>
+                  <span className="transfer-dropzone-text">Adjuntar foto o captura de comprobante</span>
                   <span className="transfer-dropzone-hint">PNG, JPG o WEBP (Máx 10MB)</span>
                 </div>
               ) : (
@@ -807,6 +827,27 @@ export const POS: React.FC = () => {
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Campo de Descripción / Referencia Obligatoria */}
+          {Boolean(metodosPago.find((m) => m.id === selectedMetodoPagoId)?.requiere_referencia) && (
+            <div className="transfer-comprobante-box" style={{ marginTop: '0.75rem' }}>
+              <div className="transfer-box-header">
+                <span className="transfer-box-title">
+                  <FileText size={16} className="transfer-icon" />
+                  Descripción / Referencia
+                </span>
+                <span className="transfer-box-badge">* Obligatorio</span>
+              </div>
+              <input
+                type="text"
+                placeholder="Ej. Código de transferencia, Nro. de cheque, justificación..."
+                value={referenciaTexto}
+                onChange={(e) => setReferenciaTexto(e.target.value)}
+                className="cash-input-field"
+                style={{ width: '100%', marginTop: '8px', padding: '10px 12px', fontSize: '0.92rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'rgba(0,0,0,0.2)', color: 'var(--text-color)' }}
+              />
             </div>
           )}
 

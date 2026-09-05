@@ -62,7 +62,8 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
           metodo_pago_id: p.metodo_pago_id,
           monto: p.monto,
           vuelto: p.vuelto || 0,
-          comprobante_url: p.comprobante_url || null
+          comprobante_url: p.comprobante_url || null,
+          referencia: p.referencia || null
         }
       });
     }

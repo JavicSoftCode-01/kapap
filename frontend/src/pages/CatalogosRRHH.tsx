@@ -17,6 +17,10 @@ import {
   UserX,
   RotateCcw,
   AlertTriangle,
+  Building2,
+  FileCheck,
+  Layers,
+  Store,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -48,6 +52,21 @@ interface ModalidadPago {
   fecha_creacion?: string;
   fecha_actualizacion?: string;
   empleados_count?: number;
+}
+
+export interface MetodoPagoItem {
+  id: number;
+  nombre: string;
+  descripcion?: string | null;
+  aplica_pos: boolean;
+  aplica_nomina: boolean;
+  requiere_comprobante: boolean;
+  requiere_imagen?: boolean;
+  requiere_referencia?: boolean;
+  calcula_vuelto: boolean;
+  estado: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
 }
 
 
@@ -82,13 +101,13 @@ export const CatalogosRRHH: React.FC = () => {
   const location = useLocation();
   const stateTab = (location.state as any)?.tab;
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades'>(() => {
-    if (stateTab === 'modalidades' || stateTab === 'disciplinas') return stateTab;
+  const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades' | 'metodos'>(() => {
+    if (stateTab === 'modalidades' || stateTab === 'disciplinas' || stateTab === 'metodos') return stateTab;
     const saved = localStorage.getItem('catalogos_active_tab');
-    return saved === 'modalidades' || saved === 'disciplinas' ? saved : 'disciplinas';
+    return saved === 'modalidades' || saved === 'disciplinas' || saved === 'metodos' ? saved : 'disciplinas';
   });
 
-  const handleTabChange = (tab: 'disciplinas' | 'modalidades') => {
+  const handleTabChange = (tab: 'disciplinas' | 'modalidades' | 'metodos') => {
     setActiveTab(tab);
     localStorage.setItem('catalogos_active_tab', tab);
     setSearchTerm('');
@@ -98,12 +117,14 @@ export const CatalogosRRHH: React.FC = () => {
     setTabStats({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
     setDynamicStats([]);
     if (tab === 'disciplinas') setCargoPage(1);
-    else setModalidadPage(1);
+    else if (tab === 'modalidades') setModalidadPage(1);
+    else setMetodoPage(1);
   };
 
   // Data states
   const [cargos, setCargos] = useState<CargoItem[]>([]);
   const [modalidades, setModalidades] = useState<ModalidadPago[]>([]);
+  const [metodos, setMetodos] = useState<MetodoPagoItem[]>([]);
   const [dynamicStats, setDynamicStats] = useState<{label: string, count: number, rawKey: string}[]>([]);
   const [tabStats, setTabStats] = useState({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
   
@@ -117,6 +138,8 @@ export const CatalogosRRHH: React.FC = () => {
   const [cargoTotalItems, setCargoTotalItems] = useState(0);
   const [modalidadPage, setModalidadPage] = useState(1);
   const [modalidadTotalItems, setModalidadTotalItems] = useState(0);
+  const [metodoPage, setMetodoPage] = useState(1);
+  const [metodoTotalItems, setMetodoTotalItems] = useState(0);
   const ITEMS_PER_PAGE = 10;
 
   // Modals for Disciplinas & Cargos
@@ -138,9 +161,23 @@ export const CatalogosRRHH: React.FC = () => {
   const [showDeleteModalidadModal, setShowDeleteModalidadModal] = useState(false);
   const [modalidadToDelete, setModalidadToDelete] = useState<ModalidadPago | null>(null);
 
+  // Modals for Métodos de Pago
+  const [showMetodoModal, setShowMetodoModal] = useState(false);
+  const [editingMetodo, setEditingMetodo] = useState<MetodoPagoItem | null>(null);
+  const [metodoNombre, setMetodoNombre] = useState('');
+  const [metodoDescripcion, setMetodoDescripcion] = useState('');
+  const [metodoAplicaPos, setMetodoAplicaPos] = useState(true);
+  const [metodoAplicaNomina, setMetodoAplicaNomina] = useState(true);
+  const [metodoRequiereImagen, setMetodoRequiereImagen] = useState(false);
+  const [metodoRequiereReferencia, setMetodoRequiereReferencia] = useState(false);
+
+  const [showDeleteMetodoModal, setShowDeleteMetodoModal] = useState(false);
+  const [metodoToDelete, setMetodoToDelete] = useState<MetodoPagoItem | null>(null);
+
   // Modals for Detail View
   const [selectedCargoForDetail, setSelectedCargoForDetail] = useState<CargoItem | null>(null);
   const [selectedModalidadForDetail, setSelectedModalidadForDetail] = useState<ModalidadPago | null>(null);
+  const [selectedMetodoForDetail, setSelectedMetodoForDetail] = useState<MetodoPagoItem | null>(null);
 
   // Estado de error de carga/conexión
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -193,9 +230,12 @@ export const CatalogosRRHH: React.FC = () => {
     if (targetTab === 'disciplinas') {
       setCargos(dataRes.data || []);
       setCargoTotalItems(dataRes.meta?.total || 0);
-    } else {
+    } else if (targetTab === 'modalidades') {
       setModalidades(dataRes.data || []);
       setModalidadTotalItems(dataRes.meta?.total || 0);
+    } else {
+      setMetodos(dataRes.data || []);
+      setMetodoTotalItems(dataRes.meta?.total || 0);
     }
 
     const statsObj = dataRes.stats || {};
@@ -249,8 +289,8 @@ export const CatalogosRRHH: React.FC = () => {
   };
 
   const loadData = async (targetTab = activeTab, showLoading = false) => {
-    const page = targetTab === 'disciplinas' ? cargoPage : modalidadPage;
-    const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/modalidades-pago';
+    const page = targetTab === 'disciplinas' ? cargoPage : targetTab === 'modalidades' ? modalidadPage : metodoPage;
+    const endpoint = targetTab === 'disciplinas' ? '/cargos' : targetTab === 'modalidades' ? '/modalidades-pago' : '/metodos-pago';
     const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
     
     const cached = getCachedData(cacheKey);
@@ -284,9 +324,12 @@ export const CatalogosRRHH: React.FC = () => {
       if (targetTab === 'disciplinas') {
         setCargos([]);
         setCargoTotalItems(0);
-      } else {
+      } else if (targetTab === 'modalidades') {
         setModalidades([]);
         setModalidadTotalItems(0);
+      } else {
+        setMetodos([]);
+        setMetodoTotalItems(0);
       }
       const friendlyToast = err.message && !/handler|undefined|endpoint|Route|Prisma|TypeError|servidor/i.test(err.message)
         ? err.message
@@ -305,10 +348,11 @@ export const CatalogosRRHH: React.FC = () => {
   // Cambios de página (paginación suave sin pantalla blanca ni parpadeo)
   useEffect(() => {
     loadData(activeTab, false);
-  }, [cargoPage, modalidadPage]);
+  }, [cargoPage, modalidadPage, metodoPage]);
 
   const invalidateAndReload = () => {
-    invalidateCache(activeTab === 'disciplinas' ? '/cargos' : '/modalidades-pago');
+    const ep = activeTab === 'disciplinas' ? '/cargos' : activeTab === 'modalidades' ? '/modalidades-pago' : '/metodos-pago';
+    invalidateCache(ep);
     window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
     loadData(activeTab, false);
   };
@@ -589,6 +633,209 @@ export const CatalogosRRHH: React.FC = () => {
     }
   };
 
+  /* =========================================
+     C R U D :  M É T O D O S   D E   P A G O
+  ========================================= */
+  const resetMetodoForm = () => {
+    setEditingMetodo(null);
+    setMetodoNombre('');
+    setMetodoDescripcion('');
+    setMetodoAplicaPos(true);
+    setMetodoAplicaNomina(true);
+    setMetodoRequiereImagen(false);
+    setMetodoRequiereReferencia(false);
+  };
+
+  const handleCreateOrEditMetodo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNombre = metodoNombre.trim();
+
+    if (cleanNombre.length < 3 || cleanNombre.length > 50) {
+      return showToast('El nombre del método de pago debe tener entre 3 y 50 caracteres.', 'error');
+    }
+
+    if (!metodoAplicaPos && !metodoAplicaNomina) {
+      return showToast('Debe seleccionar al menos un ámbito de uso (Nómina o Punto de Venta).', 'error');
+    }
+
+    try {
+      const payload = {
+        nombre: cleanNombre,
+        descripcion: metodoDescripcion,
+        aplica_pos: metodoAplicaPos,
+        aplica_nomina: metodoAplicaNomina,
+        requiere_imagen: metodoRequiereImagen,
+        requiere_comprobante: metodoRequiereImagen,
+        requiere_referencia: metodoRequiereReferencia,
+        calcula_vuelto: true,
+      };
+
+      if (editingMetodo) {
+        await fetchApi(`/metodos-pago/${editingMetodo.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        showToast('Método de pago actualizado exitosamente', 'success');
+      } else {
+        await fetchApi('/metodos-pago', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        showToast('Método de pago creado exitosamente', 'success');
+      }
+      setShowMetodoModal(false);
+      resetMetodoForm();
+      setMetodoPage(1);
+      invalidateAndReload();
+    } catch (error: any) {
+      showToast(error.message || 'Error al guardar el método de pago', 'error');
+    }
+  };
+
+  const handleToggleMetodoEstado = async (metodo: MetodoPagoItem) => {
+    const nuevoEstado = !metodo.estado;
+    // Actualización optimista instantánea
+    setMetodos((prev) =>
+      prev.map((m) => (m.id === metodo.id ? { ...m, estado: nuevoEstado } : m))
+    );
+    try {
+      await fetchApi(`/metodos-pago/${metodo.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          estado: nuevoEstado,
+        }),
+      });
+      showToast(`Usted ha ${nuevoEstado ? 'activado' : 'desactivado'} el método "${metodo.nombre}"`, 'success');
+      invalidateCache('/metodos-pago');
+      window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
+      loadData(activeTab, false);
+    } catch (error: any) {
+      setMetodos((prev) =>
+        prev.map((m) => (m.id === metodo.id ? { ...m, estado: metodo.estado } : m))
+      );
+      showToast(error.message || 'Error al actualizar el estado', 'error');
+    }
+  };
+
+  const handleDeleteMetodo = async () => {
+    if (!metodoToDelete) return;
+    try {
+      await fetchApi(`/metodos-pago/${metodoToDelete.id}`, { method: 'DELETE' });
+      showToast('Método de pago eliminado correctamente', 'success');
+      setShowDeleteMetodoModal(false);
+      setMetodoToDelete(null);
+      invalidateAndReload();
+    } catch (error: any) {
+      showToast(error.message || 'Error al eliminar el método de pago', 'error');
+    }
+  };
+
+  const getMetodoIcon = (nombre: string, size = 18) => {
+    const u = nombre.toLowerCase();
+    if (u.includes('efectivo') || u.includes('caja')) return <DollarSign size={size} />;
+    if (u.includes('transferencia') || u.includes('banco') || u.includes('interbanc')) return <Building2 size={size} />;
+    if (u.includes('cheque')) return <FileCheck size={size} />;
+    return <CreditCard size={size} />;
+  };
+
+  const metodosColumns: Column<MetodoPagoItem>[] = [
+    {
+      key: 'nombre',
+      header: 'Método de Pago',
+      width: '24%',
+      render: (row) => (
+        <div className="cargo-name-wrapper">
+          <div className="cargo-avatar-box">
+            {getMetodoIcon(row.nombre, 18)}
+          </div>
+          <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'descripcion',
+      header: 'Descripción',
+      width: '26%',
+      render: (row) => (
+        <span className="cargo-desc-text">
+          {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'ambito',
+      header: 'Ámbito de Uso',
+      width: '18%',
+      render: (row) => (
+        <div className="flex items-center" style={{ gap: '0.65rem', flexWrap: 'wrap' }}>
+          {row.aplica_nomina && (
+            <span className="pago-tarifa-badge" title="Disponible para pagos de personal">
+              <Users size={14} />
+              <span>Nómina</span>
+            </span>
+          )}
+          {row.aplica_pos && (
+            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas">
+              <Store size={14} />
+              <span>POS</span>
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '8%',
+      render: (row) => (
+        <Toggle
+          checked={row.estado !== false}
+          onChange={() => handleToggleMetodoEstado(row)}
+          title={row.estado !== false ? 'Desactivar método de pago' : 'Activar método de pago'}
+        />
+      ),
+    },
+    {
+      key: 'fecha_creacion',
+      header: 'Fecha de Registro',
+      width: '14%',
+      render: (row) => {
+        const formatted = formatDateTime(row.fecha_creacion);
+        return (
+          <span className="cargo-date-text" title={formatted}>
+            {formatted}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      width: '10%',
+      align: 'right',
+      render: (row) => (
+        <ActionButtons
+          onEdit={() => {
+            setEditingMetodo(row);
+            setMetodoNombre(row.nombre);
+            setMetodoDescripcion(row.descripcion || '');
+            setMetodoAplicaPos(row.aplica_pos !== false);
+            setMetodoAplicaNomina(row.aplica_nomina !== false);
+            setMetodoRequiereImagen(Boolean(row.requiere_imagen ?? row.requiere_comprobante));
+            setMetodoRequiereReferencia(Boolean(row.requiere_referencia));
+            setShowMetodoModal(true);
+          }}
+          onDelete={() => {
+            setMetodoToDelete(row);
+            setShowDeleteMetodoModal(true);
+          }}
+          editTitle="Editar método de pago"
+          deleteTitle="Eliminar método de pago"
+        />
+      ),
+    },
+  ];
+
   const modalidadesColumns: Column<ModalidadPago>[] = [
     {
       key: 'nombre',
@@ -695,8 +942,9 @@ export const CatalogosRRHH: React.FC = () => {
     },
   ];
 
-  const renderEmptyState = (type: 'disciplinas' | 'modalidades') => {
+  const renderEmptyState = (type: 'disciplinas' | 'modalidades' | 'metodos') => {
     const isDisciplinas = type === 'disciplinas';
+    const isModalidades = type === 'modalidades';
     const totalRegistros = tabStats.total;
     const isSearching = searchTerm.trim().length > 0;
     const isFilteringCard = Boolean(selectedCard);
@@ -725,12 +973,20 @@ export const CatalogosRRHH: React.FC = () => {
     if (totalRegistros === 0 && !isSearching && !isFilteringCard && !hasSpecificStatus) {
       return (
         <EmptyState
-          icon={isDisciplinas ? <Award size={32} /> : <CreditCard size={32} />}
-          title={isDisciplinas ? 'No hay disciplinas ni cargos registrados' : 'No hay modalidades de pago registradas'}
+          icon={isDisciplinas ? <Award size={32} /> : isModalidades ? <Banknote size={32} /> : <CreditCard size={32} />}
+          title={
+            isDisciplinas
+              ? 'No hay disciplinas ni cargos registrados'
+              : isModalidades
+              ? 'No hay modalidades de pago registradas'
+              : 'No hay métodos de pago registrados'
+          }
           description={
             isDisciplinas
               ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).'
-              : 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.'
+              : isModalidades
+              ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.'
+              : 'Agrega medios de pago para cobros en caja (POS) y desembolsos de nómina a empleados.'
           }
           action={
             <Button
@@ -738,14 +994,17 @@ export const CatalogosRRHH: React.FC = () => {
                 if (isDisciplinas) {
                   resetCargoForm();
                   setShowCargoModal(true);
-                } else {
+                } else if (isModalidades) {
                   resetModalidadForm();
                   setShowModalidadModal(true);
+                } else {
+                  resetMetodoForm();
+                  setShowMetodoModal(true);
                 }
               }}
             >
               <Plus size={16} />
-              <span>{isDisciplinas ? 'Crear Primer Registro' : 'Crear Primera Modalidad'}</span>
+              <span>{isDisciplinas ? 'Crear Primer Registro' : isModalidades ? 'Crear Primera Modalidad' : 'Crear Primer Método'}</span>
             </Button>
           }
         />
@@ -757,8 +1016,8 @@ export const CatalogosRRHH: React.FC = () => {
       return (
         <EmptyState
           icon={<Users size={32} />}
-          title={isDisciplinas ? 'Sin personal asignado a disciplinas/cargos' : 'Sin personal asignado a modalidades'}
-          description={`Actualmente no existen ${isDisciplinas ? 'disciplinas o cargos' : 'modalidades de pago'} con personal activo asignado.`}
+          title={isDisciplinas ? 'Sin personal asignado a disciplinas/cargos' : isModalidades ? 'Sin personal asignado a modalidades' : 'Sin uso registrado en Nómina'}
+          description={`Actualmente no existen ${isDisciplinas ? 'disciplinas o cargos' : isModalidades ? 'modalidades de pago' : 'métodos de pago'} activos asignados.`}
           action={
             <Button
               variant="secondary"
@@ -778,7 +1037,7 @@ export const CatalogosRRHH: React.FC = () => {
         <EmptyState
           icon={<UserX size={32} />}
           title="Todos los registros cuentan con personal asignado"
-          description={`No hay ${isDisciplinas ? 'disciplinas ni cargos' : 'modalidades'} sin personal asignado en este momento.`}
+          description={`No hay ${isDisciplinas ? 'disciplinas ni cargos' : isModalidades ? 'modalidades' : 'métodos'} sin personal asignado en este momento.`}
           action={
             <Button
               variant="secondary"
@@ -797,8 +1056,8 @@ export const CatalogosRRHH: React.FC = () => {
       return (
         <EmptyState
           icon={<XCircle size={32} />}
-          title={isDisciplinas ? 'Sin disciplinas ni cargos inactivos' : 'Sin modalidades de pago inactivas'}
-          description={`Todos los registros de ${isDisciplinas ? 'disciplinas y cargos' : 'modalidades de pago'} se encuentran activos.`}
+          title={isDisciplinas ? 'Sin disciplinas ni cargos inactivos' : isModalidades ? 'Sin modalidades de pago inactivas' : 'Sin métodos de pago desactivados'}
+          description={`Todos los registros de ${isDisciplinas ? 'disciplinas y cargos' : isModalidades ? 'modalidades de pago' : 'métodos de pago'} se encuentran activos.`}
           action={
             <Button
               variant="secondary"
@@ -818,7 +1077,7 @@ export const CatalogosRRHH: React.FC = () => {
         <EmptyState
           icon={<CheckCircle2 size={32} />}
           title="Sin registros activos"
-          description={`No se encontraron ${isDisciplinas ? 'disciplinas o cargos' : 'modalidades'} activos con los criterios actuales.`}
+          description={`No se encontraron ${isDisciplinas ? 'disciplinas o cargos' : isModalidades ? 'modalidades' : 'métodos de pago'} activos con los criterios actuales.`}
           action={
             <Button
               variant="secondary"
@@ -882,12 +1141,13 @@ export const CatalogosRRHH: React.FC = () => {
                 onClick={() => {
                   setSelectedCard(prev => prev === stat.label ? null : stat.label);
                   if (activeTab === 'disciplinas') setCargoPage(1);
-                  else setModalidadPage(1);
+                  else if (activeTab === 'modalidades') setModalidadPage(1);
+                  else setMetodoPage(1);
                 }}
                 title={`Filtrar por ${stat.label}`}
               >
                 <div className="stat-pill-icon stat-pill-icon--primary">
-                  {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
+                  {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : <CreditCard size={18} />}
                 </div>
                 <div className="stat-pill-info">
                   <span className="stat-pill-label">{stat.label}</span>
@@ -898,11 +1158,11 @@ export const CatalogosRRHH: React.FC = () => {
           ) : (
             <div className="stat-pill">
               <div className="stat-pill-icon stat-pill-icon--primary">
-                 {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
+                 {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : <CreditCard size={18} />}
               </div>
               <div className="stat-pill-info">
                 <span className="stat-pill-label">
-                  {activeTab === 'disciplinas' ? 'Disciplinas & Cargos' : 'Modalidades de Pago'}
+                  {activeTab === 'disciplinas' ? 'Disciplinas & Cargos' : activeTab === 'modalidades' ? 'Modalidades de Pago' : 'Métodos de Pago'}
                 </span>
                 <span className="stat-pill-value">{isLoading ? '...' : '0'}</span>
               </div>
@@ -924,7 +1184,7 @@ export const CatalogosRRHH: React.FC = () => {
             <Plus size={18} />
             <span>Nuevo Registro</span>
           </button>
-        ) : (
+        ) : activeTab === 'modalidades' ? (
           <button 
             className="btn-primary-action" 
             onClick={() => {
@@ -938,6 +1198,20 @@ export const CatalogosRRHH: React.FC = () => {
             <Plus size={18} />
             <span>Nueva Modalidad</span>
           </button>
+        ) : (
+          <button 
+            className="btn-primary-action" 
+            onClick={() => {
+              if (loadError) return;
+              resetMetodoForm();
+              setShowMetodoModal(true);
+            }}
+            disabled={Boolean(loadError) || isLoading}
+            title={loadError ? 'Servidor sin conexión: No es posible crear registros en este momento' : 'Nuevo Método'}
+          >
+            <Plus size={18} />
+            <span>Nuevo Método</span>
+          </button>
         )}
       </div>
 
@@ -946,12 +1220,19 @@ export const CatalogosRRHH: React.FC = () => {
           <Search size={18} className="search-icon" />
           <input
             type="text"
-            placeholder={activeTab === 'disciplinas' ? 'Buscar disciplina o cargo...' : 'Buscar modalidad de pago...'}
+            placeholder={
+              activeTab === 'disciplinas' 
+                ? 'Buscar disciplina o cargo...' 
+                : activeTab === 'modalidades'
+                ? 'Buscar modalidad de pago...'
+                : 'Buscar método de pago...'
+            }
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               if (activeTab === 'disciplinas') setCargoPage(1);
-              else setModalidadPage(1);
+              else if (activeTab === 'modalidades') setModalidadPage(1);
+              else setMetodoPage(1);
             }}
             className="page-search-input"
           />
@@ -971,6 +1252,13 @@ export const CatalogosRRHH: React.FC = () => {
           >
             <Banknote size={20} />
             <span>Modalidades de Pago</span>
+          </button>
+          <button
+            className={`filter-pill-btn ${activeTab === 'metodos' ? 'filter-pill-btn--active' : ''}`}
+            onClick={() => handleTabChange('metodos')}
+          >
+            <CreditCard size={20} />
+            <span>Métodos de Pago</span>
           </button>
         </div>
       </div>
@@ -1016,7 +1304,7 @@ export const CatalogosRRHH: React.FC = () => {
           )}
 
         </div>
-      ) : (
+      ) : activeTab === 'modalidades' ? (
         <div className="kardex-table-card animate-fade-in">
           <div className="catalogos-card-header mb-sm">
             <div className="catalogos-card-title-group">
@@ -1053,6 +1341,47 @@ export const CatalogosRRHH: React.FC = () => {
             </>
           ) : (
             renderEmptyState('modalidades')
+          )}
+
+        </div>
+      ) : (
+        <div className="kardex-table-card animate-fade-in">
+          <div className="catalogos-card-header mb-sm">
+            <div className="catalogos-card-title-group">
+              <div className="cargo-title-icon-box">
+                <CreditCard size={18} />
+              </div>
+              <h2 className="catalogos-card-title">Catálogo - Métodos de Pago (POS & Nómina)</h2>
+            </div>
+            <TableSegmentedFilters 
+              statusFilter={statusFilter} 
+              setStatusFilter={setStatusFilter} 
+              tabStats={tabStats} 
+              hideAssigned
+            />
+          </div>
+
+          {isLoading ? (
+            <TableSpinnerLoader message="Cargando métodos de pago..." />
+          ) : metodoTotalItems > 0 ? (
+            <>
+              <Table
+                columns={metodosColumns}
+                data={metodos}
+                onRowClick={(row) => setSelectedMetodoForDetail(row)}
+                isLoading={isLoading}
+                className="empleados-table"
+              />
+              <Pagination
+                currentPage={metodoPage}
+                totalItems={metodoTotalItems}
+                itemsPerPage={ITEMS_PER_PAGE}
+                onPageChange={setMetodoPage}
+                itemLabel="métodos de pago"
+              />
+            </>
+          ) : (
+            renderEmptyState('metodos')
           )}
 
         </div>
@@ -1369,6 +1698,236 @@ export const CatalogosRRHH: React.FC = () => {
                 </span>
                 <span className="detail-card-value">
                   {formatDateTime(selectedModalidadForDetail.fecha_actualizacion || selectedModalidadForDetail.fecha_creacion)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ================= MODALES MÉTODOS DE PAGO ================= */}
+      <Modal
+        isOpen={showMetodoModal}
+        onClose={() => setShowMetodoModal(false)}
+        title={editingMetodo ? 'Editar Método de Pago' : 'Nuevo Método de Pago'}
+        icon={<CreditCard size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowMetodoModal(false)}>Cancelar</Button>
+            <Button type="submit" form="metodoForm">{editingMetodo ? 'Guardar Cambios' : 'Guardar'}</Button>
+          </>
+        }
+      >
+        <form id="metodoForm" onSubmit={handleCreateOrEditMetodo} className="flex-col gap-xl">
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">
+              Nombre del Método de Pago: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><CreditCard size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                value={metodoNombre}
+                onChange={(e) => setMetodoNombre(formatNombreInput(e.target.value))}
+                placeholder="Ej. Efectivo Administrativo, Transferencia Banco Pichincha, Deuna..."
+                required minLength={3} maxLength={50} autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Nombre descriptivo y claro del medio de desembolso o cobro institucional (ej. Efectivo, Transferencia Bancaria, Cheque Corporativo, Deuna).
+            </FieldHint>
+          </div>
+
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={metodoDescripcion}
+              onChange={(e) => setMetodoDescripcion(e.target.value)}
+              placeholder="Breve descripción o detalle operativo del método..."
+              rows={3} maxLength={120} showCount={true}
+            />
+            <FieldHint variant="inline">
+              Información de referencia (ej. datos de cuenta, billetera o condiciones del medio de pago).
+            </FieldHint>
+          </div>
+
+          {/* Ámbito de uso contextual (Nómina y/o POS) */}
+          <div className="flex-col gap-md" style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+            <span className="fs-md fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Layers size={18} />
+              <span>Ámbitos de Disponibilidad</span>
+            </span>
+
+            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
+              <div className="flex-col">
+                <span className="fw-600 fs-md">Disponible en Nómina & RR.HH.</span>
+                <span className="text-muted fs-xs">Habilitar en el selector de desembolsos a empleados</span>
+              </div>
+              <Toggle
+                checked={metodoAplicaNomina}
+                onChange={() => setMetodoAplicaNomina(!metodoAplicaNomina)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
+              <div className="flex-col">
+                <span className="fw-600 fs-md">Disponible en Punto de Venta (POS)</span>
+                <span className="text-muted fs-xs">Habilitar en la caja para cobro de ventas y membresías</span>
+              </div>
+              <Toggle
+                checked={metodoAplicaPos}
+                onChange={() => setMetodoAplicaPos(!metodoAplicaPos)}
+              />
+            </div>
+          </div>
+
+          {/* Opciones adicionales */}
+          <div className="flex-col gap-md" style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+            <span className="fs-md fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FileCheck size={18} />
+              <span>Opciones Operativas</span>
+            </span>
+
+            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
+              <div className="flex-col">
+                <span className="fw-600 fs-md">Exigir Foto / Comprobante de Pago</span>
+                <span className="text-muted fs-xs">Obliga a adjuntar la foto o captura del comprobante al procesar la transacción</span>
+              </div>
+              <Toggle
+                checked={metodoRequiereImagen}
+                onChange={() => setMetodoRequiereImagen(!metodoRequiereImagen)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
+              <div className="flex-col">
+                <span className="fw-600 fs-md">Exigir Descripción / Referencia Escrita</span>
+                <span className="text-muted fs-xs">Obliga a redactar el código de transacción, motivo o justificación en un campo de texto</span>
+              </div>
+              <Toggle
+                checked={metodoRequiereReferencia}
+                onChange={() => setMetodoRequiereReferencia(!metodoRequiereReferencia)}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {metodoToDelete && (
+        <ConfirmDialog
+          isOpen={showDeleteMetodoModal}
+          onClose={() => setShowDeleteMetodoModal(false)}
+          onConfirm={handleDeleteMetodo}
+          title="Eliminar Método de Pago"
+          message={<>¿Está seguro de que desea eliminar el método de pago <strong className="text-main">{metodoToDelete.nombre}</strong>?</>}
+          confirmText="Eliminar Método de Pago"
+        />
+      )}
+
+      {/* ================= MODAL DETALLE: MÉTODO DE PAGO ================= */}
+      <Modal
+        isOpen={Boolean(selectedMetodoForDetail)}
+        onClose={() => setSelectedMetodoForDetail(null)}
+        title="Detalle del Método de Pago"
+        icon={<CreditCard size={20} />}
+        maxWidth="560px"
+        footer={
+          <Button variant="secondary" onClick={() => setSelectedMetodoForDetail(null)}>
+            Cerrar
+          </Button>
+        }
+      >
+        {selectedMetodoForDetail && (
+          <div className="detail-modal-container">
+            <div className="detail-modal-hero">
+              <div className="detail-hero-avatar">
+                {getMetodoIcon(selectedMetodoForDetail.nombre, 24)}
+              </div>
+              <div className="detail-hero-info">
+                <h4 className="detail-hero-title">{selectedMetodoForDetail.nombre.toUpperCase()}</h4>
+                <span className="detail-hero-subtitle">Parámetro Central de Métodos de Pago</span>
+              </div>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <CheckCircle2 size={20} />
+                  <span>Estado del Registro</span>
+                </span>
+                <span className={`detail-status-pill ${selectedMetodoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedMetodoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedMetodoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Layers size={20} />
+                  <span>Ámbitos Habilitados</span>
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {selectedMetodoForDetail.aplica_nomina && (
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px' }}>
+                      <Users size={14} />
+                      <span>Nómina</span>
+                    </span>
+                  )}
+                  {selectedMetodoForDetail.aplica_pos && (
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', marginLeft: selectedMetodoForDetail.aplica_nomina ? 'auto' : undefined }}>
+                      <Store size={14} />
+                      <span>POS</span>
+                    </span>
+                  )}
+                  {!selectedMetodoForDetail.aplica_nomina && !selectedMetodoForDetail.aplica_pos && (
+                    <span className="cargo-desc-empty">Sin ámbito asignado</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
+                  <FileCheck size={20} />
+                  <span>Características Operativas</span>
+                </span>
+                <span className="detail-card-value">
+                  {[
+                    (selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante) ? 'Requiere Foto / Comprobante Obligatorio' : null,
+                    selectedMetodoForDetail.requiere_referencia ? 'Requiere Descripción / Referencia Obligatoria' : null,
+                  ].filter(Boolean).join(' • ') || 'Operación estándar sin requisitos especiales'}
+                </span>
+              </div>
+
+              <div className="detail-card-item detail-card-item--full">
+                <span className="detail-card-label">
+                  <FileText size={20} />
+                  <span>Descripción</span>
+                </span>
+                <span className="detail-card-value">
+                  {selectedMetodoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={20} />
+                  <span>Fecha de Creación</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedMetodoForDetail.fecha_creacion)}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Clock size={20} />
+                  <span>Actualización</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedMetodoForDetail.fecha_actualizacion || selectedMetodoForDetail.fecha_creacion)}
                 </span>
               </div>
             </div>
