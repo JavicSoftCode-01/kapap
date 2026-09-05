@@ -2,11 +2,12 @@ import React, { type TextareaHTMLAttributes, type ReactNode } from 'react';
 import './styles/Textarea.css';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
-  label?: string;
+  label?: ReactNode;
   error?: string;
   icon?: ReactNode;
   showCount?: boolean;
   optional?: boolean;
+  requiredAsterisk?: boolean;
   containerClassName?: string;
 }
 
@@ -16,6 +17,7 @@ export const Textarea: React.FC<TextareaProps> = ({
   icon,
   showCount = false,
   optional = false,
+  requiredAsterisk = false,
   maxLength,
   value,
   id,
@@ -24,8 +26,9 @@ export const Textarea: React.FC<TextareaProps> = ({
   rows = 3,
   ...props
 }) => {
-  const textareaId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  const textareaId = id || (typeof label === 'string' ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
   const currentLength = typeof value === 'string' ? value.length : 0;
+  const showRequiredStar = requiredAsterisk || (!optional && props.required);
 
   return (
     <div className={`custom-textarea-group ${containerClassName}`}>
@@ -34,6 +37,9 @@ export const Textarea: React.FC<TextareaProps> = ({
           {label && (
             <label htmlFor={textareaId} className="custom-textarea-label">
               {label}
+              {showRequiredStar && typeof label === 'string' && (
+                <span className="text-error" style={{ color: 'var(--color-error, #ef4444)', marginLeft: '4px', fontWeight: 700 }}>*</span>
+              )}
               {optional && <span className="custom-textarea-optional"> (Opcional)</span>}
             </label>
           )}

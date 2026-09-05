@@ -767,7 +767,7 @@ export const CatalogosRRHH: React.FC = () => {
       header: 'Ámbito de Uso',
       width: '18%',
       render: (row) => (
-        <div className="flex items-center" style={{ gap: '0.65rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
           {row.aplica_nomina && (
             <span className="pago-tarifa-badge" title="Disponible para pagos de personal">
               <Users size={14} />
@@ -1756,15 +1756,15 @@ export const CatalogosRRHH: React.FC = () => {
 
           {/* Ámbito de uso contextual (Nómina y/o POS) */}
           <div className="flex-col gap-md" style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-            <span className="fs-md fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Layers size={18} />
+            <span className="fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem' }}>
+              <Layers size={18} style={{ color: 'var(--color-primary, #ff6b00)' }} />
               <span>Ámbitos de Disponibilidad</span>
             </span>
 
             <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
               <div className="flex-col">
-                <span className="fw-600 fs-md">Disponible en Nómina & RR.HH.</span>
-                <span className="text-muted fs-xs">Habilitar en el selector de desembolsos a empleados</span>
+                <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Nómina & RR.HH.</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Habilitar en el selector de desembolsos a empleados</span>
               </div>
               <Toggle
                 checked={metodoAplicaNomina}
@@ -1774,8 +1774,8 @@ export const CatalogosRRHH: React.FC = () => {
 
             <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
               <div className="flex-col">
-                <span className="fw-600 fs-md">Disponible en Punto de Venta (POS)</span>
-                <span className="text-muted fs-xs">Habilitar en la caja para cobro de ventas y membresías</span>
+                <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Punto de Venta (POS)</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Habilitar en la caja para cobro de ventas y membresías</span>
               </div>
               <Toggle
                 checked={metodoAplicaPos}
@@ -1786,15 +1786,15 @@ export const CatalogosRRHH: React.FC = () => {
 
           {/* Opciones adicionales */}
           <div className="flex-col gap-md" style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-            <span className="fs-md fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FileCheck size={18} />
+            <span className="fw-700 text-main" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem' }}>
+              <FileCheck size={18} style={{ color: 'var(--color-primary, #ff6b00)' }} />
               <span>Opciones Operativas</span>
             </span>
 
             <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
               <div className="flex-col">
-                <span className="fw-600 fs-md">Exigir Foto / Comprobante de Pago</span>
-                <span className="text-muted fs-xs">Obliga a adjuntar la foto o captura del comprobante al procesar la transacción</span>
+                <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Foto / Comprobante de Pago</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Obliga a adjuntar la foto o captura del comprobante al procesar la transacción</span>
               </div>
               <Toggle
                 checked={metodoRequiereImagen}
@@ -1804,8 +1804,8 @@ export const CatalogosRRHH: React.FC = () => {
 
             <div className="flex items-center justify-between" style={{ padding: '4px 0' }}>
               <div className="flex-col">
-                <span className="fw-600 fs-md">Exigir Descripción / Referencia Escrita</span>
-                <span className="text-muted fs-xs">Obliga a redactar el código de transacción, motivo o justificación en un campo de texto</span>
+                <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Descripción / Referencia Escrita</span>
+                <span className="text-muted" style={{ fontSize: '0.955rem' }}>Obliga a redactar el código de transacción, motivo o justificación en un campo de texto</span>
               </div>
               <Toggle
                 checked={metodoRequiereReferencia}
@@ -1893,12 +1893,38 @@ export const CatalogosRRHH: React.FC = () => {
                   <FileCheck size={20} />
                   <span>Características Operativas</span>
                 </span>
-                <span className="detail-card-value">
-                  {[
-                    (selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante) ? 'Requiere Foto / Comprobante Obligatorio' : null,
-                    selectedMetodoForDetail.requiere_referencia ? 'Requiere Descripción / Referencia Obligatoria' : null,
-                  ].filter(Boolean).join(' • ') || 'Operación estándar sin requisitos especiales'}
-                </span>
+                <div className="detail-card-value" style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.2rem' }}>
+                  {(() => {
+                    const reqs = [
+                      (selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante)
+                        ? 'Requiere Foto / Comprobante Obligatorio'
+                        : null,
+                      selectedMetodoForDetail.requiere_referencia
+                        ? 'Requiere Descripción / Referencia Obligatoria'
+                        : null,
+                    ].filter(Boolean);
+
+                    if (reqs.length === 0) {
+                      return <span>Operación estándar sin requisitos especiales</span>;
+                    }
+
+                    return reqs.map((req, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span
+                          style={{
+                            display: 'inline-block',
+                            width: '6px',
+                            height: '6px',
+                            borderRadius: '50%',
+                            backgroundColor: 'var(--color-primary, #ff6b00)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <span>{req}</span>
+                      </div>
+                    ));
+                  })()}
+                </div>
               </div>
 
               <div className="detail-card-item detail-card-item--full">

@@ -3333,6 +3333,8 @@ export const Empleados: React.FC = () => {
             <Textarea
               label={pagoRequiresRef ? 'Referencia / Descripción:' : 'Referencia / Comprobante:'}
               optional={!pagoRequiresRef}
+              required={pagoRequiresRef}
+              requiredAsterisk={pagoRequiresRef}
               icon={<FileText size={18} />}
               placeholder="Ej. Transferencia Banco Pichincha #482910 o Nota de liquidación"
               value={pagoReferencia}
