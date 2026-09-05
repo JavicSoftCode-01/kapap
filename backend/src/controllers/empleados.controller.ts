@@ -144,7 +144,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
 export const getEmpleadoById = empleadoCrud.getById;
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base } = req.body;
+  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral } = req.body;
   if (!nombre || !cedula || !cargo || !tipo_pago || salario_base === undefined) {
     return res.status(400).json({ error: 'Nombre, cédula, cargo, modalidad de pago y salario son obligatorios.' });
   }
@@ -166,6 +166,8 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     normalizedPhone = phoneValidation.phone;
   }
 
+  const inicioLaboresDate = fecha_inicio_labores ? new Date(fecha_inicio_labores) : new Date();
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
@@ -174,6 +176,8 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       cargo: cargo.trim(),
       tipo_pago,
       salario_base: Number(salario_base),
+      fecha_inicio_labores: inicioLaboresDate,
+      horario_laboral: horario_laboral ? String(horario_laboral).trim() : null,
     }
   });
   res.status(201).json({ data });
@@ -181,7 +185,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
   const empleadoId = Number(req.params.id);
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado } = req.body;
+  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado, fecha_inicio_labores, horario_laboral } = req.body;
 
   const empleado = await prisma.empleado.findUnique({ where: { id: empleadoId } });
   if (!empleado) {
@@ -224,6 +228,29 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
         error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso que aún no han sido liquidadas. Debe generar y cancelar el pago correspondiente antes de inactivar.`
       });
     }
+
+    // 3. Validar si tiene un ciclo laboral activo o haberes en curso sin liquidar/pagar
+    const isPorHora = String(empleado.tipo_pago || '').toLowerCase().includes('hora');
+
+    if (!isPorHora) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      if (!ultimoPago) {
+        return res.status(400).json({
+          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un ciclo laboral activo (${empleado.tipo_pago}) que aún no ha sido liquidado ni pagado. Debe liquidar sus haberes antes de suspender su estado.`
+        });
+      } else {
+        const lastFinDate = new Date(ultimoPago.fecha_fin);
+        lastFinDate.setHours(0, 0, 0, 0);
+
+        if (today > lastFinDate) {
+          return res.status(400).json({
+            error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un nuevo ciclo laboral en curso posterior al ${lastFinDate.toLocaleDateString('es-ES')} que aún no ha sido liquidado. Debe liquidar sus haberes antes de suspender su estado.`
+          });
+        }
+      }
+    }
   }
 
   if (nombre && !validateNombreCompleto(nombre)) {
@@ -257,6 +284,8 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(tipo_pago ? { tipo_pago } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
+      ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(fecha_inicio_labores) } : {}),
+      ...(horario_laboral !== undefined ? { horario_laboral: horario_laboral ? String(horario_laboral).trim() : null } : {}),
     }
   });
   res.json({ data });

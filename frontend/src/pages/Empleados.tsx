@@ -46,7 +46,7 @@ import { TipoPagoSelector } from '../components/TipoPagoSelector';
 import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import { formatNombreInput, formatCedulaInput, formatDateTime, formatPhone, formatPhoneInput } from '../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatDate, formatDateTime, formatPhone, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -111,6 +111,8 @@ interface Empleado {
   tipo_pago: 'FIJO' | 'POR_HORA' | string;
   salario_base: number | string;
   estado?: boolean;
+  fecha_inicio_labores?: string;
+  horario_laboral?: string | null;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
   _count?: {
@@ -253,12 +255,13 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
     return `${y}-${m}-${da}`;
   };
 
-  // Fecha de contratación/registro del colaborador si es su primera liquidación
-  let fechaRegistro: Date | null = null;
-  if (!ultimoPago && empleado?.fecha_creacion) {
-    const dReg = new Date(empleado.fecha_creacion);
-    if (!isNaN(dReg.getTime())) {
-      fechaRegistro = new Date(dReg.getFullYear(), dReg.getMonth(), dReg.getDate());
+  // Fecha formal en que el colaborador empieza a laborar
+  let fechaInicioLabores: Date = new Date();
+  const rawInicio = empleado?.fecha_inicio_labores || empleado?.fecha_creacion;
+  if (rawInicio) {
+    const dInit = new Date(String(rawInicio).split('T')[0] + 'T00:00:00');
+    if (!isNaN(dInit.getTime())) {
+      fechaInicioLabores = dInit;
     }
   }
 
@@ -275,8 +278,8 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
           startDate = lastEnd;
         }
       }
-    } else if (fechaRegistro && fechaRegistro > startDate) {
-      startDate = fechaRegistro;
+    } else if (fechaInicioLabores) {
+      startDate = fechaInicioLabores;
     }
 
     const startStr = formatDateYMD(startDate);
@@ -298,8 +301,8 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
         nextD.setDate(nextD.getDate() + 1);
         targetDate = nextD;
       }
-    } else if (fechaRegistro) {
-      targetDate = fechaRegistro;
+    } else if (fechaInicioLabores) {
+      targetDate = fechaInicioLabores;
     }
     const todayStr = formatDateYMD(targetDate);
     return {
@@ -311,41 +314,32 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
   }
 
   if (lower.startsWith('seman') || lower.includes('semanal')) {
-    let monday: Date;
-    let sunday: Date;
+    let startDate: Date;
+    let endDate: Date;
 
     if (ultimoPago && ultimoPago.fecha_fin) {
+      // Si ya tiene pagos previos: el nuevo ciclo inicia exactamente el día después del corte previo
       const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
       if (parts.length === 3) {
         const lastFin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        monday = new Date(lastFin);
-        monday.setDate(lastFin.getDate() + 1); // Día siguiente (Lunes)
-        sunday = new Date(monday);
-        sunday.setDate(monday.getDate() + 6); // Domingo
+        startDate = new Date(lastFin);
+        startDate.setDate(lastFin.getDate() + 1);
+        endDate = new Date(startDate);
+        endDate.setDate(startDate.getDate() + 6);
       } else {
-        const currentDay = now.getDay();
-        const distanceToMonday = (currentDay + 6) % 7;
-        monday = new Date(now);
-        monday.setDate(now.getDate() - distanceToMonday);
-        sunday = new Date(monday);
-        sunday.setDate(monday.getDate() + 6);
+        startDate = new Date();
+        endDate = new Date(startDate);
+        endDate.setDate(startDate.getDate() + 6);
       }
     } else {
-      const currentDay = now.getDay();
-      const distanceToMonday = (currentDay + 6) % 7;
-      monday = new Date(now);
-      monday.setDate(now.getDate() - distanceToMonday);
-      sunday = new Date(monday);
-      sunday.setDate(monday.getDate() + 6);
-    }
-
-    let startDate = monday;
-    if (fechaRegistro && fechaRegistro > monday && fechaRegistro <= sunday) {
-      startDate = fechaRegistro;
+      // Primer ciclo de labores: arranca estrictamente en la fecha de inicio de labores configurada
+      startDate = new Date(fechaInicioLabores);
+      endDate = new Date(startDate);
+      endDate.setDate(startDate.getDate() + 6);
     }
 
     const startStr = formatDateYMD(startDate);
-    const endStr = formatDateYMD(sunday);
+    const endStr = formatDateYMD(endDate);
 
     return {
       tipo_periodo: 'SEMANAL',
@@ -380,8 +374,8 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
       endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
     }
 
-    if (fechaRegistro && fechaRegistro > startDate && fechaRegistro <= endDate) {
-      startDate = fechaRegistro;
+    if (fechaInicioLabores && fechaInicioLabores > startDate && fechaInicioLabores <= endDate) {
+      startDate = fechaInicioLabores;
     }
 
     const startStr = formatDateYMD(startDate);
@@ -411,12 +405,12 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
       endMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     }
   } else {
-    startMonthDate = new Date(now.getFullYear(), now.getMonth(), 1);
-    endMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    startMonthDate = new Date(fechaInicioLabores);
+    endMonthDate = new Date(startMonthDate.getFullYear(), startMonthDate.getMonth() + 1, 0);
   }
 
-  if (fechaRegistro && fechaRegistro > startMonthDate && fechaRegistro <= endMonthDate) {
-    startMonthDate = fechaRegistro;
+  if (fechaInicioLabores && fechaInicioLabores > startMonthDate && fechaInicioLabores <= endMonthDate) {
+    startMonthDate = fechaInicioLabores;
   }
 
   const startStr = formatDateYMD(startMonthDate);
@@ -484,6 +478,39 @@ export const Empleados: React.FC = () => {
   const [empCargo, setEmpCargo] = useState('');
   const [empTipoPago, setEmpTipoPago] = useState<string>('');
   const [empSalarioBase, setEmpSalarioBase] = useState('0.00');
+  const [empFechaInicioLabores, setEmpFechaInicioLabores] = useState(() => {
+    const today = new Date();
+    const y = today.getFullYear();
+    const m = String(today.getMonth() + 1).padStart(2, '0');
+    const d = String(today.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
+  const [empHorarioTipo, setEmpHorarioTipo] = useState<'partido' | 'continuo'>('partido');
+  const [empTurno1Entrada, setEmpTurno1Entrada] = useState('06:00');
+  const [empTurno1Salida, setEmpTurno1Salida] = useState('08:00');
+  const [empTurno2Entrada, setEmpTurno2Entrada] = useState('16:00');
+  const [empTurno2Salida, setEmpTurno2Salida] = useState('22:00');
+  const [empContinuoEntrada, setEmpContinuoEntrada] = useState('07:00');
+  const [empContinuoSalida, setEmpContinuoSalida] = useState('17:00');
+
+  // Resumen reactivo del horario laboral
+  const computedHorarioLaboral = useMemo(() => {
+    if (empHorarioTipo === 'partido') {
+      return `${empTurno1Entrada} - ${empTurno1Salida} / ${empTurno2Entrada} - ${empTurno2Salida}`;
+    }
+    return `${empContinuoEntrada} - ${empContinuoSalida}`;
+  }, [empHorarioTipo, empTurno1Entrada, empTurno1Salida, empTurno2Entrada, empTurno2Salida, empContinuoEntrada, empContinuoSalida]);
+
+  // Previsualización dinámica del primer ciclo en Nuevo Personal
+  const previewPrimerCiclo = useMemo(() => {
+    if (!empTipoPago || !empFechaInicioLabores) return '';
+    const tempEmp: any = {
+      fecha_inicio_labores: empFechaInicioLabores,
+      tipo_pago: empTipoPago,
+    };
+    const res = getInitialPeriodForModality(empTipoPago, null, tempEmp);
+    return res.periodo;
+  }, [empTipoPago, empFechaInicioLabores]);
 
   // Modal 2: Eliminar Empleado
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
@@ -515,27 +542,20 @@ export const Empleados: React.FC = () => {
   const [deudaPreviaInfo, setDeudaPreviaInfo] = useState<{ total_deuda: number; pagos_pendientes: any[]; ultimo_pago?: any } | null>(null);
   const [incluirDeudaPrevia, setIncluirDeudaPrevia] = useState(true);
 
-  // Validación reactiva de anticipación máxima de pago (máx 2 días antes de fecha de corte)
+  // Validación reactiva de período culminado / fecha de corte (no permite liquidación anticipada)
   const isTooEarlyForPayment = useMemo(() => {
-    if (!pagoFechaFin) return { tooEarly: false, minDate: '', maxAnticipation: 0 };
+    if (!pagoFechaFin) return { tooEarly: false, minDate: '' };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     const parts = pagoFechaFin.split('-');
-    if (parts.length !== 3) return { tooEarly: false, minDate: '', maxAnticipation: 0 };
+    if (parts.length !== 3) return { tooEarly: false, minDate: '' };
     const fin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     fin.setHours(0, 0, 0, 0);
 
-    let maxAnticipation = 0;
-    if (['SEMANAL', 'QUINCENAL', 'MENSUAL'].includes(pagoTipoPeriodo)) {
-      maxAnticipation = 2;
-    }
-
-    const minAllowed = new Date(fin);
-    minAllowed.setDate(minAllowed.getDate() - maxAnticipation);
-
-    if (today < minAllowed) {
-      const minDateStr = minAllowed.toLocaleDateString('es-ES', {
+    // Nómina no admite pago anticipado antes de la fecha de corte del ciclo laboral
+    if (today < fin) {
+      const minDateStr = fin.toLocaleDateString('es-ES', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -543,11 +563,10 @@ export const Empleados: React.FC = () => {
       return {
         tooEarly: true,
         minDate: minDateStr,
-        maxAnticipation,
       };
     }
-    return { tooEarly: false, minDate: '', maxAnticipation };
-  }, [pagoFechaFin, pagoTipoPeriodo]);
+    return { tooEarly: false, minDate: '' };
+  }, [pagoFechaFin]);
 
   // Modal 4b: Registrar Abono a Nómina Parcial
   const [showAbonoModal, setShowAbonoModal] = useState(false);
@@ -803,6 +822,8 @@ export const Empleados: React.FC = () => {
         cargo: empCargo.trim(),
         tipo_pago: empTipoPago,
         salario_base: Number(empSalarioBase),
+        fecha_inicio_labores: empFechaInicioLabores,
+        horario_laboral: computedHorarioLaboral || null,
       };
 
       if (editingEmpleado) {
@@ -850,6 +871,18 @@ export const Empleados: React.FC = () => {
     setEmpCargo('');
     setEmpTipoPago('');
     setEmpSalarioBase('0.00');
+    const today = new Date();
+    const y = today.getFullYear();
+    const m = String(today.getMonth() + 1).padStart(2, '0');
+    const d = String(today.getDate()).padStart(2, '0');
+    setEmpFechaInicioLabores(`${y}-${m}-${d}`);
+    setEmpHorarioTipo('partido');
+    setEmpTurno1Entrada('06:00');
+    setEmpTurno1Salida('08:00');
+    setEmpTurno2Entrada('16:00');
+    setEmpTurno2Salida('22:00');
+    setEmpContinuoEntrada('07:00');
+    setEmpContinuoSalida('17:00');
   };
 
   const handleTipoPagoChange = (val: string) => {
@@ -950,7 +983,7 @@ export const Empleados: React.FC = () => {
 
     if (isTooEarlyForPayment.tooEarly) {
       showToast(
-        `El ciclo aún está en curso. Solo se permite pagar con un máximo de ${isTooEarlyForPayment.maxAnticipation} días de anticipación (habilitado a partir del ${isTooEarlyForPayment.minDate}).`,
+        `El ciclo laboral aún está en curso. La nómina solo puede liquidarse una vez completado el período (a partir del ${isTooEarlyForPayment.minDate}).`,
         'warning'
       );
       return;
@@ -1161,10 +1194,6 @@ export const Empleados: React.FC = () => {
 
   const handleToggleEmpleadoEstado = async (empleado: Empleado) => {
     const estadoInvertido = empleado.estado === false ? true : false;
-    // Actualización optimista instantánea sin parpadeo ni desmontaje de la tabla
-    setEmpleados((prev) =>
-      prev.map((e) => (e.id === empleado.id ? { ...e, estado: estadoInvertido } : e))
-    );
     try {
       await fetchApi(`/empleados/${empleado.id}`, {
         method: 'PUT',
@@ -1172,13 +1201,13 @@ export const Empleados: React.FC = () => {
           estado: estadoInvertido,
         }),
       });
+      setEmpleados((prev) =>
+        prev.map((e) => (e.id === empleado.id ? { ...e, estado: estadoInvertido } : e))
+      );
       showToast(`Usted ha ${estadoInvertido ? 'activado' : 'desactivado'} el registro de ${empleado.nombre}`, 'success');
       invalidateCache('empleados_staff');
       loadData('staff', false);
     } catch (error: any) {
-      setEmpleados((prev) =>
-        prev.map((e) => (e.id === empleado.id ? { ...e, estado: empleado.estado } : e))
-      );
       showToast(error.message || 'Error al actualizar el estado', 'error');
     }
   };
@@ -1216,9 +1245,16 @@ export const Empleados: React.FC = () => {
       header: 'Disciplina / Cargo',
       width: '19%',
       render: (e) => (
-        <span className="cargo-desc-text">
-          {e.cargo}
-        </span>
+        <div className="flex-col">
+          <span className="cargo-desc-text">
+            {e.cargo}
+          </span>
+          {e.horario_laboral && (
+            <span className="cargo-sub-text" title={`Horario de trabajo: ${e.horario_laboral}`} style={{ fontSize: '0.75rem', opacity: 0.85 }}>
+              🕒 {e.horario_laboral}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -1292,10 +1328,18 @@ export const Empleados: React.FC = () => {
       width: '14%',
       render: (e) => {
         const formatted = formatDateTime(e.fecha_creacion);
+        const inicioFormatted = e.fecha_inicio_labores ? formatDate(e.fecha_inicio_labores) : null;
         return (
-          <span className="cargo-date-text" title={formatted}>
-            {formatted}
-          </span>
+          <div className="flex-col">
+            <span className="cargo-date-text" title={`Fecha de registro en sistema: ${formatted}`}>
+              {formatted}
+            </span>
+            {inicioFormatted && (
+              <span className="cargo-sub-text" title={`Inicio formal de labores: ${inicioFormatted}`} style={{ fontSize: '0.75rem', color: 'var(--color-primary-light, #fb923c)', opacity: 0.9 }}>
+                📅 Inicia: {inicioFormatted}
+              </span>
+            )}
+          </div>
         );
       },
     },
@@ -1341,6 +1385,35 @@ export const Empleados: React.FC = () => {
               setEmpCargo(e.cargo);
               setEmpTipoPago(e.tipo_pago);
               setEmpSalarioBase(e.salario_base.toString());
+              if (e.fecha_inicio_labores) {
+                setEmpFechaInicioLabores(String(e.fecha_inicio_labores).split('T')[0]);
+              } else if (e.fecha_creacion) {
+                setEmpFechaInicioLabores(String(e.fecha_creacion).split('T')[0]);
+              }
+              const rawH = e.horario_laboral || '';
+              if (rawH.includes('/')) {
+                setEmpHorarioTipo('partido');
+                const parts = rawH.split('/');
+                const t1 = parts[0].trim().split('-');
+                const t2 = parts[1].trim().split('-');
+                if (t1.length === 2) {
+                  setEmpTurno1Entrada(t1[0].trim());
+                  setEmpTurno1Salida(t1[1].trim());
+                }
+                if (t2.length === 2) {
+                  setEmpTurno2Entrada(t2[0].trim());
+                  setEmpTurno2Salida(t2[1].trim());
+                }
+              } else if (rawH.includes('-')) {
+                setEmpHorarioTipo('continuo');
+                const t1 = rawH.trim().split('-');
+                if (t1.length === 2) {
+                  setEmpContinuoEntrada(t1[0].trim());
+                  setEmpContinuoSalida(t1[1].trim());
+                }
+              } else {
+                setEmpHorarioTipo('partido');
+              }
               setShowEmpleadoModal(true);
             }}
             title="Editar empleado"
@@ -2339,6 +2412,129 @@ export const Empleados: React.FC = () => {
               Monto asignado automáticamente según la modalidad seleccionada. Para cambiar este valor base, gestione la modalidad en Catálogos RRHH.
             </FieldHint>
           </div>
+
+          {/* Fecha de Inicio de Labores */}
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">
+              Fecha de Inicio de Labores: <span className="text-error">*</span>
+            </label>
+            <EnterpriseDatePicker
+              value={empFechaInicioLabores}
+              onChange={(newD) => setEmpFechaInicioLabores(newD)}
+            />
+            {previewPrimerCiclo && (
+              <div className="ciclo-preview-badge">
+                <Calendar size={14} />
+                <span>
+                  Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong>
+                </span>
+              </div>
+            )}
+            <FieldHint variant="inline">
+              Fecha en que el colaborador empieza a laborar formalmente. Define el inicio de su primer ciclo de pago.
+            </FieldHint>
+          </div>
+
+          {/* Horario / Jornada Habitual */}
+          <div className="flex-col gap-sm">
+            <div className="flex-justify-between flex-align-center">
+              <label className="fs-xl fw-700">
+                Horario / Jornada Habitual: <span className="text-error">*</span>
+              </label>
+              <div className="horario-tipo-selector">
+                <button
+                  type="button"
+                  className={`horario-tab-btn ${empHorarioTipo === 'partido' ? 'active' : ''}`}
+                  onClick={() => setEmpHorarioTipo('partido')}
+                >
+                  Turno
+                </button>
+                <button
+                  type="button"
+                  className={`horario-tab-btn ${empHorarioTipo === 'continuo' ? 'active' : ''}`}
+                  onClick={() => setEmpHorarioTipo('continuo')}
+                >
+                  Jornada
+                </button>
+              </div>
+            </div>
+
+            {empHorarioTipo === 'partido' && (
+              <div className="horario-turnos-container">
+                <div className="horario-turno-row">
+                  <span className="horario-turno-label">Turno 1 (Mañana):</span>
+                  <div className="horario-time-inputs">
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empTurno1Entrada}
+                      onChange={(e) => setEmpTurno1Entrada(e.target.value)}
+                    />
+                    <span className="text-dim fs-xs">a</span>
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empTurno1Salida}
+                      onChange={(e) => setEmpTurno1Salida(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="horario-turno-row">
+                  <span className="horario-turno-label">Turno 2 (Tarde/Noche):</span>
+                  <div className="horario-time-inputs">
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empTurno2Entrada}
+                      onChange={(e) => setEmpTurno2Entrada(e.target.value)}
+                    />
+                    <span className="text-dim fs-xs">a</span>
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empTurno2Salida}
+                      onChange={(e) => setEmpTurno2Salida(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="horario-summary-preview">
+                  <Clock size={13} className="text-secondary" />
+                  <span>Jornada configurada: <strong>{computedHorarioLaboral}</strong></span>
+                </div>
+              </div>
+            )}
+
+            {empHorarioTipo === 'continuo' && (
+              <div className="horario-turnos-container">
+                <div className="horario-turno-row">
+                  <span className="horario-turno-label">Horario:</span>
+                  <div className="horario-time-inputs">
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empContinuoEntrada}
+                      onChange={(e) => setEmpContinuoEntrada(e.target.value)}
+                    />
+                    <span className="text-dim fs-xs">a</span>
+                    <input
+                      type="time"
+                      className="horario-time-input"
+                      value={empContinuoSalida}
+                      onChange={(e) => setEmpContinuoSalida(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="horario-summary-preview">
+                  <Clock size={13} className="text-secondary" />
+                  <span>Jornada configurada: <strong>{computedHorarioLaboral}</strong></span>
+                </div>
+              </div>
+            )}
+
+            <FieldHint variant="inline">
+              Horario regular del instructor o colaborador en la academia (referencial para asistencias).
+            </FieldHint>
+          </div>
         </form>
       </Modal>
 
@@ -2573,7 +2769,7 @@ export const Empleados: React.FC = () => {
               type="submit"
               form="pagoForm"
               disabled={isTooEarlyForPayment.tooEarly}
-              title={isTooEarlyForPayment.tooEarly ? `Habilitado a partir del ${isTooEarlyForPayment.minDate}` : 'Registrar desembolso'}
+              title={isTooEarlyForPayment.tooEarly ? `Habilitado a partir del ${isTooEarlyForPayment.minDate} (fecha de corte)` : 'Registrar desembolso'}
             >
               Confirmar y Registrar Pago
             </Button>
@@ -2654,50 +2850,34 @@ export const Empleados: React.FC = () => {
                 </FieldHint>
               </div>
             ) : (
-              <div className="flex-col gap-sm">
-                <div className="grid-2-cols gap-md">
-                  <div className="flex-col gap-xs">
-                    <span className="fs-xs text-dim">Fecha Inicio Ciclo:</span>
-                    <EnterpriseDatePicker
-                      value={pagoFechaInicio}
-                      onChange={handlePagoFechaInicioChange}
-                    />
-                  </div>
-                  <div className="flex-col gap-xs">
-                    <span className="fs-xs text-dim">Fecha Fin Ciclo (Corte):</span>
-                    <EnterpriseDatePicker
-                      value={pagoFechaFin}
-                      onChange={handlePagoFechaFinChange}
-                    />
-                  </div>
+              <div className="flex-col gap-xs">
+                <div className="flex-justify-between flex-align-center">
+                  <label className="fs-md fw-600 text-dim">
+                    Período:
+                  </label>
+                  <span
+                    className="badge-locked-info"
+                    title="Este identificador se autocalcula y actualiza automáticamente según las fechas del ciclo laboral"
+                  >
+                    <Lock size={12} /> Autogenerado
+                  </span>
                 </div>
-                <div className="flex-col gap-xs">
-                  <div className="flex-justify-between flex-align-center">
-                    <span className="fs-xs text-dim">Identificador del Período:</span>
-                    <span
-                      className="badge-locked-info"
-                      title="Este identificador se autocalcula y actualiza automáticamente según las fechas del ciclo"
-                    >
-                      <Lock size={12} /> Autogenerado
-                    </span>
-                  </div>
-                  <div className="input-icon-wrapper input-icon-wrapper--locked">
-                    <div className="input-icon"><Calendar size={18} /></div>
-                    <input
-                      type="text"
-                      className="enterprise-input input-with-icon input-readonly-locked"
-                      value={pagoPeriodo}
-                      readOnly
-                      tabIndex={-1}
-                      onKeyDown={(e) => e.preventDefault()}
-                      title="Identificador autogenerado a partir de las fechas del ciclo"
-                      required
-                    />
-                  </div>
-                  <FieldHint variant="inline">
-                    Identificador generado automáticamente según la modalidad y el rango de fechas.
-                  </FieldHint>
+                <div className="input-icon-wrapper input-icon-wrapper--locked">
+                  <div className="input-icon"><Calendar size={18} /></div>
+                  <input
+                    type="text"
+                    className="enterprise-input input-with-icon input-mono input-readonly-locked"
+                    value={pagoPeriodo}
+                    readOnly
+                    tabIndex={-1}
+                    onKeyDown={(e) => e.preventDefault()}
+                    title="Período determinado automáticamente según el esquema y la fecha de inicio laboral"
+                    required
+                  />
                 </div>
+                <FieldHint variant="inline">
+                  Ciclo autogenerado para {targetEmpPago?.nombre} según su esquema {targetEmpPago?.tipo_pago}. (Corte programado: {pagoFechaFin}).
+                </FieldHint>
               </div>
             )}
           </div>
@@ -2717,7 +2897,7 @@ export const Empleados: React.FC = () => {
             <div className="pago-early-alert">
               <AlertTriangle size={18} />
               <div>
-                <strong>Ciclo en curso:</strong> Este ciclo tiene corte el {pagoFechaFin}. Por control administrativo, solo se permite liquidar con máximo {isTooEarlyForPayment.maxAnticipation} días de anticipación antes de la fecha de corte (habilitado a partir del {isTooEarlyForPayment.minDate}).
+                <strong>Ciclo en curso:</strong> Este ciclo laboral culmina el {pagoFechaFin}. Por control y seguridad administrativa, la nómina solo puede liquidarse una vez completado el período laboral (habilitado a partir del {isTooEarlyForPayment.minDate}).
               </div>
             </div>
           )}

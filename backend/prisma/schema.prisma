@@ -245,6 +245,8 @@ model Empleado {
   salario_base        Decimal
   estado              Boolean  @default(true)
   eliminado           Boolean  @default(false)
+  fecha_inicio_labores DateTime @default(now())
+  horario_laboral      String?
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
 

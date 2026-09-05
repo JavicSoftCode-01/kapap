@@ -1,4 +1,5 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CreditCard,
   Building2,
@@ -10,7 +11,6 @@ import {
   X,
   CheckCircle2,
 } from 'lucide-react';
-import { useClickOutside } from '../hooks';
 import './styles/MetodoDesembolsoSelector.css';
 
 export interface MetodoDesembolsoOption {
@@ -70,9 +70,68 @@ export const MetodoDesembolsoSelector: React.FC<MetodoDesembolsoSelectorProps> =
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [dropdownPosition, setDropdownPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  }>({ left: 0, width: 320, maxHeight: 280 });
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useClickOutside(dropdownRef, () => setIsOpen(false), isOpen);
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        triggerRef.current &&
+        dropdownRef.current &&
+        !triggerRef.current.contains(target) &&
+        !dropdownRef.current.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const updatePosition = () => {
+      if (isOpen && triggerRef.current) {
+        const rect = triggerRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const estimatedHeight = 250;
+        const openUpward = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+
+        if (openUpward) {
+          setDropdownPosition({
+            bottom: window.innerHeight - rect.top + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(300, rect.top - 20),
+          });
+        } else {
+          setDropdownPosition({
+            top: rect.bottom + 6,
+            left: rect.left,
+            width: rect.width,
+            maxHeight: Math.min(300, spaceBelow - 20),
+          });
+        }
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('scroll', updatePosition, true);
+      window.addEventListener('resize', updatePosition);
+      updatePosition();
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [isOpen]);
 
   const selectedOption = useMemo(() => {
     return options.find(
@@ -92,11 +151,9 @@ export const MetodoDesembolsoSelector: React.FC<MetodoDesembolsoSelectorProps> =
   }, [options, searchTerm]);
 
   return (
-    <div
-      className={`metodo-selector-container ${isOpen ? 'is-open' : ''}`}
-      ref={dropdownRef}
-    >
+    <div className={`metodo-selector-container ${isOpen ? 'is-open' : ''}`}>
       <button
+        ref={triggerRef}
         type="button"
         className={`metodo-selector-trigger ${isOpen ? 'metodo-selector-trigger--open' : ''}`}
         onClick={() => setIsOpen(!isOpen)}
@@ -123,76 +180,88 @@ export const MetodoDesembolsoSelector: React.FC<MetodoDesembolsoSelectorProps> =
         />
       </button>
 
-      {isOpen && (
-        <div className="metodo-selector-menu animate-scale-in">
-          <div className="metodo-selector-search-wrapper">
-            <Search size={14} className="metodo-selector-search-icon" />
-            <input
-              type="text"
-              placeholder="Buscar canal de desembolso..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="metodo-selector-search-input"
-              autoFocus
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                className="metodo-selector-search-clear"
-                onClick={() => setSearchTerm('')}
-                title="Limpiar búsqueda"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+      {isOpen &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="metodo-selector-menu animate-scale-in"
+            style={{
+              top: dropdownPosition.top !== undefined ? `${dropdownPosition.top}px` : 'auto',
+              bottom: dropdownPosition.bottom !== undefined ? `${dropdownPosition.bottom}px` : 'auto',
+              left: `${dropdownPosition.left}px`,
+              width: `${dropdownPosition.width}px`,
+              maxHeight: `${dropdownPosition.maxHeight}px`,
+            }}
+          >
+            <div className="metodo-selector-search-wrapper">
+              <Search size={14} className="metodo-selector-search-icon" />
+              <input
+                type="text"
+                placeholder="Buscar canal de desembolso..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="metodo-selector-search-input"
+                autoFocus
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  className="metodo-selector-search-clear"
+                  onClick={() => setSearchTerm('')}
+                  title="Limpiar búsqueda"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
 
-          <div className="metodo-selector-options-list">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((opt) => {
-                const isSelected =
-                  opt.id.toUpperCase() === (value || '').toUpperCase();
-                return (
-                  <div
-                    key={opt.id}
-                    className={`metodo-selector-option ${
-                      isSelected ? 'metodo-selector-option--selected' : ''
-                    }`}
-                    onClick={() => {
-                      onChange(opt.id);
-                      setIsOpen(false);
-                      setSearchTerm('');
-                    }}
-                  >
+            <div className="metodo-selector-options-list">
+              {filteredOptions.length > 0 ? (
+                filteredOptions.map((opt) => {
+                  const isSelected =
+                    opt.id.toUpperCase() === (value || '').toUpperCase();
+                  return (
                     <div
-                      className={`metodo-selector-avatar ${
-                        isSelected ? 'metodo-selector-avatar--selected' : ''
+                      key={opt.id}
+                      className={`metodo-selector-option ${
+                        isSelected ? 'metodo-selector-option--selected' : ''
                       }`}
+                      onClick={() => {
+                        onChange(opt.id);
+                        setIsOpen(false);
+                        setSearchTerm('');
+                      }}
                     >
-                      {getIconForMethod(opt.id, 16)}
+                      <div
+                        className={`metodo-selector-avatar ${
+                          isSelected ? 'metodo-selector-avatar--selected' : ''
+                        }`}
+                      >
+                        {getIconForMethod(opt.id, 16)}
+                      </div>
+                      <div className="metodo-selector-option-info">
+                        <span className="metodo-selector-option-name">
+                          {opt.nombre}
+                        </span>
+                        <span className="metodo-selector-option-desc">
+                          {opt.descripcion}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <CheckCircle2 size={16} className="metodo-selector-check" />
+                      )}
                     </div>
-                    <div className="metodo-selector-option-info">
-                      <span className="metodo-selector-option-name">
-                        {opt.nombre}
-                      </span>
-                      <span className="metodo-selector-option-desc">
-                        {opt.descripcion}
-                      </span>
-                    </div>
-                    {isSelected && (
-                      <CheckCircle2 size={16} className="metodo-selector-check" />
-                    )}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="metodo-selector-empty">
-                No se encontraron canales de pago
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+                  );
+                })
+              ) : (
+                <div className="metodo-selector-empty">
+                  No se encontraron canales de pago
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

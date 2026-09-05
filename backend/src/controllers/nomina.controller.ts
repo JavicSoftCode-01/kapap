@@ -110,7 +110,7 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
 export const getDeudaPendienteEmpleado = catchAsync(async (req: Request, res: Response) => {
   const empleadoId = Number(req.params.id);
 
-  const [pagosPendientes, ultimoPago] = await Promise.all([
+  const [pagosPendientes, ultimoPago, empleadoInfo] = await Promise.all([
     prisma.pagoEmpleado.findMany({
       where: {
         empleado_id: empleadoId,
@@ -146,6 +146,18 @@ export const getDeudaPendienteEmpleado = catchAsync(async (req: Request, res: Re
         saldo_pendiente: true,
         fecha_creacion: true
       }
+    }),
+    prisma.empleado.findUnique({
+      where: { id: empleadoId },
+      select: {
+        id: true,
+        nombre: true,
+        tipo_pago: true,
+        salario_base: true,
+        fecha_inicio_labores: true,
+        horario_laboral: true,
+        fecha_creacion: true
+      }
     })
   ]);
 
@@ -157,6 +169,7 @@ export const getDeudaPendienteEmpleado = catchAsync(async (req: Request, res: Re
   res.json({
     data: {
       empleado_id: empleadoId,
+      empleado: empleadoInfo,
       total_deuda: Number(totalDeuda.toFixed(2)),
       pagos_pendientes: pagosPendientes,
       ultimo_pago: ultimoPago
@@ -230,7 +243,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     });
   }
 
-  // 2. Validar ventana de pago permitida (anticipación máxima de 2 días)
+  // 2. Validar que el ciclo de nómina haya culminado (no permitir liquidación anticipada)
   if (fechaFinDate) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -238,23 +251,14 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     const finDate = new Date(fechaFinDate);
     finDate.setHours(0, 0, 0, 0);
 
-    let maxAnticipationDays = 0;
-    const tipoNorm = String(tipo_periodo).toUpperCase();
-    if (['SEMANAL', 'QUINCENAL', 'MENSUAL'].includes(tipoNorm)) {
-      maxAnticipationDays = 2;
-    }
-
-    const minAllowedDate = new Date(finDate);
-    minAllowedDate.setDate(minAllowedDate.getDate() - maxAnticipationDays);
-
-    if (today < minAllowedDate) {
-      const formattedMin = minAllowedDate.toLocaleDateString('es-ES', {
+    if (today < finDate) {
+      const formattedFin = finDate.toLocaleDateString('es-ES', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric'
       });
       return res.status(400).json({
-        error: `El ciclo de nómina aún está en curso. Solo se permite liquidar con un máximo de ${maxAnticipationDays} días de anticipación al corte (a partir del ${formattedMin}).`
+        error: `El ciclo laboral aún está en curso. La nómina solo puede liquidarse a partir de la fecha de corte (${formattedFin}).`
       });
     }
   }
