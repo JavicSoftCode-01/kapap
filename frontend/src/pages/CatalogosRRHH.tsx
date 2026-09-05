@@ -619,7 +619,7 @@ export const CatalogosRRHH: React.FC = () => {
       width: '10%',
       render: (row) => (
         <span className="pago-tarifa-badge">
-          <Banknote size={15} />
+          <Banknote size={20} />
           <span>${Number(row.valor_defecto).toFixed(2)}</span>
         </span>
       ),
@@ -1155,7 +1155,7 @@ export const CatalogosRRHH: React.FC = () => {
 
           <div className="flex-col gap-sm">
             <label className="fs-xl fw-700">
-              Tarifa Base Estándar ($): <span className="text-error">*</span>
+              Tarifa Base ($): <span className="text-error">*</span>
             </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><DollarSign size={18} /></div>
@@ -1172,7 +1172,7 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </div>
             <FieldHint variant="inline">
-              Tarifa base estándar asignada a este esquema (entre $1.00 y $700.00).
+              Tarifa base asignada a este esquema (entre $1.00 y $700.00).
             </FieldHint>
           </div>
 
@@ -1232,7 +1232,7 @@ export const CatalogosRRHH: React.FC = () => {
             <div className="detail-grid">
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <CheckCircle2 size={15} />
+                  <CheckCircle2 size={20} />
                   <span>Estado del Registro</span>
                 </span>
                 <span className={`detail-status-pill ${selectedCargoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
@@ -1243,7 +1243,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Users size={15} />
+                  <Users size={20} />
                   <span>Personal Asignado</span>
                 </span>
                 <span className="detail-card-value">
@@ -1253,7 +1253,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
-                  <FileText size={15} />
+                  <FileText size={20} />
                   <span>Descripción</span>
                 </span>
                 <span className="detail-card-value">
@@ -1263,7 +1263,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Calendar size={15} />
+                  <Calendar size={20} />
                   <span>Fecha de Creación</span>
                 </span>
                 <span className="detail-card-value">
@@ -1273,7 +1273,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Clock size={15} />
+                  <Clock size={20} />
                   <span>Actualización</span>
                 </span>
                 <span className="detail-card-value">
@@ -1313,7 +1313,7 @@ export const CatalogosRRHH: React.FC = () => {
             <div className="detail-grid">
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <CheckCircle2 size={15} />
+                  <CheckCircle2 size={20} />
                   <span>Estado del Registro</span>
                 </span>
                 <span className={`detail-status-pill ${selectedModalidadForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
@@ -1324,8 +1324,8 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Banknote size={15} />
-                  <span>Tarifa Base Estándar</span>
+                  <Banknote size={20} />
+                  <span>Tarifa Base</span>
                 </span>
                 <span className="detail-card-value detail-card-value--price">
                   ${Number(selectedModalidadForDetail.valor_defecto).toFixed(2)}
@@ -1334,7 +1334,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
-                  <Users size={15} />
+                  <Users size={20} />
                   <span>Personal Asignado</span>
                 </span>
                 <span className="detail-card-value">
@@ -1344,7 +1344,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
-                  <FileText size={15} />
+                  <FileText size={20} />
                   <span>Descripción</span>
                 </span>
                 <span className="detail-card-value">
@@ -1354,7 +1354,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Calendar size={15} />
+                  <Calendar size={20} />
                   <span>Fecha de Creación</span>
                 </span>
                 <span className="detail-card-value">
@@ -1364,7 +1364,7 @@ export const CatalogosRRHH: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Clock size={15} />
+                  <Clock size={20} />
                   <span>Actualización</span>
                 </span>
                 <span className="detail-card-value">

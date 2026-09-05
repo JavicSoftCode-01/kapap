@@ -39,7 +39,7 @@ export const PersonalAsignadoBadge: React.FC<PersonalAsignadoBadgeProps> = ({
       data-prevent-row-click="true"
     >
       <span className="personal-asignado-badge-icon">
-        <Users size={16} />
+        <Users size={20} />
       </span>
       <span>{count} asignado(s)</span>
     </button>
