@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import { crudFactory } from '../utils/crudFactory';
+import { parseCalendarDate } from '../utils/dateUtils';
 import prisma from '../db';
 
 const productoCrud = crudFactory(prisma.producto);
@@ -31,7 +32,7 @@ export const createProducto = catchAsync(async (req: Request, res: Response) => 
       precio_compra: Number(precio_compra),
       pvp: Number(pvp),
       stock: stock ? Number(stock) : 0,
-      fecha_vencimiento: fecha_vencimiento ? new Date(fecha_vencimiento) : null,
+      fecha_vencimiento: parseCalendarDate(fecha_vencimiento),
     },
     include: { marca: true, proveedor: true }
   });
@@ -50,7 +51,7 @@ export const updateProducto = catchAsync(async (req: Request, res: Response) => 
       ...(precio_compra !== undefined ? { precio_compra: Number(precio_compra) } : {}),
       ...(pvp !== undefined ? { pvp: Number(pvp) } : {}),
       ...(stock !== undefined ? { stock: Number(stock) } : {}),
-      ...(fecha_vencimiento !== undefined ? { fecha_vencimiento: fecha_vencimiento ? new Date(fecha_vencimiento) : null } : {}),
+      ...(fecha_vencimiento !== undefined ? { fecha_vencimiento: parseCalendarDate(fecha_vencimiento) } : {}),
     },
     include: { marca: true, proveedor: true }
   });

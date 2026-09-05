@@ -4,6 +4,20 @@ import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
 /**
+ * Helper para convertir fechas de calendario (YYYY-MM-DD) a mediodía UTC evitando desfasajes de zona horaria
+ */
+function parseCalendarDate(val: any): Date | null {
+  if (!val) return null;
+  const clean = String(val).split('T')[0];
+  const parts = clean.split('-');
+  if (parts.length === 3) {
+    return new Date(`${clean}T12:00:00Z`);
+  }
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
  * Helper para convertir cualquier entrada numérica/string a Prisma.Decimal seguro con 2 decimales
  */
 function toDecimal(val: any): Prisma.Decimal {
@@ -205,8 +219,8 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     return res.status(404).json({ error: 'Empleado no encontrado' });
   }
 
-  const fechaInicioDate = fecha_inicio ? new Date(fecha_inicio) : null;
-  const fechaFinDate = fecha_fin ? new Date(fecha_fin) : null;
+  const fechaInicioDate = parseCalendarDate(fecha_inicio);
+  const fechaFinDate = parseCalendarDate(fecha_fin);
 
   // 1. Validar duplicidad de período para este empleado
   const duplicateOr: any[] = [{ periodo: String(periodo).trim() }];
@@ -302,8 +316,8 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
         empleado_id: Number(empleado_id),
         periodo: String(periodo).trim(),
         tipo_periodo: String(tipo_periodo).toUpperCase(),
-        fecha_inicio: fecha_inicio ? new Date(fecha_inicio) : null,
-        fecha_fin: fecha_fin ? new Date(fecha_fin) : null,
+        fecha_inicio: parseCalendarDate(fecha_inicio),
+        fecha_fin: parseCalendarDate(fecha_fin),
         horas: horas ? toDecimal(horas) : null,
         monto_base: baseDec,
         bonos: bonosDec,

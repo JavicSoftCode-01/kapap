@@ -170,7 +170,9 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     normalizedPhone = phoneValidation.phone;
   }
 
-  const inicioLaboresDate = fecha_inicio_labores ? new Date(fecha_inicio_labores) : new Date();
+  const inicioLaboresDate = fecha_inicio_labores
+    ? new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`)
+    : new Date();
 
   const data = await prisma.empleado.create({
     data: {
@@ -288,7 +290,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(tipo_pago ? { tipo_pago } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
-      ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(fecha_inicio_labores) } : {}),
+      ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
       ...(horario_laboral !== undefined ? { horario_laboral: horario_laboral ? String(horario_laboral).trim() : null } : {}),
     }
   });

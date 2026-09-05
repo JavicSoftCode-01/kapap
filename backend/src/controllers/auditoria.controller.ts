@@ -58,7 +58,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
       modulo: 'CAJA',
       accion: `Apertura de Turno de Caja #${c.id}`,
       detalle: `Fondo inicial registrado: $${Number(c.monto_inicial).toFixed(2)}`,
-      usuario: c.usuario?.username ? `@${c.usuario.username}` : '@sistema',
+      usuario: c.usuario?.username || 'sistema',
       nivel: 'SUCCESS',
       fecha: c.fecha_apertura.toISOString(),
     });
@@ -69,7 +69,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
         modulo: 'CAJA',
         accion: `Cierre y Arqueo de Caja #${c.id}`,
         detalle: `Turno finalizado y conciliado en base de datos`,
-        usuario: c.usuario?.username ? `@${c.usuario.username}` : '@sistema',
+        usuario: c.usuario?.username || 'sistema',
         nivel: 'WARNING',
         fecha: c.fecha_cierre.toISOString(),
       });
@@ -84,7 +84,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
       modulo: 'VENTAS',
       accion: `Emisión de Venta / Recibo #${v.id}`,
       detalle: `Monto total: $${Number(v.total).toFixed(2)} (${metodo}) · Cliente: ${v.cliente?.nombre || 'Consumidor Final'}`,
-      usuario: v.caja?.usuario?.username ? `@${v.caja.usuario.username}` : '@caja',
+      usuario: v.caja?.usuario?.username || 'caja',
       nivel: 'SUCCESS',
       fecha: v.fecha_creacion.toISOString(),
     });
@@ -97,7 +97,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
       modulo: 'NÓMINA',
       accion: `Liquidación de Nómina (${p.periodo})`,
       detalle: `Instructor: ${p.empleado.nombre} · Total: $${Number(p.total).toFixed(2)} [${p.estado}]`,
-      usuario: '@administrador',
+      usuario: 'administrador',
       nivel: p.estado === 'PAGADO' ? 'SUCCESS' : 'INFO',
       fecha: p.fecha_creacion.toISOString(),
     });
@@ -110,7 +110,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
       modulo: 'ALUMNOS',
       accion: `Alta de Alumno en Directorio`,
       detalle: `${cli.nombre} (CI: ${cli.cedula})`,
-      usuario: '@recepcion',
+      usuario: 'recepcion',
       nivel: 'INFO',
       fecha: cli.fecha_creacion.toISOString(),
     });
@@ -123,7 +123,7 @@ export const getAuditoria = catchAsync(async (req: Request, res: Response) => {
       modulo: 'AUTENTICACIÓN',
       accion: `Cuenta de Usuario Registrada`,
       detalle: `@${u.username} con rol ${u.rol}`,
-      usuario: `@${u.username}`,
+      usuario: u.username,
       nivel: u.rol === 'ADMIN' ? 'CRITICAL' : 'INFO',
       fecha: u.fecha_creacion.toISOString(),
     });

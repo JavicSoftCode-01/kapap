@@ -176,7 +176,7 @@ export const AuditoriaModal: React.FC<AuditoriaModalProps> = ({ isOpen, onClose 
 
                 <div className="audit-event-user">
                   <User size={12} />
-                  <span>@{ev.usuario}</span>
+                  <span>@{ev.usuario ? ev.usuario.replace(/^@+/, '') : 'sistema'}</span>
                 </div>
               </div>
             );

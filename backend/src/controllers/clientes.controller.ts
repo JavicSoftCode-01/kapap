@@ -83,6 +83,8 @@ export const updateCliente = catchAsync(async (req: Request, res: Response) => {
 
 export const deleteCliente = clienteCrud.remove;
 
+import { parseCalendarDate } from '../utils/dateUtils';
+
 export const assignMembresia = catchAsync(async (req: Request, res: Response) => {
   const { plan_id, horario_id, fecha_inicio, meses_duracion } = req.body;
   const cliente_id = Number(req.params.id);
@@ -91,7 +93,7 @@ export const assignMembresia = catchAsync(async (req: Request, res: Response) =>
     return res.status(400).json({ error: 'Debes seleccionar un plan de membresía.' });
   }
 
-  const start = fecha_inicio ? new Date(fecha_inicio) : new Date();
+  const start = parseCalendarDate(fecha_inicio) || new Date();
   const end = new Date(start);
   const duracionMeses = Number(meses_duracion) || 1;
   end.setMonth(end.getMonth() + duracionMeses);

@@ -10,7 +10,21 @@ export const formatCurrency = (amount: number | string | null | undefined): stri
 
 export const formatDate = (date: string | Date | null | undefined): string => {
   if (!date) return '-';
-  const d = typeof date === 'string' ? new Date(date) : date;
+  let d: Date;
+  if (typeof date === 'string') {
+    const cleanStr = date.split('T')[0];
+    const parts = cleanStr.split('-');
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      d = new Date(year, month, day, 12, 0, 0);
+    } else {
+      d = new Date(date);
+    }
+  } else {
+    d = date;
+  }
   if (isNaN(d.getTime())) return '-';
   return new Intl.DateTimeFormat('es-EC', {
     day: '2-digit',

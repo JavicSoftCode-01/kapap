@@ -290,9 +290,9 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
   let fechaInicioLabores: Date = new Date();
   const rawInicio = empleado?.fecha_inicio_labores || empleado?.fecha_creacion;
   if (rawInicio) {
-    const dInit = new Date(String(rawInicio).split('T')[0] + 'T00:00:00');
-    if (!isNaN(dInit.getTime())) {
-      fechaInicioLabores = dInit;
+    const parts = String(rawInicio).split('T')[0].split('-');
+    if (parts.length === 3) {
+      fechaInicioLabores = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);
     }
   }
 
@@ -1282,7 +1282,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'nombre',
       header: 'Personal',
-      width: '20%',
+      width: '25%',
       render: (e) => {
         const initials = e.nombre
           .split(' ')
@@ -1295,7 +1295,7 @@ export const Empleados: React.FC = () => {
           <div className="cargo-name-wrapper">
             <div className="cargo-avatar-box">{initials}</div>
             <div className="flex-col">
-              <span className="cargo-name-text" title={e.nombre}>
+              <span className="cargo-name-text text-uppercase" title={e.nombre}>
                 {e.nombre}
               </span>
               <span className="cargo-sub-text">
@@ -1309,65 +1309,34 @@ export const Empleados: React.FC = () => {
     {
       key: 'cargo',
       header: 'Disciplina / Cargo',
-      width: '14%',
+      width: '21%',
       render: (e) => (
-        <span className="cargo-desc-text" title={e.cargo}>
+        <span className="cargo-desc-text text-uppercase" title={e.cargo}>
           {e.cargo}
         </span>
       ),
     },
     {
-      key: 'horario_laboral',
-      header: 'Horario Laboral',
-      width: '14%',
-      render: (e) => {
-        const lines = formatHorarioDisplay(e.horario_laboral);
-        if (lines.length === 0) {
-          return <span className="text-dim fs-xs">Sin horario</span>;
-        }
-        return (
-          <div className="flex-col gap-2xs" title={e.horario_laboral || ''}>
-            {lines.map((line, idx) => (
-              <span key={idx} style={{ fontSize: '0.78rem', color: 'var(--color-text-main)', lineHeight: '1.3' }}>
-                {line}
-              </span>
-            ))}
-          </div>
-        );
-      },
-    },
-    {
       key: 'tipo_pago',
-      header: 'Modalidad de Pago',
-      width: '11%',
+      header: 'Pago',
+      width: '16%',
+      align: 'center',
       render: (e) => (
-        <span
-          className={`pay-type-badge ${
-            isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
-          }`}
-        >
-          {getPagoBadgeLabel(e.tipo_pago)}
-        </span>
-      ),
-    },
-    {
-      key: 'salario_base',
-      header: 'Salario / Tarifa',
-      width: '10%',
-      render: (e) => (
-        <span className="pago-tarifa-badge">
-          <Banknote size={15} />
-          <span>
-            ${Number(e.salario_base).toFixed(2)}
-            {isTarifaPorHora(e.tipo_pago) && <span className="fs-sm fw-600">/h</span>}
+        <div className="flex-justify-center">
+          <span
+            className={`pay-type-badge ${
+              isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
+            }`}
+          >
+            {getPagoBadgeLabel(e.tipo_pago)}
           </span>
-        </span>
+        </div>
       ),
     },
     {
       key: 'telefono',
       header: 'Teléfono',
-      width: '5%',
+      width: '14%',
       align: 'center',
       render: (e) => (
         <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
@@ -1382,7 +1351,7 @@ export const Empleados: React.FC = () => {
               <Phone size={14} />
             </a>
           ) : (
-            <span className="text-dim fs-md">---</span>
+            <span className="text-dim">---</span>
           )}
         </div>
       ),
@@ -1390,7 +1359,7 @@ export const Empleados: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
-      width: '5%',
+      width: '10%',
       align: 'center',
       render: (e) => (
         <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
@@ -1402,26 +1371,9 @@ export const Empleados: React.FC = () => {
       ),
     },
     {
-      key: 'ciclo_laboral',
-      header: 'Ciclo Laboral',
-      width: '15%',
-      render: (e) => {
-        const cycle = getInitialPeriodForModality(e.tipo_pago, null, e);
-        const fInicio = cycle.fecha_inicio ? formatDate(cycle.fecha_inicio) : '';
-        const fFin = cycle.fecha_fin ? formatDate(cycle.fecha_fin) : '';
-        const isSingleDay = !fFin || fInicio === fFin;
-
-        return (
-          <span style={{ fontSize: '0.82rem', color: 'var(--color-text-main)' }}>
-            {isSingleDay ? fInicio : `${fInicio} → ${fFin}`}
-          </span>
-        );
-      },
-    },
-    {
       key: 'acciones',
       header: 'Acciones',
-      width: '6%',
+      width: '14%',
       align: 'right',
       render: (e) => (
         <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
@@ -1433,14 +1385,14 @@ export const Empleados: React.FC = () => {
             }}
             title="Registrar asistencia de hoy"
           >
-            <Clock size={14} />
+            <Clock size={18} />
           </button>
           <button
             className="btn-card-action"
             onClick={() => handleOpenPagoModal(e)}
             title="Pagar nómina"
           >
-            <DollarSign size={14} />
+            <DollarSign size={18} />
           </button>
           <button
             className="btn-card-action"
@@ -1493,7 +1445,7 @@ export const Empleados: React.FC = () => {
             }}
             title="Editar empleado"
           >
-            <Edit2 size={14} />
+            <Edit2 size={18} />
           </button>
           <button
             className="btn-card-action btn-card-action--delete"
@@ -1503,7 +1455,7 @@ export const Empleados: React.FC = () => {
             }}
             title="Eliminar empleado"
           >
-            <Trash2 size={14} />
+            <Trash2 size={18} />
           </button>
         </div>
       ),
@@ -1641,10 +1593,10 @@ export const Empleados: React.FC = () => {
       width: '18%',
       render: (p) => (
         <div className="flex-col gap-xs">
-          <span className="cargo-name-text">
+          <span className="cargo-name-text text-uppercase">
             {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
           </span>
-          <span className="text-dim fs-xs">{p.empleado?.cargo || ''}</span>
+          <span className="text-dim fs-xs text-uppercase">{p.empleado?.cargo || ''}</span>
         </div>
       ),
     },
@@ -1750,7 +1702,7 @@ export const Empleados: React.FC = () => {
               }}
               title="Ver comprobante y desglose"
             >
-              <ReceiptText size={14} />
+              <ReceiptText size={18} />
             </button>
           </div>
         );
@@ -2671,7 +2623,7 @@ export const Empleados: React.FC = () => {
             <div className="detail-grid">
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <CheckCircle2 size={15} />
+                  <CheckCircle2 size={20} />
                   <span>Estado del Registro</span>
                 </span>
                 <span className={`detail-status-pill ${selectedEmpleadoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
@@ -2682,7 +2634,7 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <CreditCard size={15} />
+                  <CreditCard size={20} />
                   <span>Cédula de Identidad</span>
                 </span>
                 <span className="detail-card-value text-mono">
@@ -2692,7 +2644,7 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Phone size={15} />
+                  <Phone size={20} />
                   <span>Teléfono</span>
                 </span>
                 <span className="detail-card-value text-mono">
@@ -2714,7 +2666,7 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Banknote size={15} />
+                  <Banknote size={20} />
                   <span>Modalidad de Pago</span>
                 </span>
                 <span className="detail-card-value">
@@ -2724,43 +2676,13 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
-                  <DollarSign size={15} />
+                  <DollarSign size={20} />
                   <span>{isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) ? 'Tarifa por Hora' : 'Salario Base'}</span>
                 </span>
                 <span className="detail-card-value detail-card-value--price">
                   ${Number(selectedEmpleadoForDetail.salario_base).toFixed(2)}
                   {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && <span className="fs-xs fw-600"> / hora</span>}
                 </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Calendar size={15} />
-                  <span>Fecha de Inicio de Labores</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedEmpleadoForDetail.fecha_inicio_labores
-                    ? formatDate(selectedEmpleadoForDetail.fecha_inicio_labores)
-                    : <span className="text-dim">No configurada</span>}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Clock size={15} />
-                  <span>Horario / Jornada Habitual</span>
-                </span>
-                <div className="flex-col gap-2xs" style={{ fontWeight: 400 }}>
-                  {formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).length > 0 ? (
-                    formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).map((line, i) => (
-                      <span key={i} style={{ fontSize: '0.85rem', color: 'var(--color-text-main)', fontWeight: 400 }}>
-                        {line}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-dim">No asignado</span>
-                  )}
-                </div>
               </div>
 
               {(() => {
@@ -2774,12 +2696,12 @@ export const Empleados: React.FC = () => {
                 const isSingle = !fFin || fIni === fFin;
 
                 return (
-                  <div className="detail-card-item detail-card-item--full">
+                  <div className="detail-card-item">
                     <span className="detail-card-label">
-                      <Layers size={15} />
-                      <span>Ciclo Laboral Actual</span>
+                      <Layers size={20} />
+                      <span>Ciclo Laboral</span>
                     </span>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 400, color: 'var(--color-text-main)' }}>
+                    <span className="detail-card-value">
                       {isSingle ? fIni : `${fIni} al ${fFin}`}
                     </span>
                   </div>
@@ -2788,7 +2710,25 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Calendar size={15} />
+                  <Clock size={20} />
+                  <span>Horario</span>
+                </span>
+                <div className="flex-col gap-2xs" style={{ fontWeight: 400 }}>
+                  {formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).length > 0 ? (
+                    formatHorarioDisplay(selectedEmpleadoForDetail.horario_laboral).map((line, i) => (
+                      <span key={i} style={{ fontSize: '0.92rem', color: 'var(--color-text-main)', fontWeight: 400 }}>
+                        {line}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-dim">No asignado</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={20} />
                   <span>Fecha de Creación</span>
                 </span>
                 <span className="detail-card-value">
@@ -2798,8 +2738,8 @@ export const Empleados: React.FC = () => {
 
               <div className="detail-card-item">
                 <span className="detail-card-label">
-                  <Clock size={15} />
-                  <span>Última Actualización</span>
+                  <Clock size={20} />
+                  <span>Actualización</span>
                 </span>
                 <span className="detail-card-value">
                   {formatDateTime(selectedEmpleadoForDetail.fecha_actualizacion || selectedEmpleadoForDetail.fecha_creacion)}
@@ -2926,14 +2866,14 @@ export const Empleados: React.FC = () => {
               <div className="flex-col gap-md">
                 <div className="grid-2-cols gap-md">
                   <div className="flex-col gap-xs">
-                    <span className="fs-xs text-dim">Fecha Desde:</span>
+                    <label className="fs-xl fw-700">Fecha Desde:</label>
                     <EnterpriseDatePicker
                       value={pagoFechaInicio}
                       onChange={handlePagoFechaInicioChange}
                     />
                   </div>
                   <div className="flex-col gap-xs">
-                    <span className="fs-xs text-dim">Fecha Hasta:</span>
+                    <label className="fs-xl fw-700">Fecha Hasta:</label>
                     <EnterpriseDatePicker
                       value={pagoFechaFin}
                       onChange={handlePagoFechaFinChange}
@@ -2941,7 +2881,9 @@ export const Empleados: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex-col gap-xs">
-                  <span className="fs-xs text-secondary fw-600">Horas Trabajadas en el Período:</span>
+                  <label className="fs-xl fw-700">
+                    Horas Trabajadas en el Período: <span className="text-error">*</span>
+                  </label>
                   <div className="input-icon-wrapper">
                     <div className="input-icon"><Clock size={18} /></div>
                     <input
@@ -2970,7 +2912,9 @@ export const Empleados: React.FC = () => {
               </div>
             ) : pagoTipoPeriodo === 'DIARIO' ? (
               <div className="flex-col gap-xs">
-                <span className="fs-xs text-dim">Fecha de la Jornada:</span>
+                <label className="fs-xl fw-700">
+                  Fecha de la Jornada: <span className="text-error">*</span>
+                </label>
                 <EnterpriseDatePicker
                   value={pagoFechaInicio}
                   onChange={(newD) => {
@@ -2986,8 +2930,8 @@ export const Empleados: React.FC = () => {
             ) : (
               <div className="flex-col gap-xs">
                 <div className="flex-justify-between flex-align-center">
-                  <label className="fs-md fw-600 text-dim">
-                    Período:
+                  <label className="fs-xl fw-700">
+                    Período: <span className="text-error">*</span>
                   </label>
                   <span
                     className="badge-locked-info"
@@ -3073,9 +3017,9 @@ export const Empleados: React.FC = () => {
           {/* Bonos y Deducciones */}
           <div className="grid-2-cols gap-xl">
             <div className="flex-col gap-sm">
-              <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <label className="fs-xl fw-700 flex-align-center gap-xs">
                 <span>Bonos / Extras ($):</span>
-                <span className="text-dim fs-xs fw-400">(Opcional)</span>
+                <span className="text-dim fs-md fw-400">(Opcional)</span>
               </label>
               <div className="input-icon-wrapper">
                 <div className="input-icon"><TrendingUp size={18} className="text-success" /></div>
@@ -3103,9 +3047,9 @@ export const Empleados: React.FC = () => {
             </div>
 
             <div className="flex-col gap-sm">
-              <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <label className="fs-xl fw-700 flex-align-center gap-xs">
                 <span>Deducciones ($):</span>
-                <span className="text-dim fs-xs fw-400">(Opcional)</span>
+                <span className="text-dim fs-md fw-400">(Opcional)</span>
               </label>
               <div className="input-icon-wrapper">
                 <div className="input-icon"><TrendingDown size={18} className="text-error" /></div>
@@ -3148,7 +3092,7 @@ export const Empleados: React.FC = () => {
             return (
               <div className="pago-summary-card">
                 <div className="pago-summary-row">
-                  <span className="text-dim">Monto Base ({pagoTipoPeriodo}):</span>
+                  <span className="text-white">Monto Base ({targetEmpPago?.tipo_pago || pagoTipoPeriodo}):</span>
                   <span className="fw-600 text-main text-mono">
                     ${baseV.toFixed(2)}
                   </span>
@@ -3173,8 +3117,8 @@ export const Empleados: React.FC = () => {
                 )}
                 <div className="pago-summary-divider" />
                 <div className="pago-summary-row">
-                  <span className="fw-700 text-main fs-md">Total Neto Devengado:</span>
-                  <span className="fw-800 text-primary fs-xl text-mono">
+                  <span className="fw-700 text-main fs-xl">Total a Pagar:</span>
+                  <span className="fw-800 text-primary fs-2xl text-mono">
                     ${totDev.toFixed(2)}
                   </span>
                 </div>
@@ -3190,7 +3134,7 @@ export const Empleados: React.FC = () => {
 
           {/* Monto a Pagar */}
           <div className="flex-col gap-sm">
-            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+            <label className="fs-xl fw-700 flex-align-center gap-xs">
               <span>Monto a Pagar ($):</span>
               <span className="text-error">*</span>
             </label>
@@ -3207,13 +3151,13 @@ export const Empleados: React.FC = () => {
               />
             </div>
             <FieldHint variant="inline">
-              Si pagas menos del total devengado, la diferencia quedará registrada como saldo pendiente.
+              Si pagas menos del total a pagar, la diferencia quedará registrada como saldo pendiente.
             </FieldHint>
           </div>
 
           {/* Método de Pago */}
           <div className="flex-col gap-sm">
-            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+            <label className="fs-xl fw-700 flex-align-center gap-xs">
               <span>Método de Pago:</span>
               <span className="text-error">*</span>
             </label>
@@ -3279,7 +3223,7 @@ export const Empleados: React.FC = () => {
 
           {/* Monto a Abonar */}
           <div className="flex-col gap-sm">
-            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+            <label className="fs-xl fw-700 flex-align-center gap-xs">
               <span>Monto a Abonar ($):</span>
               <span className="text-error">*</span>
             </label>
@@ -3304,7 +3248,7 @@ export const Empleados: React.FC = () => {
 
           {/* Método de Pago */}
           <div className="flex-col gap-sm">
-            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+            <label className="fs-xl fw-700 flex-align-center gap-xs">
               <span>Método de Pago:</span>
               <span className="text-error">*</span>
             </label>
@@ -3466,7 +3410,7 @@ export const Empleados: React.FC = () => {
             {/* Cuadro Resumen Final */}
             <div className="pago-summary-card">
               <div className="pago-summary-row">
-                <span className="text-dim">Total Devengado:</span>
+                <span className="text-dim">Total a Liquidar:</span>
                 <span className="fw-700 text-main text-mono">${Number(selectedPagoComprobante.total).toFixed(2)}</span>
               </div>
               <div className="pago-summary-row text-success">
