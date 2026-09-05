@@ -1076,7 +1076,7 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </div>
             <FieldHint variant="inline">
-              Debe empezar por el Cargo o Disciplina. Ej: <strong>Instructor de Boxeo</strong>, <strong>Instructor de Karate</strong>, <strong>Recepcionista Planta Uno</strong> o <strong>Recepcionista Planta Dos</strong>.
+              Debe empezar por el Cargo o Disciplina. Ej: Instructor de Boxeo, Instructor de Karate, Recepcionista Planta Uno o Recepcionista Planta Dos.
             </FieldHint>
           </div>
           <div className="flex-col gap-sm">
@@ -1137,7 +1137,7 @@ export const CatalogosRRHH: React.FC = () => {
               />
             </div>
             <FieldHint variant="inline">
-              Debe empezar por el tipo de frecuencia temporal. Ej: <strong>Hora</strong> (o <em>Por Hora</em>), <strong>Diario</strong>, <strong>Semanal</strong>, <strong>Quincenal</strong> o <strong>Mensual</strong>. (Ej: <em>Quincenal Administrativo</em>, <em>Hora de Clase</em>, etc.).
+              Debe empezar por el tipo. Ej: <em>Hora</em> (o <em>Por Hora</em>), <em>Diario</em>, <em>Semanal</em>, <em>Quincenal</em> o <em>Mensual</em>. (Ej: <em>Quincenal Administrativo</em>, <em>Hora de Clase</em>, etc.).
             </FieldHint>
           </div>
 
@@ -1262,7 +1262,7 @@ export const CatalogosRRHH: React.FC = () => {
               <div className="detail-card-item">
                 <span className="detail-card-label">
                   <Clock size={15} />
-                  <span>Última Actualización</span>
+                  <span>Actualización</span>
                 </span>
                 <span className="detail-card-value">
                   {formatDateTime(selectedCargoForDetail.fecha_actualizacion || selectedCargoForDetail.fecha_creacion)}
@@ -1353,7 +1353,7 @@ export const CatalogosRRHH: React.FC = () => {
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
                   <Clock size={15} />
-                  <span>Última Actualización</span>
+                  <span>Actualización</span>
                 </span>
                 <span className="detail-card-value">
                   {formatDateTime(selectedModalidadForDetail.fecha_actualizacion || selectedModalidadForDetail.fecha_creacion)}

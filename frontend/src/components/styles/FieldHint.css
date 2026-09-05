@@ -33,7 +33,7 @@
   display: flex;
   align-items: flex-start;
   gap: 0.35rem;
-  font-size: 0.825rem;
+  font-size: 0.85rem;
   color: var(--color-text-dim);
   line-height: 1.35;
   margin-top: 0.2rem;
