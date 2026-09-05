@@ -1058,7 +1058,9 @@ export const CatalogosRRHH: React.FC = () => {
       >
         <form id="cargoForm" onSubmit={handleCreateOrEditCargo} className="flex-col gap-xl">
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre del Cargo / Disciplina:</label>
+            <label className="fs-xl fw-700">
+              Nombre del Cargo / Disciplina: <span className="text-error">*</span>
+            </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><Award size={18} /></div>
               <input
@@ -1070,19 +1072,24 @@ export const CatalogosRRHH: React.FC = () => {
                 required minLength={3} maxLength={40} autoFocus
               />
             </div>
-            <FieldHint>
+            <FieldHint variant="inline">
               Debe empezar por el Cargo o Disciplina. Ej: <strong>Instructor de Boxeo</strong>, <strong>Instructor de Karate</strong>, <strong>Recepcionista Planta Uno</strong> o <strong>Recepcionista Planta Dos</strong>.
             </FieldHint>
           </div>
-          <Textarea
-            label="Descripción"
-            optional={true}
-            icon={<AlignLeft size={18} />}
-            value={cargoDescripcion}
-            onChange={(e) => setCargoDescripcion(e.target.value)}
-            placeholder="Breve descripción del rol o disciplina..."
-            rows={3} maxLength={100} showCount={true}
-          />
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={cargoDescripcion}
+              onChange={(e) => setCargoDescripcion(e.target.value)}
+              placeholder="Breve descripción del rol o disciplina..."
+              rows={3} maxLength={100} showCount={true}
+            />
+            <FieldHint variant="inline">
+              Breve descripción opcional sobre las responsabilidades o alcance del cargo.
+            </FieldHint>
+          </div>
         </form>
       </Modal>
 
@@ -1112,7 +1119,9 @@ export const CatalogosRRHH: React.FC = () => {
       >
         <form id="modalidadForm" onSubmit={handleCreateOrEditModalidad} className="flex-col gap-xl">
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Modalidad:</label>
+            <label className="fs-xl fw-700">
+              Nombre de la Modalidad: <span className="text-error">*</span>
+            </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><CreditCard size={18} /></div>
               <input
@@ -1124,13 +1133,15 @@ export const CatalogosRRHH: React.FC = () => {
                 required minLength={3} maxLength={40} autoFocus
               />
             </div>
-            <FieldHint>
+            <FieldHint variant="inline">
               Debe empezar por el tipo de frecuencia temporal. Ej: <strong>Hora</strong> (o <em>Por Hora</em>), <strong>Diario</strong>, <strong>Semanal</strong>, <strong>Quincenal</strong> o <strong>Mensual</strong>. (Ej: <em>Quincenal Administrativo</em>, <em>Hora de Clase</em>, etc.).
             </FieldHint>
           </div>
 
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Tarifa Base Estándar ($):</label>
+            <label className="fs-xl fw-700">
+              Tarifa Base Estándar ($): <span className="text-error">*</span>
+            </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><DollarSign size={18} /></div>
               <input
@@ -1145,16 +1156,25 @@ export const CatalogosRRHH: React.FC = () => {
                 required
               />
             </div>
+            <FieldHint variant="inline">
+              Tarifa base estándar asignada a este esquema (entre $1.00 y $700.00).
+            </FieldHint>
           </div>
-          <Textarea
-            label="Descripción"
-            optional={true}
-            icon={<AlignLeft size={18} />}
-            value={modDescripcion}
-            onChange={(e) => setModDescripcion(e.target.value)}
-            placeholder="Breve descripción de la modalidad de pago..."
-            rows={3} maxLength={100} showCount={true}
-          />
+
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={modDescripcion}
+              onChange={(e) => setModDescripcion(e.target.value)}
+              placeholder="Breve descripción de la modalidad de pago..."
+              rows={3} maxLength={100} showCount={true}
+            />
+            <FieldHint variant="inline">
+              Breve descripción opcional sobre las condiciones o detalles de esta modalidad de pago.
+            </FieldHint>
+          </div>
         </form>
       </Modal>
 

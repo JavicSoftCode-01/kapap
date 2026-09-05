@@ -6,13 +6,19 @@ const router = Router();
 
 router.use(authenticate);
 
-// Generar pago (nómina) para un empleado en un período
+// Consultar deuda pendiente de un empleado antes de liquidar
+router.get('/empleado/:id/deuda', nominaController.getDeudaPendienteEmpleado);
+
+// Generar pago o liquidación (total o parcial)
 router.post('/', nominaController.createPago);
 
-// Marcar pago como realizado
+// Registrar abono a un pago parcial existente
+router.post('/:id/abono', nominaController.createAbono);
+
+// Marcar pago completo
 router.patch('/:id/pagar', nominaController.markAsPagado);
 
-// Listar nómina
+// Listar nómina e historial
 router.get('/', nominaController.getNomina);
 
 export default router;

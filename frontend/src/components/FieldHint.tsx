@@ -5,18 +5,20 @@ import './styles/FieldHint.css';
 export interface FieldHintProps {
   children: React.ReactNode;
   icon?: React.ReactNode;
+  variant?: 'card' | 'inline';
   className?: string;
 }
 
 export const FieldHint: React.FC<FieldHintProps> = ({
   children,
   icon,
+  variant = 'card',
   className = '',
 }) => {
   return (
-    <div className={`field-hint-card ${className}`.trim()}>
+    <div className={`field-hint-${variant} ${className}`.trim()}>
       <span className="field-hint-icon">
-        {icon || <Info size={16} />}
+        {icon || <Info size={variant === 'inline' ? 14 : 16} />}
       </span>
       <span>{children}</span>
     </div>

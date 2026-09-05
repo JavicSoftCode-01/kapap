@@ -25,7 +25,16 @@ import {
   AlertTriangle,
   Layers,
   XCircle,
+  TrendingUp,
+  TrendingDown,
+  AlertCircle,
+  FileText,
+  Lock,
 } from 'lucide-react';
+import { FieldHint } from '../components/FieldHint';
+import { Textarea } from '../components/Textarea';
+import { MetodoDesembolsoSelector } from '../components/MetodoDesembolsoSelector';
+import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
@@ -86,6 +95,13 @@ const getPagoBadgeLabel = (tipoPago?: string | null): string => {
   return result.charAt(0).toUpperCase() + result.slice(1);
 };
 
+const getSalarioInputLabel = (tipoPago?: string | null): string => {
+  if (isTarifaPorHora(tipoPago)) return 'Tarifa por Hora ($):';
+  if (!tipoPago) return 'Salario Base ($):';
+  const badge = getPagoBadgeLabel(tipoPago);
+  return `Salario Base ${badge} ($):`;
+};
+
 interface Empleado {
   id: number;
   nombre: string;
@@ -111,20 +127,309 @@ interface UsuarioSistema {
   fecha_creacion: string;
 }
 
+interface DetallePago {
+  id?: number;
+  pago_empleado_id?: number;
+  tipo: 'INGRESO' | 'DEDUCCION' | string;
+  concepto: string;
+  monto: number | string;
+  fecha_creacion?: string;
+}
+
+interface AbonoPago {
+  id?: number;
+  pago_empleado_id?: number;
+  monto: number | string;
+  metodo_pago: string;
+  referencia?: string | null;
+  observacion?: string | null;
+  fecha_pago: string;
+}
+
 interface PagoEmpleado {
   id: number;
   empleado_id: number;
   periodo: string;
+  tipo_periodo?: string;
+  fecha_inicio?: string | null;
+  fecha_fin?: string | null;
   horas?: number | null;
   monto_base: number | string;
   bonos: number | string;
   deducciones: number | string;
+  saldo_anterior?: number | string;
   total: number | string;
-  estado: 'PENDIENTE' | 'PAGADO';
+  monto_pagado?: number | string;
+  saldo_pendiente?: number | string;
+  estado: 'PENDIENTE' | 'PARCIAL' | 'PAGADO' | string;
+  metodo_pago?: string | null;
+  referencia_pago?: string | null;
+  notas?: string | null;
   fecha_pago?: string | null;
   fecha_creacion: string;
-  empleado?: { nombre: string; cargo: string; tipo_pago: string };
+  empleado?: { id?: number; nombre: string; cargo: string; tipo_pago: string; cedula?: string; telefono?: string | null };
+  detalles?: DetallePago[];
+  abonos?: AbonoPago[];
 }
+
+function computePeriodoString(
+  tipoPeriodo: string,
+  fechaInicioStr: string,
+  fechaFinStr: string
+): string {
+  if (!fechaInicioStr) return '';
+  const [y1, m1, d1] = fechaInicioStr.split('-').map(Number);
+  const dInicio = new Date(y1, m1 - 1, d1);
+  const dFin = fechaFinStr ? (() => {
+    const [y2, m2, d2] = fechaFinStr.split('-').map(Number);
+    return new Date(y2, m2 - 1, d2);
+  })() : dInicio;
+
+  const monthNames = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  ];
+
+  const formatDisplay = (d: Date) => {
+    const da = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    return `${da}/${mo}`;
+  };
+
+  const getISOWeek = (d: Date) => {
+    const target = new Date(d.valueOf());
+    const dayNr = (d.getDay() + 6) % 7;
+    target.setDate(target.getDate() - dayNr + 3);
+    const firstThursday = target.valueOf();
+    target.setMonth(0, 1);
+    if (target.getDay() !== 4) {
+      target.setMonth(0, 1 + ((4 - target.getDay()) + 7) % 7);
+    }
+    return 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
+  };
+
+  const tipo = (tipoPeriodo || '').toUpperCase();
+
+  if (tipo === 'DIARIO') {
+    return `Jornada Diaria (${formatDisplay(dInicio)}/${dInicio.getFullYear()})`;
+  }
+
+  if (tipo === 'POR_HORA') {
+    return `Liquidación por Horas (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+  }
+
+  if (tipo === 'SEMANAL') {
+    const weekNo = getISOWeek(dInicio);
+    return `Semana ${weekNo} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+  }
+
+  if (tipo === 'QUINCENAL') {
+    const isFirst = dInicio.getDate() <= 15;
+    const qLabel = isFirst ? '1ra Quincena' : '2da Quincena';
+    return `${qLabel} de ${monthNames[dInicio.getMonth()]} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+  }
+
+  if (tipo === 'MENSUAL') {
+    const monthNo = dInicio.getMonth() + 1;
+    const monthLabel = monthNames[dInicio.getMonth()];
+    const isFullMonth = dInicio.getDate() === 1 && dFin.getDate() === new Date(dFin.getFullYear(), dFin.getMonth() + 1, 0).getDate();
+    if (isFullMonth) {
+      return `Mes ${monthNo} - ${monthLabel} ${dInicio.getFullYear()}`;
+    }
+    return `Mes ${monthNo} - ${monthLabel} (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+  }
+
+  return `Período (${formatDisplay(dInicio)} - ${formatDisplay(dFin)}/${dFin.getFullYear()})`;
+}
+
+function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, empleado?: Empleado | null) {
+  const lower = (tipoPago || '').toLowerCase().trim();
+  const now = new Date();
+
+  const formatDateYMD = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${da}`;
+  };
+
+  // Fecha de contratación/registro del colaborador si es su primera liquidación
+  let fechaRegistro: Date | null = null;
+  if (!ultimoPago && empleado?.fecha_creacion) {
+    const dReg = new Date(empleado.fecha_creacion);
+    if (!isNaN(dReg.getTime())) {
+      fechaRegistro = new Date(dReg.getFullYear(), dReg.getMonth(), dReg.getDate());
+    }
+  }
+
+  if (lower.includes('hora')) {
+    let startDate = new Date();
+    startDate.setDate(now.getDate() - 6);
+
+    if (ultimoPago && ultimoPago.fecha_fin) {
+      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
+      if (parts.length === 3) {
+        const lastEnd = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        lastEnd.setDate(lastEnd.getDate() + 1);
+        if (lastEnd <= now) {
+          startDate = lastEnd;
+        }
+      }
+    } else if (fechaRegistro && fechaRegistro > startDate) {
+      startDate = fechaRegistro;
+    }
+
+    const startStr = formatDateYMD(startDate);
+    const endStr = formatDateYMD(now);
+    return {
+      tipo_periodo: 'POR_HORA',
+      periodo: computePeriodoString('POR_HORA', startStr, endStr),
+      fecha_inicio: startStr,
+      fecha_fin: endStr,
+    };
+  }
+
+  if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
+    let targetDate = new Date();
+    if (ultimoPago && ultimoPago.fecha_fin) {
+      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
+      if (parts.length === 3) {
+        const nextD = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        nextD.setDate(nextD.getDate() + 1);
+        targetDate = nextD;
+      }
+    } else if (fechaRegistro) {
+      targetDate = fechaRegistro;
+    }
+    const todayStr = formatDateYMD(targetDate);
+    return {
+      tipo_periodo: 'DIARIO',
+      periodo: computePeriodoString('DIARIO', todayStr, todayStr),
+      fecha_inicio: todayStr,
+      fecha_fin: todayStr,
+    };
+  }
+
+  if (lower.startsWith('seman') || lower.includes('semanal')) {
+    let monday: Date;
+    let sunday: Date;
+
+    if (ultimoPago && ultimoPago.fecha_fin) {
+      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
+      if (parts.length === 3) {
+        const lastFin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        monday = new Date(lastFin);
+        monday.setDate(lastFin.getDate() + 1); // Día siguiente (Lunes)
+        sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6); // Domingo
+      } else {
+        const currentDay = now.getDay();
+        const distanceToMonday = (currentDay + 6) % 7;
+        monday = new Date(now);
+        monday.setDate(now.getDate() - distanceToMonday);
+        sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+      }
+    } else {
+      const currentDay = now.getDay();
+      const distanceToMonday = (currentDay + 6) % 7;
+      monday = new Date(now);
+      monday.setDate(now.getDate() - distanceToMonday);
+      sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+    }
+
+    let startDate = monday;
+    if (fechaRegistro && fechaRegistro > monday && fechaRegistro <= sunday) {
+      startDate = fechaRegistro;
+    }
+
+    const startStr = formatDateYMD(startDate);
+    const endStr = formatDateYMD(sunday);
+
+    return {
+      tipo_periodo: 'SEMANAL',
+      periodo: computePeriodoString('SEMANAL', startStr, endStr),
+      fecha_inicio: startStr,
+      fecha_fin: endStr,
+    };
+  }
+
+  if (lower.startsWith('quincen') || lower.includes('quincenal')) {
+    let startDate: Date;
+    let endDate: Date;
+
+    if (ultimoPago && ultimoPago.fecha_fin) {
+      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
+      if (parts.length === 3) {
+        const lastFin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        startDate = new Date(lastFin);
+        startDate.setDate(lastFin.getDate() + 1);
+      } else {
+        const isFirst = now.getDate() <= 15;
+        startDate = new Date(now.getFullYear(), now.getMonth(), isFirst ? 1 : 16);
+      }
+    } else {
+      const isFirst = now.getDate() <= 15;
+      startDate = new Date(now.getFullYear(), now.getMonth(), isFirst ? 1 : 16);
+    }
+
+    if (startDate.getDate() <= 15) {
+      endDate = new Date(startDate.getFullYear(), startDate.getMonth(), 15);
+    } else {
+      endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
+    }
+
+    if (fechaRegistro && fechaRegistro > startDate && fechaRegistro <= endDate) {
+      startDate = fechaRegistro;
+    }
+
+    const startStr = formatDateYMD(startDate);
+    const endStr = formatDateYMD(endDate);
+
+    return {
+      tipo_periodo: 'QUINCENAL',
+      periodo: computePeriodoString('QUINCENAL', startStr, endStr),
+      fecha_inicio: startStr,
+      fecha_fin: endStr,
+    };
+  }
+
+  // MENSUAL
+  let startMonthDate: Date;
+  let endMonthDate: Date;
+
+  if (ultimoPago && ultimoPago.fecha_fin) {
+    const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
+    if (parts.length === 3) {
+      const lastFin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      startMonthDate = new Date(lastFin);
+      startMonthDate.setDate(lastFin.getDate() + 1);
+      endMonthDate = new Date(startMonthDate.getFullYear(), startMonthDate.getMonth() + 1, 0);
+    } else {
+      startMonthDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      endMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    }
+  } else {
+    startMonthDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    endMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  }
+
+  if (fechaRegistro && fechaRegistro > startMonthDate && fechaRegistro <= endMonthDate) {
+    startMonthDate = fechaRegistro;
+  }
+
+  const startStr = formatDateYMD(startMonthDate);
+  const endStr = formatDateYMD(endMonthDate);
+
+  return {
+    tipo_periodo: 'MENSUAL',
+    periodo: computePeriodoString('MENSUAL', startStr, endStr),
+    fecha_inicio: startStr,
+    fecha_fin: endStr,
+  };
+}
+
 
 export const Empleados: React.FC = () => {
   const location = useLocation();
@@ -162,7 +467,7 @@ export const Empleados: React.FC = () => {
 
   // Filtros segmentados por pestaña
   const [rolesFilter, setRolesFilter] = useState<'all' | 'activo' | 'pendiente'>('all');
-  const [nominaFilter, setNominaFilter] = useState<'all' | 'pagado' | 'pendiente'>('all');
+  const [nominaFilter, setNominaFilter] = useState<'all' | 'pendiente' | 'parcial' | 'pagado'>('all');
 
   // Paginación estándar (10 filas por tabla)
   const ITEMS_PER_PAGE = 10;
@@ -192,12 +497,69 @@ export const Empleados: React.FC = () => {
   const [asisHoras, setAsisHoras] = useState('4');
   const [asisObservacion, setAsisObservacion] = useState('Clase matutina de Krav Maga');
 
-  // Modal 4: Generar Pago Nómina
+  // Modal 4: Generar Pago Nómina (Avanzado Multi-Frecuencia)
   const [showPagoModal, setShowPagoModal] = useState(false);
   const [targetEmpPago, setTargetEmpPago] = useState<Empleado | null>(null);
-  const [pagoPeriodo, setPagoPeriodo] = useState('2026-08');
+  const [pagoTipoPeriodo, setPagoTipoPeriodo] = useState('MENSUAL');
+  const [pagoPeriodo, setPagoPeriodo] = useState('');
+  const [pagoFechaInicio, setPagoFechaInicio] = useState('');
+  const [pagoFechaFin, setPagoFechaFin] = useState('');
+  const [pagoHoras, setPagoHoras] = useState('');
+  const [pagoMontoBase, setPagoMontoBase] = useState('0.00');
   const [pagoBonos, setPagoBonos] = useState('0.00');
   const [pagoDeducciones, setPagoDeducciones] = useState('0.00');
+  const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
+  const [pagoMetodo, setPagoMetodo] = useState('TRANSFERENCIA');
+  const [pagoReferencia, setPagoReferencia] = useState('');
+  const [pagoNotas, setPagoNotas] = useState('');
+  const [deudaPreviaInfo, setDeudaPreviaInfo] = useState<{ total_deuda: number; pagos_pendientes: any[]; ultimo_pago?: any } | null>(null);
+  const [incluirDeudaPrevia, setIncluirDeudaPrevia] = useState(true);
+
+  // Validación reactiva de anticipación máxima de pago (máx 2 días antes de fecha de corte)
+  const isTooEarlyForPayment = useMemo(() => {
+    if (!pagoFechaFin) return { tooEarly: false, minDate: '', maxAnticipation: 0 };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const parts = pagoFechaFin.split('-');
+    if (parts.length !== 3) return { tooEarly: false, minDate: '', maxAnticipation: 0 };
+    const fin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    fin.setHours(0, 0, 0, 0);
+
+    let maxAnticipation = 0;
+    if (['SEMANAL', 'QUINCENAL', 'MENSUAL'].includes(pagoTipoPeriodo)) {
+      maxAnticipation = 2;
+    }
+
+    const minAllowed = new Date(fin);
+    minAllowed.setDate(minAllowed.getDate() - maxAnticipation);
+
+    if (today < minAllowed) {
+      const minDateStr = minAllowed.toLocaleDateString('es-ES', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
+      return {
+        tooEarly: true,
+        minDate: minDateStr,
+        maxAnticipation,
+      };
+    }
+    return { tooEarly: false, minDate: '', maxAnticipation };
+  }, [pagoFechaFin, pagoTipoPeriodo]);
+
+  // Modal 4b: Registrar Abono a Nómina Parcial
+  const [showAbonoModal, setShowAbonoModal] = useState(false);
+  const [targetPagoAbono, setTargetPagoAbono] = useState<PagoEmpleado | null>(null);
+  const [abonoMonto, setAbonoMonto] = useState('0.00');
+  const [abonoMetodo, setAbonoMetodo] = useState('TRANSFERENCIA');
+  const [abonoReferencia, setAbonoReferencia] = useState('');
+  const [abonoObservacion, setAbonoObservacion] = useState('');
+
+  // Modal 4c: Ver Comprobante / Desglose de Liquidación
+  const [showComprobanteModal, setShowComprobanteModal] = useState(false);
+  const [selectedPagoComprobante, setSelectedPagoComprobante] = useState<PagoEmpleado | null>(null);
 
   // Modal 5: Editar Usuario (Usuario y Teléfono)
   const [showUserModal, setShowUserModal] = useState(false);
@@ -345,8 +707,9 @@ export const Empleados: React.FC = () => {
   const nominaStats = useMemo(() => {
     const total = pagosNomina.length;
     const pagado = pagosNomina.filter((p) => p.estado === 'PAGADO').length;
-    const pendiente = total - pagado;
-    return { total, pagado, pendiente };
+    const parcial = pagosNomina.filter((p) => p.estado === 'PARCIAL').length;
+    const pendiente = pagosNomina.filter((p) => p.estado === 'PENDIENTE').length;
+    return { total, pagado, parcial, pendiente };
   }, [pagosNomina]);
 
   // Filtrado de Usuarios en cliente
@@ -369,6 +732,8 @@ export const Empleados: React.FC = () => {
     let list = pagosNomina;
     if (nominaFilter === 'pagado') {
       list = list.filter((p) => p.estado === 'PAGADO');
+    } else if (nominaFilter === 'parcial') {
+      list = list.filter((p) => p.estado === 'PARCIAL');
     } else if (nominaFilter === 'pendiente') {
       list = list.filter((p) => p.estado === 'PENDIENTE');
     }
@@ -489,9 +854,11 @@ export const Empleados: React.FC = () => {
 
   const handleTipoPagoChange = (val: string) => {
     setEmpTipoPago(val);
-    const selectedMod = modalidadesPago.find((m) => m.nombre === val);
+    const selectedMod = modalidadesPago.find(
+      (m) => m.nombre.trim().toLowerCase() === val.trim().toLowerCase()
+    );
     if (selectedMod) {
-      setEmpSalarioBase(selectedMod.valor_defecto.toString());
+      setEmpSalarioBase(Number(selectedMod.valor_defecto).toFixed(2));
     } else {
       setEmpSalarioBase('0.00');
     }
@@ -522,22 +889,124 @@ export const Empleados: React.FC = () => {
     }
   };
 
+  const handleOpenPagoModal = async (emp: Empleado) => {
+    setTargetEmpPago(emp);
+
+    let prevDebt = 0;
+    let debtInfo: any = null;
+    let lastPago: any = null;
+
+    try {
+      const res: any = await fetchApi(`/nomina/empleado/${emp.id}/deuda`);
+      if (res.data) {
+        debtInfo = res.data;
+        lastPago = res.data.ultimo_pago || null;
+        if (Number(res.data.total_deuda) > 0) {
+          prevDebt = Number(res.data.total_deuda);
+        }
+      }
+    } catch (err) {
+      console.error('Error al consultar deudas pendientes:', err);
+    }
+
+    setDeudaPreviaInfo(debtInfo);
+    setIncluirDeudaPrevia(true);
+
+    const initial = getInitialPeriodForModality(emp.tipo_pago, lastPago, emp);
+    setPagoTipoPeriodo(initial.tipo_periodo);
+    setPagoPeriodo(initial.periodo);
+    setPagoFechaInicio(initial.fecha_inicio || '');
+    setPagoFechaFin(initial.fecha_fin || '');
+    setPagoHoras('');
+    const baseInitial = String(emp.salario_base || '0.00');
+    setPagoMontoBase(baseInitial);
+    setPagoBonos('0.00');
+    setPagoDeducciones('0.00');
+    setPagoMetodo('');
+    setPagoReferencia('');
+    setPagoNotas('');
+
+    const calculatedBase = initial.tipo_periodo === 'POR_HORA' ? 0 : Number(baseInitial);
+    const initialTotal = Math.max(0, calculatedBase + prevDebt);
+    setPagoMontoADesembolsar(initialTotal.toFixed(2));
+    setShowPagoModal(true);
+  };
+
+  const handlePagoFechaInicioChange = (newDate: string) => {
+    setPagoFechaInicio(newDate);
+    const newPeriodo = computePeriodoString(pagoTipoPeriodo, newDate, pagoFechaFin);
+    setPagoPeriodo(newPeriodo);
+  };
+
+  const handlePagoFechaFinChange = (newDate: string) => {
+    setPagoFechaFin(newDate);
+    const newPeriodo = computePeriodoString(pagoTipoPeriodo, pagoFechaInicio, newDate);
+    setPagoPeriodo(newPeriodo);
+  };
+
   const handleSavePago = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetEmpPago) return;
+
+    if (isTooEarlyForPayment.tooEarly) {
+      showToast(
+        `El ciclo aún está en curso. Solo se permite pagar con un máximo de ${isTooEarlyForPayment.maxAnticipation} días de anticipación (habilitado a partir del ${isTooEarlyForPayment.minDate}).`,
+        'warning'
+      );
+      return;
+    }
+
+    const baseVal = pagoTipoPeriodo === 'POR_HORA'
+      ? (Number(pagoHoras) || 0) * (Number(targetEmpPago.salario_base) || 0)
+      : (Number(pagoMontoBase) || 0);
+
+    const bonosVal = Number(pagoBonos) || 0;
+    const deducVal = Number(pagoDeducciones) || 0;
+    const saldoAntVal = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+    const totalDevengado = Math.max(0, baseVal + bonosVal - deducVal + saldoAntVal);
+    const desembolsoVal = Number(pagoMontoADesembolsar) || 0;
+
+    if (desembolsoVal < 0) {
+      showToast('El monto a pagar no puede ser negativo', 'warning');
+      return;
+    }
+
+    if (desembolsoVal > totalDevengado) {
+      showToast('El monto a pagar no puede exceder el total devengado', 'warning');
+      return;
+    }
+
+    if (desembolsoVal > 0 && !pagoMetodo) {
+      showToast('Por favor selecciona el método de pago', 'warning');
+      return;
+    }
 
     try {
       await fetchApi('/nomina', {
         method: 'POST',
         body: JSON.stringify({
           empleado_id: targetEmpPago.id,
-          periodo: pagoPeriodo,
-          bonos: Number(pagoBonos),
-          deducciones: Number(pagoDeducciones),
+          periodo: pagoPeriodo.trim() || `Liquidación ${targetEmpPago.nombre}`,
+          tipo_periodo: pagoTipoPeriodo,
+          fecha_inicio: pagoFechaInicio || null,
+          fecha_fin: pagoFechaFin || null,
+          horas: pagoTipoPeriodo === 'POR_HORA' ? Number(pagoHoras) : null,
+          monto_base: baseVal,
+          bonos: bonosVal,
+          deducciones: deducVal,
+          saldo_anterior: saldoAntVal,
+          pagos_absorbidos_ids: (incluirDeudaPrevia && deudaPreviaInfo)
+            ? deudaPreviaInfo.pagos_pendientes.map((p) => p.id)
+            : [],
+          monto_a_pagar_ahora: desembolsoVal,
+          metodo_pago: pagoMetodo,
+          referencia_pago: pagoReferencia.trim() || null,
+          notas: pagoNotas.trim() || null,
         }),
       });
 
-      showToast(`Liquidación generada con éxito para ${targetEmpPago.nombre}`, 'success');
+      const estadoDesc = desembolsoVal === totalDevengado ? 'liquidado completo' : 'registrado con pago parcial';
+      showToast(`Pago ${estadoDesc} con éxito para ${targetEmpPago.nombre}`, 'success');
       setShowPagoModal(false);
       setTargetEmpPago(null);
       invalidateCache('empleados_nomina');
@@ -547,10 +1016,45 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  const handleMarcarPagado = async (pagoId: number) => {
+  const handleOpenAbonoModal = (pago: PagoEmpleado) => {
+    setTargetPagoAbono(pago);
+    const pend = Number(pago.saldo_pendiente || 0);
+    setAbonoMonto(pend > 0 ? pend.toFixed(2) : Number(pago.total).toFixed(2));
+    setAbonoMetodo('');
+    setAbonoReferencia('');
+    setAbonoObservacion('');
+    setShowAbonoModal(true);
+  };
+
+  const handleSaveAbono = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetPagoAbono) return;
+
+    const montoNum = Number(abonoMonto);
+    if (isNaN(montoNum) || montoNum <= 0) {
+      showToast('Ingresa un monto válido mayor a $0.00', 'warning');
+      return;
+    }
+
+    if (!abonoMetodo) {
+      showToast('Por favor selecciona el método de pago para el abono', 'warning');
+      return;
+    }
+
     try {
-      await fetchApi(`/nomina/${pagoId}/pagar`, { method: 'PATCH' });
-      showToast('Liquidación marcada como pagada', 'success');
+      await fetchApi(`/nomina/${targetPagoAbono.id}/abono`, {
+        method: 'POST',
+        body: JSON.stringify({
+          monto: montoNum,
+          metodo_pago: abonoMetodo,
+          referencia: abonoReferencia.trim() || null,
+          observacion: abonoObservacion.trim() || null,
+        }),
+      });
+
+      showToast(`Abono de $${montoNum.toFixed(2)} registrado correctamente`, 'success');
+      setShowAbonoModal(false);
+      setTargetPagoAbono(null);
       invalidateCache('empleados_nomina');
       loadData('nomina', false);
     } catch (err: any) {
@@ -783,6 +1287,19 @@ export const Empleados: React.FC = () => {
       ),
     },
     {
+      key: 'fecha_creacion',
+      header: 'Fecha de Registro',
+      width: '14%',
+      render: (e) => {
+        const formatted = formatDateTime(e.fecha_creacion);
+        return (
+          <span className="cargo-date-text" title={formatted}>
+            {formatted}
+          </span>
+        );
+      },
+    },
+    {
       key: 'acciones',
       header: 'Acciones',
       width: '12%',
@@ -801,11 +1318,8 @@ export const Empleados: React.FC = () => {
           </button>
           <button
             className="btn-card-action"
-            onClick={() => {
-              setTargetEmpPago(e);
-              setShowPagoModal(true);
-            }}
-            title="Generar liquidación de nómina"
+            onClick={() => handleOpenPagoModal(e)}
+            title="Pagar nómina"
           >
             <DollarSign size={14} />
           </button>
@@ -962,93 +1476,137 @@ export const Empleados: React.FC = () => {
   const nominaColumns: Column<PagoEmpleado>[] = [
     {
       key: 'periodo',
-      header: 'Período',
-      width: '10%',
-      render: (p) => <span className="cargo-name-text">{p.periodo}</span>,
+      header: 'Período & Esquema',
+      width: '18%',
+      render: (p) => (
+        <div className="flex-col gap-xs">
+          <span className="cargo-name-text">{p.periodo}</span>
+          <span className="text-dim fs-xs fw-500">
+            {p.tipo_periodo ? p.tipo_periodo.replace('_', ' ') : 'MENSUAL'}
+          </span>
+        </div>
+      ),
     },
     {
       key: 'empleado_id',
       header: 'Personal',
-      width: '22%',
+      width: '18%',
       render: (p) => (
-        <span className="cargo-name-text">
-          {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
-        </span>
+        <div className="flex-col gap-xs">
+          <span className="cargo-name-text">
+            {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
+          </span>
+          <span className="text-dim fs-xs">{p.empleado?.cargo || ''}</span>
+        </div>
       ),
     },
     {
       key: 'monto_base',
-      header: 'Monto Base',
-      width: '12%',
+      header: 'Base',
+      width: '10%',
       render: (p) => <span className="cargo-desc-text">${Number(p.monto_base).toFixed(2)}</span>,
     },
     {
       key: 'bonos',
-      header: 'Bonos',
-      width: '10%',
-      render: (p) => (
-        <span className="text-success fw-600 fs-md">
-          +${Number(p.bonos).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      key: 'deducciones',
-      header: 'Deducciones',
-      width: '10%',
-      render: (p) => (
-        <span className="text-error fw-600 fs-md">
-          -${Number(p.deducciones).toFixed(2)}
-        </span>
-      ),
+      header: 'Ajustes',
+      width: '12%',
+      render: (p) => {
+        const b = Number(p.bonos || 0);
+        const d = Number(p.deducciones || 0);
+        const a = Number(p.saldo_anterior || 0);
+        return (
+          <div className="flex-col gap-xs fs-xs">
+            {b > 0 && <span className="text-success fw-600">+{`$${b.toFixed(2)}`} (Bono)</span>}
+            {d > 0 && <span className="text-error fw-600">-{`$${d.toFixed(2)}`} (Deduc)</span>}
+            {a > 0 && <span className="text-warning fw-600">+{`$${a.toFixed(2)}`} (Deuda prev.)</span>}
+            {b === 0 && d === 0 && a === 0 && <span className="text-dim">Sin ajustes</span>}
+          </div>
+        );
+      },
     },
     {
       key: 'total',
       header: 'Total Neto',
-      width: '12%',
+      width: '11%',
       render: (p) => (
-        <span className="fw-700 text-primary fs-lg">
+        <span className="fw-700 text-main fs-md">
           ${Number(p.total).toFixed(2)}
         </span>
       ),
     },
     {
-      key: 'estado',
-      header: 'Estado',
-      width: '12%',
+      key: 'monto_pagado',
+      header: 'Pagado',
+      width: '11%',
       render: (p) => (
-        <span
-          className={`pay-type-badge ${
-            p.estado === 'PAGADO' ? 'pay-type-badge--fijo' : 'pay-type-badge--hora'
-          }`}
-        >
-          {p.estado}
+        <span className="fw-700 text-success fs-md">
+          ${Number(p.monto_pagado !== undefined && p.monto_pagado !== null ? p.monto_pagado : (p.estado === 'PAGADO' ? p.total : 0)).toFixed(2)}
         </span>
       ),
     },
     {
+      key: 'saldo_pendiente',
+      header: 'Saldo Pendiente',
+      width: '11%',
+      render: (p) => {
+        const sp = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
+        return sp > 0 ? (
+          <span className="fw-700 text-error fs-md">
+            ${sp.toFixed(2)}
+          </span>
+        ) : (
+          <span className="text-dim fs-sm">$0.00</span>
+        );
+      },
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '10%',
+      render: (p) => {
+        let badgeClass = 'pay-type-badge--pendiente';
+        if (p.estado === 'PAGADO') badgeClass = 'pay-type-badge--pagado';
+        else if (p.estado === 'PARCIAL') badgeClass = 'pay-type-badge--parcial';
+
+        return (
+          <span className={`pay-type-badge ${badgeClass}`}>
+            {p.estado}
+          </span>
+        );
+      },
+    },
+    {
       key: 'acciones',
-      header: 'Acción',
-      width: '12%',
+      header: 'Acciones',
+      width: '9%',
       align: 'right',
-      render: (p) => (
-        <div className="text-right">
-          {p.estado === 'PENDIENTE' ? (
+      render: (p) => {
+        const pend = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
+        return (
+          <div className="flex-align-center gap-xs flex-justify-end">
+            {pend > 0 && (
+              <button
+                className="btn-empleado-action action-btn-abono"
+                onClick={() => handleOpenAbonoModal(p)}
+                title="Abonar a saldo pendiente"
+              >
+                <DollarSign size={13} />
+                <span>Abonar</span>
+              </button>
+            )}
             <button
-              className="btn-empleado-action action-btn-pay"
-              onClick={() => handleMarcarPagado(p.id)}
-              title="Marcar como pagado"
+              className="btn-card-action"
+              onClick={() => {
+                setSelectedPagoComprobante(p);
+                setShowComprobanteModal(true);
+              }}
+              title="Ver comprobante y desglose"
             >
-              <CheckCircle2 size={13} />
-              <span>Pagar</span>
+              <ReceiptText size={14} />
             </button>
-          ) : (
-            <span className="cargo-date-text">
-              Pagado el {p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString('es-EC') : '---'}
-            </span>
-          )}
-        </div>
-      ),
+          </div>
+        );
+      },
     },
   ];
 
@@ -1310,7 +1868,7 @@ export const Empleados: React.FC = () => {
                   <ReceiptText size={18} />
                 </div>
                 <div className="stat-pill-info">
-                  <span className="stat-pill-label">Liquidaciones</span>
+                  <span className="stat-pill-label">Pagos Registrados</span>
                   <span className="stat-pill-value">{isLoading ? '...' : nominaStats.total}</span>
                 </div>
               </div>
@@ -1365,7 +1923,7 @@ export const Empleados: React.FC = () => {
                 ? 'Buscar personal por nombre, cédula o cargo...'
                 : activeTab === 'roles'
                 ? 'Buscar usuario o rol...'
-                : 'Buscar liquidaciones de nómina...'
+                : 'Buscar registros de pagos de nómina...'
             }
             value={searchTerm}
             onChange={(e) => {
@@ -1400,7 +1958,7 @@ export const Empleados: React.FC = () => {
             onClick={() => handleTabChange('nomina')}
           >
             <ReceiptText size={17} />
-            <span>Nómina & Liquidaciones</span>
+            <span>Nómina & Pagos</span>
           </button>
         </div>
       </div>
@@ -1550,7 +2108,7 @@ export const Empleados: React.FC = () => {
               <div className="cargo-title-icon-box">
                 <ReceiptText size={18} />
               </div>
-              <h2 className="catalogos-card-title">Historial de Liquidaciones de Nómina</h2>
+              <h2 className="catalogos-card-title">Historial de Pagos de Nómina</h2>
             </div>
 
             <div className="table-segmented-filters">
@@ -1562,6 +2120,15 @@ export const Empleados: React.FC = () => {
                 <Clock size={15} />
                 <span>Pendientes</span>
                 <span className="table-filter-badge">{nominaStats.pendiente}</span>
+              </button>
+              <button
+                type="button"
+                className={`table-filter-btn ${nominaFilter === 'parcial' ? 'table-filter-btn--active' : ''}`}
+                onClick={() => setNominaFilter(nominaFilter === 'parcial' ? 'all' : 'parcial')}
+              >
+                <AlertCircle size={15} />
+                <span>Parciales</span>
+                <span className="table-filter-badge">{nominaStats.parcial}</span>
               </button>
               <button
                 type="button"
@@ -1585,7 +2152,7 @@ export const Empleados: React.FC = () => {
           </div>
 
           {isLoading ? (
-            <TableSpinnerLoader message="Cargando historial de liquidaciones..." />
+            <TableSpinnerLoader message="Cargando historial de nómina y pagos..." />
           ) : filteredNomina.length > 0 ? (
             <>
               <Table
@@ -1598,7 +2165,7 @@ export const Empleados: React.FC = () => {
                 totalItems={filteredNomina.length}
                 itemsPerPage={ITEMS_PER_PAGE}
                 onPageChange={setNominaPage}
-                itemLabel="liquidaciones"
+                itemLabel="pagos de nómina"
               />
             </>
           ) : (
@@ -1627,7 +2194,9 @@ export const Empleados: React.FC = () => {
         <form id="empleadoForm" onSubmit={handleSaveEmpleado} className="flex-col gap-xl">
           <div className="grid-2-cols gap-xl">
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Nombres y Apellidos:</label>
+              <label className="fs-xl fw-700">
+                Nombres y Apellidos: <span className="text-error">*</span>
+              </label>
               <div className="input-icon-wrapper">
                 <div className="input-icon"><User size={18} /></div>
                 <input
@@ -1640,9 +2209,14 @@ export const Empleados: React.FC = () => {
                   autoFocus
                 />
               </div>
+              <FieldHint variant="inline">
+                De 3 a 40 caracteres (letras).
+              </FieldHint>
             </div>
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Cédula:</label>
+              <label className="fs-xl fw-700">
+                Cédula: <span className="text-error">*</span>
+              </label>
               <div className="input-icon-wrapper">
                 <div className="input-icon"><CreditCard size={18} /></div>
                 <input
@@ -1654,10 +2228,15 @@ export const Empleados: React.FC = () => {
                   required
                 />
               </div>
+              <FieldHint variant="inline">
+                10 dígitos numéricos.
+              </FieldHint>
             </div>
           </div>
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Teléfono:</label>
+            <label className="fs-xl fw-700">
+              Teléfono: <span className="text-error">*</span>
+            </label>
             <div className="input-icon-wrapper">
               <div className="input-prefix-block">
                 <Phone size={14} />
@@ -1672,13 +2251,15 @@ export const Empleados: React.FC = () => {
                 onChange={(e) => setEmpTelefono(formatPhoneInput(e.target.value))}
               />
             </div>
-            <span className="fs-xs text-dim">
+            <FieldHint variant="inline">
               Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
-            </span>
+            </FieldHint>
           </div>
-          <div className="form-field-z-high">
+          <div className="form-field-z-high flex-col gap-sm">
             <div className="flex-justify-between">
-              <label className="fs-xl fw-700">Disciplina / Cargo:</label>
+              <label className="fs-xl fw-700">
+                Disciplina / Cargo: <span className="text-error">*</span>
+              </label>
               <button
                 type="button"
                 onClick={() => {
@@ -1696,10 +2277,15 @@ export const Empleados: React.FC = () => {
               selectedCargo={empCargo}
               onSelectCargo={(val) => setEmpCargo(val)}
             />
+            <FieldHint variant="inline">
+              Selecciona la disciplina o cargo asignado al colaborador.
+            </FieldHint>
           </div>
-          <div className="form-field-z-mid">
+          <div className="form-field-z-mid flex-col gap-sm">
             <div className="flex-justify-between">
-              <label className="fs-xl fw-700">Modalidad de Pago:</label>
+              <label className="fs-xl fw-700">
+                Modalidad de Pago: <span className="text-error">*</span>
+              </label>
               <button
                 type="button"
                 onClick={() => {
@@ -1717,23 +2303,41 @@ export const Empleados: React.FC = () => {
               value={empTipoPago}
               onChange={handleTipoPagoChange}
             />
+            <FieldHint variant="inline">
+              Periodicidad de pago asignada (Por Hora, Diario, Semanal, etc.).
+            </FieldHint>
           </div>
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">
-              {isTarifaPorHora(empTipoPago) ? 'Tarifa por Hora ($):' : 'Salario Base Mensual ($):'}
-            </label>
-            <div className="input-icon-wrapper">
+            <div className="flex-justify-between flex-align-center">
+              <label className="fs-xl fw-700">
+                {getSalarioInputLabel(empTipoPago)}{' '}
+                <span className="text-error">*</span>
+              </label>
+              <span
+                className="badge-locked-info"
+                title="Este monto se asigna de manera automática según la modalidad de pago seleccionada"
+              >
+                <Lock size={12} /> Fijado por Modalidad
+              </span>
+            </div>
+            <div className="input-icon-wrapper input-icon-wrapper--locked">
               <div className="input-icon"><DollarSign size={18} /></div>
               <input
                 type="number"
                 step="0.01"
                 min="0"
-                className="enterprise-input input-with-icon input-mono"
+                className="enterprise-input input-with-icon input-mono input-readonly-locked"
                 value={empSalarioBase}
-                onChange={(e) => setEmpSalarioBase(e.target.value)}
+                readOnly
+                tabIndex={-1}
+                onKeyDown={(e) => e.preventDefault()}
+                title="Monto asignado automáticamente según la Modalidad de Pago seleccionada"
                 required
               />
             </div>
+            <FieldHint variant="inline">
+              Monto asignado automáticamente según la modalidad seleccionada. Para cambiar este valor base, gestione la modalidad en Catálogos RRHH.
+            </FieldHint>
           </div>
         </form>
       </Modal>
@@ -1745,7 +2349,16 @@ export const Empleados: React.FC = () => {
           onClose={() => setShowDeleteEmpModal(false)}
           onConfirm={handleConfirmDeleteEmpleado}
           title="Eliminar Personal"
-          message={<>¿Está seguro de dar de baja al instructor o empleado <strong className="text-main">{empToDelete.nombre}</strong>?</>}
+          message={
+            <div className="flex-col gap-xs">
+              <span>
+                ¿Está seguro de dar de baja al empleado <strong className="text-main">{empToDelete.nombre}</strong>?
+              </span>
+              <span className="fs-xs text-dim">
+                Por política de protección laboral, solo se permite la eliminación si el colaborador no cuenta con saldos pendientes por cobrar ni jornadas en curso sin liquidar.
+              </span>
+            </div>
+          }
           confirmText="Eliminar Personal"
         />
       )}
@@ -1945,65 +2558,619 @@ export const Empleados: React.FC = () => {
         </form>
       </Modal>
 
-      {/* 8. Modal: Generar Pago Nómina */}
+      {/* 8. Modal: Registrar Pago Nómina (Multi-Frecuencia & Consolidación) */}
       <Modal
         isOpen={showPagoModal}
         onClose={() => setShowPagoModal(false)}
-        title={`Liquidar Nómina: ${targetEmpPago?.nombre || ''}`}
+        title={`Pagar Nómina: ${targetEmpPago?.nombre || ''}`}
         icon={<DollarSign size={20} />}
         footer={
           <>
             <Button variant="secondary" onClick={() => setShowPagoModal(false)}>
               Cancelar
             </Button>
-            <Button type="submit" form="pagoForm">
-              Generar Liquidación
+            <Button
+              type="submit"
+              form="pagoForm"
+              disabled={isTooEarlyForPayment.tooEarly}
+              title={isTooEarlyForPayment.tooEarly ? `Habilitado a partir del ${isTooEarlyForPayment.minDate}` : 'Registrar desembolso'}
+            >
+              Confirmar y Registrar Pago
             </Button>
           </>
         }
       >
         <form id="pagoForm" onSubmit={handleSavePago} className="flex-col gap-xl">
+          {/* Modalidad asignada & Período adaptable */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Período de Liquidación:</label>
-            <input
-              type="month"
-              className="enterprise-input input-mono"
-              value={pagoPeriodo}
-              onChange={(e) => setPagoPeriodo(e.target.value)}
-              required
-            />
+            <div className="flex-justify-between">
+              <label className="fs-xl fw-700">
+                Esquema & Período: <span className="text-error">*</span>
+              </label>
+              <span className="pay-type-badge pay-type-badge--fijo">
+                Modalidad: {targetEmpPago?.tipo_pago || 'General'}
+              </span>
+            </div>
+
+            {pagoTipoPeriodo === 'POR_HORA' ? (
+              <div className="flex-col gap-md">
+                <div className="grid-2-cols gap-md">
+                  <div className="flex-col gap-xs">
+                    <span className="fs-xs text-dim">Fecha Desde:</span>
+                    <EnterpriseDatePicker
+                      value={pagoFechaInicio}
+                      onChange={handlePagoFechaInicioChange}
+                    />
+                  </div>
+                  <div className="flex-col gap-xs">
+                    <span className="fs-xs text-dim">Fecha Hasta:</span>
+                    <EnterpriseDatePicker
+                      value={pagoFechaFin}
+                      onChange={handlePagoFechaFinChange}
+                    />
+                  </div>
+                </div>
+                <div className="flex-col gap-xs">
+                  <span className="fs-xs text-secondary fw-600">Horas Trabajadas en el Período:</span>
+                  <div className="input-icon-wrapper">
+                    <div className="input-icon"><Clock size={18} /></div>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      placeholder="Ej. 20"
+                      className="enterprise-input input-with-icon input-mono"
+                      value={pagoHoras}
+                      onChange={(e) => {
+                        setPagoHoras(e.target.value);
+                        const hrs = Number(e.target.value) || 0;
+                        const rate = Number(targetEmpPago?.salario_base) || 0;
+                        const newBase = hrs * rate;
+                        const prevDebt = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+                        const tot = Math.max(0, newBase + (Number(pagoBonos) || 0) - (Number(pagoDeducciones) || 0) + prevDebt);
+                        setPagoMontoADesembolsar(tot.toFixed(2));
+                      }}
+                      required
+                    />
+                  </div>
+                  <FieldHint variant="inline">
+                    Tarifa de ${Number(targetEmpPago?.salario_base || 0).toFixed(2)}/h. Total base horas: ${(Number(pagoHoras || 0) * Number(targetEmpPago?.salario_base || 0)).toFixed(2)}.
+                  </FieldHint>
+                </div>
+              </div>
+            ) : pagoTipoPeriodo === 'DIARIO' ? (
+              <div className="flex-col gap-xs">
+                <span className="fs-xs text-dim">Fecha de la Jornada:</span>
+                <EnterpriseDatePicker
+                  value={pagoFechaInicio}
+                  onChange={(newD) => {
+                    setPagoFechaInicio(newD);
+                    setPagoFechaFin(newD);
+                    setPagoPeriodo(computePeriodoString('DIARIO', newD, newD));
+                  }}
+                />
+                <FieldHint variant="inline">
+                  Selecciona la fecha del día trabajado a liquidar.
+                </FieldHint>
+              </div>
+            ) : (
+              <div className="flex-col gap-sm">
+                <div className="grid-2-cols gap-md">
+                  <div className="flex-col gap-xs">
+                    <span className="fs-xs text-dim">Fecha Inicio Ciclo:</span>
+                    <EnterpriseDatePicker
+                      value={pagoFechaInicio}
+                      onChange={handlePagoFechaInicioChange}
+                    />
+                  </div>
+                  <div className="flex-col gap-xs">
+                    <span className="fs-xs text-dim">Fecha Fin Ciclo (Corte):</span>
+                    <EnterpriseDatePicker
+                      value={pagoFechaFin}
+                      onChange={handlePagoFechaFinChange}
+                    />
+                  </div>
+                </div>
+                <div className="flex-col gap-xs">
+                  <div className="flex-justify-between flex-align-center">
+                    <span className="fs-xs text-dim">Identificador del Período:</span>
+                    <span
+                      className="badge-locked-info"
+                      title="Este identificador se autocalcula y actualiza automáticamente según las fechas del ciclo"
+                    >
+                      <Lock size={12} /> Autogenerado
+                    </span>
+                  </div>
+                  <div className="input-icon-wrapper input-icon-wrapper--locked">
+                    <div className="input-icon"><Calendar size={18} /></div>
+                    <input
+                      type="text"
+                      className="enterprise-input input-with-icon input-readonly-locked"
+                      value={pagoPeriodo}
+                      readOnly
+                      tabIndex={-1}
+                      onKeyDown={(e) => e.preventDefault()}
+                      title="Identificador autogenerado a partir de las fechas del ciclo"
+                      required
+                    />
+                  </div>
+                  <FieldHint variant="inline">
+                    Identificador generado automáticamente según la modalidad y el rango de fechas.
+                  </FieldHint>
+                </div>
+              </div>
+            )}
           </div>
+
+          {/* Información del último período liquidado */}
+          {deudaPreviaInfo?.ultimo_pago && (
+            <div className="pago-last-info">
+              <Clock size={15} />
+              <span>
+                Último pago registrado: <strong>{deudaPreviaInfo.ultimo_pago.periodo}</strong> (Estado: <strong>{deudaPreviaInfo.ultimo_pago.estado}</strong>)
+              </span>
+            </div>
+          )}
+
+          {/* Alerta de ciclo en curso / ventana de pago */}
+          {isTooEarlyForPayment.tooEarly && (
+            <div className="pago-early-alert">
+              <AlertTriangle size={18} />
+              <div>
+                <strong>Ciclo en curso:</strong> Este ciclo tiene corte el {pagoFechaFin}. Por control administrativo, solo se permite liquidar con máximo {isTooEarlyForPayment.maxAnticipation} días de anticipación antes de la fecha de corte (habilitado a partir del {isTooEarlyForPayment.minDate}).
+              </div>
+            </div>
+          )}
+
+          {/* Alerta de Deuda Pendiente de Períodos Anteriores */}
+          {deudaPreviaInfo && Number(deudaPreviaInfo.total_deuda) > 0 && (
+            <div className="pago-debt-alert">
+              <div className="pago-debt-alert-left">
+                <AlertTriangle size={20} className="icon" />
+                <div>
+                  <div className="pago-debt-alert-title">
+                    Saldo pendiente anterior: ${Number(deudaPreviaInfo.total_deuda).toFixed(2)}
+                  </div>
+                  <div className="pago-debt-alert-sub">
+                    Existe saldo adeudado de {deudaPreviaInfo.pagos_pendientes.length} ciclo(s) previo(s).
+                  </div>
+                </div>
+              </div>
+              <label className="pago-debt-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={incluirDeudaPrevia}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIncluirDeudaPrevia(checked);
+                    const baseV = pagoTipoPeriodo === 'POR_HORA'
+                      ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
+                      : (Number(pagoMontoBase) || 0);
+                    const prevD = checked ? Number(deudaPreviaInfo.total_deuda) : 0;
+                    const tot = Math.max(0, baseV + (Number(pagoBonos) || 0) - (Number(pagoDeducciones) || 0) + prevD);
+                    setPagoMontoADesembolsar(tot.toFixed(2));
+                  }}
+                />
+                <span>Consolidar en este pago</span>
+              </label>
+            </div>
+          )}
+
+          {/* Bonos y Deducciones */}
           <div className="grid-2-cols gap-xl">
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Bonos Adicionales ($):</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className="enterprise-input input-mono"
-                value={pagoBonos}
-                onChange={(e) => setPagoBonos(e.target.value)}
-              />
+              <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+                <span>Bonos / Extras ($):</span>
+                <span className="text-dim fs-xs fw-400">(Opcional)</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><TrendingUp size={18} className="text-success" /></div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  className="enterprise-input input-with-icon input-mono"
+                  value={pagoBonos}
+                  onChange={(e) => {
+                    setPagoBonos(e.target.value);
+                    const baseV = pagoTipoPeriodo === 'POR_HORA'
+                      ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
+                      : (Number(pagoMontoBase) || 0);
+                    const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+                    const tot = Math.max(0, baseV + (Number(e.target.value) || 0) - (Number(pagoDeducciones) || 0) + prevD);
+                    setPagoMontoADesembolsar(tot.toFixed(2));
+                  }}
+                />
+              </div>
+              <FieldHint variant="inline">
+                Comisiones, rendimiento o recargos.
+              </FieldHint>
             </div>
+
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Deducciones ($):</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className="enterprise-input input-mono"
-                value={pagoDeducciones}
-                onChange={(e) => setPagoDeducciones(e.target.value)}
-              />
+              <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+                <span>Deducciones ($):</span>
+                <span className="text-dim fs-xs fw-400">(Opcional)</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><TrendingDown size={18} className="text-error" /></div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  className="enterprise-input input-with-icon input-mono"
+                  value={pagoDeducciones}
+                  onChange={(e) => {
+                    setPagoDeducciones(e.target.value);
+                    const baseV = pagoTipoPeriodo === 'POR_HORA'
+                      ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
+                      : (Number(pagoMontoBase) || 0);
+                    const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+                    const tot = Math.max(0, baseV + (Number(pagoBonos) || 0) - (Number(e.target.value) || 0) + prevD);
+                    setPagoMontoADesembolsar(tot.toFixed(2));
+                  }}
+                />
+              </div>
+              <FieldHint variant="inline">
+                Anticipos, faltas o descuentos.
+              </FieldHint>
             </div>
           </div>
-          <div className="nomina-summary-box flex-justify-between flex-align-center">
-            <span className="text-dim">Monto Base Contratado:</span>
-            <span className="fw-800 text-main fs-lg">
-              ${Number(targetEmpPago?.salario_base || 0).toFixed(2)}
-            </span>
+
+          {/* Desglose y Resumen de Pago */}
+          {(() => {
+            const baseV = pagoTipoPeriodo === 'POR_HORA'
+              ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
+              : (Number(pagoMontoBase) || 0);
+            const b = Number(pagoBonos) || 0;
+            const d = Number(pagoDeducciones) || 0;
+            const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+            const totDev = Math.max(0, baseV + b - d + prevD);
+            const desembolso = Number(pagoMontoADesembolsar) || 0;
+            const saldoRestante = Math.max(0, totDev - desembolso);
+
+            return (
+              <div className="pago-summary-card">
+                <div className="pago-summary-row">
+                  <span className="text-dim">Monto Base ({pagoTipoPeriodo}):</span>
+                  <span className="fw-600 text-main text-mono">
+                    ${baseV.toFixed(2)}
+                  </span>
+                </div>
+                {b > 0 && (
+                  <div className="pago-summary-row text-success">
+                    <span>+ Bonos Adicionales:</span>
+                    <span className="fw-600 text-mono">+${b.toFixed(2)}</span>
+                  </div>
+                )}
+                {d > 0 && (
+                  <div className="pago-summary-row text-error">
+                    <span>- Deducciones / Descuentos:</span>
+                    <span className="fw-600 text-mono">-${d.toFixed(2)}</span>
+                  </div>
+                )}
+                {prevD > 0 && (
+                  <div className="pago-summary-row text-warning">
+                    <span>+ Deuda Período(s) Anterior(es):</span>
+                    <span className="fw-600 text-mono">+${prevD.toFixed(2)}</span>
+                  </div>
+                )}
+                <div className="pago-summary-divider" />
+                <div className="pago-summary-row">
+                  <span className="fw-700 text-main fs-md">Total Neto Devengado:</span>
+                  <span className="fw-800 text-primary fs-xl text-mono">
+                    ${totDev.toFixed(2)}
+                  </span>
+                </div>
+                {saldoRestante > 0 && desembolso > 0 && (
+                  <div className="pago-summary-row pago-summary-row--pending mt-xs">
+                    <span className="fw-600">Saldo que quedará pendiente (Pago Parcial):</span>
+                    <span className="fw-800 text-mono">${saldoRestante.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Monto a Pagar */}
+          <div className="flex-col gap-sm">
+            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <span>Monto a Pagar ($):</span>
+              <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><DollarSign size={18} className="text-warning" /></div>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input input-with-icon input-mono"
+                value={pagoMontoADesembolsar}
+                onChange={(e) => setPagoMontoADesembolsar(e.target.value)}
+                required
+              />
+            </div>
+            <FieldHint variant="inline">
+              Si pagas menos del total devengado, la diferencia quedará registrada como saldo pendiente.
+            </FieldHint>
+          </div>
+
+          {/* Método de Pago */}
+          <div className="flex-col gap-sm">
+            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <span>Método de Pago:</span>
+              <span className="text-error">*</span>
+            </label>
+            <MetodoDesembolsoSelector
+              value={pagoMetodo}
+              onChange={setPagoMetodo}
+              placeholder="Seleccionar método de pago..."
+            />
+            <FieldHint variant="inline">
+              Canal financiero por el cual se efectúa la entrega del dinero.
+            </FieldHint>
+          </div>
+
+          <div className="flex-col gap-xs">
+            <Textarea
+              label="Referencia / Comprobante:"
+              optional
+              icon={<FileText size={18} />}
+              placeholder="Ej. Transferencia Banco Pichincha #482910 o Nota de liquidación"
+              value={pagoReferencia}
+              onChange={(e) => setPagoReferencia(e.target.value)}
+              rows={2}
+              maxLength={200}
+              showCount
+            />
+            <FieldHint variant="inline">
+              Código de transacción bancaria, cheque o soporte documental para auditoría contable.
+            </FieldHint>
           </div>
         </form>
+      </Modal>
+
+      {/* 8b. Modal: Registrar Abono a Nómina Parcial */}
+      <Modal
+        isOpen={showAbonoModal}
+        onClose={() => setShowAbonoModal(false)}
+        title={`Abonar a Nómina: ${targetPagoAbono?.empleado?.nombre || ''}`}
+        icon={<DollarSign size={20} />}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowAbonoModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="abonoForm">
+              Confirmar Abono
+            </Button>
+          </>
+        }
+      >
+        <form id="abonoForm" onSubmit={handleSaveAbono} className="flex-col gap-xl">
+          <div className="comprobante-header-card">
+            <div className="comprobante-empleado-info">
+              <h4>{targetPagoAbono?.empleado?.nombre}</h4>
+              <p>Período: <strong>{targetPagoAbono?.periodo}</strong></p>
+            </div>
+            <div className="flex-col gap-xs text-right">
+              <span className="text-dim fs-xs">Saldo Pendiente Actual:</span>
+              <span className="fw-800 text-error fs-xl text-mono">
+                ${Number(targetPagoAbono?.saldo_pendiente || 0).toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          {/* Monto a Abonar */}
+          <div className="flex-col gap-sm">
+            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <span>Monto a Abonar ($):</span>
+              <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><DollarSign size={18} /></div>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={Number(targetPagoAbono?.saldo_pendiente || 99999)}
+                className="enterprise-input input-with-icon input-mono"
+                value={abonoMonto}
+                onChange={(e) => setAbonoMonto(e.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Ingresa el valor del desembolso a amortizar sobre el saldo adeudado.
+            </FieldHint>
+          </div>
+
+          {/* Método de Pago */}
+          <div className="flex-col gap-sm">
+            <label className="fs-md fw-600 text-secondary flex-align-center gap-xs">
+              <span>Método de Pago:</span>
+              <span className="text-error">*</span>
+            </label>
+            <MetodoDesembolsoSelector
+              value={abonoMetodo}
+              onChange={setAbonoMetodo}
+              placeholder="Seleccionar método de pago..."
+            />
+            <FieldHint variant="inline">
+              Canal financiero por el cual se realiza este abono.
+            </FieldHint>
+          </div>
+
+          <div className="flex-col gap-xs">
+            <Textarea
+              label="Referencia o Comprobante del Abono:"
+              optional
+              icon={<FileText size={18} />}
+              placeholder="Ej. Comprobante bancario #091823 o nota de entrega"
+              value={abonoReferencia}
+              onChange={(e) => setAbonoReferencia(e.target.value)}
+              rows={2}
+              maxLength={200}
+              showCount
+            />
+            <FieldHint variant="inline">
+              Comprobante o soporte del desembolso abonado a la cuenta pendiente.
+            </FieldHint>
+          </div>
+
+          <div className="flex-col gap-sm">
+            <label className="fs-md fw-600 text-secondary">
+              <span>Observación:</span>
+            </label>
+            <input
+              type="text"
+              className="enterprise-input"
+              placeholder="Ej. Cancelación de la mitad restante"
+              value={abonoObservacion}
+              onChange={(e) => setAbonoObservacion(e.target.value)}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* 8c. Modal: Ver Comprobante / Desglose Completo de Liquidación */}
+      <Modal
+        isOpen={showComprobanteModal}
+        onClose={() => {
+          setShowComprobanteModal(false);
+          setSelectedPagoComprobante(null);
+        }}
+        title={`Comprobante de Pago #${selectedPagoComprobante?.id || ''} - Recibo Contable`}
+        icon={<ReceiptText size={20} />}
+        footer={
+          <Button variant="secondary" onClick={() => {
+            setShowComprobanteModal(false);
+            setSelectedPagoComprobante(null);
+          }}>
+            Cerrar
+          </Button>
+        }
+      >
+        {selectedPagoComprobante && (
+          <div className="flex-col gap-lg animate-fade-in">
+            <div className="comprobante-header-card">
+              <div className="comprobante-empleado-info">
+                <h4>{selectedPagoComprobante.empleado?.nombre || `Empleado #${selectedPagoComprobante.empleado_id}`}</h4>
+                <p>Cargo: <strong>{selectedPagoComprobante.empleado?.cargo || '---'}</strong> | Cédula: <strong>{selectedPagoComprobante.empleado?.cedula || '---'}</strong></p>
+                <p>Período: <strong>{selectedPagoComprobante.periodo}</strong> ({selectedPagoComprobante.tipo_periodo || 'MENSUAL'})</p>
+              </div>
+              <div className="flex-col gap-xs text-right">
+                <span className={`pay-type-badge ${
+                  selectedPagoComprobante.estado === 'PAGADO' ? 'pay-type-badge--pagado' :
+                  selectedPagoComprobante.estado === 'PARCIAL' ? 'pay-type-badge--parcial' : 'pay-type-badge--pendiente'
+                }`}>
+                  {selectedPagoComprobante.estado}
+                </span>
+                <span className="text-dim fs-xs">
+                  {selectedPagoComprobante.fecha_pago ? `Fecha: ${formatDateTime(selectedPagoComprobante.fecha_pago)}` : 'Sin desembolso'}
+                </span>
+              </div>
+            </div>
+
+            {/* Desglose de Rubros */}
+            <div className="flex-col gap-xs">
+              <span className="comprobante-section-title">
+                <Layers size={16} />
+                <span>Desglose de Rubros y Haberes</span>
+              </span>
+              <div className="comprobante-items-list">
+                {selectedPagoComprobante.detalles && selectedPagoComprobante.detalles.length > 0 ? (
+                  selectedPagoComprobante.detalles.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className={`comprobante-item-row ${item.tipo === 'DEDUCCION' ? 'is-deduccion' : 'is-ingreso'}`}
+                    >
+                      <span className="fw-600">{item.concepto}</span>
+                      <span className={`fw-700 text-mono ${item.tipo === 'DEDUCCION' ? 'text-error' : 'text-success'}`}>
+                        {item.tipo === 'DEDUCCION' ? `-$${Number(item.monto).toFixed(2)}` : `+$${Number(item.monto).toFixed(2)}`}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div className="comprobante-item-row is-ingreso">
+                      <span>Sueldo Base</span>
+                      <span className="fw-700 text-success text-mono">${Number(selectedPagoComprobante.monto_base).toFixed(2)}</span>
+                    </div>
+                    {Number(selectedPagoComprobante.bonos) > 0 && (
+                      <div className="comprobante-item-row is-ingreso">
+                        <span>Bonos Adicionales</span>
+                        <span className="fw-700 text-success text-mono">+${Number(selectedPagoComprobante.bonos).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(selectedPagoComprobante.deducciones) > 0 && (
+                      <div className="comprobante-item-row is-deduccion">
+                        <span>Deducciones</span>
+                        <span className="fw-700 text-error text-mono">-${Number(selectedPagoComprobante.deducciones).toFixed(2)}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Historial de Desembolsos / Abonos */}
+            {selectedPagoComprobante.abonos && selectedPagoComprobante.abonos.length > 0 && (
+              <div className="flex-col gap-xs">
+                <span className="comprobante-section-title">
+                  <DollarSign size={16} />
+                  <span>Historial de Entregas / Abonos</span>
+                </span>
+                <div className="comprobante-abonos-table-wrap">
+                  <table className="comprobante-abonos-table">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Método</th>
+                        <th>Referencia</th>
+                        <th>Monto</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedPagoComprobante.abonos.map((ab, idx) => (
+                        <tr key={idx}>
+                          <td>{formatDateTime(ab.fecha_pago)}</td>
+                          <td><span className="badge badge-info">{ab.metodo_pago}</span></td>
+                          <td className="text-dim fs-xs">{ab.referencia || ab.observacion || '---'}</td>
+                          <td className="fw-700 text-success text-mono">${Number(ab.monto).toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Cuadro Resumen Final */}
+            <div className="pago-summary-card">
+              <div className="pago-summary-row">
+                <span className="text-dim">Total Devengado:</span>
+                <span className="fw-700 text-main text-mono">${Number(selectedPagoComprobante.total).toFixed(2)}</span>
+              </div>
+              <div className="pago-summary-row text-success">
+                <span>Total Desembolsado:</span>
+                <span className="fw-700 text-mono">
+                  ${Number(selectedPagoComprobante.monto_pagado !== undefined && selectedPagoComprobante.monto_pagado !== null ? selectedPagoComprobante.monto_pagado : (selectedPagoComprobante.estado === 'PAGADO' ? selectedPagoComprobante.total : 0)).toFixed(2)}
+                </span>
+              </div>
+              <div className="pago-summary-divider" />
+              <div className="pago-summary-row">
+                <span className="fw-700 text-main fs-md">Saldo Pendiente:</span>
+                <span className={`fw-800 fs-xl text-mono ${Number(selectedPagoComprobante.saldo_pendiente || 0) > 0 ? 'text-error' : 'text-dim'}`}>
+                  ${Number(selectedPagoComprobante.saldo_pendiente !== undefined && selectedPagoComprobante.saldo_pendiente !== null ? selectedPagoComprobante.saldo_pendiente : 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* 9. Modal: Editar Usuario y Teléfono */}
@@ -2025,7 +3192,9 @@ export const Empleados: React.FC = () => {
       >
         <form id="userForm" onSubmit={handleSaveUser} className="flex-col gap-xl">
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de Usuario:</label>
+            <label className="fs-xl fw-700">
+              Nombre de Usuario: <span className="text-error">*</span>
+            </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><User size={18} /></div>
               <input
@@ -2053,6 +3222,9 @@ export const Empleados: React.FC = () => {
                 onChange={(e) => setUserTelefono(formatPhoneInput(e.target.value))}
               />
             </div>
+            <FieldHint variant="inline">
+              Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
+            </FieldHint>
           </div>
         </form>
       </Modal>

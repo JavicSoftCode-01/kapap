@@ -33,6 +33,7 @@
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-main);
   font-size: 0.9rem;
+  font-weight: 400;
 }
 
 .table th.text-center,
@@ -81,4 +82,40 @@
   background-color: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
+}
+
+/* Custom Table Overrides for Empleados & Catálogos (Glassmorphism look) */
+.empleados-table {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  max-height: calc(100vh - 475px);
+}
+
+.empleados-table .table th {
+  padding: 0.45rem 0.65rem;
+  background-color: #0F172A;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 0.955rem;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+.empleados-table .table td {
+  padding: 0.35rem 0.65rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.empleados-table .table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.empleados-table .table tbody tr:hover td {
+  background-color: rgba(56, 189, 248, 0.075) !important;
 }

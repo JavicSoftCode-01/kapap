@@ -28,6 +28,8 @@ interface Resumen {
   ventas_hoy_count: number;
   empleados: number;
   nomina_pendiente: number;
+  nomina_pagada_mes?: number;
+  balance_operativo?: number;
   stock_bajo: { id: number; nombre: string; stock: number }[];
 }
 
@@ -46,6 +48,7 @@ const KPICard: React.FC<KPICardProps> = ({
   sub,
   icon: Icon,
   variant,
+  isCurrency = false,
 }) => (
   <div className={`kpi-card kpi-card--${variant}`}>
     <div className="kpi-card-glow" />
@@ -57,7 +60,9 @@ const KPICard: React.FC<KPICardProps> = ({
         </div>
       </div>
       <div className="kpi-card-body">
-        <span className="kpi-value">{value}</span>
+        <span className="kpi-value">
+          {isCurrency ? `$${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : value}
+        </span>
         {sub && (
           <div className="kpi-sub-row">
             <span className="kpi-sub">{sub}</span>
@@ -119,13 +124,16 @@ export const Dashboard: React.FC = () => {
             clientes: 0,
             empleados: 0,
             nomina_pendiente: 0,
+            nomina_pagada_mes: 0,
+            balance_operativo: 0,
           };
           return (
             <div className="kpi-grid">
               {/* 1. Ingresos del Mes */}
               <KPICard
                 label="Ingresos del Mes"
-                value={`$${Number(r.ingresos_mes || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                value={r.ingresos_mes}
+                isCurrency
                 sub="Ventas totales & suscripciones"
                 icon={TrendingUp}
                 variant="primary"
@@ -134,7 +142,8 @@ export const Dashboard: React.FC = () => {
               {/* 2. Ventas Hoy */}
               <KPICard
                 label="Ventas Hoy"
-                value={`$${Number(r.ingresos_hoy || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                value={r.ingresos_hoy}
+                isCurrency
                 sub={`${r.ventas_hoy_count} ${r.ventas_hoy_count === 1 ? 'transacción registrada' : 'transacciones registradas'}`}
                 icon={ShoppingCart}
                 variant="emerald"
@@ -167,13 +176,34 @@ export const Dashboard: React.FC = () => {
                 variant="amber"
               />
 
-              {/* 6. Nómina Pendiente */}
+              {/* 6. Nómina Pagada del Mes */}
+              <KPICard
+                label="Nómina Pagada (Mes)"
+                value={r.nomina_pagada_mes || 0}
+                isCurrency
+                sub="Desembolsos realizados al staff"
+                icon={Wallet}
+                variant="cyan"
+              />
+
+              {/* 7. Nómina Pendiente */}
               <KPICard
                 label="Nómina Pendiente"
-                value={`$${Number(r.nomina_pendiente || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                sub="Liquidaciones por pagar este mes"
+                value={r.nomina_pendiente}
+                isCurrency
+                sub="Saldos adeudados por pagar"
                 icon={DollarSign}
                 variant="rose"
+              />
+
+              {/* 8. Balance Operativo Neto */}
+              <KPICard
+                label="Balance Operativo (Mes)"
+                value={r.balance_operativo || 0}
+                isCurrency
+                sub="Ingresos Mes - Nómina Pagada"
+                icon={ReceiptText}
+                variant={Number(r.balance_operativo || 0) >= 0 ? 'emerald' : 'rose'}
               />
             </div>
           );

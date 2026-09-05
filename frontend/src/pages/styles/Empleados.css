@@ -273,8 +273,9 @@
   flex-shrink: 0;
 }
 
-.cargo-name-text {
-  font-weight: 600;
+.cargo-name-text,
+.cargo-title-text {
+  font-weight: 400;
   color: var(--color-text-main);
   font-size: 0.95rem;
   letter-spacing: -0.01em;
@@ -285,12 +286,13 @@
   color: var(--color-text-dim);
   font-family: var(--font-mono, monospace);
   letter-spacing: 0.02em;
+  font-weight: 400;
 }
 
 .cargo-desc-text {
   color: var(--color-text-secondary);
-  font-size: 0.925rem;
-  font-weight: 500;
+  font-size: 0.9rem;
+  font-weight: 400;
   line-height: 1.4;
 }
 
@@ -310,7 +312,7 @@
   gap: 0.35rem;
   padding: 0.25rem 0.75rem;
   border-radius: var(--radius-full);
-  font-size: 0.875rem;
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
@@ -460,6 +462,42 @@
   box-sizing: border-box;
 }
 
+/* Custom Table Overrides for Empleados (Glassmorphism look) */
+.empleados-table {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  max-height: calc(100vh - 475px);
+}
+
+.empleados-table .table th {
+  padding: 0.45rem 0.65rem;
+  background-color: #0F172A;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 0.955rem;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+.empleados-table .table td {
+  padding: 0.35rem 0.65rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.empleados-table .table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.empleados-table .table tbody tr:hover td {
+  background-color: rgba(56, 189, 248, 0.075) !important;
+}
+
 /* Inputs con Prefijo */
 .input-icon-wrapper {
   position: relative;
@@ -473,6 +511,16 @@
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-subtle);
   outline: none;
+}
+
+.form-field-z-high {
+  position: relative;
+  z-index: 30;
+}
+
+.form-field-z-mid {
+  position: relative;
+  z-index: 20;
 }
 
 .input-prefix-block {
@@ -512,6 +560,51 @@
   outline: none;
 }
 
+/* Input bloqueado fijado por catálogo */
+.input-readonly-locked {
+  background-color: var(--color-bg-secondary, rgba(255, 255, 255, 0.04)) !important;
+  color: var(--color-text-main) !important;
+  cursor: not-allowed !important;
+  user-select: none;
+  border-color: var(--color-border) !important;
+  box-shadow: none !important;
+  opacity: 0.9;
+}
+
+.input-readonly-locked:focus {
+  border-color: var(--color-border) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.input-readonly-locked::-webkit-outer-spin-button,
+.input-readonly-locked::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.input-readonly-locked {
+  -moz-appearance: textfield;
+}
+
+.input-icon-wrapper--locked {
+  cursor: not-allowed;
+}
+
+.badge-locked-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  background: var(--color-primary-subtle, rgba(56, 189, 248, 0.12));
+  color: var(--color-primary, #38bdf8);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  letter-spacing: 0.02em;
+}
+
 .btn-modal-action-link {
   background: transparent;
   border: none;
@@ -526,6 +619,37 @@
 .btn-modal-action-link:hover {
   opacity: 0.8;
   text-decoration: underline;
+}
+
+/* Soporte Dark Mode para Inputs de Fecha / Mes */
+input[type="month"].enterprise-input,
+input[type="date"].enterprise-input {
+  color-scheme: dark;
+}
+
+/* Card de Resumen de Pago y Nómina */
+.pago-summary-card {
+  background: rgba(10, 16, 30, 0.7);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 1.1rem 1.25rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pago-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.925rem;
+}
+
+.pago-summary-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 0.25rem 0;
 }
 
 /* ================= MODAL DETALLE ESTANDARIZADO ================= */
@@ -656,3 +780,217 @@
   color: #EF4444;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
+
+/* ==========================================================================
+   ESTILOS DE NÓMINA: ESTADOS, ALERTAS DE DEUDA Y COMPROBANTES
+   ========================================================================== */
+
+/* Badges de estado de nómina */
+.pay-type-badge--parcial {
+  background: rgba(245, 158, 11, 0.14) !important;
+  color: #F59E0B !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+}
+
+.pay-type-badge--pendiente {
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #EF4444 !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+}
+
+.pay-type-badge--pagado {
+  background: rgba(16, 185, 129, 0.14) !important;
+  color: #10B981 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+}
+
+/* Alerta de saldo pendiente de períodos anteriores */
+.pago-debt-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.8rem 1rem;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--radius-xl);
+  color: var(--color-text-main);
+  animation: fadeIn 0.25s ease-out;
+}
+
+.pago-debt-alert-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.pago-debt-alert-left .icon {
+  color: #F59E0B;
+  flex-shrink: 0;
+}
+
+.pago-debt-alert-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #F59E0B;
+}
+
+.pago-debt-alert-sub {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.pago-debt-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-main);
+  cursor: pointer;
+  background: rgba(15, 23, 42, 0.6);
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.pago-debt-checkbox-label input {
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+/* Resumen dinámico de saldo pendiente en modal */
+.pago-summary-row--pending {
+  color: #F59E0B !important;
+  background: rgba(245, 158, 11, 0.08);
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-md);
+  border-left: 3px solid #F59E0B;
+}
+
+/* Botón de acción rápida Abonar */
+.action-btn-abono {
+  background: rgba(245, 158, 11, 0.15);
+  color: #F59E0B;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.action-btn-abono:hover {
+  background: #F59E0B;
+  color: #0F172A;
+}
+
+/* Modal Detalle / Comprobante de Nómina */
+.comprobante-header-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.comprobante-empleado-info h4 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+  margin-bottom: 0.2rem;
+}
+
+.comprobante-empleado-info p {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.comprobante-section-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.comprobante-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.comprobante-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 0.85rem;
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: var(--radius-md);
+  border-left: 3px solid transparent;
+  font-size: 0.875rem;
+}
+
+.comprobante-item-row.is-ingreso {
+  border-left-color: #10B981;
+}
+
+.comprobante-item-row.is-deduccion {
+  border-left-color: #EF4444;
+}
+
+.comprobante-abonos-table-wrap {
+  background: rgba(15, 23, 42, 0.6);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+
+.comprobante-abonos-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.comprobante-abonos-table th {
+  background: rgba(30, 41, 59, 0.8);
+  padding: 0.5rem 0.75rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.comprobante-abonos-table td {
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--color-text-main);
+}
+
+/* Alerta de ciclo anticipado / ventana de corte */
+.pago-early-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: var(--radius-lg);
+  color: #F87171;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.pago-last-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: var(--radius-md);
+  color: #93C5FD;
+  font-size: 0.825rem;
+}
+

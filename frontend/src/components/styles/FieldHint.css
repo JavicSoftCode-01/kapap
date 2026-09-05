@@ -22,8 +22,36 @@
   color: var(--color-text-main);
 }
 
-.field-hint-icon {
+.field-hint-card .field-hint-icon {
   color: var(--color-info);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Variante Inline: Solo icono y texto sin recuadro ni fondo celestito */
+.field-hint-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-size: 0.825rem;
+  color: var(--color-text-dim);
+  line-height: 1.35;
+  margin-top: 0.2rem;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.field-hint-inline strong {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.field-hint-inline .field-hint-icon {
+  color: var(--color-info);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   margin-top: 1px;
 }

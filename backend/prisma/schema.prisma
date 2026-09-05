@@ -265,20 +265,54 @@ model Asistencia {
 }
 
 model PagoEmpleado {
-  id             Int      @id @default(autoincrement())
-  empleado_id    Int
-  periodo        String   // ej: "2025-08"
-  horas          Decimal?
-  monto_base     Decimal
-  bonos          Decimal  @default(0)
-  deducciones    Decimal  @default(0)
-  total          Decimal
-  estado         String   @default("PENDIENTE") // PENDIENTE | PAGADO
-  fecha_pago     DateTime?
-  fecha_creacion DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  id                  Int       @id @default(autoincrement())
+  empleado_id         Int
+  periodo             String    // ej: "2026-09" o "Semana 36 (01/09 - 07/09)"
+  tipo_periodo        String    @default("MENSUAL") // POR_HORA | DIARIO | SEMANAL | QUINCENAL | MENSUAL
+  fecha_inicio        DateTime?
+  fecha_fin           DateTime?
+  horas               Decimal?
+  monto_base          Decimal
+  bonos               Decimal   @default(0)
+  deducciones         Decimal   @default(0)
+  saldo_anterior      Decimal   @default(0)
+  total               Decimal
+  monto_pagado        Decimal   @default(0)
+  saldo_pendiente     Decimal   @default(0)
+  estado              String    @default("PENDIENTE") // PENDIENTE | PARCIAL | PAGADO
+  metodo_pago         String?   // TRANSFERENCIA | EFECTIVO | CHEQUE | OTRO
+  referencia_pago     String?
+  notas               String?
+  fecha_pago          DateTime?
+  fecha_creacion      DateTime  @default(now())
+  fecha_actualizacion DateTime  @updatedAt
 
-  empleado       Empleado @relation(fields: [empleado_id], references: [id])
+  empleado            Empleado              @relation(fields: [empleado_id], references: [id])
+  detalles            DetallePagoEmpleado[]
+  abonos              AbonoPagoEmpleado[]
+}
+
+model DetallePagoEmpleado {
+  id               Int          @id @default(autoincrement())
+  pago_empleado_id Int
+  tipo             String       // INGRESO | DEDUCCION
+  concepto         String
+  monto            Decimal
+  fecha_creacion   DateTime     @default(now())
+
+  pago             PagoEmpleado @relation(fields: [pago_empleado_id], references: [id], onDelete: Cascade)
+}
+
+model AbonoPagoEmpleado {
+  id               Int          @id @default(autoincrement())
+  pago_empleado_id Int
+  monto            Decimal
+  metodo_pago      String       @default("TRANSFERENCIA") // TRANSFERENCIA | EFECTIVO | CHEQUE | OTRO
+  referencia       String?
+  observacion      String?
+  fecha_pago       DateTime     @default(now())
+
+  pago             PagoEmpleado @relation(fields: [pago_empleado_id], references: [id], onDelete: Cascade)
 }
 
 model Cargo {

@@ -6,8 +6,10 @@ import prisma from '../db';
 export const getResumen = catchAsync(async (_req: Request, res: Response) => {
   const hoy = new Date();
   const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-  const inicioSemana = new Date(hoy);
-  inicioSemana.setDate(hoy.getDate() - hoy.getDay());
+  const finDia = new Date(hoy);
+  finDia.setHours(23, 59, 59, 999);
+  const inicioDia = new Date(hoy);
+  inicioDia.setHours(0, 0, 0, 0);
 
   const [
     totalClientes,
@@ -16,7 +18,9 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
     stockBajo,
     empleadosActivos,
     ventasHoy,
-    nominaPendiente
+    nominaPendienteAgg,
+    nominaPagadaAbonosMes,
+    nominaPagadaDirectaMes
   ] = await Promise.all([
     prisma.cliente.count({ where: { eliminado: false } }),
     prisma.membresia.count({ where: { estado: 'ACTIVA', eliminado: false } }),
@@ -38,27 +42,53 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
       where: {
         eliminado: false,
         fecha_creacion: {
-          gte: new Date(hoy.setHours(0, 0, 0, 0)),
-          lte: new Date(hoy.setHours(23, 59, 59, 999))
+          gte: inicioDia,
+          lte: finDia
         }
       }
     }),
+    // Nómina pendiente de pago (saldos adeudados activos)
     prisma.pagoEmpleado.aggregate({
-      _sum: { total: true },
-      where: { estado: 'PENDIENTE' }
+      _sum: { saldo_pendiente: true },
+      where: {
+        estado: { in: ['PENDIENTE', 'PARCIAL'] },
+        saldo_pendiente: { gt: 0 }
+      }
+    }),
+    // Desembolsos reales de nómina realizados durante este mes (vía abonos registrados)
+    prisma.abonoPagoEmpleado.aggregate({
+      _sum: { monto: true },
+      where: {
+        fecha_pago: { gte: inicioMes }
+      }
+    }),
+    // Fallback para pagos directos legacy que tengan fecha_pago en este mes
+    prisma.pagoEmpleado.aggregate({
+      _sum: { monto_pagado: true },
+      where: {
+        fecha_pago: { gte: inicioMes },
+        abonos: { none: {} }
+      }
     })
   ]);
+
+  const ingresosMes = Number(ventasMes._sum.total ?? 0);
+  const nominaPendiente = Number(nominaPendienteAgg._sum.saldo_pendiente ?? 0);
+  const nominaPagadaMes = Number(nominaPagadaAbonosMes._sum.monto ?? 0) + Number(nominaPagadaDirectaMes._sum.monto_pagado ?? 0);
+  const balanceOperativo = Number((ingresosMes - nominaPagadaMes).toFixed(2));
 
   res.json({
     data: {
       clientes: totalClientes,
       membresias_activas: membresiasActivas,
-      ingresos_mes: ventasMes._sum.total ?? 0,
-      ingresos_hoy: ventasHoy._sum.total ?? 0,
+      ingresos_mes: ingresosMes,
+      ingresos_hoy: Number(ventasHoy._sum.total ?? 0),
       ventas_hoy_count: ventasHoy._count,
       empleados: empleadosActivos,
       stock_bajo: stockBajo,
-      nomina_pendiente: nominaPendiente._sum.total ?? 0
+      nomina_pendiente: nominaPendiente,
+      nomina_pagada_mes: nominaPagadaMes,
+      balance_operativo: balanceOperativo
     }
   });
 });

@@ -109,14 +109,14 @@
   color: var(--color-text-main);
 }
 
-/* KPI Grid — Balanced 3 Columns x 2 Rows */
+/* KPI Grid — Balanced 4 Columns x 2 Rows */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.15rem;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
   }

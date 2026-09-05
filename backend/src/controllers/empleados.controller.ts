@@ -180,7 +180,51 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
 });
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.id);
   const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado } = req.body;
+
+  const empleado = await prisma.empleado.findUnique({ where: { id: empleadoId } });
+  if (!empleado) {
+    return res.status(404).json({ error: 'Empleado no encontrado' });
+  }
+
+  // Protección al trabajador: Validación al intentar inactivar (estado: false)
+  if (estado !== undefined && estado === false && empleado.estado !== false) {
+    // 1. Validar si tiene saldos pendientes por cobrar
+    const pagosPendientes = await prisma.pagoEmpleado.findMany({
+      where: {
+        empleado_id: empleadoId,
+        estado: { in: ['PENDIENTE', 'PARCIAL'] },
+        saldo_pendiente: { gt: 0 }
+      }
+    });
+
+    if (pagosPendientes.length > 0) {
+      const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
+      return res.status(400).json({
+        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un saldo pendiente por cobrar de $${totalDeuda.toFixed(2)} en nómina. Debe liquidar o saldar sus haberes antes de suspender su estado.`
+      });
+    }
+
+    // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
+    const ultimoPago = await prisma.pagoEmpleado.findFirst({
+      where: { empleado_id: empleadoId },
+      orderBy: { fecha_fin: 'desc' }
+    });
+
+    const asistenciasPendientes = await prisma.asistencia.findMany({
+      where: {
+        empleado_id: empleadoId,
+        ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
+      }
+    });
+
+    if (asistenciasPendientes.length > 0) {
+      return res.status(400).json({
+        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso que aún no han sido liquidadas. Debe generar y cancelar el pago correspondiente antes de inactivar.`
+      });
+    }
+  }
 
   if (nombre && !validateNombreCompleto(nombre)) {
     return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).' });
@@ -204,7 +248,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
   }
 
   const data = await prisma.empleado.update({
-    where: { id: Number(req.params.id) },
+    where: { id: empleadoId },
     data: {
       ...(nombre ? { nombre: nombre.trim() } : {}),
       ...(cedula ? { cedula: cedula.trim() } : {}),
@@ -218,7 +262,59 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
   res.json({ data });
 });
 
-export const deleteEmpleado = empleadoCrud.remove;
+export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.id);
+  const empleado = await prisma.empleado.findUnique({ where: { id: empleadoId } });
+  if (!empleado) {
+    return res.status(404).json({ error: 'Empleado no encontrado' });
+  }
+
+  // 1. Validar si tiene saldos pendientes por cobrar
+  const pagosPendientes = await prisma.pagoEmpleado.findMany({
+    where: {
+      empleado_id: empleadoId,
+      estado: { in: ['PENDIENTE', 'PARCIAL'] },
+      saldo_pendiente: { gt: 0 }
+    }
+  });
+
+  if (pagosPendientes.length > 0) {
+    const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
+    return res.status(400).json({
+      error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene saldos pendientes por cobrar de $${totalDeuda.toFixed(2)}. Debe saldar la totalidad de haberes pendientes antes de proceder.`
+    });
+  }
+
+  // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
+  const ultimoPago = await prisma.pagoEmpleado.findFirst({
+    where: { empleado_id: empleadoId },
+    orderBy: { fecha_fin: 'desc' }
+  });
+
+  const asistenciasPendientes = await prisma.asistencia.findMany({
+    where: {
+      empleado_id: empleadoId,
+      ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
+    }
+  });
+
+  if (asistenciasPendientes.length > 0) {
+    return res.status(400).json({
+      error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso sin liquidar. Debe procesar y cancelar la nómina correspondiente antes de eliminar su registro.`
+    });
+  }
+
+  // 3. Ejecutar soft-delete
+  await prisma.empleado.update({
+    where: { id: empleadoId },
+    data: {
+      eliminado: true,
+      estado: false
+    }
+  });
+
+  res.json({ message: `Empleado "${empleado.nombre}" eliminado correctamente`, data: empleado });
+});
 
 // Registrar asistencia
 export const createAsistencia = catchAsync(async (req: Request, res: Response) => {
