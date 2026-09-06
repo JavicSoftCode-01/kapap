@@ -2,10 +2,25 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
+// Helper para clasificar la familia de método de pago (EFECTIVO, DEPÓSITO, TRANSFERENCIA, CHEQUE, VALE, PAGARÉ, OTRO MEDIO, etc.)
+const getMetodoPagoFamily = (nombre: string): string => {
+  const upper = nombre.trim().toUpperCase();
+  if (/^EFECTIV/i.test(upper) || /^(CASH|CAJA)(\b|_|\s|$)/i.test(upper)) return 'EFECTIVO';
+  if (/^DEP[OÓ]SIT/i.test(upper)) return 'DEPÓSITO';
+  if (/^TRANSF/i.test(upper)) return 'TRANSFERENCIA';
+  if (/^CHEQ/i.test(upper)) return 'CHEQUE';
+  if (/^VALE/i.test(upper)) return 'VALE';
+  if (/^PAGAR[EÉ]/i.test(upper)) return 'PAGARÉ';
+  if (/^OTR[OA]/i.test(upper)) return 'OTRO MEDIO';
+  // Primera palabra para cualquier método personalizado
+  return upper.split(/\s+/)[0];
+};
+
 // Caché en memoria para estadísticas de métodos de pago
 let cachedMetodosStats: {
   timestamp: number;
-  stats: { total: number; active: number; inactive: number; total_pos: number; total_nomina: number };
+  stats: Record<string, number>;
+  tabStats: { total: number; active: number; inactive: number; total_pos: number; total_nomina: number };
 } | null = null;
 const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
 
@@ -55,14 +70,23 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
   const limit = parseInt(req.query.limit as string) || 10;
   const search = (req.query.search as string || '').trim().toLowerCase();
   const statusFilter = req.query.status as string || 'all'; // 'all' | 'active' | 'inactive'
+  const categoria = (req.query.categoria as string || '').toUpperCase();
   const skip = (page - 1) * limit;
 
-  // Estadísticas globales (usando caché si está vigente)
+  // Estadísticas globales agrupadas por familias dinámicas
+  let stats: Record<string, number> = {};
   let tabStats = { total: 0, active: 0, inactive: 0, total_pos: 0, total_nomina: 0 };
+
   if (cachedMetodosStats && Date.now() - cachedMetodosStats.timestamp < STATS_TTL_MS) {
-    tabStats = cachedMetodosStats.stats;
+    stats = cachedMetodosStats.stats;
+    tabStats = cachedMetodosStats.tabStats;
   } else {
-    const [total, active, inactive, total_pos, total_nomina] = await Promise.all([
+    const [todosMetodos, total, active, inactive, total_pos, total_nomina] = await Promise.all([
+      prisma.metodoPago.findMany({
+        where: { eliminado: false },
+        orderBy: { id: 'asc' },
+        select: { nombre: true, estado: true },
+      }),
       prisma.metodoPago.count({ where: { eliminado: false } }),
       prisma.metodoPago.count({ where: { eliminado: false, estado: true } }),
       prisma.metodoPago.count({ where: { eliminado: false, estado: false } }),
@@ -70,18 +94,85 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
       prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_nomina: true } }),
     ]);
 
+    const familyCounts: Record<string, number> = {};
+    todosMetodos.forEach((m) => {
+      const family = getMetodoPagoFamily(m.nombre);
+      familyCounts[family] = (familyCounts[family] || 0) + 1;
+    });
+
+    stats = familyCounts;
     tabStats = { total, active, inactive, total_pos, total_nomina };
-    cachedMetodosStats = { timestamp: Date.now(), stats: tabStats };
+    cachedMetodosStats = { timestamp: Date.now(), stats, tabStats };
   }
 
   // Cláusula de filtrado para la página actual
   const whereClause: any = { eliminado: false };
 
+  if (categoria) {
+    const catUpper = categoria.trim().toUpperCase();
+    if (catUpper === 'EFECTIVO' || catUpper.startsWith('EFECTIV')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'EFECTIV' } },
+        { nombre: { startsWith: 'Efectiv' } },
+        { nombre: { startsWith: 'efectiv' } },
+        { nombre: { startsWith: 'CASH' } },
+        { nombre: { startsWith: 'Cash' } },
+      ];
+    } else if (catUpper === 'DEPÓSITO' || catUpper === 'DEPOSITO' || catUpper.startsWith('DEP')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'DEPÓSIT' } },
+        { nombre: { startsWith: 'DEPOSIT' } },
+        { nombre: { startsWith: 'Depósit' } },
+        { nombre: { startsWith: 'Deposit' } },
+      ];
+    } else if (catUpper === 'TRANSFERENCIA' || catUpper.startsWith('TRANSF')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'TRANSFERENCIA' } },
+        { nombre: { startsWith: 'Transferencia' } },
+        { nombre: { startsWith: 'transferencia' } },
+      ];
+    } else if (catUpper === 'CHEQUE' || catUpper.startsWith('CHEQ')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'CHEQUE' } },
+        { nombre: { startsWith: 'Cheque' } },
+        { nombre: { startsWith: 'cheque' } },
+      ];
+    } else if (catUpper === 'VALE' || catUpper.startsWith('VALE')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'VALE' } },
+        { nombre: { startsWith: 'Vale' } },
+        { nombre: { startsWith: 'vale' } },
+      ];
+    } else if (catUpper === 'PAGARÉ' || catUpper === 'PAGARE' || catUpper.startsWith('PAGAR')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'PAGARÉ' } },
+        { nombre: { startsWith: 'PAGARE' } },
+        { nombre: { startsWith: 'Pagaré' } },
+        { nombre: { startsWith: 'Pagare' } },
+      ];
+    } else if (catUpper === 'OTRO MEDIO' || catUpper === 'OTRO' || catUpper === 'OTROS') {
+      whereClause.OR = [
+        { nombre: { startsWith: 'OTRO' } },
+        { nombre: { startsWith: 'Otro' } },
+        { nombre: { startsWith: 'OTRA' } },
+        { nombre: { startsWith: 'Otra' } },
+      ];
+    } else {
+      whereClause.nombre = { startsWith: categoria };
+    }
+  }
+
   if (search) {
-    whereClause.OR = [
+    const searchFilter = [
       { nombre: { contains: search } },
       { descripcion: { contains: search } },
     ];
+    if (whereClause.OR) {
+      whereClause.AND = [{ OR: whereClause.OR }, { OR: searchFilter }];
+      delete whereClause.OR;
+    } else {
+      whereClause.OR = searchFilter;
+    }
   }
 
   if (statusFilter === 'active') {
@@ -96,7 +187,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
     whereClause.aplica_nomina = true;
   }
 
-  const [data, totalItems] = await Promise.all([
+  const [data, totalItems, filteredActive, filteredInactive] = await Promise.all([
     prisma.metodoPago.findMany({
       where: whereClause,
       orderBy: { fecha_actualizacion: 'desc' },
@@ -118,15 +209,9 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
       },
     }),
     prisma.metodoPago.count({ where: whereClause }),
+    prisma.metodoPago.count({ where: { ...whereClause, estado: true } }),
+    prisma.metodoPago.count({ where: { ...whereClause, estado: false } }),
   ]);
-
-  const stats: Record<string, number> = {
-    'Total': tabStats.total,
-    'Activos': tabStats.active,
-    'Inactivos': tabStats.inactive,
-    'Nómina': tabStats.total_nomina,
-    'POS': tabStats.total_pos,
-  };
 
   return res.json({
     data,
@@ -136,11 +221,11 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
       limit,
       totalPages: Math.ceil(totalItems / limit) || 1,
       tabStats: {
-        total: tabStats.total,
-        active: tabStats.active,
-        inactive: tabStats.inactive,
+        total: totalItems,
+        active: filteredActive,
+        inactive: filteredInactive,
         assigned: 0,
-        unassigned: 0,
+        unassigned: totalItems,
       },
     },
     pagination: {

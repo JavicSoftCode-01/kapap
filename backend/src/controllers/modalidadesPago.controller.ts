@@ -2,15 +2,24 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Helper para normalizar categoría en el servidor
-const normalizeModalidadCategory = (nombre: string): string => {
+// Helper para clasificar la familia temporal (HORA, DIA_DIARIO, SEMANAL, QUINCENAL, MENSUAL, etc.)
+const getTemporalFamily = (nombre: string): string => {
   const upper = nombre.trim().toUpperCase();
-  if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
-  if (/^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) return 'POR HORA';
-  if (/^(POR\s+)?(D[IÍ]AS?|D[IÍ]ARI[OA]S?)(\b|_|\s|$)/i.test(upper)) return 'DÍA';
-  if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'SEMANAL';
-  if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'QUINCENAL';
-  if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper)) return 'MENSUAL';
+  if (/^(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper) || /^PAGO\s+(POR\s+)?HORAS?(\b|_|\s|$)/i.test(upper)) {
+    return 'HORA';
+  }
+  if (/^(POR\s+)?(D[IÍ]AS?|D[IÍ]ARI[OA]S?)(\b|_|\s|$)/i.test(upper)) {
+    return 'DIA_DIARIO';
+  }
+  if (/^SEMANAL(ES)?(\b|_|\s|$)/i.test(upper) || /^SEMANA(\b|_|\s|$)/i.test(upper)) {
+    return 'SEMANAL';
+  }
+  if (/^QUINCENAL(ES)?(\b|_|\s|$)/i.test(upper) || /^QUINCENA(\b|_|\s|$)/i.test(upper)) {
+    return 'QUINCENAL';
+  }
+  if (/^MENSUAL(ES)?(\b|_|\s|$)/i.test(upper) || /^MES(\b|_|\s|$)/i.test(upper)) {
+    return 'MENSUAL';
+  }
   return upper.split(/\s+/)[0];
 };
 
@@ -20,8 +29,23 @@ const getCategoriaSqlCondition = (cat: string) => {
   if (upper === 'POR HORA' || upper === 'HORA') {
     return `AND (UPPER(nombre) LIKE 'POR HORA%' OR UPPER(nombre) LIKE 'HORA%' OR UPPER(nombre) LIKE 'PAGO POR HORA%' OR UPPER(nombre) LIKE 'PAGO HORA%')`;
   }
-  if (upper === 'DÍA' || upper === 'DIA' || upper === 'DIARIO' || upper === 'DIARIA') {
-    return `AND (UPPER(nombre) LIKE 'DÍA%' OR UPPER(nombre) LIKE 'DIA%' OR UPPER(nombre) LIKE 'DIARIO%' OR UPPER(nombre) LIKE 'DIARIA%' OR UPPER(nombre) LIKE 'POR DÍA%' OR UPPER(nombre) LIKE 'POR DIA%')`;
+  if (
+    upper === 'DÍA' || 
+    upper === 'DIA' || 
+    upper === 'DIARIO' || 
+    upper === 'DIARIA' || 
+    upper.startsWith('DIA') || 
+    upper.startsWith('DÍA')
+  ) {
+    return `AND (
+      UPPER(nombre) LIKE 'DÍA%' OR 
+      UPPER(nombre) LIKE 'DIA%' OR 
+      UPPER(nombre) LIKE 'DIARIO%' OR 
+      UPPER(nombre) LIKE 'DIARIA%' OR 
+      UPPER(nombre) LIKE 'POR DÍA%' OR 
+      UPPER(nombre) LIKE 'POR DIA%' OR 
+      UPPER(nombre) LIKE 'POR DIARIO%'
+    )`;
   }
   if (upper === 'SEMANAL') {
     return `AND UPPER(nombre) LIKE 'SEMANAL%'`;
@@ -35,7 +59,7 @@ const getCategoriaSqlCondition = (cat: string) => {
   return `AND UPPER(nombre) LIKE '${cat.replace(/'/g, "''")}%'`;
 };
 
-// Caché en memoria para estadísticas de modalidades (evita escaneos repetitivos de 10,000 filas)
+// Caché en memoria para estadísticas de modalidades
 let cachedModalidadesStats: { timestamp: number; stats: Record<string, number> } | null = null;
 const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
 
@@ -62,19 +86,44 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
 
   const skip = (page - 1) * limit;
 
-  // 1. Estadísticas globales desde caché en memoria si están vigentes
+  // 1. Estadísticas agrupadas dinámicamente según el primer registro creado
   let stats: Record<string, number> = {};
   if (cachedModalidadesStats && (Date.now() - cachedModalidadesStats.timestamp < STATS_TTL_MS)) {
     stats = cachedModalidadesStats.stats;
   } else {
     const todasModalidades = await prisma.modalidadPago.findMany({
       where: { eliminado: false },
+      orderBy: { id: 'asc' }, // El primer registro define el nombre de la tarjeta en su familia
       select: { nombre: true, estado: true }
     });
 
+    const familyLabels: Record<string, string> = {};
+    const familyCounts: Record<string, number> = {};
+
     todasModalidades.forEach((m) => {
-      const cat = normalizeModalidadCategory(m.nombre);
-      stats[cat] = (stats[cat] || 0) + 1;
+      const family = getTemporalFamily(m.nombre);
+      const upper = m.nombre.trim().toUpperCase();
+
+      // Si es la primera vez que encontramos esta familia, determinamos el nombre de la tarjeta
+      if (!familyLabels[family]) {
+        if (family === 'HORA') {
+          familyLabels[family] = 'POR HORA';
+        } else if (family === 'DIA_DIARIO') {
+          // Si el primer registro existente es DIARIO (o similar), la tarjeta se llama DIARIO.
+          // Si es DÍA (o DIA), la tarjeta se llama DÍA.
+          familyLabels[family] = upper.startsWith('DIARI') ? 'DIARIO' : 'DÍA';
+        } else {
+          familyLabels[family] = family;
+        }
+      }
+
+      // Sumamos todas las modalidades de esa misma familia (ej: DÍA + DIARIO GYM = 2)
+      familyCounts[family] = (familyCounts[family] || 0) + 1;
+    });
+
+    Object.keys(familyCounts).forEach((fam) => {
+      const displayLabel = familyLabels[fam] || fam;
+      stats[displayLabel] = familyCounts[fam];
     });
 
     cachedModalidadesStats = { timestamp: Date.now(), stats };
@@ -91,18 +140,32 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
         { nombre: { startsWith: 'PAGO POR HORA' } },
         { nombre: { startsWith: 'PAGO HORA' } },
       ];
-    } else if (categoria === 'DÍA' || categoria === 'DIA' || categoria === 'DIARIO' || categoria === 'DIARIA') {
+    } else if (
+      categoria === 'DÍA' || 
+      categoria === 'DIA' || 
+      categoria === 'DIARIO' || 
+      categoria === 'DIARIA' ||
+      categoria.startsWith('DIA') ||
+      categoria.startsWith('DÍA')
+    ) {
+      // Agrupa tanto DÍA como DIARIO bajo la misma familia al filtrar
       baseWhere.OR = [
         { nombre: { startsWith: 'DÍA' } },
         { nombre: { startsWith: 'DIA' } },
         { nombre: { startsWith: 'Día' } },
         { nombre: { startsWith: 'Dia' } },
+        { nombre: { startsWith: 'día' } },
+        { nombre: { startsWith: 'dia' } },
         { nombre: { startsWith: 'DIARIO' } },
         { nombre: { startsWith: 'Diario' } },
+        { nombre: { startsWith: 'diario' } },
         { nombre: { startsWith: 'DIARIA' } },
         { nombre: { startsWith: 'Diaria' } },
+        { nombre: { startsWith: 'diaria' } },
         { nombre: { startsWith: 'POR DÍA' } },
         { nombre: { startsWith: 'POR DIA' } },
+        { nombre: { startsWith: 'POR DIARIO' } },
+        { nombre: { startsWith: 'POR DIARIA' } },
       ];
     } else if (categoria === 'SEMANAL') {
       baseWhere.nombre = { startsWith: 'SEMANAL' };

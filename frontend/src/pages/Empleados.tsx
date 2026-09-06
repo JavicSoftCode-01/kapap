@@ -2732,7 +2732,7 @@ export const Empleados: React.FC = () => {
               <div className="detail-card-item">
                 <span className="detail-card-label">
                   <CreditCard size={20} />
-                  <span>Cédula de Identidad</span>
+                  <span>Cédula</span>
                 </span>
                 <span className="detail-card-value text-mono">
                   {selectedEmpleadoForDetail.cedula}

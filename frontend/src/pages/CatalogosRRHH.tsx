@@ -242,7 +242,9 @@ export const CatalogosRRHH: React.FC = () => {
     const sortedStats = Object.entries(statsObj).map(([label, count]) => {
       let displayLabel = label;
       const upperLabel = label.trim().toUpperCase();
-      if (upperLabel === 'POR HORA') {
+      if (targetTab === 'modalidades' || targetTab === 'metodos') {
+        displayLabel = upperLabel;
+      } else if (upperLabel === 'POR HORA') {
         displayLabel = 'POR HORA';
       } else if (upperLabel === 'DIA' || upperLabel === 'DÍA') {
         displayLabel = 'DÍA';
@@ -251,7 +253,7 @@ export const CatalogosRRHH: React.FC = () => {
       }
       return { label: displayLabel, count: count as number, rawKey: label };
     });
-    
+
     if (targetTab === 'modalidades') {
       const getTemporalRank = (lbl: string): number => {
         const u = lbl.trim().toUpperCase();
@@ -266,6 +268,25 @@ export const CatalogosRRHH: React.FC = () => {
       sortedStats.sort((a, b) => {
         const rankA = getTemporalRank(a.label);
         const rankB = getTemporalRank(b.label);
+        if (rankA !== rankB) return rankA - rankB;
+        return (b.count as number) - (a.count as number);
+      });
+    } else if (targetTab === 'metodos') {
+      const getMetodoRank = (lbl: string): number => {
+        const u = lbl.trim().toUpperCase();
+        if (u.startsWith('EFECTIV') || u.includes('CASH') || u.includes('CAJA')) return 1;
+        if (u.startsWith('DEP') || u.includes('DEPÓSIT') || u.includes('DEPOSIT')) return 2;
+        if (u.startsWith('TRANSF') || u.includes('BANC') || u.includes('INTERBANC')) return 3;
+        if (u.startsWith('CHEQ')) return 4;
+        if (u.startsWith('VALE')) return 5;
+        if (u.startsWith('PAGAR')) return 6;
+        if (u.startsWith('OTR') || u.includes('MEDIO')) return 99;
+        return 50;
+      };
+
+      sortedStats.sort((a, b) => {
+        const rankA = getMetodoRank(a.label);
+        const rankB = getMetodoRank(b.label);
         if (rankA !== rankB) return rankA - rankB;
         return (b.count as number) - (a.count as number);
       });
@@ -292,7 +313,7 @@ export const CatalogosRRHH: React.FC = () => {
     const page = targetTab === 'disciplinas' ? cargoPage : targetTab === 'modalidades' ? modalidadPage : metodoPage;
     const endpoint = targetTab === 'disciplinas' ? '/cargos' : targetTab === 'modalidades' ? '/modalidades-pago' : '/metodos-pago';
     const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
-    
+
     const cached = getCachedData(cacheKey);
     // Si ya existe en caché, renderizar instantáneamente (0ms) sin activar Skeleton
     if (cached) {
@@ -1147,7 +1168,7 @@ export const CatalogosRRHH: React.FC = () => {
                 title={`Filtrar por ${stat.label}`}
               >
                 <div className="stat-pill-icon stat-pill-icon--primary">
-                  {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : <CreditCard size={18} />}
+                  {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : getMetodoIcon(stat.label, 18)}
                 </div>
                 <div className="stat-pill-info">
                   <span className="stat-pill-label">{stat.label}</span>

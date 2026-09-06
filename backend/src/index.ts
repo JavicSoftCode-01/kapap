@@ -22,7 +22,6 @@ import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
 import { handleApiError } from './utils/errorHandler';
-import { initDatabaseDefaults } from './utils/dbInit';
 
 // Rutas
 import authRoutes from './routes/auth.routes';
@@ -124,8 +123,7 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
   handleApiError(err, req, res, err.status || 500);
 });
 
-app.listen(PORT, async () => {
-  await initDatabaseDefaults();
+app.listen(PORT, () => {
   console.log('\x1b[1m\x1b[36m');
   console.log('┌─────────────────────────────────────────────┐');
   console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
