@@ -67,9 +67,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       closeOnOverlayClick={!isConfirming}
     >
       <div className="confirm-dialog-body">
-        <p className="confirm-dialog-message">
+        <div className="confirm-dialog-message">
           {message}
-        </p>
+        </div>
       </div>
     </Modal>
   );

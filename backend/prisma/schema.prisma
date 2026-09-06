@@ -250,7 +250,7 @@ model Empleado {
   cedula              String   @unique
   telefono            String?
   cargo               String
-  tipo_pago           String   // FIJO | POR_HORA
+  tipo_pago           String   // HORA | DIARIO | SEMANAL | QUINCENAL | MENSUAL
   salario_base        Decimal
   estado              Boolean  @default(true)
   eliminado           Boolean  @default(false)
@@ -259,20 +259,32 @@ model Empleado {
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
 
+  horarios       HorarioEmpleado[]
   asistencias    Asistencia[]
   pagos          PagoEmpleado[]
 }
 
-model Asistencia {
-  id             Int      @id @default(autoincrement())
-  empleado_id    Int
-  fecha          DateTime @default(now())
-  hora_entrada   String?
-  hora_salida    String?
-  horas_trabajadas Decimal @default(0)
-  observacion    String?
+model HorarioEmpleado {
+  id              Int      @id @default(autoincrement())
+  empleado_id     Int
+  dia_semana      Int      // 1=Lunes, 2=Martes, ..., 7=Domingo
+  hora_entrada    String   // ej. "08:00"
+  hora_salida     String   // ej. "17:00"
 
-  empleado       Empleado @relation(fields: [empleado_id], references: [id])
+  empleado        Empleado @relation(fields: [empleado_id], references: [id], onDelete: Cascade)
+}
+
+model Asistencia {
+  id               Int      @id @default(autoincrement())
+  empleado_id      Int
+  fecha            DateTime @default(now())
+  hora_entrada     String?
+  hora_salida      String?
+  horas_trabajadas Decimal  @default(0)
+  detalles_horas   String?  // JSON con las franjas seleccionadas ej: ["08:00-09:00", "09:00-10:00"]
+  observacion      String?
+
+  empleado         Empleado @relation(fields: [empleado_id], references: [id])
 }
 
 model PagoEmpleado {

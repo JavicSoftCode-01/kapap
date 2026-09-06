@@ -23,4 +23,10 @@ router.post('/:id/asistencia', empleadosController.createAsistencia);
 // Obtener asistencias del empleado
 router.get('/:id/asistencia', empleadosController.getAsistencias);
 
+// Eliminar asistencia
+router.delete('/:id/asistencia/:asistenciaId', empleadosController.deleteAsistencia);
+
+// Nómina (Cálculo Proporcional)
+router.get('/:id/calcular-nomina', empleadosController.calcularNominaProporcional);
+
 export default router;

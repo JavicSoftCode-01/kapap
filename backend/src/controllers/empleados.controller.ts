@@ -1,3 +1,4 @@
+// Prisma types re-evaluation
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
@@ -58,6 +59,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     prisma.empleado.findMany({
       where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
+      include: { horarios: true },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
     prisma.empleado.count({ where: whereWithStatus }),
@@ -145,12 +147,54 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-export const getEmpleadoById = empleadoCrud.getById;
+const validateHorarioPorHora = (tipoPago?: string | null, horarioLaboral?: string | null): string | null => {
+  if (!tipoPago || !tipoPago.toLowerCase().includes('hora')) return null;
+  if (!horarioLaboral) return null;
+
+  const h = String(horarioLaboral).trim();
+  if (h.includes('/')) {
+    return 'Para la modalidad Por Hora no se permite horario en turnos partidos. Debe ser una jornada continua de máximo 1 hora de trabajo.';
+  }
+
+  const parts = h.split('-');
+  if (parts.length === 2) {
+    const entrada = parts[0].trim();
+    const salida = parts[1].trim();
+    if (entrada.includes(':') && salida.includes(':')) {
+      const [h1, m1] = entrada.split(':').map(Number);
+      const [h2, m2] = salida.split(':').map(Number);
+      const diffMin = (h2 * 60 + m2) - (h1 * 60 + m1);
+      if (diffMin <= 0) {
+        return `La hora de salida (${salida}) debe ser posterior a la hora de entrada (${entrada}).`;
+      }
+      if (diffMin > 60) {
+        const horas = (diffMin / 60).toFixed(1).replace('.0', '');
+        return `Para la modalidad Por Hora, el horario no puede superar 1 hora de trabajo (actualmente: ${horas} horas de ${entrada} a ${salida}). Ajusta la hora de salida a máximo 1 hora después de la entrada.`;
+      }
+    }
+  }
+
+  return null;
+};
+
+export const getEmpleadoById = catchAsync(async (req: Request, res: Response) => {
+  const data = await prisma.empleado.findUnique({
+    where: { id: Number(req.params.id) },
+    include: { horarios: true }
+  });
+  if (!data || data.eliminado) return res.status(404).json({ error: 'Registro no encontrado' });
+  res.json({ data });
+});
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral } = req.body;
+  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios } = req.body;
   if (!nombre || !cedula || !cargo || !tipo_pago || salario_base === undefined) {
     return res.status(400).json({ error: 'Nombre, cédula, cargo, modalidad de pago y salario son obligatorios.' });
+  }
+
+  const horarioErr = validateHorarioPorHora(tipo_pago, horario_laboral);
+  if (horarioErr) {
+    return res.status(400).json({ error: horarioErr });
   }
 
   if (!validateNombreCompleto(nombre)) {
@@ -184,6 +228,13 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       salario_base: Number(salario_base),
       fecha_inicio_labores: inicioLaboresDate,
       horario_laboral: horario_laboral ? String(horario_laboral).trim() : null,
+      horarios: horarios && horarios.length > 0 ? {
+        create: horarios.map((h: any) => ({
+          dia_semana: Number(h.dia_semana),
+          hora_entrada: h.hora_entrada,
+          hora_salida: h.hora_salida
+        }))
+      } : undefined,
     }
   });
   res.status(201).json({ data });
@@ -191,7 +242,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
   const empleadoId = Number(req.params.id);
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado, fecha_inicio_labores, horario_laboral } = req.body;
+  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado, fecha_inicio_labores, horario_laboral, horarios } = req.body;
 
   const empleado = await prisma.empleado.findUnique({ where: { id: empleadoId } });
   if (!empleado) {
@@ -280,6 +331,13 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
+  const effectiveTipoPago = tipo_pago !== undefined ? tipo_pago : empleado.tipo_pago;
+  const effectiveHorario = horario_laboral !== undefined ? horario_laboral : empleado.horario_laboral;
+  const horarioErr = validateHorarioPorHora(effectiveTipoPago, effectiveHorario);
+  if (horarioErr) {
+    return res.status(400).json({ error: horarioErr });
+  }
+
   const data = await prisma.empleado.update({
     where: { id: empleadoId },
     data: {
@@ -292,6 +350,16 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
       ...(horario_laboral !== undefined ? { horario_laboral: horario_laboral ? String(horario_laboral).trim() : null } : {}),
+      ...(horarios ? {
+        horarios: {
+          deleteMany: {},
+          create: horarios.map((h: any) => ({
+            dia_semana: Number(h.dia_semana),
+            hora_entrada: h.hora_entrada,
+            hora_salida: h.hora_salida
+          }))
+        }
+      } : {}),
     }
   });
   res.json({ data });
@@ -353,17 +421,86 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
 
 // Registrar asistencia
 export const createAsistencia = catchAsync(async (req: Request, res: Response) => {
-  const { hora_entrada, hora_salida, horas_trabajadas, observacion } = req.body;
+  const { fecha, hora_entrada, hora_salida, horas_trabajadas, observacion, detalles_horas } = req.body;
+  
+  // Validar si es actualización o creación para ese día (opcional, pero si es diario, podríamos tener 1 registro por día)
+  // Por ahora lo dejaremos como create siempre, pero guardando detalles_horas.
+  
   const data = await prisma.asistencia.create({
     data: {
       empleado_id: Number(req.params.id),
+      fecha: fecha ? new Date(fecha) : new Date(),
       hora_entrada: hora_entrada || null,
       hora_salida: hora_salida || null,
       horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,
+      detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : null,
       observacion: observacion ? observacion.trim() : null,
     }
   });
   res.status(201).json({ data });
+});
+
+// Calcular Nómina Proporcional
+export const calcularNominaProporcional = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.id);
+  const { fecha_inicio, fecha_fin } = req.query;
+
+  if (!fecha_inicio || !fecha_fin) {
+    return res.status(400).json({ error: 'fechas requeridas' });
+  }
+
+  const inicio = new Date(String(fecha_inicio));
+  const fin = new Date(String(fecha_fin));
+  fin.setHours(23, 59, 59, 999);
+
+  const empleado = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    include: { horarios: true }
+  });
+
+  if (!empleado) return res.status(404).json({ error: 'Empleado no encontrado' });
+
+  // Horas trabajadas reales
+  const asistencias = await prisma.asistencia.findMany({
+    where: {
+      empleado_id: empleadoId,
+      fecha: { gte: inicio, lte: fin }
+    }
+  });
+
+  const horasTrabajadas = asistencias.reduce((acc, curr) => acc + Number(curr.horas_trabajadas), 0);
+
+  // Horas esperadas
+  let horasEsperadas = 0;
+  if (empleado.horarios && empleado.horarios.length > 0) {
+    let current = new Date(inicio);
+    while (current <= fin) {
+      const dayOfWeek = current.getDay() === 0 ? 7 : current.getDay(); // 1-7 (Lunes-Domingo)
+      const hor = empleado.horarios.find(h => h.dia_semana === dayOfWeek);
+      if (hor) {
+        const [h1, m1] = hor.hora_entrada.split(':').map(Number);
+        const [h2, m2] = hor.hora_salida.split(':').map(Number);
+        horasEsperadas += (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+      }
+      current.setDate(current.getDate() + 1);
+    }
+  }
+
+  let montoCalculado = Number(empleado.salario_base);
+  const esPorHora = String(empleado.tipo_pago || '').toUpperCase().includes('HORA');
+  if (horasEsperadas > 0 && !esPorHora) {
+    montoCalculado = (Number(empleado.salario_base) / horasEsperadas) * horasTrabajadas;
+  } else if (esPorHora) {
+    montoCalculado = horasTrabajadas * Number(empleado.salario_base);
+  }
+
+  res.json({
+    data: {
+      horas_trabajadas: horasTrabajadas,
+      horas_esperadas: horasEsperadas,
+      monto_calculado: Number(montoCalculado.toFixed(2))
+    }
+  });
 });
 
 // Obtener asistencias del empleado
@@ -373,4 +510,13 @@ export const getAsistencias = catchAsync(async (req: Request, res: Response) => 
     orderBy: { fecha: 'desc' }
   });
   res.json({ data });
+});
+
+// Eliminar registro de asistencia
+export const deleteAsistencia = catchAsync(async (req: Request, res: Response) => {
+  const asistenciaId = Number(req.params.asistenciaId);
+  await prisma.asistencia.delete({
+    where: { id: asistenciaId }
+  });
+  res.json({ message: 'Asistencia eliminada correctamente' });
 });
