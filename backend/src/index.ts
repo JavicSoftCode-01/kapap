@@ -55,11 +55,11 @@ const ALLOWED_ORIGINS = [
   'http://127.0.0.1:4173',
 ].filter(Boolean);
 
-// CORS — acepta peticiones del frontend dev (5173), preview (4173) y variable de entorno
+// CORS — acepta peticiones del frontend dev (5173), preview (4173), variable de entorno y túneles ngrok
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.ngrok-free.dev') || origin.endsWith('.ngrok-free.app')) {
         callback(null, true);
       } else {
         callback(new Error('Bloqueado por política CORS'));
@@ -68,6 +68,7 @@ app.use(
     credentials: true,
   })
 );
+
 app.use(express.json());
 
 // Seguridad HTTP con Helmet

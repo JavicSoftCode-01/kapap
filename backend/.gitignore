@@ -17,3 +17,5 @@ dist
 
 # Archivos subidos por los usuarios (Imágenes, Comprobantes)
 /uploads
+
+ngrok
