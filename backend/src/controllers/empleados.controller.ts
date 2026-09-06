@@ -419,24 +419,56 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
   res.json({ message: `Empleado "${empleado.nombre}" eliminado correctamente`, data: empleado });
 });
 
-// Registrar asistencia
+// Registrar o Actualizar asistencia diaria (UPSERT por empleado y fecha)
 export const createAsistencia = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.id);
   const { fecha, hora_entrada, hora_salida, horas_trabajadas, observacion, detalles_horas } = req.body;
   
-  // Validar si es actualización o creación para ese día (opcional, pero si es diario, podríamos tener 1 registro por día)
-  // Por ahora lo dejaremos como create siempre, pero guardando detalles_horas.
-  
-  const data = await prisma.asistencia.create({
-    data: {
-      empleado_id: Number(req.params.id),
-      fecha: fecha ? new Date(fecha) : new Date(),
-      hora_entrada: hora_entrada || null,
-      hora_salida: hora_salida || null,
-      horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,
-      detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : null,
-      observacion: observacion ? observacion.trim() : null,
-    }
+  const targetDate = fecha ? new Date(fecha) : new Date();
+  const startOfDay = new Date(targetDate);
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(targetDate);
+  endOfDay.setHours(23, 59, 59, 999);
+
+  // Buscar si ya existe un registro de asistencia para este empleado en esta fecha
+  const existing = await prisma.asistencia.findFirst({
+    where: {
+      empleado_id: empleadoId,
+      fecha: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
   });
+
+  let data;
+  if (existing) {
+    // Si ya existe, actualizamos el registro del día consolidando las horas reales (sin duplicar filas)
+    data = await prisma.asistencia.update({
+      where: { id: existing.id },
+      data: {
+        hora_entrada: hora_entrada || existing.hora_entrada,
+        hora_salida: hora_salida || existing.hora_salida,
+        horas_trabajadas: horas_trabajadas !== undefined ? Number(horas_trabajadas) : existing.horas_trabajadas,
+        detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : existing.detalles_horas,
+        observacion: observacion !== undefined ? (observacion ? observacion.trim() : null) : existing.observacion,
+      },
+    });
+  } else {
+    // Si no existe, creamos el registro del día
+    data = await prisma.asistencia.create({
+      data: {
+        empleado_id: empleadoId,
+        fecha: targetDate,
+        hora_entrada: hora_entrada || null,
+        hora_salida: hora_salida || null,
+        horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,
+        detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : null,
+        observacion: observacion ? observacion.trim() : null,
+      },
+    });
+  }
+
   res.status(201).json({ data });
 });
 

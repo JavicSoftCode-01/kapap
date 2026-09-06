@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import './styles/AsistenciaGrid.css';
 
 export interface ExtraHourSlot {
@@ -7,11 +7,12 @@ export interface ExtraHourSlot {
   entrada: string;
   salida: string;
   checked: boolean;
+  createdAt?: number; // timestamp para temporizador de protección
 }
 
 export interface DayAttendanceData {
   fecha: string;
-  normalSlots: string[]; // franjas regulares marcadas, ej. ["08:00 - 09:00"]
+  normalSlots: string[]; // franjas regulares marcadas, ej. ["06:00 - 07:00"]
   extraSlots: ExtraHourSlot[]; // franjas extras
   totalHorasNormales: number;
   totalHorasExtras: number;
@@ -23,6 +24,7 @@ interface AsistenciaGridProps {
   tarifaHora?: number;
   isModalidadHora?: boolean;
   selectedDate?: string;
+  fechaInicioLabores?: string | null;
   onSaveDay?: (data: {
     fecha: string;
     hora_entrada: string | null;
@@ -35,8 +37,25 @@ interface AsistenciaGridProps {
 }
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutos de ventana para eliminar una hora extra recién agregada
 
-// Genera franjas consecutivas de exactamente 1 hora entre entrada y salida
+// Normaliza horas al formato 24H militar (ej. después de las 12:00: 13, 14, 15, 16, 17, 18, 19, 20...)
+export const normalizeTo24H = (timeStr: string, isPMContext: boolean = false): string => {
+  if (!timeStr) return timeStr;
+  const parts = timeStr.trim().split(':');
+  if (parts.length < 2) return timeStr;
+  let h = parseInt(parts[0], 10);
+  const m = parts[1].padStart(2, '0');
+  if (isNaN(h)) return timeStr;
+
+  // Si está en contexto de tarde/noche (Turno 2 o después del mediodía) y el número es 1..11, convertir a 13..23
+  if (isPMContext && h >= 1 && h <= 11) {
+    h += 12;
+  }
+  return `${String(h).padStart(2, '0')}:${m}`;
+};
+
+// Genera franjas consecutivas de exactamente 1 hora en formato 24H militar
 export const generateHourlySlots = (entrada: string, salida: string): string[] => {
   const slots: string[] = [];
   if (!entrada || !salida) return slots;
@@ -69,12 +88,17 @@ export const generateHourlySlots = (entrada: string, salida: string): string[] =
   return slots;
 };
 
-// Calcula la hora consecutiva (+1h) sin fugas
+// Calcula la hora consecutiva (+1h) en estricto formato militar 24H (13, 14, 15... 23)
 export const getNextConsecutiveHour = (lastHourStr: string): { entrada: string; salida: string } => {
   if (!lastHourStr) return { entrada: '17:00', salida: '18:00' };
 
   let [h, m] = lastHourStr.split(':').map(Number);
   if (isNaN(h)) return { entrada: '17:00', salida: '18:00' };
+
+  // Si la última hora viene en rango 1..11 pero proviene de un turno de tarde, convertir a 13..23
+  if (h >= 1 && h <= 11) {
+    h += 12;
+  }
 
   const entrada = `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
   const nextH = (h + 1) % 24;
@@ -88,6 +112,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   tarifaHora = 0,
   isModalidadHora = false,
   selectedDate,
+  fechaInicioLabores,
   onSaveDay,
   existingHistory = [],
   onAttendanceUpdated,
@@ -103,14 +128,29 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     return monday;
   });
 
-  // Estado de franjas seleccionadas por fecha: { "2026-09-06": ["08:00 - 09:00", ...] }
-  const [checkedNormalSlots, setCheckedNormalSlots] = useState<Record<string, string[]>>({});
-  // Estado de horas extras por fecha: { "2026-09-06": [{ id, entrada, salida, checked }, ...] }
-  const [extraHoursByDay, setExtraHoursByDay] = useState<Record<string, ExtraHourSlot[]>>({});
+  // Reloj local para temporizador de protección de borrado de horas extras (actualiza cada 15s)
+  const [now, setNow] = useState<number>(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
 
-  // Desglosar turnos del horario del empleado
+  // Fecha de inicio de labores en formato YYYY-MM-DD
+  const inicioDateStr = useMemo(() => {
+    if (!fechaInicioLabores) return '';
+    return String(fechaInicioLabores).split('T')[0];
+  }, [fechaInicioLabores]);
+
+  // Estado de franjas seleccionadas por fecha: { "2026-09-06": ["06:00 - 07:00", ...] }
+  const [checkedNormalSlots, setCheckedNormalSlots] = useState<Record<string, string[]>>({});
+  // Estado de horas extras por fecha: { "2026-09-06": [{ id, entrada, salida, checked, createdAt }, ...] }
+  const [extraHoursByDay, setExtraHoursByDay] = useState<Record<string, ExtraHourSlot[]>>({});
+  // Días con cambios pendientes por guardar: { "2026-09-06": true }
+  const [dirtyDays, setDirtyDays] = useState<Record<string, boolean>>({});
+
+  // Desglosar turnos del horario del empleado en estricto formato 24H militar (ej. 13:00 a 17:00)
   const turnos = useMemo(() => {
-    const raw = horarioLaboral || '08:00 - 17:00';
+    const raw = horarioLaboral || '07:00 - 12:00 / 13:00 - 17:00';
     const result: { id: number; label: string; entrada: string; salida: string; slots: string[] }[] = [];
 
     if (raw.includes('/')) {
@@ -118,32 +158,39 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       const t1 = parts[0].trim().split('-');
       const t2 = parts[1].trim().split('-');
       if (t1.length === 2) {
+        const ent1 = normalizeTo24H(t1[0].trim(), false);
+        const sal1 = normalizeTo24H(t1[1].trim(), false);
         result.push({
           id: 1,
-          label: 'Turno 1',
-          entrada: t1[0].trim(),
-          salida: t1[1].trim(),
-          slots: generateHourlySlots(t1[0].trim(), t1[1].trim()),
+          label: 'Turno Mañana',
+          entrada: ent1,
+          salida: sal1,
+          slots: generateHourlySlots(ent1, sal1),
         });
       }
       if (t2.length === 2) {
+        // El Turno 2 es en la tarde: si dice 01:00 - 05:00 se normaliza a 13:00 - 17:00 militar
+        const ent2 = normalizeTo24H(t2[0].trim(), true);
+        const sal2 = normalizeTo24H(t2[1].trim(), true);
         result.push({
           id: 2,
-          label: 'Turno 2',
-          entrada: t2[0].trim(),
-          salida: t2[1].trim(),
-          slots: generateHourlySlots(t2[0].trim(), t2[1].trim()),
+          label: 'Turno Tarde/Noche',
+          entrada: ent2,
+          salida: sal2,
+          slots: generateHourlySlots(ent2, sal2),
         });
       }
     } else {
       const parts = raw.trim().split('-');
       if (parts.length === 2) {
+        const ent = normalizeTo24H(parts[0].trim(), false);
+        const sal = normalizeTo24H(parts[1].trim(), false);
         result.push({
           id: 1,
           label: 'Jornada Regular',
-          entrada: parts[0].trim(),
-          salida: parts[1].trim(),
-          slots: generateHourlySlots(parts[0].trim(), parts[1].trim()),
+          entrada: ent,
+          salida: sal,
+          slots: generateHourlySlots(ent, sal),
         });
       }
     }
@@ -157,15 +204,28 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       const d = new Date(currentWeekStart);
       d.setDate(d.getDate() + idx);
       const dateStr = d.toISOString().split('T')[0];
+      const isBefore = Boolean(inicioDateStr && dateStr < inicioDateStr);
+
       return {
         diaNombre: DIAS_SEMANA[idx],
         dateStr,
         dayNum: d.getDate(),
         monthNum: d.getMonth() + 1,
         fullDate: d,
+        isBeforeContract: isBefore,
       };
     });
-  }, [currentWeekStart]);
+  }, [currentWeekStart, inicioDateStr]);
+
+  // Validar si la semana anterior está completamente antes de la fecha de contratación
+  const isPrevWeekDisabled = useMemo(() => {
+    if (!inicioDateStr) return false;
+    // Si el último día de la semana anterior (domingo previo) es anterior a la fecha de inicio
+    const prevSunday = new Date(currentWeekStart);
+    prevSunday.setDate(prevSunday.getDate() - 1);
+    const prevSundayStr = prevSunday.toISOString().split('T')[0];
+    return prevSundayStr < inicioDateStr;
+  }, [currentWeekStart, inicioDateStr]);
 
   // Inicializar estados con el historial existente si existe
   useEffect(() => {
@@ -191,25 +251,44 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
 
       details.forEach((item: string) => {
         if (item.includes('Hora Extra')) {
-          const match = item.match(/\((.*?)\)/);
-          const range = match ? match[1].split(' - ') : null;
-          if (range && range.length === 2) {
+          // Extraer estrictamente las horas HH:mm ignorando cualquier sufijo como "- 1h" o "a 1h"
+          const match = item.match(/(\d{2}:\d{2})\s*(?:-|a)\s*(\d{2}:\d{2})/);
+          if (match) {
+            let ent = match[1];
+            let sal = match[2];
+            const hEnt = parseInt(ent.split(':')[0], 10);
+            const hSal = parseInt(sal.split(':')[0], 10);
+            if (hEnt >= 1 && hEnt <= 11) {
+              ent = `${String(hEnt + 12).padStart(2, '0')}:${ent.split(':')[1]}`;
+            }
+            if (hSal >= 1 && hSal <= 11) {
+              sal = `${String(hSal + 12).padStart(2, '0')}:${sal.split(':')[1]}`;
+            }
             extras.push({
               id: `${dateStr}_${Date.now()}_${Math.random()}`,
-              entrada: range[0].trim(),
-              salida: range[1].replace(/- \d+(\.\d+)?h/, '').trim(),
-              checked: true,
-            });
-          } else {
-            extras.push({
-              id: `${dateStr}_${Date.now()}_${Math.random()}`,
-              entrada: '17:00',
-              salida: '18:00',
+              entrada: ent,
+              salida: sal,
               checked: true,
             });
           }
         } else {
-          regularSlots.push(item.trim());
+          // Normalizar horas regulares de 12H post-mediodía a 24H militar si viniesen como 01:00-05:00
+          const mReg = item.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
+          if (mReg) {
+            let r1 = mReg[1];
+            let r2 = mReg[2];
+            const hr1 = parseInt(r1.split(':')[0], 10);
+            const hr2 = parseInt(r2.split(':')[0], 10);
+            if (hr1 >= 1 && hr1 <= 11) {
+              r1 = `${String(hr1 + 12).padStart(2, '0')}:${r1.split(':')[1]}`;
+            }
+            if (hr2 >= 1 && hr2 <= 11) {
+              r2 = `${String(hr2 + 12).padStart(2, '0')}:${r2.split(':')[1]}`;
+            }
+            regularSlots.push(`${r1} - ${r2}`);
+          } else {
+            regularSlots.push(item.trim());
+          }
         }
       });
 
@@ -226,16 +305,21 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   }, [existingHistory]);
 
   // Toggle de un slot regular
-  const handleToggleNormalSlot = (dateStr: string, slot: string) => {
+  const handleToggleNormalSlot = (dateStr: string, slot: string, isBeforeContract: boolean) => {
+    if (isBeforeContract) return;
+
     setCheckedNormalSlots((prev) => {
       const current = prev[dateStr] || [];
       const updated = current.includes(slot) ? current.filter((s) => s !== slot) : [...current, slot];
       return { ...prev, [dateStr]: updated };
     });
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
   // Toggle de todo el día
-  const handleToggleFullDay = (dateStr: string) => {
+  const handleToggleFullDay = (dateStr: string, isBeforeContract: boolean) => {
+    if (isBeforeContract) return;
+
     const allSlots = turnos.flatMap((t) => t.slots);
     const current = checkedNormalSlots[dateStr] || [];
     const isAllSelected = allSlots.length > 0 && current.length >= allSlots.length;
@@ -253,10 +337,13 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         [dateStr]: dayExtras.map((e) => ({ ...e, checked: !isAllSelected })),
       };
     });
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
   // Agregar Hora Extra Consecutiva al final de la columna
-  const handleAddExtraHour = (dateStr: string) => {
+  const handleAddExtraHour = (dateStr: string, isBeforeContract: boolean) => {
+    if (isBeforeContract) return;
+
     const dayExtras = extraHoursByDay[dateStr] || [];
 
     // Determinar la última hora registrada para ese día
@@ -274,12 +361,14 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       entrada,
       salida,
       checked: true,
+      createdAt: Date.now(),
     };
 
     setExtraHoursByDay((prev) => ({
       ...prev,
       [dateStr]: [...(prev[dateStr] || []), newExtra],
     }));
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
   // Eliminar hora extra
@@ -288,6 +377,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       ...prev,
       [dateStr]: (prev[dateStr] || []).filter((e) => e.id !== extraId),
     }));
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
   // Toggle hora extra individual
@@ -296,6 +386,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       ...prev,
       [dateStr]: (prev[dateStr] || []).map((e) => (e.id === extraId ? { ...e, checked: !e.checked } : e)),
     }));
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
   // Cálculo de métricas de la semana actual
@@ -304,6 +395,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     let extras = 0;
 
     weekDays.forEach((wd) => {
+      if (wd.isBeforeContract) return;
       const nSlots = checkedNormalSlots[wd.dateStr] || [];
       normales += nSlots.length;
 
@@ -329,7 +421,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
 
     const detalles: string[] = [...normal];
     extras.forEach((e) => {
-      detalles.push(`Hora Extra (${e.entrada} a ${e.salida} - 1h)`);
+      detalles.push(`Hora Extra (${e.entrada} - ${e.salida})`);
     });
 
     let minEntrada: string | null = null;
@@ -354,6 +446,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       detalles_horas: detalles,
     });
 
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: false }));
     if (onAttendanceUpdated) onAttendanceUpdated();
   };
 
@@ -367,12 +460,15 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
           <button
             type="button"
             className="asis-grid-nav-btn"
+            disabled={isPrevWeekDisabled}
+            style={isPrevWeekDisabled ? { opacity: 0.4, cursor: 'not-allowed' } : {}}
             onClick={() => {
+              if (isPrevWeekDisabled) return;
               const prev = new Date(currentWeekStart);
               prev.setDate(prev.getDate() - 7);
               setCurrentWeekStart(prev);
             }}
-            title="Semana Anterior"
+            title={isPrevWeekDisabled ? `No puedes retroceder antes de la fecha de inicio (${inicioDateStr})` : 'Semana Anterior'}
           >
             <ChevronLeft size={16} />
           </button>
@@ -395,16 +491,16 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         </div>
 
         <div className="asis-grid-stats">
-          <div className="asis-grid-stat-badge asis-grid-stat-badge--normal">
-            <Clock size={13} />
-            <span>Regulares: <strong>{weekTotals.normales}h</strong></span>
+          <div className="asis-grid-stat-badge asis-grid-stat-badge--normal" style={{ fontSize: '0.95rem' }}>
+            <Clock size={18} />
+            <span>Asistidas: <strong>{weekTotals.normales}h</strong></span>
           </div>
-          <div className="asis-grid-stat-badge asis-grid-stat-badge--extra">
-            <Plus size={13} />
+          <div className="asis-grid-stat-badge asis-grid-stat-badge--extra" style={{ fontSize: '0.95rem' }}>
+            <Plus size={18} />
             <span>Extras: <strong>{weekTotals.extras}h</strong></span>
           </div>
           {isModalidadHora && tarifaHora > 0 && (
-            <div className="asis-grid-stat-badge" style={{ color: '#fbbf24', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
+            <div className="asis-grid-stat-badge" style={{ color: '#fbbf24', border: '1px solid rgba(251, 191, 36, 0.25)', fontSize: '0.95rem' }}>
               <span>Total Est.: <strong>${weekTotals.montoEstimado.toFixed(2)}</strong></span>
             </div>
           )}
@@ -419,120 +515,167 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
           const dayExtras = extraHoursByDay[wd.dateStr] || [];
           const checkedExtras = dayExtras.filter((e) => e.checked);
           const totalDayHoras = checkedNormals.length + checkedExtras.length;
+          const isBefore = wd.isBeforeContract;
 
           return (
-            <div key={wd.dateStr} className={`asis-grid-column ${isToday ? 'today' : ''}`}>
+            <div
+              key={wd.dateStr}
+              className={`asis-grid-column ${isToday ? 'today' : ''} ${isBefore ? 'disabled-before-contract' : ''}`}
+              style={isBefore ? { opacity: 0.5, filter: 'grayscale(0.6)' } : {}}
+            >
               {/* Cabecera del Día */}
-              <div className="asis-grid-col-header">
+              <div
+                className="asis-grid-col-header"
+                style={{ cursor: !isBefore ? 'pointer' : 'default', userSelect: 'none' }}
+                onClick={() => !isBefore && handleToggleFullDay(wd.dateStr, isBefore)}
+                title={!isBefore ? 'Clic para marcar o desmarcar todo el día' : `Contratado desde el ${inicioDateStr}`}
+              >
                 <div className="asis-grid-col-header-top">
-                  <span className="asis-grid-day-name">{wd.diaNombre}</span>
-                  <button
-                    type="button"
-                    className="asis-grid-col-toggle-btn"
-                    onClick={() => handleToggleFullDay(wd.dateStr)}
-                  >
-                    Marcar/Desmarcar
-                  </button>
+                  <span className="asis-grid-day-name" style={{ fontSize: '1rem', textAlign: 'center' }}>
+                    {wd.diaNombre}
+                  </span>
+                  {isBefore && (
+                    <span className="text-dim italic" style={{ position: 'absolute', right: 0, fontSize: '0.78rem' }}>
+                      Previo
+                    </span>
+                  )}
                 </div>
-                <div className="flex-align-center justify-between">
+                <div className="asis-grid-col-header-bottom">
                   <span className="asis-grid-day-date">
                     {wd.dayNum} / {wd.monthNum} {isToday ? '(Hoy)' : ''}
                   </span>
-                  <div className="asis-grid-col-substats">
-                    <span className="text-primary-light fw-700">{checkedNormals.length}h</span>
-                    {checkedExtras.length > 0 && (
-                      <span className="text-success fw-700">+{checkedExtras.length}h ext</span>
-                    )}
-                  </div>
+                  {!isBefore ? (
+                    <span className="asis-grid-day-center-hours text-primary-light fw-700">
+                      {checkedNormals.length}h
+                    </span>
+                  ) : <span />}
+                  {!isBefore && (
+                    <div className="asis-grid-day-right-extra">
+                      {checkedExtras.length > 0 && (
+                        <span className="text-success fw-700">+{checkedExtras.length}h ext</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Lista de Filas de 1 Hora Consecutiva */}
-              <div className="asis-grid-slots-list">
-                {turnos.map((turno, tIdx) => (
-                  <React.Fragment key={turno.id}>
-                    {tIdx > 0 && (
-                      <div className="asis-grid-receso-divider">
-                        <span>Receso / Intermedio</span>
-                      </div>
-                    )}
-                    {turno.slots.map((slot) => {
-                      const isChecked = checkedNormals.includes(slot);
-                      return (
+              {/* Si es antes de su contratación */}
+              {isBefore ? (
+                <div className="p-sm text-center flex-col flex-align-center gap-xs text-dim" style={{ minHeight: '140px', justifyContent: 'center' }}>
+                  <AlertCircle size={18} className="text-muted" />
+                  <span style={{ fontSize: '0.9rem' }}>Sin relación laboral antes del {inicioDateStr}</span>
+                </div>
+              ) : (
+                /* Lista de Filas de 1 Hora Consecutiva */
+                <div className="asis-grid-slots-list">
+                  {turnos.map((turno, tIdx) => (
+                    <React.Fragment key={turno.id}>
+                      {tIdx > 0 && (
+                        <div className="asis-grid-receso-divider" style={{ fontSize: '0.955rem' }}>
+                          <span>Receso / Intermedio</span>
+                        </div>
+                      )}
+                      {turno.slots.map((slot) => {
+                        const isChecked = checkedNormals.includes(slot);
+                        return (
+                          <div
+                            key={slot}
+                            className={`asis-grid-slot-row ${isChecked ? 'checked' : ''}`}
+                            onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
+                          >
+                            <span className="asis-grid-slot-time" style={{ fontSize: '0.955rem' }}>{slot}</span>
+                            <div className="asis-grid-slot-check">
+                              {isChecked && <Check size={12} strokeWidth={3} />}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+
+                  {/* Filas de Horas Extras Consecutivas */}
+                  {dayExtras.map((extra, eIdx) => {
+                    const elapsed = Math.max(0, now - (extra.createdAt || 0));
+                    const remainingMs = Math.max(0, GRACE_PERIOD_MS - elapsed);
+                    const remainingMins = Math.min(10, Math.max(1, Math.ceil(remainingMs / 60000)));
+                    const canDelete = Boolean(extra.createdAt && remainingMs > 0);
+
+                    return (
+                      <React.Fragment key={extra.id}>
+                        {/* Cuadradito normal idéntico a las horas regulares */}
                         <div
-                          key={slot}
-                          className={`asis-grid-slot-row ${isChecked ? 'checked' : ''}`}
-                          onClick={() => handleToggleNormalSlot(wd.dateStr, slot)}
+                          className={`asis-grid-slot-row ${extra.checked ? 'checked' : ''}`}
+                          onClick={() => handleToggleExtraHour(wd.dateStr, extra.id)}
+                          title="Clic para marcar o desmarcar hora extra"
                         >
-                          <span className="asis-grid-slot-time">{slot}</span>
+                          <span className="asis-grid-slot-time">{extra.entrada} - {extra.salida}</span>
                           <div className="asis-grid-slot-check">
-                            {isChecked && <Check size={12} strokeWidth={3} />}
+                            {extra.checked && <Check size={12} strokeWidth={3} />}
                           </div>
                         </div>
-                      );
-                    })}
-                  </React.Fragment>
-                ))}
 
-                {/* Filas de Horas Extras Consecutivas */}
-                {dayExtras.map((extra, eIdx) => (
-                  <div
-                    key={extra.id}
-                    className={`asis-grid-slot-row asis-grid-slot-row--extra ${extra.checked ? 'checked' : ''}`}
-                  >
-                    <div
-                      className="flex-align-center"
-                      style={{ flex: 1 }}
-                      onClick={() => handleToggleExtraHour(wd.dateStr, extra.id)}
-                    >
-                      <span className="asis-grid-slot-time">{extra.entrada} - {extra.salida}</span>
-                      <span className="asis-grid-extra-tag">Extra #{eIdx + 1}</span>
-                    </div>
-                    <div className="flex-align-center gap-xs">
-                      <div
-                        className="asis-grid-slot-check"
-                        onClick={() => handleToggleExtraHour(wd.dateStr, extra.id)}
-                      >
-                        {extra.checked && <Check size={12} strokeWidth={3} />}
-                      </div>
-                      <button
-                        type="button"
-                        className="asis-grid-delete-extra-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteExtraHour(wd.dateStr, extra.id);
-                        }}
-                        title="Eliminar hora extra"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                        {/* Píldora de gestión con temporizador de protección (se oculta automáticamente tras 10 min) */}
+                        {canDelete && (
+                          <div className="asis-grid-extra-mini-card">
+                            <span className="extra-label flex-align-center gap-xs" style={{ fontSize: '0.9rem' }}>
+                              <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>Extra #{eIdx + 1}</span>
+                              <span style={{ fontSize: '0.9rem', opacity: 0.85, fontWeight: 600 }}>
+                                ({remainingMins}m)
+                              </span>
+                            </span>
+                            <div className="extra-actions">
+                              <button
+                                type="button"
+                                className="asis-grid-delete-extra-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteExtraHour(wd.dateStr, extra.id);
+                                }}
+                                title="Eliminar hora extra (disponible durante los primeros 10 min)"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
 
-                {/* Botón Ancho de Columna para Agregar Hora Extra Consecutiva */}
-                <button
-                  type="button"
-                  className="asis-grid-add-extra-btn"
-                  onClick={() => handleAddExtraHour(wd.dateStr)}
-                  title="Añadir siguiente hora consecutiva sin saltos de tiempo"
-                >
-                  <Plus size={13} />
-                  <span>Agregar hora extra</span>
-                </button>
-
-                {/* Botón de Guardar Asistencia de este Día */}
-                {totalDayHoras > 0 && onSaveDay && (
+                  {/* Botón Ancho de Columna para Agregar Hora Extra Consecutiva */}
                   <button
                     type="button"
-                    className="btn btn-primary btn-small mt-xs"
-                    style={{ fontSize: '0.72rem', padding: '0.35rem 0.5rem', width: '100%' }}
-                    onClick={() => handleSaveCurrentDay(wd.dateStr)}
+                    className="asis-grid-add-extra-btn"
+                    style={{ fontSize: '0.955rem' }}
+                    onClick={() => handleAddExtraHour(wd.dateStr, isBefore)}
+                    title="Añadir siguiente hora consecutiva sin saltos de tiempo"
                   >
-                    <Check size={13} /> Guardar ({totalDayHoras}h)
+                    <Plus size={16} />
+                    <span>Agregar hora extra</span>
                   </button>
-                )}
-              </div>
+
+                  {/* Botón de Guardar Asistencia de este Día (se oculta al guardar) */}
+                  {dirtyDays[wd.dateStr] && onSaveDay && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-small mt-xs"
+                      style={{
+                        fontSize: '0.955rem',
+                        padding: '0.55rem 0.75rem',
+                        width: '100%',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.4rem',
+                      }}
+                      onClick={() => handleSaveCurrentDay(wd.dateStr)}
+                    >
+                      <Check size={16} strokeWidth={2.5} /> Guardar
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

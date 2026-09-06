@@ -13,8 +13,6 @@ import {
   DollarSign,
   Banknote,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
   CreditCard,
   KeyRound,
   Clock,
@@ -22,7 +20,6 @@ import {
   ReceiptText,
   Phone,
   ShieldCheck,
-  AlignLeft,
   RotateCcw,
   AlertTriangle,
   Layers,
@@ -57,7 +54,7 @@ import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
-import { HorarioConfigurator, type HorarioDia } from '../components/HorarioConfigurator';
+import { type HorarioDia } from '../components/HorarioConfigurator';
 import { AsistenciaGrid } from '../components/AsistenciaGrid';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
@@ -199,7 +196,7 @@ function formatHorarioDisplay(horario?: string | null): string[] {
   const formatRange = (rangeStr: string) => {
     const parts = rangeStr.split('-').map((s) => s.trim());
     if (parts.length === 2) {
-      return `${formatTimeTo24hWithSuffix(parts[0])} a ${formatTimeTo24hWithSuffix(parts[1])}`;
+      return `${formatTimeTo24hWithSuffix(parts[0])} hasta ${formatTimeTo24hWithSuffix(parts[1])}`;
     }
     return rangeStr;
   };
@@ -218,13 +215,6 @@ function getHorasDiferencia(entrada: string, salida: string): number {
   const [h2, m2] = salida.split(':').map(Number);
   const diffMin = (h2 * 60 + m2) - (h1 * 60 + m1);
   return Number((diffMin / 60).toFixed(2));
-}
-
-function addOneHour(timeStr: string): string {
-  if (!timeStr || !timeStr.includes(':')) return '02:00';
-  const [h, m] = timeStr.split(':').map(Number);
-  const nextH = (h + 1) % 24;
-  return `${String(nextH).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
 function computePeriodoString(
@@ -577,7 +567,6 @@ export const Empleados: React.FC = () => {
   // Modal 3: Registrar Asistencia y Calendario Dinámico
   const [showAsistenciaModal, setShowAsistenciaModal] = useState(false);
   const [targetEmpAsistencia, setTargetEmpAsistencia] = useState<Empleado | null>(null);
-  const [asisActiveTab, setAsisActiveTab] = useState<'registrar' | 'calendario'>('registrar');
   const [asisFecha, setAsisFecha] = useState(() => {
     const today = new Date();
     const y = today.getFullYear();
@@ -585,13 +574,7 @@ export const Empleados: React.FC = () => {
     const d = String(today.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   });
-  const [asisTurno1Checked, setAsisTurno1Checked] = useState(true);
-  const [asisTurno2Checked, setAsisTurno2Checked] = useState(true);
-  const [asisExtraHours, setAsisExtraHours] = useState<{ id: number; entrada: string; salida: string }[]>([]);
-  const [asisObservacion, setAsisObservacion] = useState('');
   const [asisHistory, setAsisHistory] = useState<any[]>([]);
-  const [asisLoadingHistory, setAsisLoadingHistory] = useState(false);
-  const [asisCalMonth, setAsisCalMonth] = useState(() => new Date());
 
   // Modal 4: Generar Pago Nómina (Avanzado Multi-Frecuencia)
   const [showPagoModal, setShowPagoModal] = useState(false);
@@ -604,7 +587,7 @@ export const Empleados: React.FC = () => {
   const [pagoMontoBase, setPagoMontoBase] = useState('0.00');
   const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
   const [pagoAsistenciasPeriodo, setPagoAsistenciasPeriodo] = useState<any[]>([]);
-  const [pagoResumenCalculado, setPagoResumenCalculado] = useState({ normales: 0, extras: 0, faltantes: 0 });
+  const [pagoResumenCalculado, setPagoResumenCalculado] = useState({ normales: 0, extras: 0, faltantes: 0, esperadas: 0 });
   const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
   const [pagoMetodo, setPagoMetodo] = useState('TRANSFERENCIA');
   const [pagoReferencia, setPagoReferencia] = useState('');
@@ -1118,142 +1101,21 @@ export const Empleados: React.FC = () => {
 
   const handleOpenAsistenciaModal = (emp: Empleado) => {
     setTargetEmpAsistencia(emp);
-    setAsisActiveTab('registrar');
-    setAsisObservacion('');
     const today = new Date();
     const y = today.getFullYear();
     const m = String(today.getMonth() + 1).padStart(2, '0');
     const d = String(today.getDate()).padStart(2, '0');
     setAsisFecha(`${y}-${m}-${d}`);
-    setAsisTurno1Checked(true);
-    setAsisTurno2Checked(true);
-    setAsisExtraHours([]);
     setShowAsistenciaModal(true);
     loadAsistenciaHistory(emp.id);
   };
 
   const loadAsistenciaHistory = async (empId: number) => {
     try {
-      setAsisLoadingHistory(true);
       const res = await fetchApi<{ data: any[] }>(`/empleados/${empId}/asistencia`);
       setAsisHistory(res.data || []);
     } catch (err) {
       console.error(err);
-    } finally {
-      setAsisLoadingHistory(false);
-    }
-  };
-
-  const handleDeleteAsistencia = async (asistenciaId: number) => {
-    if (!targetEmpAsistencia) return;
-    try {
-      await fetchApi(`/empleados/${targetEmpAsistencia.id}/asistencia/${asistenciaId}`, {
-        method: 'DELETE',
-      });
-      showToast('Registro de asistencia eliminado', 'success');
-      loadAsistenciaHistory(targetEmpAsistencia.id);
-      invalidateCache('empleados_staff');
-      loadData('staff', false);
-    } catch (err: any) {
-      showToast(err.message || 'Error al eliminar asistencia', 'error');
-    }
-  };
-
-  const handleSaveAsistencia = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!targetEmpAsistencia) return;
-
-    const rawH = targetEmpAsistencia.horario_laboral || '';
-    let turnosParsed: { label: string; entrada: string; salida: string; horas: number }[] = [];
-
-    if (rawH.includes('/')) {
-      const parts = rawH.split('/');
-      const t1 = parts[0].trim().split('-');
-      const t2 = parts[1].trim().split('-');
-      if (t1.length === 2) {
-        turnosParsed.push({
-          label: 'Turno 1',
-          entrada: t1[0].trim(),
-          salida: t1[1].trim(),
-          horas: getHorasDiferencia(t1[0].trim(), t1[1].trim()),
-        });
-      }
-      if (t2.length === 2) {
-        turnosParsed.push({
-          label: 'Turno 2',
-          entrada: t2[0].trim(),
-          salida: t2[1].trim(),
-          horas: getHorasDiferencia(t2[0].trim(), t2[1].trim()),
-        });
-      }
-    } else if (rawH.includes('-')) {
-      const t1 = rawH.trim().split('-');
-      if (t1.length === 2) {
-        turnosParsed.push({
-          label: 'Jornada',
-          entrada: t1[0].trim(),
-          salida: t1[1].trim(),
-          horas: getHorasDiferencia(t1[0].trim(), t1[1].trim()),
-        });
-      }
-    }
-
-    let totalHoras = 0;
-    const detalles: string[] = [];
-    let minEntrada = '';
-    let maxSalida = '';
-
-    if (turnosParsed.length >= 1 && asisTurno1Checked) {
-      totalHoras += turnosParsed[0].horas;
-      detalles.push(`${turnosParsed[0].label} (${turnosParsed[0].entrada} a ${turnosParsed[0].salida} - ${turnosParsed[0].horas}h)`);
-      if (!minEntrada) minEntrada = turnosParsed[0].entrada;
-      maxSalida = turnosParsed[0].salida;
-    }
-
-    if (turnosParsed.length >= 2 && asisTurno2Checked) {
-      totalHoras += turnosParsed[1].horas;
-      detalles.push(`${turnosParsed[1].label} (${turnosParsed[1].entrada} a ${turnosParsed[1].salida} - ${turnosParsed[1].horas}h)`);
-      if (!minEntrada) minEntrada = turnosParsed[1].entrada;
-      maxSalida = turnosParsed[1].salida;
-    }
-
-    asisExtraHours.forEach((extra, idx) => {
-      const diffCustom = getHorasDiferencia(extra.entrada, extra.salida);
-      if (diffCustom > 0) {
-        totalHoras += diffCustom;
-        detalles.push(`Hora Extra (${extra.entrada} a ${extra.salida} - ${diffCustom}h)`);
-        if (!minEntrada) minEntrada = extra.entrada;
-        maxSalida = extra.salida;
-      }
-    });
-
-    if (totalHoras <= 0) {
-      showToast('Selecciona al menos un turno o activa el horario libre para registrar asistencia.', 'warning');
-      return;
-    }
-
-    try {
-      await fetchApi(`/empleados/${targetEmpAsistencia.id}/asistencia`, {
-        method: 'POST',
-        body: JSON.stringify({
-          fecha: asisFecha,
-          hora_entrada: minEntrada || null,
-          hora_salida: maxSalida || null,
-          horas_trabajadas: totalHoras,
-          detalles_horas: detalles,
-          observacion: asisObservacion.trim() || undefined,
-        }),
-      });
-
-      const isHora = (targetEmpAsistencia.tipo_pago || '').toLowerCase().includes('hora');
-      const tarifa = Number(targetEmpAsistencia.salario_base) || 0;
-      const montoMsg = isHora ? ` | Total a pagar: ${(totalHoras * tarifa).toFixed(2)}` : '';
-      showToast(`Asistencia registrada: ${totalHoras} hrs${montoMsg} para ${targetEmpAsistencia.nombre}`, 'success');
-      loadAsistenciaHistory(targetEmpAsistencia.id);
-      invalidateCache('empleados_staff');
-      loadData('staff', false);
-    } catch (err: any) {
-      showToast(err.message || 'Error al registrar asistencia', 'error');
     }
   };
 
@@ -1326,12 +1188,15 @@ export const Empleados: React.FC = () => {
             : (Array.isArray(a.detalles_horas) ? a.detalles_horas : [a.detalles_horas]);
           if (Array.isArray(arr)) {
             arr.forEach((str: string) => {
-              const match = String(str).match(/- (\d+(\.\d+)?)h/);
-              const v = match ? parseFloat(match[1]) : 0;
-              if (String(str).includes('Hora Extra')) {
-                e += v;
+              if (!str) return;
+              const s = String(str);
+              if (s.includes('Hora Extra')) {
+                // Si tiene sufijo explícito o cuenta como 1 hora por franja
+                const match = s.match(/- (\d+(\.\d+)?)h/);
+                e += match ? parseFloat(match[1]) : 1;
               } else {
-                n += v;
+                const match = s.match(/- (\d+(\.\d+)?)h/);
+                n += match ? parseFloat(match[1]) : 1;
               }
             });
           }
@@ -1344,40 +1209,91 @@ export const Empleados: React.FC = () => {
       });
 
       setPagoAsistenciasPeriodo(filtered);
-      setPagoResumenCalculado({ normales, extras, faltantes: 0 });
 
       const targetEmp = emp || targetEmpPago;
-      const rate = Number(targetEmp?.salario_base) || 0;
+      const baseSalary = Number(targetEmp?.salario_base) || 0;
       const isPorHora = (targetEmp?.tipo_pago || '').toLowerCase().includes('hora');
+
+      // Calcular horas esperadas de la jornada en el período
+      let horasPorDia = 8;
+      const rawH = targetEmp?.horario_laboral || '06:00 - 08:00 / 16:00 - 22:00';
+      if (rawH.includes('/')) {
+        let hSum = 0;
+        rawH.split('/').forEach((p) => {
+          const t = p.trim().split('-');
+          if (t.length === 2) hSum += getHorasDiferencia(t[0].trim(), t[1].trim());
+        });
+        if (hSum > 0) horasPorDia = hSum;
+      } else if (rawH.includes('-')) {
+        const t = rawH.trim().split('-');
+        if (t.length === 2) {
+          const hDiff = getHorasDiferencia(t[0].trim(), t[1].trim());
+          if (hDiff > 0) horasPorDia = hDiff;
+        }
+      }
+
+      // Contar días laborables en el período (excluyendo domingos por defecto)
+      let diasLaborables = 0;
+      if (fInicio && fFin) {
+        const startD = new Date(fInicio + 'T12:00:00');
+        const endD = new Date(fFin + 'T12:00:00');
+        const cur = new Date(startD);
+        while (cur <= endD) {
+          if (cur.getDay() !== 0) diasLaborables++;
+          cur.setDate(cur.getDate() + 1);
+        }
+      }
+      if (diasLaborables <= 0) diasLaborables = 6;
+      const horasEsperadas = isPorHora ? normales : (diasLaborables * horasPorDia);
+
+      // Tarifa por hora proporcional
+      const tarifaHora = isPorHora
+        ? baseSalary
+        : (horasEsperadas > 0 ? baseSalary / horasEsperadas : baseSalary / 48);
+
+      const faltantes = (!isPorHora && horasEsperadas > normales)
+        ? Math.max(0, horasEsperadas - normales)
+        : 0;
+
+      setPagoResumenCalculado({ normales, extras, faltantes, esperadas: horasEsperadas });
 
       if (isPorHora) {
         setPagoHoras(String(normales));
       }
 
-      // Si hay horas extras registradas, transferir al bono de nómina
-      if (extras > 0 && rate > 0) {
-        const extraMonto = (extras * rate).toFixed(2);
-        setPagoDetalles((prev) => {
-          const sinExtras = prev.filter((d) => !d.concepto.toLowerCase().includes('horas extras ('));
-          const updated = [
-            ...sinExtras,
-            {
-              id: Date.now(),
-              tipo: 'INGRESO' as const,
-              concepto: `Horas Extras (${extras}h calculadas)`,
-              monto: extraMonto,
-            },
-          ];
-          const baseV = isPorHora ? normales * rate : (Number(pagoMontoBase) || Number(targetEmp?.salario_base) || 0);
-          const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-          recalcTotales(baseV, prevD, updated);
-          return updated;
+      // Auto-generar bonos por horas extras y deducciones por horas no laboradas
+      const itemsAuto: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[] = [];
+
+      if (extras > 0 && tarifaHora > 0) {
+        itemsAuto.push({
+          id: Date.now(),
+          tipo: 'INGRESO',
+          concepto: `Horas Extras (${extras}h calculadas)`,
+          monto: (extras * tarifaHora).toFixed(2),
         });
-      } else {
-        const baseV = isPorHora ? normales * rate : (Number(pagoMontoBase) || Number(targetEmp?.salario_base) || 0);
-        const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-        recalcTotales(baseV, prevD, pagoDetalles);
       }
+
+      if (faltantes > 0 && tarifaHora > 0 && !isPorHora) {
+        itemsAuto.push({
+          id: Date.now() + 1,
+          tipo: 'DEDUCCION',
+          concepto: `Horas no laboradas (${faltantes}h faltantes de ${horasEsperadas}h esperadas)`,
+          monto: (faltantes * tarifaHora).toFixed(2),
+        });
+      }
+
+      setPagoDetalles((prev) => {
+        const manuales = prev.filter(
+          (d) =>
+            !d.concepto.toLowerCase().includes('horas extras (') &&
+            !d.concepto.toLowerCase().includes('horas no laboradas (')
+        );
+        const updated = [...itemsAuto, ...manuales];
+        const baseV = isPorHora ? normales * tarifaHora : (Number(pagoMontoBase) || baseSalary);
+        const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
+        recalcTotales(baseV, prevD, updated);
+        return updated;
+      });
     } catch (err) {
       console.error('Error al cargar asistencias del período para nómina:', err);
     }
@@ -1548,6 +1464,11 @@ export const Empleados: React.FC = () => {
           bonos: bonosVal,
           deducciones: deducVal,
           saldo_anterior: saldoAntVal,
+          detalles: pagoDetalles.map((d) => ({
+            tipo: d.tipo,
+            concepto: d.concepto.trim(),
+            monto: Number(d.monto) || 0,
+          })),
           pagos_absorbidos_ids: (incluirDeudaPrevia && deudaPreviaInfo)
             ? deudaPreviaInfo.pagos_pendientes.map((p) => p.id)
             : [],
@@ -2996,24 +2917,21 @@ export const Empleados: React.FC = () => {
 
                   return (
                     <div className="horario-summary-preview flex-col gap-xs" style={{ alignItems: 'flex-start' }}>
-                      <div className="flex-align-center gap-xs">
-                        <Clock size={13} className="text-secondary" />
-                        <span>Jornada configurada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
-                      </div>
-                      <div className="flex-align-center gap-sm fs-xs fw-600" style={{ flexWrap: 'wrap', color: 'var(--color-text-main)' }}>
-                        <span style={{ color: 'var(--color-primary-light, #fb923c)' }}>
-                          Turno 1: {h1}h ({empTurno1Entrada} a {empTurno1Salida}{isHora ? ` = ${(h1 * tarifa).toFixed(2)}` : ''})
-                        </span>
-                        {h2 > 0 && (
-                          <>
-                            <span>•</span>
-                            <span style={{ color: 'var(--color-primary-light, #fb923c)' }}>
-                              Turno 2: {h2}h ({empTurno2Entrada} a {empTurno2Salida}{isHora ? ` = ${(h2 * tarifa).toFixed(2)}` : ''})
+                      <div className="flex-col" style={{ gap: '0.25rem', width: '100%' }}>
+                        <div className="flex-align-center gap-xs" style={{ fontSize: '0.9rem' }}>
+                          <Clock size={18} className="text-secondary" />
+                          <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Jornada configurada:</span>
+                        </div>
+                        <div className="flex-col" style={{ gap: '0.2rem', paddingLeft: '1.5rem' }}>
+                          {formatHorarioDisplay(computedHorarioLaboral).map((tStr, idx) => (
+                            <span key={idx} style={{ fontSize: '0.9rem', color: 'var(--color-text-main)' }}>
+                              <strong>{tStr}</strong>
                             </span>
-                          </>
-                        )}
-                        <span>•</span>
-                        <span style={{ color: 'var(--color-success, #10b981)' }}>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex-align-center gap-xs fw-600 mt-xs" style={{ fontSize: '0.9rem', color: 'var(--color-success, #10b981)', paddingLeft: '1.5rem' }}>
+                        <span style={{ fontSize: '0.9rem' }}>
                           Total día: {totalH} hrs {isHora ? `(${valorDia.toFixed(2)} al día según tarifa de ${tarifa.toFixed(2)}/hr)` : ''}
                         </span>
                       </div>
@@ -3051,12 +2969,13 @@ export const Empleados: React.FC = () => {
                   </div>
                   <div className="horario-summary-preview flex-justify-between flex-align-center" style={{ flexWrap: 'wrap', gap: '8px' }}>
                     <div className="flex-align-center gap-xs">
-                      <Clock size={13} className="text-secondary" />
-                      <span>Jornada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
+                      <Clock size={18} className="text-secondary" />
+                      <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Jornada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
                     </div>
                     <span
-                      className="fs-xs fw-700"
+                      className="fw-700"
                       style={{
+                        fontSize: '0.9rem',
                         color: diffHoras > 0 ? 'var(--color-success, #10b981)' : 'var(--color-danger, #ef4444)',
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -3064,7 +2983,7 @@ export const Empleados: React.FC = () => {
                       }}
                     >
                       {diffHoras > 0
-                        ? `✓ ${diffHoras} horas ${isPorHora ? `(${valorDia.toFixed(2)} al día según tarifa de ${tarifa.toFixed(2)}/hr)` : ''}`
+                        ? `✓ Total día: ${diffHoras} hrs ${isPorHora ? `(${valorDia.toFixed(2)} al día según tarifa de ${tarifa.toFixed(2)}/hr)` : ''}`
                         : '⚠️ Salida debe ser mayor a entrada'}
                     </span>
                   </div>
@@ -3264,7 +3183,7 @@ export const Empleados: React.FC = () => {
         onClose={() => setShowAsistenciaModal(false)}
         title={`Control de Asistencia: ${targetEmpAsistencia?.nombre || ''}`}
         icon={<Clock size={20} />}
-        maxWidth="1020px"
+        maxWidth="min(1380px, 96vw)"
         footer={
           <Button variant="secondary" onClick={() => setShowAsistenciaModal(false)}>
             Cerrar
@@ -3276,237 +3195,81 @@ export const Empleados: React.FC = () => {
           const isHora = (targetEmpAsistencia.tipo_pago || '').toLowerCase().includes('hora');
           const tarifa = Number(targetEmpAsistencia.salario_base) || 0;
 
-          // Helper para el calendario mensual
-          const year = asisCalMonth.getFullYear();
-          const month = asisCalMonth.getMonth(); // 0-indexed
-          const firstDayOfMonth = new Date(year, month, 1);
-          const daysInMonth = new Date(year, month + 1, 0).getDate();
-          
-          // Lunes = 0, Domingo = 6
-          let startDayOfWeek = firstDayOfMonth.getDay() - 1;
-          if (startDayOfWeek < 0) startDayOfWeek = 6;
-
-          const monthNames = [
-            'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-            'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-          ];
-
-          // Filtrar asistencias del mes
-          const monthHistory = asisHistory.filter(h => {
-            const d = new Date(h.fecha);
-            return d.getFullYear() === year && d.getMonth() === month;
-          });
-          const totalHorasMes = monthHistory.reduce((acc, curr) => acc + Number(curr.horas_trabajadas || 0), 0);
-          const totalMontoMes = totalHorasMes * tarifa;
-
           return (
             <div className="asis-modal-container">
-              {/* Barra de Pestañas */}
-              <div className="asis-tabs-bar">
-                <button
-                  type="button"
-                  className={`asis-tab-btn ${asisActiveTab === 'registrar' ? 'active' : ''}`}
-                  onClick={() => setAsisActiveTab('registrar')}
-                >
-                  <Clock size={16} />
-                  <span>Calendario de Asistencia (Horas & Extras)</span>
-                </button>
-                <button
-                  type="button"
-                  className={`asis-tab-btn ${asisActiveTab === 'calendario' ? 'active' : ''}`}
-                  onClick={() => setAsisActiveTab('calendario')}
-                >
-                  <Calendar size={16} />
-                  <span>Historial Mensual ({asisHistory.length})</span>
-                </button>
-              </div>
-
               {/* Banner Empleado */}
-              <div className="asis-emp-banner">
-                <div className="flex-col gap-xs">
-                  <div className="flex-align-center gap-xs">
-                    <span className="fw-700 text-main fs-md">{targetEmpAsistencia.nombre}</span>
-                    <span className="badge badge-info fs-xs">{targetEmpAsistencia.cargo}</span>
+              <div
+                className="asis-emp-banner"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  padding: '0.85rem 1.1rem',
+                  gap: '1.5rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {/* Columna Izquierda: Identidad y Modalidad */}
+                <div className="flex-col" style={{ gap: '0.45rem', flex: 1, minWidth: '240px' }}>
+                  <div className="flex-col" style={{ gap: '0.15rem' }}>
+                    <span className="fw-700 text-main" style={{ fontSize: '1rem', letterSpacing: '0.01em' }}>
+                      {targetEmpAsistencia.nombre}
+                    </span>
+                    <span className="text-secondary fw-600" style={{ fontSize: '0.955rem', textTransform: 'uppercase' }}>
+                      {targetEmpAsistencia.cargo}
+                    </span>
                   </div>
-                  <span className="text-dim fs-xs">
-                    Modalidad: <strong className="text-main">{targetEmpAsistencia.tipo_pago}</strong>
-                    {isHora && (
-                      <span className="text-success fw-700 ml-xs"> • Tarifa: ${tarifa.toFixed(2)} / hora</span>
-                    )}
-                  </span>
+
+                  <div className="flex-col" style={{ gap: '0.2rem', marginTop: '0.15rem' }}>
+                    <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
+                      Modalidad: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.tipo_pago}</strong>
+                      {isHora && (
+                        <span className="text-success fw-700 ml-xs"> • Tarifa: ${tarifa.toFixed(2)} / hora</span>
+                      )}
+                    </span>
+                    <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
+                      Inicio laboral: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.fecha_inicio_labores ? String(targetEmpAsistencia.fecha_inicio_labores).split('T')[0] : 'No definida'}</strong>
+                    </span>
+                  </div>
                 </div>
-                <div className="flex-align-center gap-xs fs-xs text-muted">
-                  <Clock size={13} className="text-secondary" />
-                  <span>Horario configurado: <strong className="text-main">{formatHorarioDisplay(rawH).join(' ') || 'Sin horario'}</strong></span>
+
+                {/* Columna Derecha: Horario configurado con Turnos Apilados */}
+                <div className="flex-col" style={{ gap: '0.35rem', minWidth: '280px' }}>
+                  <div className="flex-align-center gap-xs" style={{ fontSize: '1rem', fontWeight: 600, color: '#ffffff' }}>
+                    <Clock size={18} className="text-secondary" />
+                    <span>Horario configurado:</span>
+                  </div>
+                  <div className="flex-col" style={{ gap: '0.25rem', paddingLeft: '1.4rem' }}>
+                    {formatHorarioDisplay(rawH).map((tStr, idx) => (
+                      <span key={idx} className="text-main fw-600" style={{ fontSize: '0.955rem' }}>
+                        {tStr}
+                      </span>
+                    ))}
+                    {formatHorarioDisplay(rawH).length === 0 && (
+                      <span className="text-dim fw-600" style={{ fontSize: '0.955rem' }}>
+                        Turno 1: 06:00 am hasta 08:00 am. <br />
+                        Turno 2: 04:00 pm hasta 10:00 pm.
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* PESTAÑA 1: CUADRÍCULA DE ASISTENCIA Y HORAS EXTRAS */}
-              {asisActiveTab === 'registrar' && (
-                <div className="flex-col gap-md">
-                  <AsistenciaGrid
-                    horarioLaboral={targetEmpAsistencia.horario_laboral}
-                    tarifaHora={tarifa}
-                    isModalidadHora={isHora}
-                    selectedDate={asisFecha}
-                    existingHistory={asisHistory}
-                    onSaveDay={handleSaveAsistenciaFromGrid}
-                    onAttendanceUpdated={() => {
-                      if (targetEmpAsistencia) loadAsistenciaHistory(targetEmpAsistencia.id);
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* PESTAÑA 2: CALENDARIO & HISTORIAL */}
-              {asisActiveTab === 'calendario' && (
-                <div className="flex-col gap-md">
-                  {/* Navegación del Calendario */}
-                  <div className="asis-cal-nav">
-                    <button
-                      type="button"
-                      className="btn-card-action"
-                      onClick={() => setAsisCalMonth(new Date(year, month - 1, 1))}
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <span className="fs-md fw-700 text-main">
-                      {monthNames[month]} {year}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn-card-action"
-                      onClick={() => setAsisCalMonth(new Date(year, month + 1, 1))}
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-
-                  {/* Grid de Calendario */}
-                  <div className="asis-cal-grid">
-                    {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((w, idx) => (
-                      <div key={idx} className="asis-cal-weekday">{w}</div>
-                    ))}
-
-                    {/* Espacios vacíos antes del primer día */}
-                    {Array.from({ length: startDayOfWeek }).map((_, i) => (
-                      <div key={`empty-${i}`} className="asis-cal-day empty" />
-                    ))}
-
-                    {/* Días del mes */}
-                    {Array.from({ length: daysInMonth }).map((_, i) => {
-                      const dayNum = i + 1;
-                      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-                      const todayStr = new Date().toISOString().split('T')[0];
-                      const isToday = dateStr === todayStr;
-
-                      // Buscar asistencias en esta fecha
-                      const dayRecords = asisHistory.filter(h => {
-                        const hDate = String(h.fecha).split('T')[0];
-                        return hDate === dateStr;
-                      });
-                      const dayHoras = dayRecords.reduce((acc, curr) => acc + Number(curr.horas_trabajadas || 0), 0);
-
-                      return (
-                        <div
-                          key={dayNum}
-                          className={`asis-cal-day ${isToday ? 'today' : ''}`}
-                          onClick={() => {
-                            setAsisFecha(dateStr);
-                            setAsisActiveTab('registrar');
-                          }}
-                          title={dayRecords.length > 0 ? `${dayHoras} horas registradas. Clic para registrar más.` : 'Clic para registrar asistencia'}
-                        >
-                          <span className="asis-cal-day-num">{dayNum}</span>
-                          {dayRecords.length > 0 && (
-                            <div className="asis-cal-badge">
-                              ✓ {dayHoras}h {isHora ? `(${(dayHoras * tarifa).toFixed(0)})` : ''}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Métricas del mes */}
-                  <div className="asis-cal-metrics-row">
-                    <div className="asis-cal-metric-box">
-                      <span className="fs-xs text-dim text-uppercase fw-700">Días Registrados</span>
-                      <span className="fs-lg fw-700 text-main">{monthHistory.length} días</span>
-                    </div>
-                    <div className="asis-cal-metric-box">
-                      <span className="fs-xs text-dim text-uppercase fw-700">Horas del Mes</span>
-                      <span className="fs-lg fw-700 text-primary-light">{totalHorasMes.toFixed(1)} hrs</span>
-                    </div>
-                    {isHora && (
-                      <div className="asis-cal-metric-box">
-                        <span className="fs-xs text-dim text-uppercase fw-700">Total a Liquidar</span>
-                        <span className="fs-lg fw-700 text-success">${totalMontoMes.toFixed(2)}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Tabla de registros recientes */}
-                  <div className="flex-col gap-xs mt-sm">
-                    <span className="fs-xs fw-700 text-muted">Historial de registros recientes:</span>
-                    {asisLoadingHistory ? (
-                      <div className="text-center p-md text-dim fs-xs">Cargando registros...</div>
-                    ) : asisHistory.length === 0 ? (
-                      <div className="text-center p-md text-dim fs-xs">No hay registros de asistencia previos.</div>
-                    ) : (
-                      <div className="table-responsive" style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                        <table className="enterprise-table fs-xs">
-                          <thead>
-                            <tr>
-                              <th>Fecha</th>
-                              <th>Turnos / Detalle</th>
-                              <th>Horas</th>
-                              {isHora && <th>Monto</th>}
-                              <th>Obs.</th>
-                              <th style={{ textAlign: 'right' }}>Acción</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {asisHistory.slice(0, 10).map((item) => {
-                              const fDate = String(item.fecha).split('T')[0];
-                              const hNum = Number(item.horas_trabajadas) || 0;
-                              let det = '';
-                              try {
-                                if (item.detalles_horas) {
-                                  const parsed = JSON.parse(item.detalles_horas);
-                                  det = Array.isArray(parsed) ? parsed.join(', ') : item.detalles_horas;
-                                }
-                              } catch {
-                                det = item.detalles_horas || '';
-                              }
-
-                              return (
-                                <tr key={item.id}>
-                                  <td className="fw-700">{fDate}</td>
-                                  <td className="text-dim">{det || (item.hora_entrada && item.hora_salida ? `${item.hora_entrada} a ${item.hora_salida}` : '-')}</td>
-                                  <td><span className="badge badge-info fs-xs">{hNum}h</span></td>
-                                  {isHora && <td className="text-success fw-700">${(hNum * tarifa).toFixed(2)}</td>}
-                                  <td className="text-dim">{item.observacion || '-'}</td>
-                                  <td style={{ textAlign: 'right' }}>
-                                    <button
-                                      type="button"
-                                      className="btn-card-action text-error"
-                                      onClick={() => handleDeleteAsistencia(item.id)}
-                                      title="Eliminar asistencia"
-                                    >
-                                      <Trash2 size={14} />
-                                    </button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* CALENDARIO ÚNICO DE CONTROL DE ASISTENCIA */}
+              <div className="flex-col gap-md mt-xs">
+                <AsistenciaGrid
+                  horarioLaboral={targetEmpAsistencia.horario_laboral}
+                  tarifaHora={tarifa}
+                  isModalidadHora={isHora}
+                  selectedDate={asisFecha}
+                  fechaInicioLabores={targetEmpAsistencia.fecha_inicio_labores}
+                  existingHistory={asisHistory}
+                  onSaveDay={handleSaveAsistenciaFromGrid}
+                  onAttendanceUpdated={() => {
+                    if (targetEmpAsistencia) loadAsistenciaHistory(targetEmpAsistencia.id);
+                  }}
+                />
+              </div>
             </div>
           );
         })()}
@@ -3738,16 +3501,20 @@ export const Empleados: React.FC = () => {
                    </tbody>
                 </table>
              </div>
-             <div className="flex-align-center justify-between mt-xs" style={{ background: 'rgba(255,255,255,0.03)', padding: '0.75rem', borderRadius: '8px' }}>
+             <div className="flex-justify-between mt-xs" style={{ background: 'rgba(255,255,255,0.03)', padding: '0.75rem', borderRadius: '8px' }}>
                 <div className="flex-align-center gap-md">
-                   <span className="fs-sm text-dim">Total Regulares: <strong className="text-main">{pagoResumenCalculado.normales}h</strong></span>
-                   <span className="fs-sm text-dim">Total Extras: <strong className="text-success">{pagoResumenCalculado.extras}h</strong></span>
+                   <span className="fs-sm text-dim">Esperadas: <strong className="text-main">{pagoResumenCalculado.esperadas}h</strong></span>
+                   <span className="fs-sm text-dim">Asistidas: <strong className="text-primary-light">{pagoResumenCalculado.normales}h</strong></span>
+                   {pagoResumenCalculado.faltantes > 0 && (
+                     <span className="fs-sm text-dim">Faltantes: <strong className="text-error">-{pagoResumenCalculado.faltantes}h</strong></span>
+                   )}
+                   <span className="fs-sm text-dim">Extras: <strong className="text-success">+{pagoResumenCalculado.extras}h</strong></span>
                 </div>
                 {pagoResumenCalculado.extras > 0 && (
-                   <Button type="button" size="small" variant="secondary" onClick={() => {
+                   <Button type="button" className="btn-small" variant="secondary" onClick={() => {
                       const tarifa = Number(targetEmpPago?.salario_base) || 0;
                       const val = (pagoResumenCalculado.extras * tarifa).toFixed(2);
-                      const newDetalles = [...pagoDetalles, { id: Date.now(), tipo: 'INGRESO', concepto: `Horas Extras (${pagoResumenCalculado.extras}h calculadas)`, monto: val }];
+                      const newDetalles: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[] = [...pagoDetalles, { id: Date.now(), tipo: 'INGRESO', concepto: `Horas Extras (${pagoResumenCalculado.extras}h calculadas)`, monto: val }];
                       setPagoDetalles(newDetalles);
                       const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * tarifa : (Number(pagoMontoBase) || 0);
                       const prevD = incluirDeudaPrevia && deudaPreviaInfo ? Number(deudaPreviaInfo.total_deuda) : 0;
@@ -3774,7 +3541,7 @@ export const Empleados: React.FC = () => {
               </div>
               <div className="flex-col gap-xs">
                  {pagoDetalles.filter(d => d.tipo === 'INGRESO').length === 0 && <span className="text-dim fs-xs italic">No hay bonos registrados</span>}
-                 {pagoDetalles.filter(d => d.tipo === 'INGRESO').map((d, i) => (
+                 {pagoDetalles.filter(d => d.tipo === 'INGRESO').map((d) => (
                     <div key={d.id} className="flex-align-center gap-xs">
                        <input type="text" className="enterprise-input fs-sm" placeholder="Concepto (ej. Desempeño)" style={{ flex: 1 }} value={d.concepto} onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x);
@@ -3812,7 +3579,7 @@ export const Empleados: React.FC = () => {
               </div>
               <div className="flex-col gap-xs">
                  {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').length === 0 && <span className="text-dim fs-xs italic">No hay deducciones registradas</span>}
-                 {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').map((d, i) => (
+                 {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').map((d) => (
                     <div key={d.id} className="flex-align-center gap-xs">
                        <input type="text" className="enterprise-input fs-sm" placeholder="Concepto (ej. Faltas, daños)" style={{ flex: 1 }} value={d.concepto} onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x);
