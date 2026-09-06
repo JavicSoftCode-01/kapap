@@ -637,7 +637,7 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // Validación reactiva de período culminado / fecha de corte (no permite liquidación anticipada)
+  // Validación reactiva de período culminado / fecha de corte con ventana de anticipación permitida
   const isTooEarlyForPayment = useMemo(() => {
     if (!pagoFechaFin) return { tooEarly: false, minDate: '' };
     const today = new Date();
@@ -648,9 +648,35 @@ export const Empleados: React.FC = () => {
     const fin = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     fin.setHours(0, 0, 0, 0);
 
-    // Nómina no admite pago anticipado antes de la fecha de corte del ciclo laboral
-    if (today < fin) {
-      const minDateStr = fin.toLocaleDateString('es-ES', {
+    const tipo = (pagoTipoPeriodo || targetEmpPago?.tipo_pago || '').toUpperCase();
+
+    // 1. Por Hora y Diario: habilitado el mismo día de la jornada o en cualquier momento
+    if (tipo.includes('HORA') || tipo.includes('DIAR')) {
+      if (today < fin) {
+        const minDateStr = fin.toLocaleDateString('es-ES', {
+          weekday: 'long',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+        });
+        return {
+          tooEarly: true,
+          minDate: minDateStr,
+        };
+      }
+      return { tooEarly: false, minDate: '' };
+    }
+
+    // 2. Semanal, Quincenal, Mensual: Se habilita 2 días antes de la fecha de corte
+    // Semanal (lun-dom): habilitado viernes, sábado y domingo.
+    // Quincenal y Mensual: habilitado los 2 días previos y el día de cierre.
+    const fechaHabilitada = new Date(fin);
+    fechaHabilitada.setDate(fin.getDate() - 2);
+    fechaHabilitada.setHours(0, 0, 0, 0);
+
+    if (today < fechaHabilitada) {
+      const minDateStr = fechaHabilitada.toLocaleDateString('es-ES', {
+        weekday: 'long',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -661,7 +687,7 @@ export const Empleados: React.FC = () => {
       };
     }
     return { tooEarly: false, minDate: '' };
-  }, [pagoFechaFin]);
+  }, [pagoFechaFin, pagoTipoPeriodo, targetEmpPago]);
 
   // Modal 4b: Registrar Abono a Nómina Parcial
   const [showAbonoModal, setShowAbonoModal] = useState(false);
@@ -1093,6 +1119,27 @@ export const Empleados: React.FC = () => {
     setPagoMontoADesembolsar(initialTotal.toFixed(2));
     setShowPagoModal(true);
   };
+
+  // Navegación contextual desde Centro de Notificaciones (Roles o Nómina)
+  useEffect(() => {
+    const state = location.state as any;
+    if (state?.tab) {
+      if (state.tab === 'usuarios' || state.tab === 'roles') {
+        setActiveTab('roles');
+      } else if (state.tab === 'nomina') {
+        setActiveTab('nomina');
+        if (state.empleadoId && state.autoOpenPago) {
+          fetchApi(`/empleados/${state.empleadoId}`).then((res) => {
+            if (res.data) {
+              handleOpenPagoModal(res.data);
+            }
+          }).catch((err) => console.error('Error al abrir nómina de empleado desde notificación:', err));
+        }
+      } else if (state.tab === 'staff') {
+        setActiveTab('staff');
+      }
+    }
+  }, [location.state]);
 
   const handlePagoFechaInicioChange = (newDate: string) => {
     setPagoFechaInicio(newDate);
@@ -3072,7 +3119,7 @@ export const Empleados: React.FC = () => {
             <div className="pago-early-alert">
               <AlertTriangle size={18} />
               <div>
-                <strong>Ciclo en curso:</strong> Este ciclo laboral culmina el {pagoFechaFin}. Por control y seguridad administrativa, la nómina solo puede liquidarse una vez completado el período laboral (habilitado a partir del {isTooEarlyForPayment.minDate}).
+                <strong>Ciclo en curso:</strong> Este ciclo laboral culmina el {pagoFechaFin}. La nómina se habilita a partir de 2 días antes de la fecha de corte (habilitado a partir del {isTooEarlyForPayment.minDate}).
               </div>
             </div>
           )}

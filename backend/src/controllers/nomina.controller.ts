@@ -555,3 +555,207 @@ export const markAsPagado = catchAsync(async (req: Request, res: Response) => {
 
   res.json({ data: updated });
 });
+
+/**
+ * Obtener lista unificada de alertas de nómina pendientes o vencidas por empleado
+ */
+export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: Response) => {
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+
+  // 1. Obtener empleados activos con sus pagos y asistencias recientes
+  const empleados = await prisma.empleado.findMany({
+    where: { eliminado: false, estado: true },
+    include: {
+      pagos: {
+        orderBy: { fecha_fin: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          periodo: true,
+          tipo_periodo: true,
+          total: true,
+          monto_pagado: true,
+          saldo_pendiente: true,
+          estado: true,
+          fecha_inicio: true,
+          fecha_fin: true,
+          fecha_creacion: true,
+        },
+      },
+      asistencias: {
+        orderBy: { fecha: 'desc' },
+        take: 15,
+      },
+    },
+  });
+
+  const alertas: any[] = [];
+
+  for (const emp of empleados) {
+    const tipoPago = (emp.tipo_pago || '').toUpperCase().trim();
+    const salarioBase = Number(emp.salario_base || 0);
+
+    // A. Revisar deudas ya generadas con saldo pendiente (PENDIENTE o PARCIAL)
+    for (const pago of emp.pagos) {
+      const saldo = Number(pago.saldo_pendiente);
+      if ((pago.estado === 'PENDIENTE' || pago.estado === 'PARCIAL') && saldo > 0) {
+        alertas.push({
+          id: `pago-${pago.id}`,
+          empleado_id: emp.id,
+          empleado_nombre: emp.nombre,
+          cedula: emp.cedula,
+          cargo: emp.cargo,
+          tipo_pago: pago.tipo_periodo || tipoPago,
+          periodo: pago.periodo,
+          monto_pendiente: saldo,
+          dias_atraso: Math.max(0, Math.floor((now.getTime() - new Date(pago.fecha_creacion).getTime()) / (1000 * 60 * 60 * 24))),
+          fecha_limite: pago.fecha_fin ? pago.fecha_fin.toISOString().split('T')[0] : pago.fecha_creacion.toISOString().split('T')[0],
+          motivo: 'SALDO_PENDIENTE',
+          descripcion: `Saldo pendiente de liquidar ($${saldo.toFixed(2)}) correspondiente a ${pago.periodo}.`,
+          fecha_referencia: pago.fecha_creacion.toISOString(),
+        });
+      }
+    }
+
+    // B. Detectar ciclo laboral actual vencido que no se ha registrado/liquidado aún
+    const ultimoPago = emp.pagos.length > 0 ? emp.pagos[0] : null;
+
+    if (tipoPago.includes('HORA')) {
+      // Para POR_HORA: Asistencias registradas no cubiertas por pagos
+      const lastPagoEnd = ultimoPago?.fecha_fin ? new Date(ultimoPago.fecha_fin) : null;
+      const asistenciasPendientes = emp.asistencias.filter((a) => {
+        if (!lastPagoEnd) return true;
+        return new Date(a.fecha) > lastPagoEnd;
+      });
+
+      for (const asis of asistenciasPendientes) {
+        const asisDate = new Date(asis.fecha);
+        // Verificar si han transcurrido más de 4 horas desde la hora de salida o fecha
+        let horaSalidaDate = new Date(asisDate);
+        if (asis.hora_salida && asis.hora_salida.includes(':')) {
+          const [hh, mm] = asis.hora_salida.split(':').map(Number);
+          horaSalidaDate.setHours(hh, mm, 0, 0);
+        } else {
+          horaSalidaDate.setHours(20, 0, 0, 0); // Asume fin de jornada tarde si no hay hora precisa
+        }
+
+        const horasTranscurridas = (now.getTime() - horaSalidaDate.getTime()) / (1000 * 60 * 60);
+        if (horasTranscurridas >= 4) {
+          const horasNum = Number(asis.horas_trabajadas || 0);
+          const totalPendiente = Number((horasNum * salarioBase).toFixed(2));
+          alertas.push({
+            id: `asis-${asis.id}`,
+            empleado_id: emp.id,
+            empleado_nombre: emp.nombre,
+            cedula: emp.cedula,
+            cargo: emp.cargo,
+            tipo_pago: 'POR_HORA',
+            periodo: `Asistencia ${asisDate.toLocaleDateString('es-EC')} (${horasNum} hrs)`,
+            monto_pendiente: totalPendiente,
+            dias_atraso: Math.max(0, Math.floor(horasTranscurridas / 24)),
+            fecha_limite: asisDate.toISOString().split('T')[0],
+            motivo: 'HORAS_PENDIENTES',
+            descripcion: `Turno por hora no liquidado (${horasNum}h a $${salarioBase}/h). Superó el límite de 4 horas de corte.`,
+            fecha_referencia: asisDate.toISOString(),
+          });
+        }
+      }
+    } else if (tipoPago.includes('DIAR')) {
+      // Para DIARIO: Si no se ha liquidado el día anterior o día finalizado
+      const fechaInicioBase = emp.fecha_inicio_labores ? new Date(emp.fecha_inicio_labores) : new Date(emp.fecha_creacion);
+      let targetDate: Date;
+      if (ultimoPago?.fecha_fin) {
+        targetDate = new Date(ultimoPago.fecha_fin);
+        targetDate.setDate(targetDate.getDate() + 1);
+      } else {
+        targetDate = new Date(fechaInicioBase);
+      }
+      targetDate.setHours(0, 0, 0, 0);
+
+      // Si el día objetivo ya terminó (es anterior a hoy a las 00:00)
+      if (targetDate < todayStart) {
+        const dateStr = targetDate.toISOString().split('T')[0];
+        alertas.push({
+          id: `diario-${emp.id}-${dateStr}`,
+          empleado_id: emp.id,
+          empleado_nombre: emp.nombre,
+          cedula: emp.cedula,
+          cargo: emp.cargo,
+          tipo_pago: 'DIARIO',
+          periodo: `Día ${dateStr}`,
+          monto_pendiente: salarioBase,
+          dias_atraso: Math.max(1, Math.floor((todayStart.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24))),
+          fecha_limite: dateStr,
+          motivo: 'JORNADA_PENDIENTE',
+          descripcion: `Jornada diaria del ${dateStr} pendiente de pago ($${salarioBase.toFixed(2)}).`,
+          fecha_referencia: targetDate.toISOString(),
+        });
+      }
+    } else {
+      // SEMANAL, QUINCENAL, MENSUAL
+      let startDate: Date;
+      let endDate: Date;
+
+      if (ultimoPago?.fecha_fin) {
+        startDate = new Date(ultimoPago.fecha_fin);
+        startDate.setDate(startDate.getDate() + 1);
+      } else {
+        startDate = emp.fecha_inicio_labores ? new Date(emp.fecha_inicio_labores) : new Date(emp.fecha_creacion);
+      }
+      startDate.setHours(0, 0, 0, 0);
+
+      if (tipoPago.includes('SEMAN')) {
+        endDate = new Date(startDate);
+        endDate.setDate(startDate.getDate() + 6);
+      } else if (tipoPago.includes('QUINCEN')) {
+        if (startDate.getDate() <= 15) {
+          endDate = new Date(startDate.getFullYear(), startDate.getMonth(), 15);
+        } else {
+          endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
+        }
+      } else {
+        // MENSUAL
+        endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
+      }
+      endDate.setHours(23, 59, 59, 999);
+
+      // Si la fecha fin ya culminó (es anterior al día de hoy) y no está pagada
+      if (now > endDate) {
+        const startStr = startDate.toISOString().split('T')[0];
+        const endStr = endDate.toISOString().split('T')[0];
+        const periodoStr = tipoPago.includes('SEMAN')
+          ? `Semana (${startStr.slice(5)} - ${endStr.slice(5)})`
+          : tipoPago.includes('QUINCEN')
+          ? `Quincena (${startStr.slice(5)} - ${endStr.slice(5)})`
+          : `Mes ${endStr.slice(0, 7)}`;
+
+        const diasAtraso = Math.max(1, Math.floor((now.getTime() - endDate.getTime()) / (1000 * 60 * 60 * 24)));
+
+        alertas.push({
+          id: `ciclo-${emp.id}-${endStr}`,
+          empleado_id: emp.id,
+          empleado_nombre: emp.nombre,
+          cedula: emp.cedula,
+          cargo: emp.cargo,
+          tipo_pago: tipoPago,
+          periodo: periodoStr,
+          monto_pendiente: salarioBase,
+          dias_atraso: diasAtraso,
+          fecha_limite: endStr,
+          motivo: 'CICLO_VENCIDO',
+          descripcion: `Ciclo ${tipoPago.toLowerCase()} culminado el ${endStr} sin liquidación registrada ($${salarioBase.toFixed(2)}).`,
+          fecha_referencia: endDate.toISOString(),
+        });
+      }
+    }
+  }
+
+  // Ordenar por días de atraso descendente
+  alertas.sort((a, b) => (b.dias_atraso || 0) - (a.dias_atraso || 0));
+
+  res.json({
+    data: alertas,
+    total: alertas.length,
+  });
+});

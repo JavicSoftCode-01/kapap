@@ -6,6 +6,9 @@ const router = Router();
 
 router.use(authenticate);
 
+// Alertas de pagos vencidos o pendientes de nómina
+router.get('/alertas-pendientes', nominaController.getAlertasPendientesNomina);
+
 // Consultar deuda pendiente de un empleado antes de liquidar
 router.get('/empleado/:id/deuda', nominaController.getDeudaPendienteEmpleado);
 

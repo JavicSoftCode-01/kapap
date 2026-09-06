@@ -247,3 +247,37 @@
   color: var(--color-text-main);
   border-color: var(--color-border-hover);
 }
+
+.notification-item-icon--payroll {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.notification-badge-payroll {
+  display: inline-block;
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  font-size: 0.65rem;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-right: 6px;
+}
+
+.notification-item-amount {
+  font-weight: 700;
+  color: #fca5a5;
+  font-family: var(--font-mono, monospace);
+}
+
+.notification-cta--payroll {
+  color: #f87171;
+}
+
+.notification-cta--payroll:hover {
+  color: #ef4444;
+}
