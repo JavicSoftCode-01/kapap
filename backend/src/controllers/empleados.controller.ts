@@ -424,11 +424,11 @@ export const createAsistencia = catchAsync(async (req: Request, res: Response) =
   const empleadoId = Number(req.params.id);
   const { fecha, hora_entrada, hora_salida, horas_trabajadas, observacion, detalles_horas } = req.body;
   
-  const targetDate = fecha ? new Date(fecha) : new Date();
-  const startOfDay = new Date(targetDate);
-  startOfDay.setHours(0, 0, 0, 0);
-  const endOfDay = new Date(targetDate);
-  endOfDay.setHours(23, 59, 59, 999);
+  const dateStr = fecha
+    ? (typeof fecha === 'string' ? fecha.split('T')[0] : new Date(fecha).toISOString().split('T')[0])
+    : new Date().toISOString().split('T')[0];
+  const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+  const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
 
   // Buscar si ya existe un registro de asistencia para este empleado en esta fecha
   const existing = await prisma.asistencia.findFirst({
@@ -459,7 +459,7 @@ export const createAsistencia = catchAsync(async (req: Request, res: Response) =
     data = await prisma.asistencia.create({
       data: {
         empleado_id: empleadoId,
-        fecha: targetDate,
+        fecha: startOfDay,
         hora_entrada: hora_entrada || null,
         hora_salida: hora_salida || null,
         horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,

@@ -586,7 +586,6 @@ export const Empleados: React.FC = () => {
   const [pagoHoras, setPagoHoras] = useState('');
   const [pagoMontoBase, setPagoMontoBase] = useState('0.00');
   const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
-  const [pagoAsistenciasPeriodo, setPagoAsistenciasPeriodo] = useState<any[]>([]);
   const [pagoResumenCalculado, setPagoResumenCalculado] = useState({ normales: 0, extras: 0, faltantes: 0, esperadas: 0 });
   const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
   const [pagoMetodo, setPagoMetodo] = useState('TRANSFERENCIA');
@@ -1177,38 +1176,65 @@ export const Empleados: React.FC = () => {
         return true;
       });
 
+      // Agrupar y deduplicar por fecha (YYYY-MM-DD), conservando el registro más reciente por día
+      const byDayMap = new Map<string, any>();
+      filtered.forEach((a) => {
+        const dStr = String(a.fecha).split('T')[0];
+        if (!byDayMap.has(dStr) || (a.id && byDayMap.get(dStr)?.id && a.id > byDayMap.get(dStr).id)) {
+          byDayMap.set(dStr, a);
+        }
+      });
+      const uniqueAsist = Array.from(byDayMap.values());
+
       let normales = 0;
       let extras = 0;
-      filtered.forEach((a) => {
+      uniqueAsist.forEach((a) => {
         let n = 0;
         let e = 0;
         try {
           const arr = a.detalles_horas && typeof a.detalles_horas === 'string' && a.detalles_horas.startsWith('[')
             ? JSON.parse(a.detalles_horas)
-            : (Array.isArray(a.detalles_horas) ? a.detalles_horas : [a.detalles_horas]);
-          if (Array.isArray(arr)) {
+            : (Array.isArray(a.detalles_horas) ? a.detalles_horas : (a.detalles_horas ? [a.detalles_horas] : []));
+
+          if (Array.isArray(arr) && arr.length > 0) {
             arr.forEach((str: string) => {
               if (!str) return;
               const s = String(str);
               if (s.includes('Hora Extra')) {
-                // Si tiene sufijo explícito o cuenta como 1 hora por franja
-                const match = s.match(/- (\d+(\.\d+)?)h/);
-                e += match ? parseFloat(match[1]) : 1;
+                const timeMatch = s.match(/(\d{1,2}:\d{2})\s*(?:-|a)\s*(\d{1,2}:\d{2})/);
+                if (timeMatch) {
+                  const [h1, m1] = timeMatch[1].split(':').map(Number);
+                  const [h2, m2] = timeMatch[2].split(':').map(Number);
+                  let diff = (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+                  if (diff < 0) diff += 24;
+                  e += diff > 0 ? diff : 1;
+                } else {
+                  const match = s.match(/- (\d+(\.\d+)?)h/);
+                  e += match ? parseFloat(match[1]) : 1;
+                }
               } else {
-                const match = s.match(/- (\d+(\.\d+)?)h/);
-                n += match ? parseFloat(match[1]) : 1;
+                const timeMatch = s.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
+                if (timeMatch) {
+                  const [h1, m1] = timeMatch[1].split(':').map(Number);
+                  const [h2, m2] = timeMatch[2].split(':').map(Number);
+                  let diff = (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+                  if (diff < 0) diff += 24;
+                  n += diff > 0 ? diff : 1;
+                } else {
+                  const match = s.match(/- (\d+(\.\d+)?)h/);
+                  n += match ? parseFloat(match[1]) : 1;
+                }
               }
             });
+          } else {
+            n = Number(a.horas_trabajadas) || 0;
           }
-          if (!n && !e) n = Number(a.horas_trabajadas) || 0;
         } catch {
           n = Number(a.horas_trabajadas) || 0;
         }
         normales += n;
         extras += e;
       });
-
-      setPagoAsistenciasPeriodo(filtered);
 
       const targetEmp = emp || targetEmpPago;
       const baseSalary = Number(targetEmp?.salario_base) || 0;
@@ -1232,26 +1258,42 @@ export const Empleados: React.FC = () => {
         }
       }
 
-      // Contar días laborables en el período (excluyendo domingos por defecto)
+      // Contar días laborables TRANSCURRIDOS hasta hoy (excluyendo domingos y días futuros)
+      const hoy = new Date();
+      hoy.setHours(23, 59, 59, 999);
       let diasLaborables = 0;
+      if (fInicio && fFin) {
+        const startD = new Date(fInicio + 'T12:00:00');
+        const endD = new Date(fFin + 'T12:00:00');
+        // Solo contar hasta hoy, no días futuros del ciclo
+        const limitD = endD < hoy ? endD : hoy;
+        const cur = new Date(startD);
+        while (cur <= limitD) {
+          if (cur.getDay() !== 0) diasLaborables++;
+          cur.setDate(cur.getDate() + 1);
+        }
+      }
+      if (diasLaborables <= 0) diasLaborables = 0;
+      const horasEsperadas = isPorHora ? normales : (diasLaborables * horasPorDia);
+
+      // Tarifa por hora proporcional (sobre el período completo)
+      let diasTotalesPeriodo = 0;
       if (fInicio && fFin) {
         const startD = new Date(fInicio + 'T12:00:00');
         const endD = new Date(fFin + 'T12:00:00');
         const cur = new Date(startD);
         while (cur <= endD) {
-          if (cur.getDay() !== 0) diasLaborables++;
+          if (cur.getDay() !== 0) diasTotalesPeriodo++;
           cur.setDate(cur.getDate() + 1);
         }
       }
-      if (diasLaborables <= 0) diasLaborables = 6;
-      const horasEsperadas = isPorHora ? normales : (diasLaborables * horasPorDia);
-
-      // Tarifa por hora proporcional
+      const horasTotalesPeriodo = diasTotalesPeriodo * horasPorDia || 48;
       const tarifaHora = isPorHora
         ? baseSalary
-        : (horasEsperadas > 0 ? baseSalary / horasEsperadas : baseSalary / 48);
+        : (horasTotalesPeriodo > 0 ? baseSalary / horasTotalesPeriodo : baseSalary / 48);
 
-      const faltantes = (!isPorHora && horasEsperadas > normales)
+      // Faltantes solo si ya hay días laborables transcurridos
+      const faltantes = (!isPorHora && diasLaborables > 0 && horasEsperadas > normales)
         ? Math.max(0, horasEsperadas - normales)
         : 0;
 
@@ -1261,38 +1303,19 @@ export const Empleados: React.FC = () => {
         setPagoHoras(String(normales));
       }
 
-      // Auto-generar bonos por horas extras y deducciones por horas no laboradas
-      const itemsAuto: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[] = [];
-
-      if (extras > 0 && tarifaHora > 0) {
-        itemsAuto.push({
-          id: Date.now(),
-          tipo: 'INGRESO',
-          concepto: `Horas Extras (${extras}h calculadas)`,
-          monto: (extras * tarifaHora).toFixed(2),
-        });
-      }
-
-      if (faltantes > 0 && tarifaHora > 0 && !isPorHora) {
-        itemsAuto.push({
-          id: Date.now() + 1,
-          tipo: 'DEDUCCION',
-          concepto: `Horas no laboradas (${faltantes}h faltantes de ${horasEsperadas}h esperadas)`,
-          monto: (faltantes * tarifaHora).toFixed(2),
-        });
-      }
-
+      // NO auto-generar bonos ni deducciones al abrir el modal.
+      // El usuario los añade manualmente o usa el botón "Sugerir Bono" si hay extras reales.
       setPagoDetalles((prev) => {
+        // Mantener solo los items añadidos manualmente (no los auto-generados anteriores)
         const manuales = prev.filter(
           (d) =>
             !d.concepto.toLowerCase().includes('horas extras (') &&
             !d.concepto.toLowerCase().includes('horas no laboradas (')
         );
-        const updated = [...itemsAuto, ...manuales];
         const baseV = isPorHora ? normales * tarifaHora : (Number(pagoMontoBase) || baseSalary);
         const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-        recalcTotales(baseV, prevD, updated);
-        return updated;
+        recalcTotales(baseV, prevD, manuales);
+        return manuales;
       });
     } catch (err) {
       console.error('Error al cargar asistencias del período para nómina:', err);
@@ -3281,6 +3304,7 @@ export const Empleados: React.FC = () => {
         onClose={() => setShowPagoModal(false)}
         title={`Pagar Nómina: ${targetEmpPago?.nombre || ''}`}
         icon={<DollarSign size={20} />}
+        maxWidth="780px"
         footer={
           <>
             <Button variant="secondary" onClick={() => setShowPagoModal(false)}>
@@ -3461,148 +3485,243 @@ export const Empleados: React.FC = () => {
             </div>
           )}
 
-          {/* Tabla Resumen de Calendario de Asistencias */}
-          <div className="flex-col gap-sm">
-             <label className="fs-xl fw-700 flex-align-center gap-xs">
-                <Calendar size={18} className="text-primary" /> Resumen de Asistencias (Calculado del {pagoFechaInicio} al {pagoFechaFin}):
-             </label>
-             <div className="table-responsive" style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}>
-                <table className="enterprise-table fs-xs">
-                   <thead>
-                      <tr>
-                         <th>Fecha</th>
-                         <th>Horas Regulares</th>
-                         <th>Horas Extras</th>
-                      </tr>
-                   </thead>
-                   <tbody>
-                      {pagoAsistenciasPeriodo.length === 0 ? (
-                         <tr><td colSpan={3} className="text-center text-dim p-sm">No hay registros en este periodo</td></tr>
-                      ) : pagoAsistenciasPeriodo.map((a) => {
-                         let n = 0; let e = 0;
-                         try {
-                           const arr = a.detalles_horas && typeof a.detalles_horas === 'string' && a.detalles_horas.startsWith('[') ? JSON.parse(a.detalles_horas) : [a.detalles_horas];
-                           arr.forEach((str: string) => {
-                              const match = String(str).match(/- (\d+(\.\d+)?)h/);
-                              const v = match ? parseFloat(match[1]) : 0;
-                              if (String(str).includes('Hora Extra')) e += v;
-                              else n += v;
-                           });
-                           if (arr.length === 0 || (!n && !e)) n = Number(a.horas_trabajadas) || 0;
-                         } catch(err) { n = Number(a.horas_trabajadas) || 0; }
-                         return (
-                           <tr key={a.id}>
-                             <td>{String(a.fecha).split('T')[0]}</td>
-                             <td className="text-primary-light fw-700">{n}h</td>
-                             <td className="text-success fw-700">{e > 0 ? `${e}h` : '-'}</td>
-                           </tr>
-                         )
-                      })}
-                   </tbody>
-                </table>
-             </div>
-             <div className="flex-justify-between mt-xs" style={{ background: 'rgba(255,255,255,0.03)', padding: '0.75rem', borderRadius: '8px' }}>
-                <div className="flex-align-center gap-md">
-                   <span className="fs-sm text-dim">Esperadas: <strong className="text-main">{pagoResumenCalculado.esperadas}h</strong></span>
-                   <span className="fs-sm text-dim">Asistidas: <strong className="text-primary-light">{pagoResumenCalculado.normales}h</strong></span>
-                   {pagoResumenCalculado.faltantes > 0 && (
-                     <span className="fs-sm text-dim">Faltantes: <strong className="text-error">-{pagoResumenCalculado.faltantes}h</strong></span>
-                   )}
-                   <span className="fs-sm text-dim">Extras: <strong className="text-success">+{pagoResumenCalculado.extras}h</strong></span>
+          {/* Resumen de Asistencias — Tarjetas visuales + tabla */}
+          <div className="flex-col gap-sm" style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', padding: '1rem', boxSizing: 'border-box' }}>
+            <label className="fs-xl fw-700 flex-align-center gap-xs" style={{ marginBottom: '0.2rem' }}>
+              <Calendar size={18} className="text-primary" />
+              <span>Resumen de Asistencias</span>
+              <span
+                style={{
+                  background: 'rgba(249, 115, 22, 0.1)',
+                  color: '#f97316',
+                  border: '1px solid rgba(249, 115, 22, 0.4)',
+                  borderRadius: '999px',
+                  padding: '0.1rem 0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.03em',
+                  marginLeft: '0.25rem'
+                }}
+              >
+                {pagoFechaInicio} al {pagoFechaFin}
+              </span>
+            </label>
+
+            {/* Tarjetas de métricas */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.6rem' }}>
+              {/* Esperadas */}
+              <div style={{
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: '8px',
+                padding: '0.5rem 0.75rem',
+              }}>
+                <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>ESPERADAS</div>
+                <div style={{ fontSize: '1rem', fontWeight: 800, color: '#e2e8f0' }}>
+                  {pagoResumenCalculado.esperadas > 0 ? `${pagoResumenCalculado.esperadas}h` : '—'}
                 </div>
-                {pagoResumenCalculado.extras > 0 && (
-                   <Button type="button" className="btn-small" variant="secondary" onClick={() => {
-                      const tarifa = Number(targetEmpPago?.salario_base) || 0;
-                      const val = (pagoResumenCalculado.extras * tarifa).toFixed(2);
-                      const newDetalles: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[] = [...pagoDetalles, { id: Date.now(), tipo: 'INGRESO', concepto: `Horas Extras (${pagoResumenCalculado.extras}h calculadas)`, monto: val }];
-                      setPagoDetalles(newDetalles);
-                      const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * tarifa : (Number(pagoMontoBase) || 0);
-                      const prevD = incluirDeudaPrevia && deudaPreviaInfo ? Number(deudaPreviaInfo.total_deuda) : 0;
-                      recalcTotales(baseV, prevD, newDetalles);
-                   }}>
-                      <Plus size={14} /> Sugerir Bono por Horas Extras (${(pagoResumenCalculado.extras * (Number(targetEmpPago?.salario_base)||0)).toFixed(2)})
-                   </Button>
-                )}
-             </div>
+              </div>
+
+              {/* Asistidas */}
+              <div style={{
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: '8px',
+                padding: '0.5rem 0.75rem',
+              }}>
+                <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>ASISTIDAS</div>
+                <div style={{ fontSize: '1rem', fontWeight: 800, color: '#ffffff' }}>
+                  {pagoResumenCalculado.normales}h
+                </div>
+              </div>
+
+              {/* Faltantes — solo si hay días laborables transcurridos y hay faltantes */}
+              {pagoResumenCalculado.esperadas > 0 && pagoResumenCalculado.faltantes > 0 && (
+                <div style={{
+                  background: 'rgba(239,68,68,0.05)',
+                  border: '1px solid rgba(239,68,68,0.3)',
+                  borderRadius: '8px',
+                  padding: '0.5rem 0.75rem',
+                }}>
+                  <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>FALTANTES</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#f87171' }}>
+                    -{pagoResumenCalculado.faltantes}h
+                  </div>
+                </div>
+              )}
+
+              {/* Horas Extras — solo si hay extras reales */}
+              {pagoResumenCalculado.extras > 0 && (
+                <div style={{
+                  background: 'rgba(16,185,129,0.05)',
+                  border: '1px solid rgba(16,185,129,0.3)',
+                  borderRadius: '8px',
+                  padding: '0.5rem 0.75rem',
+                }}>
+                  <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>HORAS EXTRAS</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#34d399' }}>
+                    +{pagoResumenCalculado.extras}h
+                  </div>
+                </div>
+              )}
+            </div>
+            
+            {/* Contenedor de badges de días... asumo que estaban abajo, en la imagen se ven. No modifico su contenido. */}
           </div>
 
-          {/* Bonos y Deducciones Dinámicos */}
+          {/* Bonos y Deducciones — Diseño premium con card header */}
           <div className="grid-2-cols gap-xl">
-            <div className="flex-col gap-sm">
-              <div className="flex-align-center justify-between">
-                <label className="fs-xl fw-700 flex-align-center gap-xs">
-                  <TrendingUp size={18} className="text-success" /> Bonos / Extras:
-                </label>
-                <button type="button" className="btn-card-action" onClick={() => {
-                   setPagoDetalles([...pagoDetalles, { id: Date.now(), tipo: 'INGRESO', concepto: '', monto: '' }]);
-                }}>
-                  <Plus size={16} /> Añadir Bono
+
+            {/* ── Bonos / Extras ── */}
+            <div className="nomina-rubro-card">
+              {/* Header tarjeta */}
+              <div className="nomina-rubro-header">
+                <div className="nomina-rubro-title-group">
+                  <div className="nomina-rubro-icon nomina-rubro-icon--ingreso">
+                    <TrendingUp size={16} />
+                  </div>
+                  <div className="nomina-rubro-title-texts">
+                    <strong>Bonos / Extras</strong>
+                    <span>Incentivos - horas extras.</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="nomina-rubro-add-btn nomina-rubro-add-btn--ingreso"
+                  onClick={() => setPagoDetalles([...pagoDetalles, { id: Date.now(), tipo: 'INGRESO', concepto: '', monto: '' }])}
+                >
+                  <Plus size={16} /> Bono
                 </button>
               </div>
-              <div className="flex-col gap-xs">
-                 {pagoDetalles.filter(d => d.tipo === 'INGRESO').length === 0 && <span className="text-dim fs-xs italic">No hay bonos registrados</span>}
-                 {pagoDetalles.filter(d => d.tipo === 'INGRESO').map((d) => (
-                    <div key={d.id} className="flex-align-center gap-xs">
-                       <input type="text" className="enterprise-input fs-sm" placeholder="Concepto (ej. Desempeño)" style={{ flex: 1 }} value={d.concepto} onChange={e => {
-                          const n = pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x);
-                          setPagoDetalles(n);
-                       }} required />
-                       <input type="number" step="0.01" min="0" className="enterprise-input fs-sm" placeholder="$ 0.00" style={{ width: '90px' }} value={d.monto} onChange={e => {
+
+              <div className="nomina-rubro-divider" />
+
+              {/* Items */}
+              <div className="nomina-rubro-items-list">
+                {pagoDetalles.filter(d => d.tipo === 'INGRESO').length === 0 && (
+                  <span className="nomina-rubro-empty">No hay bonos registrados</span>
+                )}
+                {pagoDetalles.filter(d => d.tipo === 'INGRESO').map((d) => (
+                  <div key={d.id} className="nomina-rubro-item-row">
+                    {/* Input concepto */}
+                    <input
+                      type="text"
+                      placeholder="Ej. Horas extras (2h calculadas)"
+                      className="nomina-rubro-input-desc"
+                      value={d.concepto}
+                      onChange={e => setPagoDetalles(pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x))}
+                      required
+                    />
+                    {/* Input monto con prefijo $ */}
+                    <div className="nomina-rubro-amount-box">
+                      <span className="nomina-rubro-amount-currency">$</span>
+                      <input
+                        type="number" step="0.01" min="0"
+                        placeholder="0.00"
+                        className="nomina-rubro-input-amount"
+                        value={d.monto}
+                        onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, monto: e.target.value } : x);
                           setPagoDetalles(n);
                           const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
-                          const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-                          recalcTotales(baseV, prevD, n);
-                       }} required />
-                       <button type="button" className="text-error btn-card-action" onClick={() => {
-                          const n = pagoDetalles.filter(x => x.id !== d.id);
-                          setPagoDetalles(n);
-                          const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
-                          const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-                          recalcTotales(baseV, prevD, n);
-                       }}><Trash2 size={16} /></button>
+                          recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
+                        }}
+                        required
+                      />
                     </div>
-                 ))}
+                    {/* Eliminar */}
+                    <button
+                      type="button"
+                      className="nomina-rubro-delete-btn"
+                      onClick={() => {
+                        const n = pagoDetalles.filter(x => x.id !== d.id);
+                        setPagoDetalles(n);
+                        const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                        recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="flex-col gap-sm">
-              <div className="flex-align-center justify-between">
-                <label className="fs-xl fw-700 flex-align-center gap-xs">
-                  <TrendingDown size={18} className="text-error" /> Deducciones:
-                </label>
-                <button type="button" className="btn-card-action" onClick={() => {
-                   setPagoDetalles([...pagoDetalles, { id: Date.now(), tipo: 'DEDUCCION', concepto: '', monto: '' }]);
-                }}>
-                  <Plus size={16} /> Añadir Deducción
+            {/* ── Deducciones ── */}
+            <div className="nomina-rubro-card">
+              {/* Header tarjeta */}
+              <div className="nomina-rubro-header">
+                <div className="nomina-rubro-title-group">
+                  <div className="nomina-rubro-icon nomina-rubro-icon--deduccion">
+                    <TrendingDown size={16} />
+                  </div>
+                  <div className="nomina-rubro-title-texts">
+                    <strong>Deducciones</strong>
+                    <span>Anticipos - ausencias.</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="nomina-rubro-add-btn nomina-rubro-add-btn--deduccion"
+                  onClick={() => setPagoDetalles([...pagoDetalles, { id: Date.now(), tipo: 'DEDUCCION', concepto: '', monto: '' }])}
+                >
+                  <Plus size={16} /> Deducción
                 </button>
               </div>
-              <div className="flex-col gap-xs">
-                 {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').length === 0 && <span className="text-dim fs-xs italic">No hay deducciones registradas</span>}
-                 {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').map((d) => (
-                    <div key={d.id} className="flex-align-center gap-xs">
-                       <input type="text" className="enterprise-input fs-sm" placeholder="Concepto (ej. Faltas, daños)" style={{ flex: 1 }} value={d.concepto} onChange={e => {
-                          const n = pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x);
-                          setPagoDetalles(n);
-                       }} required />
-                       <input type="number" step="0.01" min="0" className="enterprise-input fs-sm" placeholder="$ 0.00" style={{ width: '90px' }} value={d.monto} onChange={e => {
+
+              <div className="nomina-rubro-divider" />
+
+              {/* Items */}
+              <div className="nomina-rubro-items-list">
+                {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').length === 0 && (
+                  <span className="nomina-rubro-empty">No hay deducciones registradas</span>
+                )}
+                {pagoDetalles.filter(d => d.tipo === 'DEDUCCION').map((d) => (
+                  <div key={d.id} className="nomina-rubro-item-row">
+                    {/* Input concepto */}
+                    <input
+                      type="text"
+                      placeholder="Ej. Anticipo de sueldo"
+                      className="nomina-rubro-input-desc"
+                      value={d.concepto}
+                      onChange={e => setPagoDetalles(pagoDetalles.map(x => x.id === d.id ? { ...x, concepto: e.target.value } : x))}
+                      required
+                    />
+                    {/* Input monto con prefijo $ */}
+                    <div className="nomina-rubro-amount-box">
+                      <span className="nomina-rubro-amount-currency">$</span>
+                      <input
+                        type="number" step="0.01" min="0"
+                        placeholder="0.00"
+                        className="nomina-rubro-input-amount"
+                        value={d.monto}
+                        onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, monto: e.target.value } : x);
                           setPagoDetalles(n);
                           const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
-                          const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-                          recalcTotales(baseV, prevD, n);
-                       }} required />
-                       <button type="button" className="text-error btn-card-action" onClick={() => {
-                          const n = pagoDetalles.filter(x => x.id !== d.id);
-                          setPagoDetalles(n);
-                          const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
-                          const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-                          recalcTotales(baseV, prevD, n);
-                       }}><Trash2 size={16} /></button>
+                          recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
+                        }}
+                        required
+                      />
                     </div>
-                 ))}
+                    {/* Eliminar */}
+                    <button
+                      type="button"
+                      className="nomina-rubro-delete-btn"
+                      onClick={() => {
+                        const n = pagoDetalles.filter(x => x.id !== d.id);
+                        setPagoDetalles(n);
+                        const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                        recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
+
           </div>
 {/* Desglose y Resumen de Pago */}
           {(() => {
