@@ -4,7 +4,7 @@
 > **Organización:** JSC JavicSoftCode  
 > **Versión Actual:** v1.3.0-dev
 
-Sistema de gestión empresarial integral diseñado para academias de artes marciales, centros de combate y clubes de fitness. Integra punto de venta en tiempo real (POS) con generación de tickets PDF, control de clientes y membresías con aforo dinámico, inventario sincronizado con Kardex inmutable, compras y proveedores, marcas, arqueos y turnos de caja, liquidación automatizada de nóminas con abonos parciales para instructores, auditoría de eventos con navegación rastreada, catálogo maestro unificado de métodos de pago (POS & Nómina) y parámetros operativos de RR.HH.
+Sistema de gestión empresarial integral diseñado para academias de artes marciales, centros de combate y clubes de fitness. Integra punto de venta en tiempo real (POS) con generación de tickets PDF, control de clientes y membresías con aforo dinámico, inventario sincronizado con Kardex inmutable, compras y proveedores, marcas, arqueos y turnos de caja, fichas de personal con calendario dinámico de horarios semanales y control interactivo de asistencia laboral por franjas, liquidación automatizada de nóminas con abonos parciales para instructores, auditoría de eventos con navegación rastreada, catálogo maestro unificado de métodos de pago (POS & Nómina) y parámetros operativos de RR.HH.
 
 ---
 
@@ -48,6 +48,8 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 * **`<StatsScrollContainer />` (`src/components/StatsScrollContainer.tsx`)**: Contenedor con scroll horizontal de tarjetas KPI asistido, detección de límites en tiempo real, máscaras de desvanecimiento dinámico (*fade gradients*) y flechas de navegación táctil/clic.
 * **`<PersonalAsignadoBadge />` (`src/components/PersonalAsignadoBadge.tsx`)**: Píldora interactiva que muestra el número de colaboradores asignados. Si tiene `0`, emite un Toast informativo con el nombre del registro; si tiene `> 0`, activa el modal de colaboradores sin disparar el clic de la fila.
 * **`<PersonalAsignadoModal />` (`src/components/PersonalAsignadoModal.tsx`)**: Modal con Hero header, buscador predictivo instantáneo y tarjetas de personal con C.I., teléfono con formato Ecuador (`+593 9X XXX XXXX`), fecha de asignación y fecha de actualización.
+* **`<HorarioConfigurator />` (`src/components/HorarioConfigurator.tsx`)**: Configurador dinámico de horario semanal integrado en la ficha del empleado. Permite activar/descansar días (Lunes a Domingo), marcar de forma granular franjas de 1 hora (con soporte para jornadas partidas o pausas de comida), checkboxes unificados (`#38bdf8` con icono grueso) y cálculo reactivo de horas diarias y semanales con persistencia bidireccional al editar.
+* **`<AsistenciaGrid />` (`src/components/AsistenciaGrid.tsx`)**: Calendario interactivo semanal para control de asistencia laboral. Cuenta con navegación entre semanas, validación de inicio de relación laboral (bloquea y alerta días previos al inicio de labores), resaltado del día de hoy (`.today`), marcaje por franjas horarias, adición de horas extras y sincronización con el cálculo de nómina.
 * **`<FieldHint />` (`src/components/FieldHint.tsx`)**: Guías visuales y ayudas contextuales para formularios administrativos.
 * **`<EmptyState />` (`src/components/EmptyState.tsx`)**: Estados vacíos elegantes cuando no hay resultados de búsqueda o filtros.
 * **`<ConfirmDialog />` (`src/components/ConfirmDialog.tsx`)**: Cuadro de diálogo de confirmación para eliminaciones seguras.
@@ -198,21 +200,23 @@ kapap/
 │   │   ├── index.css                # Design tokens y variables CSS globales
 │   │   ├── assets/
 │   │   │   └── fondo_kapap.png      # Fondo translúcido temático
-│   │   ├── components/              # Sistema de componentes reutilizables (29 archivos)
+│   │   ├── components/              # Sistema de componentes reutilizables (31 archivos)
 │   │   │   ├── ActionButtons.tsx/.css
+│   │   │   ├── AsistenciaGrid.tsx/.css       # [NUEVO] Control dinámico semanal de asistencias
 │   │   │   ├── AuditoriaModal.tsx/.css
-│   │   │   ├── AuthSessionSync.tsx          # [NUEVO] Sincronización de sesión en vivo
+│   │   │   ├── AuthSessionSync.tsx          # Sincronización de sesión en vivo
 │   │   │   ├── Button.tsx/.css
 │   │   │   ├── CajaStatusBadge.tsx/.css
 │   │   │   ├── CargoSelector.tsx/.css
 │   │   │   ├── ClientSelector.tsx/.css
 │   │   │   ├── ConfirmDialog.tsx/.css
 │   │   │   ├── EmptyState.tsx/.css
-│   │   │   ├── EnterpriseDatePicker.tsx/.css # [NUEVO] Calendario enterprise en español
+│   │   │   ├── EnterpriseDatePicker.tsx/.css # Calendario enterprise en español
 │   │   │   ├── FieldHint.tsx/.css
-│   │   │   ├── MetodoDesembolsoSelector.tsx/.css # [NUEVO] Selector de método de desembolso
+│   │   │   ├── HorarioConfigurator.tsx/.css # [NUEVO] Configurador semanal de horarios por franja
+│   │   │   ├── MetodoDesembolsoSelector.tsx/.css # Selector de método de desembolso
 │   │   │   ├── Modal.tsx/.css
-│   │   │   ├── NavigationTracker.tsx        # [NUEVO] Rastreador de navegación
+│   │   │   ├── NavigationTracker.tsx        # Rastreador de navegación
 │   │   │   ├── Pagination.tsx/.css
 │   │   │   ├── PersonalAsignadoBadge.tsx/.css
 │   │   │   ├── PersonalAsignadoModal.tsx
@@ -220,12 +224,12 @@ kapap/
 │   │   │   ├── StatsScrollContainer.tsx/.css
 │   │   │   ├── Table.tsx/.css
 │   │   │   ├── TableSegmentedFilters.tsx/.css
-│   │   │   ├── TableSpinnerLoader.tsx/.css   # [NUEVO] Spinner orbital de carga
+│   │   │   ├── TableSpinnerLoader.tsx/.css   # Spinner orbital de carga
 │   │   │   ├── Textarea.tsx/.css
 │   │   │   ├── TipoPagoSelector.tsx/.css
 │   │   │   ├── ToastContext.tsx / Toast.tsx/.css
 │   │   │   ├── Toggle.tsx/.css
-│   │   │   ├── TopbarSearch.tsx/.css         # [NUEVO] Buscador global inteligente
+│   │   │   ├── TopbarSearch.tsx/.css         # Buscador global inteligente
 │   │   │   └── TopbarUserMenu.tsx/.css
 │   │   ├── hooks/                   # [NUEVO] Hooks personalizados reutilizables
 │   │   │   ├── index.ts             # Barrel export
@@ -359,7 +363,9 @@ npm run dev
 | **Servicios / Planes** | `/api/v1/servicios` | `GET`, `POST`, `PUT`, `DELETE` (Membresías, aforos y disciplinas) |
 | **Cajas & Turnos** | `/api/v1/cajas` | `GET`, `POST /abrir`, `POST /cerrar`, `GET /estado` (Arqueos) |
 | **Ventas / POS** | `/api/v1/ventas` | `POST` (Transacción atómica con múltiples pagos y descuento de stock) |
-| **Empleados** | `/api/v1/empleados` | `GET`, `POST`, `PUT`, Asistencias, Vinculación de usuarios y Roles |
+| **Empleados** | `/api/v1/empleados` | `GET`, `POST`, `PUT`, `DELETE` (CRUD, validación C.I. y teléfono) |
+| **Asistencias** | `/api/v1/empleados/:id/asistencia` | `GET` (historial), `POST` (registro por franjas y extras), `DELETE` |
+| **Cálculo Nómina**| `/api/v1/empleados/:id/calcular-nomina` | `GET` (liquidación proporcional automática según asistencias) |
 | **Nómina** | `/api/v1/nomina` | `GET`, `PATCH /:id/pagar`, Abonos parciales (Cálculo por periodo y frecuencia) |
 | **Auditoría** | `/api/v1/auditoria` | `GET` (Registro de eventos críticos, accesos y transacciones) |
 | **Reportes / KPIs** | `/api/v1/reportes/resumen`| `GET` (Métricas consolidadas para Dashboard en tiempo real) |
@@ -368,7 +374,7 @@ npm run dev
 
 ---
 
-## 📊 7. Modelos de Base de Datos (Prisma Schema — 19 Modelos)
+## 📊 7. Modelos de Base de Datos (Prisma Schema — 24 Modelos)
 
 | Modelo | Descripción | Campos Clave |
 |---|---|---|
@@ -388,8 +394,9 @@ npm run dev
 | **Venta** | Transacciones comerciales | `cliente_id`, `caja_id`, `total`, `tipo_venta` |
 | **DetalleVenta** | Líneas de productos vendidos | `venta_id`, `producto_id`, `cantidad`, `subtotal` |
 | **Pago** | Pagos asociados a ventas | `venta_id`, `metodo_pago_id`, `monto`, `vuelto`, `comprobante_url`, `referencia` |
-| **Empleado** | Ficha de personal laboral | `cedula` (unique), `cargo`, `tipo_pago`, `salario_base`, `horario_laboral` |
-| **Asistencia** | Registro de asistencias laborales | `empleado_id`, `hora_entrada`, `hora_salida`, `horas_trabajadas` |
+| **Empleado** | Ficha de personal laboral | `cedula` (unique), `cargo`, `tipo_pago`, `salario_base`, `fecha_inicio_labores`, `horario_laboral` |
+| **HorarioEmpleado** | Franjas y días laborales asignados al empleado | `empleado_id`, `dia_semana`, `hora_entrada`, `hora_salida` (cascade delete) |
+| **Asistencia** | Registro de asistencias laborales por franjas y horas | `empleado_id`, `fecha`, `hora_entrada`, `hora_salida`, `horas_trabajadas`, `detalles_horas`, `observacion` |
 | **PagoEmpleado** | Liquidación de nómina con abonos | `empleado_id`, `periodo`, `tipo_periodo`, `monto_base`, `bonos`, `deducciones`, `saldo_pendiente`, `estado` |
 | **DetallePagoEmpleado** | Conceptos de ingreso/deducción | `pago_empleado_id`, `tipo`, `concepto`, `monto` (cascade delete) |
 | **AbonoPagoEmpleado** | Abonos parciales a liquidaciones | `pago_empleado_id`, `monto`, `metodo_pago`, `referencia`, `comprobante_url` (cascade delete) |

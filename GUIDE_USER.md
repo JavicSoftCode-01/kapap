@@ -22,8 +22,12 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
    - [Clientes & Membresías](#clientes--membresías)
    - [Servicios, Clases & Horarios](#servicios-clases--horarios)
    - [Inventario & Kardex de Productos](#inventario--kardex)
-   - [Proveedores & Marcas](#proveedores--marcas)
    - [Gestión de Empleados, Usuarios & Nómina](#gestión-de-empleados-usuarios--nómina)
+     - [Ficha de Personal & Formulario Ergonómico](#a-pestaña-personal)
+     - [Calendario Dinámico de Horarios Semanales (HorarioConfigurator)](#3-calendario-dinámico-de-horario-semanal-horarioconfigurator)
+     - [Control de Asistencia Semanal (AsistenciaGrid)](#b-control-de-asistencia-semanal-asistenciagrid)
+     - [Usuarios & Roles](#c-pestaña-usuarios--roles)
+     - [Nómina & Liquidaciones con Abonos](#d-pestaña-nómina--liquidaciones)
    - [Parámetros de RR.HH. & Catálogos Operativos](#parámetros-de-rrhh--catálogos)
    - [Auditoría del Sistema & Arqueos de Caja](#auditoría-del-sistema--cajas)
 4. [Buscador Global Inteligente](#4-buscador-global-inteligente)
@@ -185,8 +189,10 @@ graph TD
 
     B --> B1["Fichas de Empleados con KPI Cards"]
     B --> B2["Filtros Segmentados: Total, Activos, Inactivos"]
-    B --> B3["Formulario con CargoSelector + TipoPagoSelector"]
-    B --> B4["EnterpriseDatePicker para Fecha de Ingreso"]
+    B --> B3["Formulario Optimizado: Cédula, Teléfono, Cargo, Modalidad, Salario Fijado"]
+    B --> B4["EnterpriseDatePicker para Fecha de Inicio de Labores"]
+    B --> B5["HorarioConfigurator: Calendario Dinámico Semanal por Franjas"]
+    B --> B6["AsistenciaGrid: Control Semanal de Asistencia por Franjas y Horas Extras"]
 
     C --> C1["Listado de Usuarios del Sistema"]
     C --> C2["RoleSelector con iconos descriptivos"]
@@ -202,29 +208,54 @@ graph TD
 1. **Tarjetas KPI Superiores** con contenedor asistido (`StatsScrollContainer`):
    - Agrupación automática por cargo/disciplina con conteo de empleados por categoría.
    - Al pulsar una tarjeta, la tabla se filtra instantáneamente por dicha categoría.
-2. **Ficha del Empleado**:
-   - **Nombre completo** (sanitizado con `formatNombreInput`).
-   - **Cédula ecuatoriana** validada con algoritmo de módulo 10.
-   - **Teléfono** con formato Ecuador estandarizado.
-   - **Cargo** seleccionado mediante `CargoSelector` (selector enterprise con búsqueda en vivo desde el catálogo de cargos activos).
-   - **Tipo de Pago** seleccionado mediante `TipoPagoSelector` (FIJO o POR_HORA con descripción contextual y tarifa).
-   - **Salario Base / Tarifa Horaria** ($).
-   - **Fecha de Inicio de Labores** seleccionada mediante `EnterpriseDatePicker` (calendario enterprise en español con navegación mes/año).
-   - **Horario Laboral** (campo descriptivo opcional).
-3. **Filtros Segmentados**: `Total`, `Activos`, `Inactivos` con contadores dinámicos sincronizados.
-4. **Toggle de Estado**: Activación/desactivación con protección visual y bloqueo si el empleado tiene dependencias.
+2. **Formulario Ergonómico de Registro y Edición**:
+   - **Distribución de Alto Rendimiento**: El modal aprovecha el ancho completo con una cuadrícula simétrica sin espacios vacíos.
+   - **Fila 1 (Identificación y Contacto)**:
+     - **Nombre Completo**: Sanitizado en vivo con `formatNombreInput`.
+     - **Cédula Ecuatoriana**: Validada mediante algoritmo oficial módulo 10.
+     - **Teléfono**: Ubicado al lado derecho de la cédula, con prefijo `+593` y formato automático `99 999 9999`.
+   - **Fila 2 (Configuración Contractual y Salarial)**:
+     - **Disciplina / Cargo**: Selector enterprise desplegable (`CargoSelector`) con botón rápido `+ Gestionar` directo a catálogos.
+     - **Modalidad de Pago**: Selector contextual (`TipoPagoSelector`) con soporte para Por Hora, Diario, Semanal, Quincenal y Mensual, con enlace directo de gestión.
+     - **Salario Base / Tarifa Horaria ($)**: Campo con icono de candado y badge `Fijado por Modalidad`, protegido en modo solo lectura (`readOnly`) para evitar inconsistencias salariales con respecto a los parámetros de RR.HH.
+   - **Fila 3 (Fecha de Inicio & Primer Ciclo)**:
+     - **Fecha de Inicio de Labores**: Selector enterprise (`EnterpriseDatePicker`) con navegación en español. Define el punto de partida laboral formal del empleado.
+     - **Insignia de Primer Ciclo**: A la derecha, muestra el cálculo automático del rango del primer ciclo de nómina según la periodicidad.
+3. **Calendario Dinámico de Horario Semanal (`HorarioConfigurator`)**:
+   - **Configuración Visual Día a Día**: 7 columnas de Lunes a Domingo con acento temático naranja de marca en cabecera.
+   - **Activación Instantánea por Cabecera**: Clic directo en el nombre del día (ej. Martes) para alternar entre día **Laboral** o día de **Descanso**, sin necesidad de botones auxiliares.
+   - **Selección Granular de Franjas Horarias**: Lista de bloques de 1 hora (06:00 a 22:00) con checkboxes estilo unificado (`#38bdf8` con icono de tilde grueso `strokeWidth={3}`).
+   - **Jornadas Partidas y Pausas**: Permite marcar horarios continuos o jornadas partidas (desmarcando franjas intermedias, por ejemplo para hora de almuerzo).
+   - **Métricas Reactivas en Vivo**: Totaliza automáticamente las horas por día y el contador consolidado de **Total horas / semana**.
+   - **Persistencia Bidireccional Total**: Al abrir el modal en modo "Editar", el sistema carga y reconstruye las franjas horarias previamente guardadas en BD (`HorarioEmpleado`), preservando fielmente la configuración del trabajador.
+4. **Filtros Segmentados**: `Total`, `Activos`, `Inactivos` con contadores dinámicos sincronizados.
+5. **Toggle de Estado**: Activación/desactivación con protección visual y bloqueo si el empleado tiene dependencias activas.
 
-#### B. Pestaña: Usuarios & Roles
+#### B. Control de Asistencia Semanal (`AsistenciaGrid`)
+El sistema cuenta con un visor y registro de asistencia semanal accesible directamente desde la acción de asistencia de cada colaborador:
+1. **Navegación por Semanas**: Selector interactivo de semana (Semana actual, previa y siguiente) con rango de fechas en español.
+2. **Validación de Inicio de Relación Laboral**:
+   - Si la fecha mostrada en el calendario es anterior a la `Fecha de Inicio de Labores` configurada en el empleado, la columna se bloquea visualmente mostrando el mensaje informativo: *"Sin relación laboral (Previo al inicio laboral)"*.
+   - Previene registros de horas accidentales antes de la contratación formal.
+3. **Día Actual Destacado ("Hoy")**:
+   - La columna correspondiente a la fecha actual se resalta con el borde naranja temático y una insignia distintiva de **"Hoy"**.
+4. **Marcaje por Franjas y Horas Extras**:
+   - Casillas de verificación interactivas para marcar franjas cumplidas en el turno.
+   - Botón interactivo para registrar **Horas Extras** trabajadas en la jornada.
+5. **Impacto Directo en Nómina**:
+   - En colaboradores con modalidad **Por Hora**, las horas marcadas en el calendario se totalizan de forma síncrona para alimentar la liquidación de nómina proporcional sin cálculos manuales.
+
+#### C. Pestaña: Usuarios & Roles
 1. **Listado de Cuentas de Usuario** del sistema con username, rol actual y estado.
 2. **Asignación de Rol** mediante el componente `RoleSelector` con iconos descriptivos (`Shield`, `UserCheck`, `KeyRound`, `Clock`).
 3. **Vinculación directa** entre cuentas de usuario del sistema y fichas de personal de la academia.
 4. **Protección del Superadmin**: El usuario administrador principal (`jscAdmin`) tiene su rol bloqueado e inmutable.
 
-#### C. Pestaña: Nómina & Liquidaciones
+#### D. Pestaña: Nómina & Liquidaciones
 1. **Generación de Liquidaciones por Periodo**:
    - El sistema calcula automáticamente el monto base según la modalidad de pago del empleado.
-   - **Empleados fijos**: Salario base mensual pactado.
-   - **Empleados por hora**: Multiplicación automática de horas registradas en asistencias por su tarifa horaria.
+   - **Empleados fijos**: Salario base pactado en su modalidad.
+   - **Empleados por hora**: Multiplicación automática de horas registradas en `AsistenciaGrid` por su tarifa horaria.
    - **Tipo de Periodo**: `POR_HORA`, `DIARIO`, `SEMANAL`, `QUINCENAL`, `MENSUAL`.
 2. **Detalles de Liquidación**:
    - Conceptos de tipo `INGRESO` (bonos, comisiones).
@@ -369,6 +400,10 @@ El componente **`NotificationCenter`** en la barra superior proporciona:
   - Selector avanzado con búsqueda predictiva, indicadores visuales de requisitos (comprobante, imagen, referencia) y filtro automático de métodos que aplican a nómina.
 * **Caché en Memoria para Transiciones Instantáneas**:
   - Los datos consultados se almacenan temporalmente en memoria para evitar parpadeos de carga en navegaciones consecutivas entre pestañas y filtros.
+* **Calendario Dinámico Semanal (`HorarioConfigurator`)**:
+  - Matriz interactiva de 7 días (Lunes a Domingo) con cabeceras de activación instantánea, franjas horarias granulares de 1 hora y recálculo reactivo de horas por día y semana, con sincronización de estado y persistencia integral al editar.
+* **Control de Asistencia Semanal (`AsistenciaGrid`)**:
+  - Cuadrícula de control semanal con navegación fluida, resalte de columna actual (`.today`), bloqueo inteligente para días previos a la fecha de inicio de labores del personal y marcaje de franjas y horas extras vinculado a liquidación.
 * **Menú de Usuario Enterprise (`TopbarUserMenu`)**:
   - Avatar con inicial del usuario, rol activo, acceso directo a auditoría (solo ADMIN/Superadmin) y cierre de sesión con confirmación.
 

@@ -229,7 +229,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       fecha_inicio_labores: inicioLaboresDate,
       horario_laboral: horario_laboral ? String(horario_laboral).trim() : null,
       horarios: horarios && horarios.length > 0 ? {
-        create: horarios.map((h: any) => ({
+        create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
           dia_semana: Number(h.dia_semana),
           hora_entrada: h.hora_entrada,
           hora_salida: h.hora_salida
@@ -353,7 +353,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(horarios ? {
         horarios: {
           deleteMany: {},
-          create: horarios.map((h: any) => ({
+          create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
             dia_semana: Number(h.dia_semana),
             hora_entrada: h.hora_entrada,
             hora_salida: h.hora_salida
@@ -518,18 +518,43 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
     }
   }
 
+  let tarifaHora = 0;
+  let horasFaltantes = 0;
+  let horasExtras = 0;
+  let descuentoFaltantes = 0;
+  let bonoHorasExtras = 0;
   let montoCalculado = Number(empleado.salario_base);
   const esPorHora = String(empleado.tipo_pago || '').toUpperCase().includes('HORA');
-  if (horasEsperadas > 0 && !esPorHora) {
-    montoCalculado = (Number(empleado.salario_base) / horasEsperadas) * horasTrabajadas;
-  } else if (esPorHora) {
-    montoCalculado = horasTrabajadas * Number(empleado.salario_base);
+
+  if (esPorHora) {
+    tarifaHora = Number(empleado.salario_base);
+    montoCalculado = horasTrabajadas * tarifaHora;
+  } else if (horasEsperadas > 0) {
+    tarifaHora = Number(empleado.salario_base) / horasEsperadas;
+    if (horasTrabajadas < horasEsperadas) {
+      horasFaltantes = Number((horasEsperadas - horasTrabajadas).toFixed(2));
+      descuentoFaltantes = Number((horasFaltantes * tarifaHora).toFixed(2));
+      montoCalculado = Math.max(0, Number((Number(empleado.salario_base) - descuentoFaltantes).toFixed(2)));
+    } else if (horasTrabajadas > horasEsperadas) {
+      horasExtras = Number((horasTrabajadas - horasEsperadas).toFixed(2));
+      // Ley laboral Ecuador Art. 55: Recargo del 50% fijo (1.5x tarifa ordinaria)
+      bonoHorasExtras = Number((horasExtras * tarifaHora * 1.5).toFixed(2));
+      montoCalculado = Number((Number(empleado.salario_base) + bonoHorasExtras).toFixed(2));
+    } else {
+      montoCalculado = Number(Number(empleado.salario_base).toFixed(2));
+    }
   }
 
   res.json({
     data: {
-      horas_trabajadas: horasTrabajadas,
-      horas_esperadas: horasEsperadas,
+      horas_trabajadas: Number(horasTrabajadas.toFixed(2)),
+      horas_esperadas: Number(horasEsperadas.toFixed(2)),
+      tarifa_hora: Number(tarifaHora.toFixed(2)),
+      horas_faltantes: horasFaltantes,
+      horas_extras: horasExtras,
+      descuento_faltantes: descuentoFaltantes,
+      bono_horas_extras: bonoHorasExtras,
+      salario_base: Number(empleado.salario_base),
       monto_calculado: Number(montoCalculado.toFixed(2))
     }
   });

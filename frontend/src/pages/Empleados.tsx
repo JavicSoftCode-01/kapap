@@ -54,7 +54,7 @@ import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
-import { type HorarioDia } from '../components/HorarioConfigurator';
+import { HorarioConfigurator, type HorarioDia } from '../components/HorarioConfigurator';
 import { AsistenciaGrid } from '../components/AsistenciaGrid';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
@@ -532,22 +532,23 @@ export const Empleados: React.FC = () => {
     const d = String(today.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   });
-  const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>([]);
-  const [empHorarioTipo, setEmpHorarioTipo] = useState<'partido' | 'continuo'>('partido');
-  const [empTurno1Entrada, setEmpTurno1Entrada] = useState('06:00');
-  const [empTurno1Salida, setEmpTurno1Salida] = useState('08:00');
-  const [empTurno2Entrada, setEmpTurno2Entrada] = useState('16:00');
-  const [empTurno2Salida, setEmpTurno2Salida] = useState('22:00');
-  const [empContinuoEntrada, setEmpContinuoEntrada] = useState('07:00');
-  const [empContinuoSalida, setEmpContinuoSalida] = useState('17:00');
+  const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>(() => [
+    { dia_semana: 1, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+    { dia_semana: 2, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+    { dia_semana: 3, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+    { dia_semana: 4, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+    { dia_semana: 5, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+    { dia_semana: 6, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
+    { dia_semana: 7, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
+  ]);
 
-  // Resumen reactivo del horario laboral
+  // Resumen reactivo del horario laboral derivado del calendario semanal
   const computedHorarioLaboral = useMemo(() => {
-    if (empHorarioTipo === 'partido') {
-      return `${empTurno1Entrada} - ${empTurno1Salida} / ${empTurno2Entrada} - ${empTurno2Salida}`;
-    }
-    return `${empContinuoEntrada} - ${empContinuoSalida}`;
-  }, [empHorarioTipo, empTurno1Entrada, empTurno1Salida, empTurno2Entrada, empTurno2Salida, empContinuoEntrada, empContinuoSalida]);
+    const active = empHorarios.filter((h) => h.activo);
+    if (active.length === 0) return '08:00 - 17:00';
+    const first = active[0];
+    return `${first.hora_entrada} - ${first.hora_salida}`;
+  }, [empHorarios]);
 
   // Previsualización dinámica del primer ciclo en Nuevo Personal
   const previewPrimerCiclo = useMemo(() => {
@@ -586,7 +587,15 @@ export const Empleados: React.FC = () => {
   const [pagoHoras, setPagoHoras] = useState('');
   const [pagoMontoBase, setPagoMontoBase] = useState('0.00');
   const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
-  const [pagoResumenCalculado, setPagoResumenCalculado] = useState({ normales: 0, extras: 0, faltantes: 0, esperadas: 0 });
+  const [pagoResumenCalculado, setPagoResumenCalculado] = useState({
+    normales: 0,
+    extras: 0,
+    faltantes: 0,
+    esperadas: 0,
+    tarifaHora: 0,
+    descuentoFaltantes: 0,
+    bonoExtras: 0,
+  });
   const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
   const [pagoMetodo, setPagoMetodo] = useState('TRANSFERENCIA');
   const [pagoReferencia, setPagoReferencia] = useState('');
@@ -968,24 +977,22 @@ export const Empleados: React.FC = () => {
       return;
     }
 
-    if (empHorarioTipo === 'continuo') {
-      const diffHoras = getHorasDiferencia(empContinuoEntrada, empContinuoSalida);
-      if (diffHoras <= 0) {
-        showToast(`La hora de salida (${empContinuoSalida}) debe ser posterior a la hora de entrada (${empContinuoEntrada}).`, 'warning');
+    const activeHorarios = empHorarios.filter((h) => h.activo);
+    if (activeHorarios.length === 0) {
+      showToast('Debes configurar al menos un día laboral activo en el horario semanal.', 'warning');
+      return;
+    }
+    const DIAS_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    for (const h of activeHorarios) {
+      const diff = getHorasDiferencia(h.hora_entrada, h.hora_salida);
+      const diaNom = DIAS_NAMES[h.dia_semana - 1] || `Día ${h.dia_semana}`;
+      if (diff <= 0) {
+        showToast(`En ${diaNom}, la salida (${h.hora_salida}) debe ser posterior a la entrada (${h.hora_entrada}).`, 'warning');
         return;
       }
-    } else {
-      const diff1 = getHorasDiferencia(empTurno1Entrada, empTurno1Salida);
-      if (diff1 <= 0) {
-        showToast(`En Turno 1, la salida (${empTurno1Salida}) debe ser posterior a la entrada (${empTurno1Entrada}).`, 'warning');
+      if (empTipoPago.toLowerCase().includes('hora') && diff > 1) {
+        showToast(`Para la modalidad Por Hora, la jornada en ${diaNom} no puede superar 1 hora de trabajo.`, 'warning');
         return;
-      }
-      if (empTurno2Entrada && empTurno2Salida) {
-        const diff2 = getHorasDiferencia(empTurno2Entrada, empTurno2Salida);
-        if (diff2 <= 0) {
-          showToast(`En Turno 2, la salida (${empTurno2Salida}) debe ser posterior a la entrada (${empTurno2Entrada}).`, 'warning');
-          return;
-        }
       }
     }
 
@@ -1071,14 +1078,15 @@ export const Empleados: React.FC = () => {
     const m = String(today.getMonth() + 1).padStart(2, '0');
     const d = String(today.getDate()).padStart(2, '0');
     setEmpFechaInicioLabores(`${y}-${m}-${d}`);
-    setEmpHorarioTipo('partido');
-    setEmpHorarios([]);
-    setEmpTurno1Entrada('06:00');
-    setEmpTurno1Salida('08:00');
-    setEmpTurno2Entrada('16:00');
-    setEmpTurno2Salida('22:00');
-    setEmpContinuoEntrada('07:00');
-    setEmpContinuoSalida('17:00');
+    setEmpHorarios([
+      { dia_semana: 1, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+      { dia_semana: 2, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+      { dia_semana: 3, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+      { dia_semana: 4, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+      { dia_semana: 5, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
+      { dia_semana: 6, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
+      { dia_semana: 7, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
+    ]);
   };
 
   const handleTipoPagoChange = (val: string) => {
@@ -1092,9 +1100,13 @@ export const Empleados: React.FC = () => {
       setEmpSalarioBase('0.00');
     }
 
-    // Mantener Turno (partido) por defecto para todas las modalidades sin forzar continuo
-    if (!empHorarioTipo) {
-      setEmpHorarioTipo('partido');
+    if (val.toLowerCase().includes('hora')) {
+      setEmpHorarios((prev) =>
+        prev.map((h) => ({
+          ...h,
+          hora_salida: '09:00',
+        }))
+      );
     }
   };
 
@@ -1273,49 +1285,91 @@ export const Empleados: React.FC = () => {
           cur.setDate(cur.getDate() + 1);
         }
       }
-      if (diasLaborables <= 0) diasLaborables = 0;
-      const horasEsperadas = isPorHora ? normales : (diasLaborables * horasPorDia);
-
-      // Tarifa por hora proporcional (sobre el período completo)
-      let diasTotalesPeriodo = 0;
+      // Consultar endpoint de cálculo proporcional dinámico en el backend
+      let backendCalculo: any = null;
       if (fInicio && fFin) {
-        const startD = new Date(fInicio + 'T12:00:00');
-        const endD = new Date(fFin + 'T12:00:00');
-        const cur = new Date(startD);
-        while (cur <= endD) {
-          if (cur.getDay() !== 0) diasTotalesPeriodo++;
-          cur.setDate(cur.getDate() + 1);
+        try {
+          const calcRes = await fetchApi<{ data: any }>(`/empleados/${empId}/calcular-nomina?fecha_inicio=${fInicio}&fecha_fin=${fFin}`);
+          if (calcRes?.data) {
+            backendCalculo = calcRes.data;
+          }
+        } catch (calcErr) {
+          console.warn('Cálculo proporcional de backend no disponible, usando fallback local:', calcErr);
         }
       }
-      const horasTotalesPeriodo = diasTotalesPeriodo * horasPorDia || 48;
-      const tarifaHora = isPorHora
-        ? baseSalary
-        : (horasTotalesPeriodo > 0 ? baseSalary / horasTotalesPeriodo : baseSalary / 48);
 
-      // Faltantes solo si ya hay días laborables transcurridos
-      const faltantes = (!isPorHora && diasLaborables > 0 && horasEsperadas > normales)
-        ? Math.max(0, horasEsperadas - normales)
-        : 0;
+      const horasEsperadas = backendCalculo
+        ? Number(backendCalculo.horas_esperadas || 0)
+        : (isPorHora ? normales : (diasLaborables * horasPorDia));
 
-      setPagoResumenCalculado({ normales, extras, faltantes, esperadas: horasEsperadas });
+      const tarifaHora = backendCalculo
+        ? Number(backendCalculo.tarifa_hora || 0)
+        : (isPorHora ? baseSalary : (horasTotalesPeriodo > 0 ? baseSalary / horasTotalesPeriodo : baseSalary / 48));
+
+      const faltantes = backendCalculo
+        ? Number(backendCalculo.horas_faltantes || 0)
+        : ((!isPorHora && diasLaborables > 0 && horasEsperadas > normales) ? Math.max(0, horasEsperadas - normales) : 0);
+
+      const extrasCount = backendCalculo
+        ? Number(backendCalculo.horas_extras || extras)
+        : extras;
+
+      const descuentoFaltantes = backendCalculo
+        ? Number(backendCalculo.descuento_faltantes || 0)
+        : Number((faltantes * tarifaHora).toFixed(2));
+
+      // 50% de recargo legal en Ecuador para horas extras (1.5x)
+      const bonoHorasExtras = backendCalculo
+        ? Number(backendCalculo.bono_horas_extras || 0)
+        : Number((extrasCount * tarifaHora * 1.5).toFixed(2));
+
+      setPagoResumenCalculado({
+        normales,
+        extras: extrasCount,
+        faltantes,
+        esperadas: horasEsperadas,
+        tarifaHora: Number(tarifaHora.toFixed(2)),
+        descuentoFaltantes,
+        bonoExtras: bonoHorasExtras,
+      });
 
       if (isPorHora) {
         setPagoHoras(String(normales));
       }
 
-      // NO auto-generar bonos ni deducciones al abrir el modal.
-      // El usuario los añade manualmente o usa el botón "Sugerir Bono" si hay extras reales.
+      // Auto-generar bonos (extras 50%) y deducciones (faltantes 100%) manteniendo rubros manuales
       setPagoDetalles((prev) => {
-        // Mantener solo los items añadidos manualmente (no los auto-generados anteriores)
         const manuales = prev.filter(
           (d) =>
             !d.concepto.toLowerCase().includes('horas extras (') &&
-            !d.concepto.toLowerCase().includes('horas no laboradas (')
+            !d.concepto.toLowerCase().includes('horas no laboradas (') &&
+            !d.concepto.toLowerCase().includes('horas faltantes (')
         );
+
+        const nuevosDetalles = [...manuales];
+
+        if (bonoHorasExtras > 0 && extrasCount > 0) {
+          nuevosDetalles.push({
+            id: Date.now() + 1,
+            tipo: 'INGRESO',
+            concepto: `Horas Extras (${extrasCount}h con 50% recargo)`,
+            monto: bonoHorasExtras.toFixed(2),
+          });
+        }
+
+        if (descuentoFaltantes > 0 && faltantes > 0) {
+          nuevosDetalles.push({
+            id: Date.now() + 2,
+            tipo: 'DEDUCCION',
+            concepto: `Horas no laboradas (${faltantes}h faltantes)`,
+            monto: descuentoFaltantes.toFixed(2),
+          });
+        }
+
         const baseV = isPorHora ? normales * tarifaHora : (Number(pagoMontoBase) || baseSalary);
         const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-        recalcTotales(baseV, prevD, manuales);
-        return manuales;
+        recalcTotales(baseV, prevD, nuevosDetalles);
+        return nuevosDetalles;
       });
     } catch (err) {
       console.error('Error al cargar asistencias del período para nómina:', err);
@@ -1815,31 +1869,50 @@ export const Empleados: React.FC = () => {
               } else if (e.fecha_creacion) {
                 setEmpFechaInicioLabores(String(e.fecha_creacion).split('T')[0]);
               }
-              const rawH = e.horario_laboral || '';
-              if (rawH.includes('/')) {
-                setEmpHorarioTipo('partido');
-                const parts = rawH.split('/');
-                const t1 = parts[0].trim().split('-');
-                const t2 = parts[1].trim().split('-');
-                if (t1.length === 2) {
-                  setEmpTurno1Entrada(t1[0].trim());
-                  setEmpTurno1Salida(t1[1].trim());
-                }
-                if (t2.length === 2) {
-                  setEmpTurno2Entrada(t2[0].trim());
-                  setEmpTurno2Salida(t2[1].trim());
-                }
-              } else if (rawH.includes('-')) {
-                const t1 = rawH.trim().split('-');
-                if (t1.length === 2) {
-                  setEmpTurno1Entrada(t1[0].trim());
-                  setEmpTurno1Salida(t1[1].trim());
-                  setEmpContinuoEntrada(t1[0].trim());
-                  setEmpContinuoSalida(t1[1].trim());
-                }
-                setEmpHorarioTipo('partido');
+              if (e.horarios && Array.isArray(e.horarios) && e.horarios.length > 0) {
+                const existingMap = new Map(e.horarios.map((h: any) => [Number(h.dia_semana), h]));
+                const fullWeek: HorarioDia[] = [1, 2, 3, 4, 5, 6, 7].map((d) => {
+                  const found = existingMap.get(d);
+                  if (found) {
+                    return {
+                      dia_semana: d,
+                      hora_entrada: found.hora_entrada || '08:00',
+                      hora_salida: found.hora_salida || '17:00',
+                      activo: true,
+                    };
+                  }
+                  return {
+                    dia_semana: d,
+                    hora_entrada: '08:00',
+                    hora_salida: '17:00',
+                    activo: false,
+                  };
+                });
+                setEmpHorarios(fullWeek);
               } else {
-                setEmpHorarioTipo('partido');
+                let defaultEntrada = '08:00';
+                let defaultSalida = '17:00';
+                const rawH = e.horario_laboral || '';
+                if (rawH.includes('-')) {
+                  const parts = rawH.split('/')[0].split('-');
+                  if (parts.length === 2) {
+                    defaultEntrada = parts[0].trim();
+                    defaultSalida = parts[1].trim();
+                  }
+                }
+                const isHora = (e.tipo_pago || '').toLowerCase().includes('hora');
+                if (isHora && defaultEntrada === '08:00' && defaultSalida === '17:00') {
+                  defaultSalida = '09:00';
+                }
+                setEmpHorarios([
+                  { dia_semana: 1, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+                  { dia_semana: 2, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+                  { dia_semana: 3, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+                  { dia_semana: 4, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+                  { dia_semana: 5, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+                  { dia_semana: 6, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
+                  { dia_semana: 7, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
+                ]);
               }
               setShowEmpleadoModal(true);
             }}
@@ -2680,6 +2753,7 @@ export const Empleados: React.FC = () => {
         onClose={() => setShowEmpleadoModal(false)}
         title={editingEmpleado ? 'Editar Personal' : 'Nuevo Personal'}
         icon={editingEmpleado ? <UserCheck size={20} /> : <UserPlus size={20} />}
+        maxWidth="min(1380px, 96vw)"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowEmpleadoModal(false)}>
@@ -2692,7 +2766,8 @@ export const Empleados: React.FC = () => {
         }
       >
         <form id="empleadoForm" onSubmit={handleSaveEmpleado} className="flex-col gap-xl">
-          <div className="grid-2-cols gap-xl">
+          {/* Fila 1: Nombre | Cédula | Teléfono */}
+          <div className="grid-3-cols gap-xl">
             <div className="flex-col gap-sm">
               <label className="fs-xl fw-700">
                 Nombres y Apellidos: <span className="text-error">*</span>
@@ -2709,10 +2784,9 @@ export const Empleados: React.FC = () => {
                   autoFocus
                 />
               </div>
-              <FieldHint variant="inline">
-                De 3 a 40 caracteres (letras).
-              </FieldHint>
+              <FieldHint variant="inline">De 3 a 40 caracteres (letras).</FieldHint>
             </div>
+
             <div className="flex-col gap-sm">
               <label className="fs-xl fw-700">
                 Cédula: <span className="text-error">*</span>
@@ -2728,295 +2802,159 @@ export const Empleados: React.FC = () => {
                   required
                 />
               </div>
+              <FieldHint variant="inline">10 dígitos numéricos.</FieldHint>
+            </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Teléfono: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-prefix-block">
+                  <Phone size={14} />
+                  <span>+593</span>
+                </div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-prefix input-mono"
+                  placeholder="## ### ####"
+                  maxLength={11}
+                  value={empTelefono}
+                  onChange={(e) => setEmpTelefono(formatPhoneInput(e.target.value))}
+                />
+              </div>
               <FieldHint variant="inline">
-                10 dígitos numéricos.
+                Número celular (ej: 99 999 9999). Prefijo +593 automático.
               </FieldHint>
             </div>
           </div>
-          <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">
-              Teléfono: <span className="text-error">*</span>
-            </label>
-            <div className="input-icon-wrapper">
-              <div className="input-prefix-block">
-                <Phone size={14} />
-                <span>+593</span>
-              </div>
-              <input
-                type="text"
-                className="enterprise-input input-with-prefix input-mono"
-                placeholder="## ### ####"
-                maxLength={11}
-                value={empTelefono}
-                onChange={(e) => setEmpTelefono(formatPhoneInput(e.target.value))}
-              />
-            </div>
-            <FieldHint variant="inline">
-              Ingresa el número celular (ej: 99 999 9999). El prefijo internacional +593 se añadirá automáticamente.
-            </FieldHint>
-          </div>
-          <div className="form-field-z-high flex-col gap-sm">
-            <div className="flex-justify-between">
-              <label className="fs-xl fw-700">
-                Disciplina / Cargo: <span className="text-error">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem('catalogos_active_tab', 'disciplinas');
-                  invalidateCache('empleados_');
-                  setShowEmpleadoModal(false);
-                  navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'disciplinas' } });
-                }}
-                className="btn-modal-action-link"
-              >
-                <strong>
-                  + Gestionar
-                </strong>
-              </button>
-            </div>
-            <CargoSelector
-              cargos={cargos}
-              selectedCargo={empCargo}
-              onSelectCargo={(val) => setEmpCargo(val)}
-            />
-            <FieldHint variant="inline">
-              Selecciona la disciplina o cargo asignado al colaborador.
-            </FieldHint>
-          </div>
-          <div className="form-field-z-mid flex-col gap-sm">
-            <div className="flex-justify-between">
-              <label className="fs-xl fw-700">
-                Modalidad de Pago: <span className="text-error">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem('catalogos_active_tab', 'modalidades');
-                  invalidateCache('empleados_');
-                  setShowEmpleadoModal(false);
-                  navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'modalidades' } });
-                }}
-                className="btn-modal-action-link"
-              >
-                <strong>
-                  + Gestionar
-                </strong>
-              </button>
-            </div>
-            <TipoPagoSelector
-              modalidades={modalidadesPago}
-              value={empTipoPago}
-              onChange={handleTipoPagoChange}
-            />
-            <FieldHint variant="inline">
-              Periodicidad de pago asignada (Por Hora, Diario, Semanal, etc.).
-            </FieldHint>
-          </div>
-          <div className="flex-col gap-sm">
-            <div className="flex-justify-between flex-align-center">
-              <label className="fs-xl fw-700">
-                {getSalarioInputLabel(empTipoPago)}{' '}
-                <span className="text-error">*</span>
-              </label>
-              <span
-                className="badge-locked-info"
-                title="Este monto se asigna de manera automática según la modalidad de pago seleccionada"
-              >
-                <Lock size={12} /> Fijado por Modalidad
-              </span>
-            </div>
-            <div className="input-icon-wrapper input-icon-wrapper--locked">
-              <div className="input-icon"><DollarSign size={18} /></div>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className="enterprise-input input-with-icon input-mono input-readonly-locked"
-                value={empSalarioBase}
-                readOnly
-                tabIndex={-1}
-                onKeyDown={(e) => e.preventDefault()}
-                title="Monto asignado automáticamente según la Modalidad de Pago seleccionada"
-                required
-              />
-            </div>
-            <FieldHint variant="inline">
-              Monto asignado automáticamente según la modalidad seleccionada. Para cambiar este valor base, gestione la modalidad en Catálogos RRHH.
-            </FieldHint>
-          </div>
 
-          {/* Fecha de Inicio de Labores */}
-          <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">
-              Fecha de Inicio de Labores: <span className="text-error">*</span>
-            </label>
-            <EnterpriseDatePicker
-              value={empFechaInicioLabores}
-              onChange={(newD) => setEmpFechaInicioLabores(newD)}
-            />
-            {previewPrimerCiclo && (
-              <div className="ciclo-preview-badge">
-                <Calendar size={14} />
-                <span>
-                  Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong>
+          {/* Fila 2: Disciplina | Modalidad de Pago | Salario Base */}
+          <div className="grid-3-cols gap-xl" style={{ alignItems: 'start' }}>
+            <div className="form-field-z-high flex-col gap-sm">
+              <div className="flex-justify-between">
+                <label className="fs-xl fw-700">
+                  Disciplina / Cargo: <span className="text-error">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('catalogos_active_tab', 'disciplinas');
+                    invalidateCache('empleados_');
+                    setShowEmpleadoModal(false);
+                    navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'disciplinas' } });
+                  }}
+                  className="btn-modal-action-link"
+                >
+                  <strong>+ Gestionar</strong>
+                </button>
+              </div>
+              <CargoSelector
+                cargos={cargos}
+                selectedCargo={empCargo}
+                onSelectCargo={(val) => setEmpCargo(val)}
+              />
+              <FieldHint variant="inline">
+                Selecciona la disciplina o cargo asignado al colaborador.
+              </FieldHint>
+            </div>
+
+            <div className="form-field-z-mid flex-col gap-sm">
+              <div className="flex-justify-between">
+                <label className="fs-xl fw-700">
+                  Modalidad de Pago: <span className="text-error">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem('catalogos_active_tab', 'modalidades');
+                    invalidateCache('empleados_');
+                    setShowEmpleadoModal(false);
+                    navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'modalidades' } });
+                  }}
+                  className="btn-modal-action-link"
+                >
+                  <strong>+ Gestionar</strong>
+                </button>
+              </div>
+              <TipoPagoSelector
+                modalidades={modalidadesPago}
+                value={empTipoPago}
+                onChange={handleTipoPagoChange}
+              />
+              <FieldHint variant="inline">
+                Periodicidad de pago asignada (Por Hora, Diario, Semanal, etc.).
+              </FieldHint>
+            </div>
+
+            <div className="flex-col gap-sm">
+              <div className="flex-justify-between flex-align-center">
+                <label className="fs-xl fw-700">
+                  {getSalarioInputLabel(empTipoPago)}{' '}
+                  <span className="text-error">*</span>
+                </label>
+                <span
+                  className="badge-locked-info"
+                  title="Este monto se asigna de manera automática según la modalidad de pago seleccionada"
+                >
+                  <Lock size={12} /> Fijado por Modalidad
                 </span>
               </div>
-            )}
-            <FieldHint variant="inline">
-              Fecha en que el colaborador empieza a laborar formalmente. Define el inicio de su primer ciclo de pago.
-            </FieldHint>
+              <div className="input-icon-wrapper input-icon-wrapper--locked">
+                <div className="input-icon"><DollarSign size={18} /></div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="enterprise-input input-with-icon input-mono input-readonly-locked"
+                  value={empSalarioBase}
+                  readOnly
+                  tabIndex={-1}
+                  onKeyDown={(e) => e.preventDefault()}
+                  title="Monto asignado automáticamente según la Modalidad de Pago seleccionada"
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">
+                Monto automático por modalidad. Para cambiar, gestiona la modalidad en Catálogos RRHH.
+              </FieldHint>
+            </div>
           </div>
 
-          {/* Horario / Jornada Habitual */}
-          <div className="flex-col gap-sm">
-            <div className="flex-justify-between flex-align-center">
+          {/* Fecha de Inicio de Labores + Preview Ciclo */}
+          <div className="grid-2-cols gap-xl" style={{ alignItems: 'start' }}>
+            <div className="flex-col gap-sm">
               <label className="fs-xl fw-700">
-                Jornada / Horario: <span className="text-error">*</span>
+                Fecha de Inicio de Labores: <span className="text-error">*</span>
               </label>
-              <div className="horario-tipo-selector">
-                <button
-                  type="button"
-                  className={`horario-tab-btn ${empHorarioTipo === 'partido' ? 'active' : ''}`}
-                  onClick={() => setEmpHorarioTipo('partido')}
-                >
-                  Turno
-                </button>
-                <button
-                  type="button"
-                  className={`horario-tab-btn ${empHorarioTipo === 'continuo' ? 'active' : ''}`}
-                  onClick={() => setEmpHorarioTipo('continuo')}
-                >
-                  Jornada
-                </button>
-              </div>
+              <EnterpriseDatePicker
+                value={empFechaInicioLabores}
+                onChange={(newD) => setEmpFechaInicioLabores(newD)}
+              />
+              <FieldHint variant="inline">
+                Fecha en que el colaborador empieza a laborar formalmente. Define el inicio de su primer ciclo de pago.
+              </FieldHint>
             </div>
 
-            {empHorarioTipo === 'partido' && (
-              <div className="horario-turnos-container">
-                <div className="horario-turno-row">
-                  <span className="horario-turno-label">Turno 1 (Mañana):</span>
-                  <div className="horario-time-inputs">
-                    <input
-                      type="time"
-                      className="horario-time-input"
-                      value={empTurno1Entrada}
-                      onChange={(e) => setEmpTurno1Entrada(e.target.value)}
-                    />
-                    <span className="text-dim fs-xs">a</span>
-                    <input
-                      type="time"
-                      className="horario-time-input"
-                      value={empTurno1Salida}
-                      onChange={(e) => setEmpTurno1Salida(e.target.value)}
-                    />
-                  </div>
+            {previewPrimerCiclo ? (
+              <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
+                <div className="ciclo-preview-badge">
+                  <Calendar size={14} />
+                  <span>
+                    Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong>
+                  </span>
                 </div>
-                <div className="horario-turno-row">
-                  <span className="horario-turno-label">Turno 2 (Tarde/Noche):</span>
-                  <div className="horario-time-inputs">
-                    <input
-                      type="time"
-                      className="horario-time-input"
-                      value={empTurno2Entrada}
-                      onChange={(e) => setEmpTurno2Entrada(e.target.value)}
-                    />
-                    <span className="text-dim fs-xs">a</span>
-                    <input
-                      type="time"
-                      className="horario-time-input"
-                      value={empTurno2Salida}
-                      onChange={(e) => setEmpTurno2Salida(e.target.value)}
-                    />
-                  </div>
-                </div>
-                {(() => {
-                  const h1 = getHorasDiferencia(empTurno1Entrada, empTurno1Salida);
-                  const h2 = (empTurno2Entrada && empTurno2Salida) ? getHorasDiferencia(empTurno2Entrada, empTurno2Salida) : 0;
-                  const totalH = Number((h1 + h2).toFixed(2));
-                  const isHora = empTipoPago.toLowerCase().includes('hora');
-                  const tarifa = Number(empSalarioBase) || 0;
-                  const valorDia = totalH * tarifa;
-
-                  return (
-                    <div className="horario-summary-preview flex-col gap-xs" style={{ alignItems: 'flex-start' }}>
-                      <div className="flex-col" style={{ gap: '0.25rem', width: '100%' }}>
-                        <div className="flex-align-center gap-xs" style={{ fontSize: '0.9rem' }}>
-                          <Clock size={18} className="text-secondary" />
-                          <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Jornada configurada:</span>
-                        </div>
-                        <div className="flex-col" style={{ gap: '0.2rem', paddingLeft: '1.5rem' }}>
-                          {formatHorarioDisplay(computedHorarioLaboral).map((tStr, idx) => (
-                            <span key={idx} style={{ fontSize: '0.9rem', color: 'var(--color-text-main)' }}>
-                              <strong>{tStr}</strong>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex-align-center gap-xs fw-600 mt-xs" style={{ fontSize: '0.9rem', color: 'var(--color-success, #10b981)', paddingLeft: '1.5rem' }}>
-                        <span style={{ fontSize: '0.9rem' }}>
-                          Total día: {totalH} hrs {isHora ? `(${valorDia.toFixed(2)} al día según tarifa de ${tarifa.toFixed(2)}/hr)` : ''}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
               </div>
-            )}
+            ) : <div />}
+          </div>
 
-            {empHorarioTipo === 'continuo' && (() => {
-              const isPorHora = empTipoPago.toLowerCase().includes('hora');
-              const diffHoras = getHorasDiferencia(empContinuoEntrada, empContinuoSalida);
-              const tarifa = Number(empSalarioBase) || 0;
-              const valorDia = diffHoras * tarifa;
-
-              return (
-                <div className="horario-turnos-container">
-                  <div className="horario-turno-row">
-                    <span className="horario-turno-label">Horario:</span>
-                    <div className="horario-time-inputs">
-                      <input
-                        type="time"
-                        className="horario-time-input"
-                        value={empContinuoEntrada}
-                        onChange={(e) => setEmpContinuoEntrada(e.target.value)}
-                      />
-                      <span className="text-dim fs-xs">a</span>
-                      <input
-                        type="time"
-                        className="horario-time-input"
-                        value={empContinuoSalida}
-                        onChange={(e) => setEmpContinuoSalida(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="horario-summary-preview flex-justify-between flex-align-center" style={{ flexWrap: 'wrap', gap: '8px' }}>
-                    <div className="flex-align-center gap-xs">
-                      <Clock size={18} className="text-secondary" />
-                      <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Jornada: <strong>{formatHorarioDisplay(computedHorarioLaboral).join(' ')}</strong></span>
-                    </div>
-                    <span
-                      className="fw-700"
-                      style={{
-                        fontSize: '0.9rem',
-                        color: diffHoras > 0 ? 'var(--color-success, #10b981)' : 'var(--color-danger, #ef4444)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      {diffHoras > 0
-                        ? `✓ Total día: ${diffHoras} hrs ${isPorHora ? `(${valorDia.toFixed(2)} al día según tarifa de ${tarifa.toFixed(2)}/hr)` : ''}`
-                        : '⚠️ Salida debe ser mayor a entrada'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
-
-            <FieldHint variant="inline">
-              'Horario regular del instructor o colaborador en la academia (referencial para asistencias).'
-            </FieldHint>
+          {/* Calendario Dinámico de Horario Semanal (Horas Esperadas y Asistencia) */}
+          <div className="flex-col gap-sm" style={{ width: '100%' }}>
+            <HorarioConfigurator
+              horarios={empHorarios}
+              onChange={(newH) => setEmpHorarios(newH)}
+              tipoPago={empTipoPago}
+            />
           </div>
         </form>
       </Modal>
@@ -3286,6 +3224,11 @@ export const Empleados: React.FC = () => {
                   isModalidadHora={isHora}
                   selectedDate={asisFecha}
                   fechaInicioLabores={targetEmpAsistencia.fecha_inicio_labores}
+                  diasLaborales={
+                    targetEmpAsistencia.horarios && targetEmpAsistencia.horarios.length > 0
+                      ? targetEmpAsistencia.horarios.filter((h: any) => h.activo !== false).map((h: any) => Number(h.dia_semana))
+                      : undefined
+                  }
                   existingHistory={asisHistory}
                   onSaveDay={handleSaveAsistenciaFromGrid}
                   onAttendanceUpdated={() => {
@@ -3560,7 +3503,22 @@ export const Empleados: React.FC = () => {
                 }}>
                   <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>HORAS EXTRAS</div>
                   <div style={{ fontSize: '1rem', fontWeight: 800, color: '#34d399' }}>
-                    +{pagoResumenCalculado.extras}h
+                    +{pagoResumenCalculado.extras}h (+50%)
+                  </div>
+                </div>
+              )}
+
+              {/* Tarifa / Hora */}
+              {pagoResumenCalculado.tarifaHora > 0 && (
+                <div style={{
+                  background: 'rgba(59,130,246,0.05)',
+                  border: '1px solid rgba(59,130,246,0.3)',
+                  borderRadius: '8px',
+                  padding: '0.5rem 0.75rem',
+                }}>
+                  <div style={{ fontSize: '0.855rem', fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>TARIFA / HORA</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#60a5fa' }}>
+                    ${pagoResumenCalculado.tarifaHora.toFixed(2)}/h
                   </div>
                 </div>
               )}

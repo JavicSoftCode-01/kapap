@@ -25,6 +25,8 @@ interface AsistenciaGridProps {
   isModalidadHora?: boolean;
   selectedDate?: string;
   fechaInicioLabores?: string | null;
+  diasLaborales?: number[]; // Array de días permitidos (1=Lun, 2=Mar, ..., 7=Dom). Si no se pasa, todos (1..7) son laborables
+  onSummaryChange?: (summary: { normales: number; extras: number; total: number; montoEstimado: number }) => void;
   onSaveDay?: (data: {
     fecha: string;
     hora_entrada: string | null;
@@ -113,17 +115,27 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   isModalidadHora = false,
   selectedDate,
   fechaInicioLabores,
+  diasLaborales,
+  onSummaryChange,
   onSaveDay,
   existingHistory = [],
   onAttendanceUpdated,
 }) => {
   // Manejo de la semana activa (referencia de fecha)
   const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
-    const d = selectedDate ? new Date(selectedDate) : new Date();
-    // Ajustar al lunes de la semana
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(d.setDate(diff));
+    // Parsear la fecha como LOCAL para evitar desfase UTC (new Date("YYYY-MM-DD") = medianoche UTC)
+    let d: Date;
+    if (selectedDate) {
+      const [y, mo, day] = selectedDate.split('-').map(Number);
+      d = new Date(y, mo - 1, day); // constructor local: sin desfase de zona horaria
+    } else {
+      d = new Date(); // fecha local actual
+    }
+    // Ajustar al lunes de la semana (getDay: 0=Dom, 1=Lun ... 6=Sáb)
+    const dow = d.getDay();
+    const diff = dow === 0 ? -6 : 1 - dow; // si es domingo retrocede 6, si no avanza/retrocede al lunes
+    const monday = new Date(d);
+    monday.setDate(d.getDate() + diff);
     monday.setHours(0, 0, 0, 0);
     return monday;
   });
@@ -198,13 +210,24 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     return result;
   }, [horarioLaboral]);
 
+  // Formatea una fecha local como "YYYY-MM-DD" sin desfase de zona horaria
+  const toLocalDateStr = (date: Date): string => {
+    const y = date.getFullYear();
+    const mo = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${mo}-${d}`;
+  };
+
   // Lista de días de la semana actual (7 días)
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }).map((_, idx) => {
       const d = new Date(currentWeekStart);
       d.setDate(d.getDate() + idx);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = toLocalDateStr(d); // usar fecha local, no UTC
       const isBefore = Boolean(inicioDateStr && dateStr < inicioDateStr);
+      // diaSemanaNum: 1=Lunes, 2=Martes ... 7=Domingo
+      const diaSemanaNum = idx + 1;
+      const isDescanso = Boolean(diasLaborales && diasLaborales.length > 0 && !diasLaborales.includes(diaSemanaNum));
 
       return {
         diaNombre: DIAS_SEMANA[idx],
@@ -213,9 +236,10 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         monthNum: d.getMonth() + 1,
         fullDate: d,
         isBeforeContract: isBefore,
+        isDescanso,
       };
     });
-  }, [currentWeekStart, inicioDateStr]);
+  }, [currentWeekStart, inicioDateStr, diasLaborales]);
 
   // Validar si la semana anterior está completamente antes de la fecha de contratación
   const isPrevWeekDisabled = useMemo(() => {
@@ -411,6 +435,12 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     };
   }, [weekDays, checkedNormalSlots, extraHoursByDay, tarifaHora]);
 
+  useEffect(() => {
+    if (onSummaryChange) {
+      onSummaryChange(weekTotals);
+    }
+  }, [weekTotals, onSummaryChange]);
+
   // Guardar asistencia del día seleccionado
   const handleSaveCurrentDay = async (dateStr: string) => {
     if (!onSaveDay) return;
@@ -450,7 +480,8 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     if (onAttendanceUpdated) onAttendanceUpdated();
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Fecha local de hoy sin desfase UTC (Ecuador es UTC-5)
+  const todayStr = toLocalDateStr(new Date());
 
   return (
     <div className="asis-grid-container">
@@ -545,15 +576,17 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                     {wd.dayNum} / {wd.monthNum} {isToday ? '(Hoy)' : ''}
                   </span>
                   {!isBefore ? (
-                    <span className="asis-grid-day-center-hours text-primary-light fw-700">
-                      {checkedNormals.length}h
+                    <span
+                      className="asis-grid-day-center-hours fw-700"
+                      style={{ color: checkedExtras.length > 0 ? 'var(--success)' : 'var(--primary-light)' }}
+                      title={checkedExtras.length > 0 ? `${checkedNormals.length}h normales + ${checkedExtras.length}h extras` : `${totalDayHoras}h registradas`}
+                    >
+                      {totalDayHoras}h
                     </span>
                   ) : <span />}
-                  {!isBefore && (
+                  {!isBefore && checkedExtras.length > 0 && (
                     <div className="asis-grid-day-right-extra">
-                      {checkedExtras.length > 0 && (
-                        <span className="text-success fw-700">+{checkedExtras.length}h ext</span>
-                      )}
+                      <span className="text-success fw-700" style={{ fontSize: '0.72rem' }}>+{checkedExtras.length} ext</span>
                     </div>
                   )}
                 </div>
@@ -564,6 +597,13 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                 <div className="p-sm text-center flex-col flex-align-center gap-xs text-dim" style={{ minHeight: '140px', justifyContent: 'center' }}>
                   <AlertCircle size={18} className="text-muted" />
                   <span style={{ fontSize: '0.9rem' }}>Sin relación laboral antes del {inicioDateStr}</span>
+                </div>
+              ) : wd.isDescanso ? (
+                /* Día de Descanso Pactado */
+                <div className="p-sm text-center flex-col flex-align-center gap-xs text-dim" style={{ minHeight: '140px', justifyContent: 'center', opacity: 0.7 }}>
+                  <Clock size={18} className="text-muted" />
+                  <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Día de Descanso</span>
+                  <span style={{ fontSize: '0.78rem', color: '#9ca3af' }}>No laboral según horario</span>
                 </div>
               ) : (
                 /* Lista de Filas de 1 Hora Consecutiva */
