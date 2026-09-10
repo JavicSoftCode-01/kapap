@@ -7,14 +7,15 @@ export interface ModalidadPagoItem {
   id: number;
   nombre: string;
   descripcion?: string | null;
-  valor_defecto: number | string;
+  divisor?: number;
+  valor_defecto?: number | string;
   estado: boolean;
 }
 
 interface TipoPagoSelectorProps {
   modalidades: ModalidadPagoItem[];
   value: string;
-  onChange: (val: string) => void;
+  onChange: (val: string, modObj?: ModalidadPagoItem) => void;
   placeholder?: string;
 }
 
@@ -192,7 +193,7 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                       key={op.id}
                       className={`tipo-pago-selector-option ${isSelected ? 'tipo-pago-selector-option--selected' : ''}`}
                       onClick={() => {
-                        onChange(op.nombre);
+                        onChange(op.nombre, op);
                         setIsOpen(false);
                         setSearchTerm('');
                       }}
@@ -215,13 +216,16 @@ export const TipoPagoSelector: React.FC<TipoPagoSelectorProps> = ({
                         )}
                       </div>
                       <div className="tipo-pago-selector-right-box">
-                        <span
-                          className={`tipo-pago-selector-price-tag ${
-                            isSelected ? 'tipo-pago-selector-price-tag--selected' : ''
-                          }`}
-                        >
-                          ${Number(op.valor_defecto).toFixed(2)}
-                        </span>
+                        {op.divisor && (
+                          <span
+                            className={`tipo-pago-selector-price-tag ${
+                              isSelected ? 'tipo-pago-selector-price-tag--selected' : ''
+                            }`}
+                            title={`Divisor: ${op.divisor}`}
+                          >
+                            ÷{op.divisor}
+                          </span>
+                        )}
                         {isSelected && (
                           <CheckCircle2 size={18} className="tipo-pago-selector-check-icon" />
                         )}

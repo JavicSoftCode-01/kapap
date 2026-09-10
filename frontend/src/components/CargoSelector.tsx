@@ -7,6 +7,7 @@ export interface CargoItem {
   id: number;
   nombre: string;
   descripcion?: string | null;
+  sueldo_base?: number; // Centavos enteros (Ej: 40000 = $400.00)
   estado?: boolean;
   empleados_count?: number;
   fecha_creacion?: string;
@@ -16,7 +17,7 @@ export interface CargoItem {
 interface CargoSelectorProps {
   cargos: CargoItem[];
   selectedCargo: string;
-  onSelectCargo: (cargoNombre: string) => void;
+  onSelectCargo: (cargoNombre: string, cargoObj?: CargoItem) => void;
   placeholder?: string;
 }
 
@@ -139,6 +140,11 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
             )}
           </div>
         </div>
+        {selectedCargoObj?.sueldo_base !== undefined && selectedCargoObj.sueldo_base > 0 && (
+          <span className="cargo-selector-price-badge" title="Sueldo base mensual del cargo">
+            ${(selectedCargoObj.sueldo_base / 100).toFixed(2)}
+          </span>
+        )}
         <ChevronDown
           size={16}
           className={`cargo-selector-chevron ${isOpen ? 'cargo-selector-chevron--rotated' : ''}`}
@@ -183,13 +189,16 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
               {filteredCargos.map((cargo) => {
                 const isSelected = selectedCargo.trim().toLowerCase() === cargo.nombre.trim().toLowerCase();
                 const initial = cargo.nombre.trim().charAt(0).toUpperCase();
+                const sueldoFormatted = cargo.sueldo_base !== undefined
+                  ? `$${(cargo.sueldo_base / 100).toFixed(2)}`
+                  : null;
 
                 return (
                   <div
                     key={cargo.id}
                     className={`cargo-selector-option ${isSelected ? 'cargo-selector-option--selected' : ''}`}
                     onClick={() => {
-                      onSelectCargo(cargo.nombre);
+                      onSelectCargo(cargo.nombre, cargo);
                       setIsOpen(false);
                       setSearchTerm('');
                     }}
@@ -211,9 +220,21 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
                         </span>
                       )}
                     </div>
-                    {isSelected && (
-                      <CheckCircle2 size={18} className="cargo-selector-check-icon" />
-                    )}
+                    <div className="cargo-selector-right-box">
+                      {sueldoFormatted && (
+                        <span
+                          className={`cargo-selector-price-tag ${
+                            isSelected ? 'cargo-selector-price-tag--selected' : ''
+                          }`}
+                          title="Sueldo base mensual del cargo"
+                        >
+                          {sueldoFormatted}
+                        </span>
+                      )}
+                      {isSelected && (
+                        <CheckCircle2 size={18} className="cargo-selector-check-icon" />
+                      )}
+                    </div>
                   </div>
                 );
               })}

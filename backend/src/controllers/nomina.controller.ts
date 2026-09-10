@@ -1,3 +1,16 @@
+/**
+ * ============================================================================
+ * PROYECTO: KAPAP (POS & ACADEMY) - BACKEND
+ * AUTOR: JSC JavicSoftCode
+ * ESTÁNDAR: ISO/IEC/IEEE 12207 (Software Lifecycle Processes), ISO 8601 (Dates)
+ * MÓDULO: Controlador de Nómina y Liquidaciones Automatizadas
+ * DESCRIPCIÓN: Cálculo de nómina con precisión monetaria en centavos enteros (integers),
+ *              aplicación de divisor por modalidad de frecuencia y generación de estructura
+ *              tipo factura (PagoEmpleado Cabecera + DetallePagoEmpleado Detalles inmutables)
+ *              mediante cruce automatizado con el control de asistencia laboral.
+ * ============================================================================
+ */
+
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { catchAsync } from '../utils/catchAsync';
@@ -759,3 +772,484 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
     total: alertas.length,
   });
 });
+
+/**
+ * ============================================================================
+ * LÓGICA DE NEGOCIO MATEMÁTICA: NÓMINA AUTOMATIZADA EN CENTAVOS (FACTURA)
+ * ============================================================================
+ */
+
+export interface DetalleCalculadoItem {
+  tipo: 'INGRESO' | 'DEDUCCION';
+  concepto: string;
+  montoCents: number; // Centavos enteros (Integer)
+}
+
+export interface ResultadoNominaAutomatica {
+  empleado_id: number;
+  empleado_nombre: string;
+  cedula: string;
+  cargo: string;
+  periodo: string;
+  tipo_periodo: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  salario_base_cents: number;
+  divisor_modalidad: number;
+  monto_base_cents: number;
+  tarifa_hora_cents: number;
+  horas_esperadas_total: number;
+  horas_trabajadas_total: number;
+  horas_extras_total: number;
+  horas_faltantes_total: number;
+  bonos_cents: number;
+  deducciones_cents: number;
+  total_neto_cents: number;
+  detalles: DetalleCalculadoItem[];
+}
+
+/**
+ * Determina el divisor matemático según la periodicidad pactada en el empleado.
+ * El salario base es el ancla mensual; el tipo_pago es el divisor de la fracción.
+ */
+export function getDivisorModalidad(tipoPago: string): number {
+  const clean = String(tipoPago || '').trim().toUpperCase();
+  if (clean.includes('QUINCEN')) return 2; // 2 quincenas en 1 mes
+  if (clean.includes('SEMAN')) return 4;   // 4 semanas en 1 mes comercial
+  if (clean.includes('DIAR')) return 30;  // 30 días laborales comerciales
+  if (clean.includes('HORA')) return 1;   // En pago por hora la tarifa ya es horaria
+  return 1; // Mensual por defecto (1 periodo = 1 mes)
+}
+
+/**
+ * Extrae la duración en horas (con decimales) entre dos cadenas "HH:mm".
+ */
+function getHorasEntreTiempos(horaInicio: string, horaFin: string): number {
+  const [h1, m1] = horaInicio.split(':').map(Number);
+  const [h2, m2] = horaFin.split(':').map(Number);
+  if (isNaN(h1) || isNaN(m1) || isNaN(h2) || isNaN(m2)) return 0;
+  const mins = (h2 * 60 + m2) - (h1 * 60 + m1);
+  return mins > 0 ? Number((mins / 60).toFixed(2)) : 0;
+}
+
+/**
+ * Función matemática central: Cruce de Asistencia vs Horario en Centavos Enteros
+ * Demostración:
+ *   1. salarioBaseCents = Math.round(Number(empleado.salario_base) * 100)
+ *   2. divisor = getDivisorModalidad(empleado.tipo_pago)
+ *   3. montoBaseFraccionCents = Math.round(salarioBaseCents / divisor)
+ *   4. tarifaHoraCents = Math.round(salarioBaseCents / horasMensualesNormativas)
+ *   5. Cruce día por día:
+ *      - Horas extras = extraHours * tarifaHoraCents * 1.5
+ *      - Ausencias / Salidas tempranas = missingHours * tarifaHoraCents
+ *   6. TotalNetoCents = montoBaseFraccionCents + bonosCents - deduccionesCents
+ */
+export async function procesarCalculoNominaCentavos(
+  empleadoId: number,
+  fechaInicioStr: string,
+  fechaFinStr: string,
+  periodoCustom?: string
+): Promise<ResultadoNominaAutomatica> {
+  const fechaInicio = parseCalendarDate(fechaInicioStr);
+  const fechaFin = parseCalendarDate(fechaFinStr);
+
+  if (!fechaInicio || !fechaFin) {
+    throw new Error('Fechas de período inválidas o incompletas (requiere YYYY-MM-DD)');
+  }
+  if (fechaInicio > fechaFin) {
+    throw new Error('La fecha de inicio no puede ser posterior a la fecha de corte');
+  }
+
+  // 1. Cargar datos del empleado con su Cargo (sueldo_base), Modalidad (divisor) y Horarios
+  const empleado = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    include: {
+      cargo_rel: true,
+      modalidad_rel: true,
+      horarios: true,
+    }
+  });
+
+  if (!empleado) {
+    throw new Error(`Empleado con ID ${empleadoId} no encontrado`);
+  }
+
+  // 2. Ancla Salarial (del Cargo) y Divisor (de la Modalidad) en Centavos
+  const salarioBaseCents = empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0
+    ? empleado.cargo_rel.sueldo_base
+    : Math.round(Number(empleado.salario_base || 0) * 100);
+
+  const divisor = empleado.modalidad_rel && empleado.modalidad_rel.divisor > 0
+    ? empleado.modalidad_rel.divisor
+    : getDivisorModalidad(empleado.tipo_pago || '');
+
+  const modalidadNombre = empleado.modalidad_rel?.nombre || empleado.tipo_pago || 'MENSUAL';
+  const esPorHora = String(modalidadNombre).toUpperCase().includes('HORA');
+
+  // Fracción del período según divisor
+  const montoBaseFraccionCents = esPorHora ? 0 : Math.round(salarioBaseCents / divisor);
+
+  // Calcular horas semanales normativas configuradas en HorarioEmpleado
+  let horasSemanaConfiguradas = 0;
+  if (empleado.horarios && empleado.horarios.length > 0) {
+    for (const h of empleado.horarios) {
+      horasSemanaConfiguradas += getHorasEntreTiempos(h.hora_entrada, h.hora_salida);
+    }
+  }
+  // Si no tiene horario configurado, usamos la jornada estándar de 40h semanales
+  const horasSemanalesEfectivas = horasSemanaConfiguradas > 0 ? horasSemanaConfiguradas : 40;
+  const horasMensualesNormativas = horasSemanalesEfectivas * 4; // 1 mes comercial = 4 semanas
+
+  // Tarifa por hora en centavos
+  const tarifaHoraCents = esPorHora
+    ? salarioBaseCents // En modalidad por hora, el salario base es la tarifa horaria
+    : Math.max(1, Math.round(salarioBaseCents / horasMensualesNormativas));
+
+  // 3. Consultar asistencias del empleado en el rango de fechas
+  const asistencias = await prisma.asistencia.findMany({
+    where: {
+      empleado_id: empleadoId,
+      fecha: {
+        gte: new Date(`${fechaInicioStr.split('T')[0]}T00:00:00.000Z`),
+        lte: new Date(`${fechaFinStr.split('T')[0]}T23:59:59.999Z`),
+      }
+    },
+    orderBy: { fecha: 'asc' }
+  });
+
+  // Mapa de asistencias por fecha 'YYYY-MM-DD'
+  const mapAsistenciasPorFecha = new Map<string, { horas_trabajadas: number; hora_entrada?: string | null; hora_salida?: string | null }>();
+  for (const asis of asistencias) {
+    const key = asis.fecha.toISOString().split('T')[0];
+    const prev = mapAsistenciasPorFecha.get(key) || { horas_trabajadas: 0, hora_entrada: asis.hora_entrada, hora_salida: asis.hora_salida };
+    prev.horas_trabajadas += Number(asis.horas_trabajadas);
+    mapAsistenciasPorFecha.set(key, prev);
+  }
+
+  // 4. Cruce Diario Automatizado: Asistencia vs Horario
+  const detalles: DetalleCalculadoItem[] = [];
+  let horasEsperadasTotal = 0;
+  let horasTrabajadasTotal = 0;
+  let horasExtrasTotal = 0;
+  let horasFaltantesTotal = 0;
+  let bonosCents = 0;
+  let deduccionesCents = 0;
+
+  const curDate = new Date(fechaInicio);
+  while (curDate <= fechaFin) {
+    const dateIso = curDate.toISOString().split('T')[0];
+    const dayOfWeek = curDate.getDay() === 0 ? 7 : curDate.getDay(); // 1=Lun, 7=Dom
+
+    // Horario configurado para este día
+    const horarioDia = empleado.horarios.find((h) => h.dia_semana === dayOfWeek);
+    const horasEsperadasDia = horarioDia ? getHorasEntreTiempos(horarioDia.hora_entrada, horarioDia.hora_salida) : 0;
+    horasEsperadasTotal += horasEsperadasDia;
+
+    // Asistencia registrada en este día
+    const regAsis = mapAsistenciasPorFecha.get(dateIso);
+    const horasTrabajadasDia = regAsis ? regAsis.horas_trabajadas : 0;
+    horasTrabajadasTotal += horasTrabajadasDia;
+
+    const fechaLegible = curDate.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+    if (esPorHora) {
+      // En modalidad por hora, cada jornada trabajada genera su ingreso exacto
+      if (horasTrabajadasDia > 0) {
+        const itemMonto = Math.round(horasTrabajadasDia * tarifaHoraCents);
+        bonosCents += itemMonto;
+        detalles.push({
+          tipo: 'INGRESO',
+          concepto: `Jornada laborada el ${fechaLegible} (${horasTrabajadasDia.toFixed(2)} hrs)`,
+          montoCents: itemMonto
+        });
+      }
+    } else {
+      // Modalidad de Sueldo Fijo (Mensual, Quincenal, Semanal)
+      if (horasEsperadasDia > 0) {
+        if (horasTrabajadasDia === 0) {
+          // Ausencia de jornada completa
+          const itemMonto = Math.round(horasEsperadasDia * tarifaHoraCents);
+          deduccionesCents += itemMonto;
+          horasFaltantesTotal += horasEsperadasDia;
+          detalles.push({
+            tipo: 'DEDUCCION',
+            concepto: `Ausencia injustificada jornada completa el ${fechaLegible} (-${horasEsperadasDia.toFixed(1)} hrs)`,
+            montoCents: itemMonto
+          });
+        } else if (horasTrabajadasDia < horasEsperadasDia) {
+          // Salida temprana o jornada parcial incompleta
+          const diff = Number((horasEsperadasDia - horasTrabajadasDia).toFixed(2));
+          const itemMonto = Math.round(diff * tarifaHoraCents);
+          deduccionesCents += itemMonto;
+          horasFaltantesTotal += diff;
+          detalles.push({
+            tipo: 'DEDUCCION',
+            concepto: `Salió temprano / jornada incompleta el ${fechaLegible} (-${diff.toFixed(1)} hrs no laboradas)`,
+            montoCents: itemMonto
+          });
+        } else if (horasTrabajadasDia > horasEsperadasDia) {
+          // Horas extras ordinarias (Recargo legal del 50% = 1.5x)
+          const extra = Number((horasTrabajadasDia - horasEsperadasDia).toFixed(2));
+          const itemMonto = Math.round(extra * tarifaHoraCents * 1.5);
+          bonosCents += itemMonto;
+          horasExtrasTotal += extra;
+          detalles.push({
+            tipo: 'INGRESO',
+            concepto: `Hora extra el ${fechaLegible} (+${extra.toFixed(1)} hrs adicionales)`,
+            montoCents: itemMonto
+          });
+        }
+      } else {
+        // Día libre o descanso pactado: si asistió, se reconoce como jornada extraordinaria (1.5x)
+        if (horasTrabajadasDia > 0) {
+          const itemMonto = Math.round(horasTrabajadasDia * tarifaHoraCents * 1.5);
+          bonosCents += itemMonto;
+          horasExtrasTotal += horasTrabajadasDia;
+          detalles.push({
+            tipo: 'INGRESO',
+            concepto: `Jornada en día de descanso / festivo el ${fechaLegible} (+${horasTrabajadasDia.toFixed(1)} hrs)`,
+            montoCents: itemMonto
+          });
+        }
+      }
+    }
+
+    curDate.setDate(curDate.getDate() + 1);
+  }
+
+  // 5. Total Neto en Centavos (Cero pérdidas por coma flotante)
+  const baseCalculadaCents = esPorHora ? bonosCents : montoBaseFraccionCents;
+  const bonosAdicionalesCents = esPorHora ? 0 : bonosCents;
+  const totalNetoCents = Math.max(0, baseCalculadaCents + bonosAdicionalesCents - deduccionesCents);
+
+  const startStr = fechaInicioStr.split('T')[0];
+  const endStr = fechaFinStr.split('T')[0];
+  const periodoDefault = periodoCustom || (
+    modalidadNombre.toUpperCase().includes('QUINCEN')
+      ? `Quincena (${startStr.slice(5)} - ${endStr.slice(5)})`
+      : modalidadNombre.toUpperCase().includes('SEMAN')
+      ? `Semana (${startStr.slice(5)} - ${endStr.slice(5)})`
+      : `Período ${startStr} al ${endStr}`
+  );
+
+  const cargoNombre = empleado.cargo_rel?.nombre || empleado.cargo || 'General';
+
+  return {
+    empleado_id: empleado.id,
+    empleado_nombre: empleado.nombre,
+    cedula: empleado.cedula,
+    cargo: cargoNombre,
+    periodo: periodoDefault,
+    tipo_periodo: modalidadNombre.toUpperCase(),
+    fecha_inicio: startStr,
+    fecha_fin: endStr,
+    salario_base_cents: salarioBaseCents,
+    divisor_modalidad: divisor,
+    monto_base_cents: baseCalculadaCents,
+    tarifa_hora_cents: tarifaHoraCents,
+    horas_esperadas_total: Number(horasEsperadasTotal.toFixed(2)),
+    horas_trabajadas_total: Number(horasTrabajadasTotal.toFixed(2)),
+    horas_extras_total: Number(horasExtrasTotal.toFixed(2)),
+    horas_faltantes_total: Number(horasFaltantesTotal.toFixed(2)),
+    bonos_cents: bonosAdicionalesCents,
+    deducciones_cents: deduccionesCents,
+    total_neto_cents: totalNetoCents,
+    detalles
+  };
+}
+
+/**
+ * Previsualizar el cálculo de nómina automatizada tipo factura sin persistir en BD
+ * POST /api/v1/nomina/preview-automatica
+ */
+export const previewNominaAutomatica = catchAsync(async (req: Request, res: Response) => {
+  const { empleado_id, fecha_inicio, fecha_fin, periodo } = req.body;
+
+  if (!empleado_id || !fecha_inicio || !fecha_fin) {
+    return res.status(400).json({ error: 'Parámetros requeridos: empleado_id, fecha_inicio (YYYY-MM-DD), fecha_fin (YYYY-MM-DD)' });
+  }
+
+  const resultado = await procesarCalculoNominaCentavos(
+    Number(empleado_id),
+    String(fecha_inicio),
+    String(fecha_fin),
+    periodo ? String(periodo) : undefined
+  );
+
+  // Retornar en centavos (para auditoría y frontend) y su equivalente decimal
+  res.json({
+    data: {
+      ...resultado,
+      // Conversión amigable a decimales para renderizado frontend
+      monto_base_usd: Number((resultado.monto_base_cents / 100).toFixed(2)),
+      bonos_usd: Number((resultado.bonos_cents / 100).toFixed(2)),
+      deducciones_usd: Number((resultado.deducciones_cents / 100).toFixed(2)),
+      total_neto_usd: Number((resultado.total_neto_cents / 100).toFixed(2)),
+      tarifa_hora_usd: Number((resultado.tarifa_hora_cents / 100).toFixed(2)),
+      detalles_usd: resultado.detalles.map(d => ({
+        tipo: d.tipo,
+        concepto: d.concepto,
+        monto_usd: Number((d.montoCents / 100).toFixed(2))
+      }))
+    }
+  });
+});
+
+/**
+ * Liquidar nómina automatizada con persistencia atómica tipo factura (Cabecera + Detalles)
+ * POST /api/v1/nomina/liquidar-automatica
+ */
+export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Response) => {
+  const {
+    empleado_id,
+    fecha_inicio,
+    fecha_fin,
+    periodo,
+    monto_a_pagar_ahora,
+    metodo_pago = 'TRANSFERENCIA',
+    referencia_pago,
+    notas
+  } = req.body;
+
+  if (!empleado_id || !fecha_inicio || !fecha_fin) {
+    return res.status(400).json({ error: 'Parámetros requeridos: empleado_id, fecha_inicio, fecha_fin' });
+  }
+
+  const empId = Number(empleado_id);
+  const fechaInicioDate = parseCalendarDate(fecha_inicio);
+  const fechaFinDate = parseCalendarDate(fecha_fin);
+
+  if (!fechaInicioDate || !fechaFinDate) {
+    return res.status(400).json({ error: 'Formato de fechas inválido' });
+  }
+
+  // 1. Validar duplicidad de período antes de calcular
+  const duplicate = await prisma.pagoEmpleado.findFirst({
+    where: {
+      empleado_id: empId,
+      OR: [
+        { periodo: String(periodo || '').trim() },
+        {
+          AND: [
+            { fecha_inicio: { lte: fechaFinDate } },
+            { fecha_fin: { gte: fechaInicioDate } }
+          ]
+        }
+      ]
+    }
+  });
+
+  if (duplicate) {
+    return res.status(400).json({
+      error: `Ya existe una liquidación registrada para este empleado en el período indicado (ID Pago: #${duplicate.id}, Estado: ${duplicate.estado}).`
+    });
+  }
+
+  // 2. Ejecutar cálculo matemático exacto en centavos
+  const calculo = await procesarCalculoNominaCentavos(
+    empId,
+    String(fecha_inicio),
+    String(fecha_fin),
+    periodo ? String(periodo) : undefined
+  );
+
+  // 3. Montos en Decimal para Prisma (derivados estrictamente de los centavos enteros)
+  const baseDec = new Prisma.Decimal((calculo.monto_base_cents / 100).toFixed(2));
+  const bonosDec = new Prisma.Decimal((calculo.bonos_cents / 100).toFixed(2));
+  const deducDec = new Prisma.Decimal((calculo.deducciones_cents / 100).toFixed(2));
+  const totalNetoDec = new Prisma.Decimal((calculo.total_neto_cents / 100).toFixed(2));
+
+  // Manejo del desembolso inmediato si se especifica
+  let pagarAhoraCents = calculo.total_neto_cents;
+  if (monto_a_pagar_ahora !== undefined) {
+    pagarAhoraCents = Math.min(calculo.total_neto_cents, Math.max(0, Math.round(Number(monto_a_pagar_ahora) * 100)));
+  }
+  const pagarAhoraDec = new Prisma.Decimal((pagarAhoraCents / 100).toFixed(2));
+  const saldoPendienteDec = totalNetoDec.minus(pagarAhoraDec);
+
+  let estado = 'PENDIENTE';
+  if (saldoPendienteDec.equals(0) && pagarAhoraDec.greaterThan(0)) {
+    estado = 'PAGADO';
+  } else if (pagarAhoraDec.greaterThan(0) && saldoPendienteDec.greaterThan(0)) {
+    estado = 'PARCIAL';
+  }
+
+  // 4. Transacción Atómica tipo Factura: Cabecera (PagoEmpleado) + Detalles (DetallePagoEmpleado)
+  const resultadoTransaccion = await prisma.$transaction(async (tx) => {
+    // A. Cabecera tipo factura con detalles inmutables anidados
+    const cabeceraPago = await tx.pagoEmpleado.create({
+      data: {
+        empleado_id: empId,
+        periodo: calculo.periodo,
+        tipo_periodo: calculo.tipo_periodo,
+        fecha_inicio: fechaInicioDate,
+        fecha_fin: fechaFinDate,
+        horas: new Prisma.Decimal(calculo.horas_trabajadas_total.toFixed(2)),
+        monto_base: baseDec,
+        bonos: bonosDec,
+        deducciones: deducDec,
+        saldo_anterior: new Prisma.Decimal(0),
+        total: totalNetoDec,
+        monto_pagado: pagarAhoraDec,
+        saldo_pendiente: saldoPendienteDec,
+        estado,
+        metodo_pago: pagarAhoraDec.greaterThan(0) ? metodo_pago : null,
+        referencia_pago: pagarAhoraDec.greaterThan(0) ? referencia_pago : null,
+        notas: notas || `Liquidación automatizada generada cruzando ${calculo.horas_trabajadas_total} hrs trabajadas`,
+        fecha_pago: pagarAhoraDec.greaterThan(0) ? new Date() : null,
+
+        // Ítems o detalles anidados de la factura
+        detalles: {
+          create: [
+            // Línea 1: Monto Base pactado
+            {
+              tipo: 'INGRESO',
+              concepto: `Salario Base Período (${calculo.tipo_periodo} - Divisor ${calculo.divisor_modalidad})`,
+              monto: baseDec
+            },
+            // Líneas automáticas de Cruce de Asistencia (Horas Extras y Deducciones)
+            ...calculo.detalles.map((d) => ({
+              tipo: d.tipo,
+              concepto: d.concepto,
+              monto: new Prisma.Decimal((d.montoCents / 100).toFixed(2))
+            }))
+          ]
+        }
+      },
+      include: {
+        empleado: {
+          select: {
+            id: true,
+            nombre: true,
+            cedula: true,
+            cargo: true,
+            tipo_pago: true
+          }
+        },
+        detalles: true
+      }
+    });
+
+    // B. Si hubo abono inmediato, registrar en AbonoPagoEmpleado
+    if (pagarAhoraDec.greaterThan(0)) {
+      await tx.abonoPagoEmpleado.create({
+        data: {
+          pago_empleado_id: cabeceraPago.id,
+          monto: pagarAhoraDec,
+          metodo_pago: String(metodo_pago || 'TRANSFERENCIA').toUpperCase(),
+          referencia: referencia_pago || null,
+          observacion: 'Desembolso inicial registrado al emitir liquidación automatizada',
+          fecha_pago: new Date()
+        }
+      });
+    }
+
+    return cabeceraPago;
+  });
+
+  res.status(201).json({
+    message: 'Nómina liquidada exitosamente con estructura tipo factura',
+    data: resultadoTransaccion
+  });
+});
+

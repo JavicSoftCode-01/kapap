@@ -245,23 +245,27 @@ model Pago {
 }
 
 model Empleado {
-  id                  Int      @id @default(autoincrement())
-  nombre              String
-  cedula              String   @unique
-  telefono            String?
-  cargo               String
-  tipo_pago           String   // HORA | DIARIO | SEMANAL | QUINCENAL | MENSUAL
-  salario_base        Decimal
-  estado              Boolean  @default(true)
-  eliminado           Boolean  @default(false)
-  fecha_inicio_labores DateTime @default(now())
+  id                   Int               @id @default(autoincrement())
+  nombre               String
+  cedula               String            @unique
+  telefono             String?
+  cargo                String?
+  tipo_pago            String?           // HORA | DIARIO | SEMANAL | QUINCENAL | MENSUAL
+  salario_base         Decimal?          @default(0)
+  cargo_id             Int?
+  modalidad_id         Int?
+  estado               Boolean           @default(true)
+  eliminado            Boolean           @default(false)
+  fecha_inicio_labores DateTime          @default(now())
   horario_laboral      String?
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  fecha_creacion       DateTime          @default(now())
+  fecha_actualizacion  DateTime          @updatedAt
 
-  horarios       HorarioEmpleado[]
-  asistencias    Asistencia[]
-  pagos          PagoEmpleado[]
+  cargo_rel            Cargo?            @relation(fields: [cargo_id], references: [id])
+  modalidad_rel        ModalidadPago?    @relation(fields: [modalidad_id], references: [id])
+  horarios             HorarioEmpleado[]
+  asistencias          Asistencia[]
+  pagos                PagoEmpleado[]
 }
 
 model HorarioEmpleado {
@@ -340,22 +344,28 @@ model AbonoPagoEmpleado {
 }
 
 model Cargo {
-  id                  Int      @id @default(autoincrement())
-  nombre              String   @unique
+  id                  Int        @id @default(autoincrement())
+  nombre              String     @unique
   descripcion         String?
-  estado              Boolean  @default(true) // true: activo, false: inactivo
-  eliminado           Boolean  @default(false)
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  sueldo_base         Int        @default(0) // Monto en centavos enteros (Ej: 40000 = $400.00)
+  estado              Boolean    @default(true) // true: activo, false: inactivo
+  eliminado           Boolean    @default(false)
+  fecha_creacion      DateTime   @default(now())
+  fecha_actualizacion DateTime   @updatedAt
+
+  empleados           Empleado[]
 }
 
 model ModalidadPago {
-  id                  Int      @id @default(autoincrement())
-  nombre              String   @unique
+  id                  Int        @id @default(autoincrement())
+  nombre              String     @unique
   descripcion         String?
-  valor_defecto       Decimal  @default(0.00)
-  estado              Boolean  @default(true) // true: activo, false: inactivo
-  eliminado           Boolean  @default(false)
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  divisor             Int        @default(1) // Divisor matemático: Mensual=1, Quincenal=2, Semanal=4, Diario=30
+  valor_defecto       Decimal?   @default(0.00) // Retrocompatibilidad transicional
+  estado              Boolean    @default(true) // true: activo, false: inactivo
+  eliminado           Boolean    @default(false)
+  fecha_creacion      DateTime   @default(now())
+  fecha_actualizacion DateTime   @updatedAt
+
+  empleados           Empleado[]
 }

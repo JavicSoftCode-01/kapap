@@ -41,13 +41,15 @@ import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { FrecuenciaCicloSelector, FRECUENCIAS_CICLO } from '../components/FrecuenciaCicloSelector';
 import './styles/CatalogosRRHH.css';
 
 interface ModalidadPago {
   id: number;
   nombre: string;
   descripcion?: string | null;
-  valor_defecto: number | string;
+  divisor: number;
+  valor_defecto?: number | string;
   estado: boolean;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
@@ -94,6 +96,21 @@ const invalidateCache = (prefix: string) => {
   for (const key of Array.from(memoryCache.keys())) {
     if (key.startsWith(prefix)) memoryCache.delete(key);
   }
+};
+
+// Convierte el divisor interno a una descripción de ciclo de pago en lenguaje natural
+const getCicloPagoHumano = (nombre: string, divisor: number): string => {
+  const n = (nombre || '').trim().toLowerCase();
+  if (n.includes('mensual') || divisor === 1) {
+    return 'El sueldo base se paga completo al término de cada mes';
+  }
+  if (n.includes('quincenal') || divisor === 2) {
+    return 'El sueldo base mensual se fracciona en 2 pagos, uno cada quincena';
+  }
+  if (n.includes('semanal') || divisor === 4) {
+    return 'El sueldo base mensual se fracciona en 4 pagos semanales';
+  }
+  return 'El sueldo base se fracciona en función de los períodos pactados';
 };
 
 export const CatalogosRRHH: React.FC = () => {
@@ -147,6 +164,7 @@ export const CatalogosRRHH: React.FC = () => {
   const [editingCargo, setEditingCargo] = useState<CargoItem | null>(null);
   const [cargoNombre, setCargoNombre] = useState('');
   const [cargoDescripcion, setCargoDescripcion] = useState('');
+  const [cargoSueldoBase, setCargoSueldoBase] = useState('0.00');
 
   const [showDeleteCargoModal, setShowDeleteCargoModal] = useState(false);
   const [cargoToDelete, setCargoToDelete] = useState<CargoItem | null>(null);
@@ -156,7 +174,7 @@ export const CatalogosRRHH: React.FC = () => {
   const [editingModalidad, setEditingModalidad] = useState<ModalidadPago | null>(null);
   const [modNombre, setModNombre] = useState('');
   const [modDescripcion, setModDescripcion] = useState('');
-  const [modValor, setModValor] = useState('0.00');
+  const [modDivisor, setModDivisor] = useState('1');
 
   const [showDeleteModalidadModal, setShowDeleteModalidadModal] = useState(false);
   const [modalidadToDelete, setModalidadToDelete] = useState<ModalidadPago | null>(null);
@@ -385,6 +403,7 @@ export const CatalogosRRHH: React.FC = () => {
     setEditingCargo(null);
     setCargoNombre('');
     setCargoDescripcion('');
+    setCargoSueldoBase('0.00');
   };
 
   const handleCreateOrEditCargo = async (e: React.FormEvent) => {
@@ -393,10 +412,16 @@ export const CatalogosRRHH: React.FC = () => {
     if (cleanNombre.length < 3 || cleanNombre.length > 40) {
       return showToast('El nombre de la disciplina/cargo debe tener entre 3 y 40 caracteres.', 'error');
     }
+    const sueldoNum = parseFloat(cargoSueldoBase);
+    if (isNaN(sueldoNum) || sueldoNum < 0) {
+      return showToast('El sueldo base mensual debe ser un monto numérico válido mayor o igual a 0.', 'error');
+    }
+
     try {
       const payload = {
         nombre: cleanNombre,
         descripcion: cargoDescripcion,
+        sueldo_base: Math.round(sueldoNum * 100),
       };
 
       if (editingCargo) {
@@ -464,7 +489,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'nombre',
       header: 'Disciplina / Cargo',
-      width: '22%',
+      width: '20%',
       render: (c) => (
         <div className="cargo-name-wrapper">
           <div className="cargo-avatar-box">
@@ -477,10 +502,21 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'descripcion',
       header: 'Descripción',
-      width: '34%',
+      width: '24%',
       render: (c) => (
         <span className="cargo-desc-text">
           {c.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'sueldo_base',
+      header: 'Sueldo Base',
+      width: '14%',
+      render: (c) => (
+        <span className="pago-tarifa-badge" title="Sueldo base mensual del cargo">
+          <Banknote size={16} />
+          <span>${((c.sueldo_base || 0) / 100).toFixed(2)}</span>
         </span>
       ),
     },
@@ -501,7 +537,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'estado',
       header: 'Estado',
-      width: '8%',
+      width: '7%',
       render: (c) => {
         const isLinked = (c.empleados_count || 0) > 0;
         const isBlocked = isLinked && c.estado !== false;
@@ -519,7 +555,7 @@ export const CatalogosRRHH: React.FC = () => {
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
-      width: '13%',
+      width: '12%',
       render: (c) => {
         const formatted = formatDateTime(c.fecha_creacion);
         return (
@@ -540,6 +576,7 @@ export const CatalogosRRHH: React.FC = () => {
             setEditingCargo(c);
             setCargoNombre(c.nombre);
             setCargoDescripcion(c.descripcion || '');
+            setCargoSueldoBase(((c.sueldo_base || 0) / 100).toFixed(2));
             setShowCargoModal(true);
           }}
           onDelete={() => {
@@ -561,31 +598,27 @@ export const CatalogosRRHH: React.FC = () => {
     setEditingModalidad(null);
     setModNombre('');
     setModDescripcion('');
-    setModValor('1.00');
+    setModDivisor('1');
   };
 
   const handleCreateOrEditModalidad = async (e: React.FormEvent) => {
     e.preventDefault();
-    let cleanNombre = modNombre.trim();
-
-    // Auto-estandarización inteligente: si el usuario solo ingresa 'HORA' o 'HORAS' al inicio, estandarizar a 'POR HORA'
-    if (/^HORAS?(\b|_|\s|$)/i.test(cleanNombre) && !/^POR\s+HORAS?/i.test(cleanNombre)) {
-      cleanNombre = cleanNombre.replace(/^HORAS?/i, 'POR HORA');
+    // El nombre viene directamente del selector cerrado: siempre es uno de los labels
+    // estándar (Mensual, Quincenal, Semanal, Diario, Por Hora) — no hay texto libre.
+    const cleanNombre = modNombre.trim();
+    if (!cleanNombre) {
+      return showToast('Por favor selecciona el tipo de modalidad de pago.', 'error');
+    }
+    const divVal = parseInt(modDivisor, 10);
+    if (isNaN(divVal) || divVal < 1) {
+      return showToast('Error interno: el divisor de la modalidad no es válido.', 'error');
     }
 
-    if (cleanNombre.length < 3 || cleanNombre.length > 40) {
-      return showToast('El nombre de la modalidad de pago debe tener entre 3 y 40 caracteres.', 'error');
-    }
-    const val = parseFloat(modValor);
-    if (isNaN(val) || val < 1 || val > 700) {
-      return showToast('La tarifa base debe ser un valor entre $1 y $700', 'error');
-    }
-    
     try {
       const payload = {
         nombre: cleanNombre,
         descripcion: modDescripcion,
-        valor_defecto: val,
+        divisor: divVal,
       };
 
       if (editingModalidad) {
@@ -625,7 +658,7 @@ export const CatalogosRRHH: React.FC = () => {
         body: JSON.stringify({
           nombre: modalidad.nombre,
           descripcion: modalidad.descripcion,
-          valor_defecto: modalidad.valor_defecto,
+          divisor: modalidad.divisor || 1,
           estado: nuevoEstado,
         }),
       });
@@ -882,13 +915,12 @@ export const CatalogosRRHH: React.FC = () => {
       ),
     },
     {
-      key: 'tarifa',
-      header: 'Tarifa Base',
-      width: '10%',
+      key: 'ciclo_pago',
+      header: 'Ciclo de Pago',
+      width: '28%',
       render: (row) => (
-        <span className="pago-tarifa-badge">
-          <Banknote size={20} />
-          <span>${Number(row.valor_defecto).toFixed(2)}</span>
+        <span className="cargo-desc-text">
+          {getCicloPagoHumano(row.nombre, row.divisor || 1)}
         </span>
       ),
     },
@@ -946,9 +978,15 @@ export const CatalogosRRHH: React.FC = () => {
         <ActionButtons
           onEdit={() => {
             setEditingModalidad(row);
-            setModNombre(row.nombre);
+            // Mapear el nombre almacenado al label canónico del selector cerrado.
+            // Si el nombre es exactamente un label de FRECUENCIAS_CICLO se usa directo;
+            // de lo contrario se mantiene el nombre original (registros legacy).
+            const matched = FRECUENCIAS_CICLO.find(
+              (f) => f.label.trim().toLowerCase() === row.nombre.trim().toLowerCase()
+            );
+            setModNombre(matched ? matched.label : row.nombre);
             setModDescripcion(row.descripcion || '');
-            setModValor(String(row.valor_defecto));
+            setModDivisor(String(row.divisor || 1));
             setShowModalidadModal(true);
           }}
           onDelete={() => {
@@ -1004,9 +1042,9 @@ export const CatalogosRRHH: React.FC = () => {
           }
           description={
             isDisciplinas
-              ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.).'
+              ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.) con su sueldo base.'
               : isModalidades
-              ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos valores base.'
+              ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos divisores de cálculo.'
               : 'Agrega medios de pago para cobros en caja (POS) y desembolsos de nómina a empleados.'
           }
           action={
@@ -1441,6 +1479,29 @@ export const CatalogosRRHH: React.FC = () => {
               Debe empezar por el Cargo o Disciplina. Ej: Instructor de Boxeo, Instructor de Karate, Recepcionista Planta Uno o Recepcionista Planta Dos.
             </FieldHint>
           </div>
+
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">
+              Sueldo Base Mensual ($): <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><DollarSign size={18} /></div>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="enterprise-input input-with-icon input-mono"
+                value={cargoSueldoBase}
+                onChange={(e) => setCargoSueldoBase(e.target.value)}
+                placeholder="400.00"
+                required
+              />
+            </div>
+            <FieldHint variant="inline">
+              Sueldo mensual de referencia asignado a esta disciplina o cargo en dólares.
+            </FieldHint>
+          </div>
+
           <div className="flex-col gap-sm">
             <Textarea
               label="Descripción"
@@ -1483,46 +1544,20 @@ export const CatalogosRRHH: React.FC = () => {
         }
       >
         <form id="modalidadForm" onSubmit={handleCreateOrEditModalidad} className="flex-col gap-xl">
-          <div className="flex-col gap-sm">
+          {/* Campo único: el selector cerrado define el nombre Y el divisor automáticamente */}
+          <div className="form-field-z-high flex-col gap-sm">
             <label className="fs-xl fw-700">
-              Nombre de la Modalidad: <span className="text-error">*</span>
+              Modalidad de Pago: <span className="text-error">*</span>
             </label>
-            <div className="input-icon-wrapper">
-              <div className="input-icon"><CreditCard size={18} /></div>
-              <input
-                type="text"
-                className="enterprise-input input-with-icon"
-                value={modNombre}
-                onChange={(e) => setModNombre(formatNombreInput(e.target.value))}
-                placeholder="Ej. Mensual, Quincenal, Semanal, Diario, Por Hora..."
-                required minLength={3} maxLength={40} autoFocus
-              />
-            </div>
+            <FrecuenciaCicloSelector
+              value={modNombre}
+              onChange={(frecLabel, divNum) => {
+                setModNombre(frecLabel);
+                setModDivisor(String(divNum));
+              }}
+            />
             <FieldHint variant="inline">
-              Debe empezar por el tipo. Ej: <em>Hora</em> (o <em>Por Hora</em>), <em>Diario</em>, <em>Semanal</em>, <em>Quincenal</em> o <em>Mensual</em>. (Ej: <em>Quincenal Administrativo</em>, <em>Hora de Clase</em>, etc.).
-            </FieldHint>
-          </div>
-
-          <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">
-              Tarifa Base ($): <span className="text-error">*</span>
-            </label>
-            <div className="input-icon-wrapper">
-              <div className="input-icon"><DollarSign size={18} /></div>
-              <input
-                type="number"
-                step="0.01"
-                min="1"
-                max="700"
-                className="enterprise-input input-with-icon"
-                value={modValor}
-                onChange={(e) => setModValor(e.target.value)}
-                placeholder="1.00"
-                required
-              />
-            </div>
-            <FieldHint variant="inline">
-              Tarifa base asignada a este esquema (entre $1.00 y $700.00).
+              La opción seleccionada define el <strong>nombre</strong> de la modalidad y cómo se fracciona el sueldo base del cargo o disciplina asignado (ej. Quincenal → 2 pagos por mes, Semanal → 4 pagos por mes).
             </FieldHint>
           </div>
 
@@ -1588,6 +1623,16 @@ export const CatalogosRRHH: React.FC = () => {
                 <span className={`detail-status-pill ${selectedCargoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
                   {selectedCargoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
                   <span>{selectedCargoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Banknote size={20} />
+                  <span>Sueldo Base</span>
+                </span>
+                <span className="detail-card-value detail-card-value--price">
+                  ${((selectedCargoForDetail.sueldo_base || 0) / 100).toFixed(2)}
                 </span>
               </div>
 
@@ -1672,13 +1717,16 @@ export const CatalogosRRHH: React.FC = () => {
                 </span>
               </div>
 
-              <div className="detail-card-item">
+              <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
-                  <Banknote size={20} />
-                  <span>Tarifa Base</span>
+                  <Calendar size={20} />
+                  <span>Ciclo de Pago</span>
                 </span>
-                <span className="detail-card-value detail-card-value--price">
-                  ${Number(selectedModalidadForDetail.valor_defecto).toFixed(2)}
+                <span className="detail-card-value">
+                  {getCicloPagoHumano(
+                    selectedModalidadForDetail.nombre,
+                    selectedModalidadForDetail.divisor || 1
+                  )}
                 </span>
               </div>
 

@@ -561,6 +561,29 @@ export const Empleados: React.FC = () => {
     return res.periodo;
   }, [empTipoPago, empFechaInicioLabores]);
 
+  // Cálculo reactivo automático en tiempo real del Salario Base según Cargo y Modalidad (Divisor)
+  useEffect(() => {
+    if (!empCargo) {
+      setEmpSalarioBase('0.00');
+      return;
+    }
+    const cleanCargo = empCargo.trim().toLowerCase();
+    const cargoObj = cargos.find((c) => c.nombre.trim().toLowerCase() === cleanCargo);
+    const sueldoBaseCargo = cargoObj?.sueldo_base !== undefined ? cargoObj.sueldo_base / 100 : 0;
+
+    if (!empTipoPago) {
+      setEmpSalarioBase(sueldoBaseCargo > 0 ? sueldoBaseCargo.toFixed(2) : '0.00');
+      return;
+    }
+
+    const cleanMod = empTipoPago.trim().toLowerCase();
+    const modObj = modalidadesPago.find((m) => m.nombre.trim().toLowerCase() === cleanMod);
+    const divisor = modObj?.divisor && Number(modObj.divisor) > 0 ? Number(modObj.divisor) : 1;
+
+    const salarioCalculado = sueldoBaseCargo / divisor;
+    setEmpSalarioBase(salarioCalculado.toFixed(2));
+  }, [empCargo, empTipoPago, cargos, modalidadesPago]);
+
   // Modal 2: Eliminar Empleado
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
   const [empToDelete, setEmpToDelete] = useState<Empleado | null>(null);
@@ -1089,16 +1112,9 @@ export const Empleados: React.FC = () => {
     ]);
   };
 
-  const handleTipoPagoChange = (val: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const handleTipoPagoChange = (val: string, _modObj?: import('../components/TipoPagoSelector').ModalidadPagoItem) => {
     setEmpTipoPago(val);
-    const selectedMod = modalidadesPago.find(
-      (m) => m.nombre.trim().toLowerCase() === val.trim().toLowerCase()
-    );
-    if (selectedMod) {
-      setEmpSalarioBase(Number(selectedMod.valor_defecto).toFixed(2));
-    } else {
-      setEmpSalarioBase('0.00');
-    }
 
     if (val.toLowerCase().includes('hora')) {
       setEmpHorarios((prev) =>
@@ -2852,7 +2868,7 @@ export const Empleados: React.FC = () => {
               <CargoSelector
                 cargos={cargos}
                 selectedCargo={empCargo}
-                onSelectCargo={(val) => setEmpCargo(val)}
+                onSelectCargo={(val, _obj) => setEmpCargo(val)}
               />
               <FieldHint variant="inline">
                 Selecciona la disciplina o cargo asignado al colaborador.
@@ -2880,10 +2896,10 @@ export const Empleados: React.FC = () => {
               <TipoPagoSelector
                 modalidades={modalidadesPago}
                 value={empTipoPago}
-                onChange={handleTipoPagoChange}
+                onChange={(val, obj) => handleTipoPagoChange(val, obj)}
               />
               <FieldHint variant="inline">
-                Periodicidad de pago asignada (Por Hora, Diario, Semanal, etc.).
+                Periodo de pago asignada (Semanal, Quincenal y Mensual.).
               </FieldHint>
             </div>
 
@@ -2895,9 +2911,9 @@ export const Empleados: React.FC = () => {
                 </label>
                 <span
                   className="badge-locked-info"
-                  title="Este monto se asigna de manera automática según la modalidad de pago seleccionada"
+                  title="Este monto se auto-calcula: Sueldo Base del Cargo ÷ Divisor de la Modalidad"
                 >
-                  <Lock size={12} /> Fijado por Modalidad
+                  <Lock size={12} /> Auto-calculado
                 </span>
               </div>
               <div className="input-icon-wrapper input-icon-wrapper--locked">
@@ -2911,12 +2927,12 @@ export const Empleados: React.FC = () => {
                   readOnly
                   tabIndex={-1}
                   onKeyDown={(e) => e.preventDefault()}
-                  title="Monto asignado automáticamente según la Modalidad de Pago seleccionada"
+                  title="Monto auto-calculado: Sueldo Base del Cargo dividido para el divisor de la Modalidad de Pago seleccionada"
                   required
                 />
               </div>
               <FieldHint variant="inline">
-                Monto automático por modalidad. Para cambiar, gestiona la modalidad en Catálogos RRHH.
+                Auto-calculado en tiempo real según el Cargo ($) y el periodo de la Modalidad de Pago.
               </FieldHint>
             </div>
           </div>

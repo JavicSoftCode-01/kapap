@@ -73,7 +73,7 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
     const data = await prisma.modalidadPago.findMany({
       where: { eliminado: false, estado: true },
       orderBy: { nombre: 'asc' },
-      select: { id: true, nombre: true, descripcion: true, valor_defecto: true, estado: true }
+      select: { id: true, nombre: true, descripcion: true, divisor: true, estado: true }
     });
     return res.json({ data });
   }
@@ -302,7 +302,7 @@ export const getModalidades = catchAsync(async (req: Request, res: Response) => 
 
 // Crear nueva modalidad
 export const createModalidad = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion, valor_defecto, estado } = req.body;
+  const { nombre, descripcion, divisor, estado } = req.body;
 
   if (!nombre) {
     return res.status(400).json({ error: 'El nombre es requerido' });
@@ -312,13 +312,7 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
     return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
   }
 
-  // Validación robusta: Tarifa Base debe estar entre $1 y $700
-  if (valor_defecto !== undefined) {
-    const tarifa = Number(valor_defecto);
-    if (isNaN(tarifa) || tarifa < 1 || tarifa > 700) {
-      return res.status(400).json({ error: 'La Tarifa Base debe ser un valor entre $1 y $700' });
-    }
-  }
+  const cleanDivisor = divisor !== undefined ? Math.max(1, Math.round(Number(divisor))) : 1;
 
   let cleanNombre = nombre.trim();
 
@@ -347,7 +341,7 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
       data: {
         nombre: cleanNombre,
         descripcion,
-        valor_defecto: valor_defecto || 0,
+        divisor: cleanDivisor,
         estado: estado !== undefined ? estado : true,
         eliminado: false,
       },
@@ -359,7 +353,7 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
     data: {
       nombre: cleanNombre,
       descripcion,
-      valor_defecto: valor_defecto || 0,
+      divisor: cleanDivisor,
       estado: estado !== undefined ? estado : true,
     },
   });
@@ -371,7 +365,7 @@ export const createModalidad = catchAsync(async (req: Request, res: Response) =>
 // Actualizar modalidad
 export const updateModalidad = catchAsync(async (req: Request, res: Response) => {
   const id = parseInt(req.params.id as string, 10);
-  const { nombre, descripcion, valor_defecto, estado } = req.body;
+  const { nombre, descripcion, divisor, estado } = req.body;
 
   const currentModalidad = await prisma.modalidadPago.findUnique({ where: { id } });
   if (!currentModalidad) {
@@ -382,13 +376,7 @@ export const updateModalidad = catchAsync(async (req: Request, res: Response) =>
     return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres' });
   }
 
-  // Validación robusta: Tarifa Base debe estar entre $1 y $700
-  if (valor_defecto !== undefined) {
-    const tarifa = Number(valor_defecto);
-    if (isNaN(tarifa) || tarifa < 1 || tarifa > 700) {
-      return res.status(400).json({ error: 'La Tarifa Base debe ser un valor entre $1 y $700' });
-    }
-  }
+  const cleanDivisor = divisor !== undefined ? Math.max(1, Math.round(Number(divisor))) : undefined;
 
   let cleanNombre: string | undefined = undefined;
 
@@ -437,7 +425,7 @@ export const updateModalidad = catchAsync(async (req: Request, res: Response) =>
     data: {
       ...(cleanNombre && { nombre: cleanNombre }),
       ...(descripcion !== undefined && { descripcion }),
-      ...(valor_defecto !== undefined && { valor_defecto }),
+      ...(cleanDivisor !== undefined && { divisor: cleanDivisor }),
       ...(estado !== undefined && { estado }),
     },
   });

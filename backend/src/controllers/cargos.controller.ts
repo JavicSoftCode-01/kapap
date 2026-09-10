@@ -16,7 +16,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     const data = await prisma.cargo.findMany({
       where: { eliminado: false, estado: true },
       orderBy: { nombre: 'asc' },
-      select: { id: true, nombre: true, descripcion: true, estado: true }
+      select: { id: true, nombre: true, descripcion: true, sueldo_base: true, estado: true }
     });
     return res.json({ data });
   }
@@ -178,7 +178,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
 
 // Crear nueva disciplina / cargo
 export const createCargo = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion, estado } = req.body;
+  const { nombre, descripcion, sueldo_base, estado } = req.body;
   if (!nombre || !nombre.trim()) {
     return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
   }
@@ -191,6 +191,8 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
   if (cleanNombre.length < 3 || cleanNombre.length > 40) {
     return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
   }
+
+  const sueldoBaseCents = sueldo_base !== undefined ? Math.max(0, Math.round(Number(sueldo_base))) : 0;
 
   // Validar si ya existe en la base de datos
   const allCargos = await prisma.cargo.findMany();
@@ -208,6 +210,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
       data: {
         nombre: cleanNombre,
         descripcion: descripcion ? descripcion.trim() : null,
+        sueldo_base: sueldoBaseCents,
         estado: estado !== undefined ? Boolean(estado) : true,
         eliminado: false,
       },
@@ -219,6 +222,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
     data: {
       nombre: cleanNombre,
       descripcion: descripcion ? descripcion.trim() : null,
+      sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : true,
     },
   });
@@ -230,7 +234,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
 // Actualizar disciplina / cargo
 export const updateCargo = catchAsync(async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const { nombre, descripcion, estado } = req.body;
+  const { nombre, descripcion, sueldo_base, estado } = req.body;
 
   const currentCargo = await prisma.cargo.findUnique({ where: { id } });
   if (!currentCargo) {
@@ -277,11 +281,14 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
     }
   }
 
+  const sueldoBaseCents = sueldo_base !== undefined ? Math.max(0, Math.round(Number(sueldo_base))) : undefined;
+
   const data = await prisma.cargo.update({
     where: { id },
     data: {
       nombre: cleanNombre,
       descripcion: descripcion !== undefined ? (descripcion ? descripcion.trim() : null) : undefined,
+      sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : undefined,
     },
   });
