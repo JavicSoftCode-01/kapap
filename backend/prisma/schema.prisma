@@ -61,6 +61,28 @@ model Marca {
   productos Producto[]
 }
 
+model Categoria {
+  id                  Int      @id @default(autoincrement())
+  nombre              String   @unique
+  descripcion         String?
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
+model Presentacion {
+  id                  Int      @id @default(autoincrement())
+  nombre              String   @unique
+  descripcion         String?
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
 model MetodoPago {
   id                   Int      @id @default(autoincrement())
   nombre               String   @unique
@@ -85,30 +107,42 @@ model MetodoPago {
 model Producto {
   id                  Int       @id @default(autoincrement())
   nombre              String
+  codigo_barras       String?
   marca_id            Int
   proveedor_id        Int
-  precio_compra       Decimal
-  pvp                 Decimal
-  fecha_vencimiento   DateTime?
+  categoria_id        Int?
+  presentacion_id     Int?
+  precio_costo        Int       @default(0) // Centavos de dólar
+  precio_1            Int       @default(0) // Centavos (PVP Estándar)
+  precio_2            Int       @default(0) // Centavos (Mayorista / Promo)
+  precio_3            Int       @default(0) // Centavos (Alumnos / Afiliados)
+  precio_4            Int       @default(0) // Centavos (Especial / Instructores)
   stock               Int       @default(0)
+  stock_minimo        Int       @default(5)
+  es_perecedero       Boolean   @default(false)
+  fecha_vencimiento   DateTime?
   eliminado           Boolean   @default(false)
   fecha_creacion      DateTime  @default(now())
   fecha_actualizacion DateTime  @updatedAt
 
   marca          Marca                  @relation(fields: [marca_id], references: [id])
   proveedor      Proveedor              @relation(fields: [proveedor_id], references: [id])
+  categoria      Categoria?             @relation(fields: [categoria_id], references: [id])
+  presentacion   Presentacion?          @relation(fields: [presentacion_id], references: [id])
   movimientos    MovimientoInventario[]
   detalles_venta DetalleVenta[]
 }
 
 model MovimientoInventario {
-  id             Int      @id @default(autoincrement())
-  producto_id    Int
-  tipo           String
-  cantidad       Int
-  motivo         String
-  usuario_id     Int
-  fecha_creacion DateTime @default(now())
+  id              Int       @id @default(autoincrement())
+  producto_id     Int
+  tipo            String    // ENTRADA, SALIDA_VENTA, AJUSTE_MERMA (o SALIDA legacy)
+  cantidad        Int
+  motivo          String
+  lote            String?
+  fecha_caducidad DateTime?
+  usuario_id      Int
+  fecha_creacion  DateTime  @default(now())
 
   producto Producto @relation(fields: [producto_id], references: [id])
   usuario  Usuario  @relation(fields: [usuario_id], references: [id])

@@ -51,6 +51,17 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
           where: { id: d.producto_id },
           data: { stock: product.stock - d.cantidad }
         });
+
+        // Registrar trazabilidad inmutable en Kardex
+        await tx.movimientoInventario.create({
+          data: {
+            producto_id: d.producto_id,
+            tipo: 'SALIDA_VENTA',
+            cantidad: d.cantidad,
+            motivo: `Venta POS #${venta.id} - ${data.tipo_venta || 'MOSTRADOR'}`,
+            usuario_id: req.user?.id || 1,
+          }
+        });
       }
     }
 

@@ -32,7 +32,11 @@ interface Producto {
   id: number;
   nombre: string;
   codigo_barras?: string;
-  pvp: number | string;
+  precio_1?: number;
+  precio_2?: number;
+  precio_3?: number;
+  precio_4?: number;
+  pvp?: number | string;
   stock: number;
   marca?: { nombre: string };
 }
@@ -235,12 +239,15 @@ export const POS: React.FC = () => {
     if (selectedCategory === 'ALL' || selectedCategory === 'PRODUCTOS') {
       productos.forEach((p) => {
         if (!term || p.nombre.toLowerCase().includes(term) || (p.codigo_barras && p.codigo_barras.toLowerCase().includes(term))) {
+          const precioFinal = p.precio_1 !== undefined 
+            ? Number(p.precio_1) / 100 
+            : Number(p.pvp || 0);
           items.push({
             key: `prod-${p.id}`,
             tipo: 'PRODUCTO',
             id: p.id,
             nombre: p.nombre,
-            precio: Number(p.pvp || 0),
+            precio: precioFinal,
             stock: p.stock,
             sub: p.marca?.nombre ? `Marca: ${p.marca.nombre}` : 'Equipamiento',
           });

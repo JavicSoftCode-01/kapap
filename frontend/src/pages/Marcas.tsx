@@ -23,7 +23,7 @@ interface ProductoMini {
   id: number;
   nombre: string;
   stock: number;
-  pvp: number | string;
+  precio_1?: number;
 }
 
 interface Marca {

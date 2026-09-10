@@ -136,47 +136,49 @@ kapap/
 │   ├── src/
 │   │   ├── index.ts                 # Punto de entrada del servidor Express
 │   │   ├── db.ts                    # Instancia única de PrismaClient
-│   │   ├── controllers/             # Controladores de lógica de negocio (18 archivos)
+│   │   ├── controllers/             # Controladores de lógica de negocio (19 archivos)
 │   │   │   ├── auth.controller.ts
 │   │   │   ├── auditoria.controller.ts
 │   │   │   ├── cajas.controller.ts
 │   │   │   ├── cargos.controller.ts
+│   │   │   ├── categorias.controller.ts     # [NUEVO] Catálogo de categorías de productos
 │   │   │   ├── clientes.controller.ts
 │   │   │   ├── empleados.controller.ts
-│   │   │   ├── kardex.controller.ts
+│   │   │   ├── kardex.controller.ts         # [REFACTOR] Kardex híbrido, lotes, caducidad y AJUSTE_MERMA
 │   │   │   ├── marcas.controller.ts
-│   │   │   ├── metodospago.controller.ts    # [NUEVO] Catálogo unificado de métodos de pago
-│   │   │   ├── modalidadesPago.controller.ts
-│   │   │   ├── nomina.controller.ts
-│   │   │   ├── productos.controller.ts
+│   │   │   ├── metodospago.controller.ts    # Catálogo unificado de métodos de pago
+│   │   │   ├── nomina.controller.ts         # Motor de nómina: horas vs ciclos (divisores 1, 2, 4)
+│   │   │   ├── presentaciones.controller.ts # [NUEVO] Catálogo de presentaciones de productos
+│   │   │   ├── productos.controller.ts      # [REFACTOR] Precios en centavos (P1-P4), alertas y stock inicial atómico
 │   │   │   ├── proveedores.controller.ts
 │   │   │   ├── reportes.controller.ts
 │   │   │   ├── servicios.controller.ts
-│   │   │   ├── telemetry.controller.ts      # [NUEVO] Telemetría de navegación
-│   │   │   ├── upload.controller.ts         # [NUEVO] Subida de archivos/comprobantes
-│   │   │   └── ventas.controller.ts
+│   │   │   ├── telemetry.controller.ts      # Telemetría de navegación
+│   │   │   ├── upload.controller.ts         # Subida de archivos/comprobantes
+│   │   │   └── ventas.controller.ts         # Transacción de facturación con SALIDA_VENTA en Kardex
 │   │   ├── middlewares/
 │   │   │   ├── auth.middleware.ts            # Validación de JWT y control de roles
-│   │   │   ├── antiSqlInjection.middleware.ts # [NUEVO] Anti-inyección SQL global
-│   │   │   └── logger.middleware.ts          # [NUEVO] Logger HTTP con IP y timestamps
-│   │   ├── routes/                  # Definición de endpoints RESTful (18 archivos)
+│   │   │   ├── antiSqlInjection.middleware.ts # Anti-inyección SQL global
+│   │   │   └── logger.middleware.ts          # Logger HTTP con IP y timestamps
+│   │   ├── routes/                  # Definición de endpoints RESTful (19 archivos)
 │   │   │   ├── auth.routes.ts
 │   │   │   ├── auditoria.routes.ts
 │   │   │   ├── cajas.routes.ts
 │   │   │   ├── cargos.routes.ts
+│   │   │   ├── categorias.routes.ts         # [NUEVO] Rutas de categorías
 │   │   │   ├── clientes.routes.ts
 │   │   │   ├── empleados.routes.ts
-│   │   │   ├── kardex.routes.ts
+│   │   │   ├── kardex.routes.ts             # Rutas de Kardex y movimientos
 │   │   │   ├── marcas.routes.ts
 │   │   │   ├── metodospago.routes.ts
-│   │   │   ├── modalidadesPago.routes.ts
 │   │   │   ├── nomina.routes.ts
-│   │   │   ├── productos.routes.ts
+│   │   │   ├── presentaciones.routes.ts     # [NUEVO] Rutas de presentaciones
+│   │   │   ├── productos.routes.ts          # Rutas de inventario
 │   │   │   ├── proveedores.routes.ts
 │   │   │   ├── reportes.routes.ts
 │   │   │   ├── servicios.routes.ts
-│   │   │   ├── telemetry.routes.ts          # [NUEVO] Endpoint de telemetría
-│   │   │   ├── upload.routes.ts             # [NUEVO] Endpoint de subida de archivos
+│   │   │   ├── telemetry.routes.ts
+│   │   │   ├── upload.routes.ts
 │   │   │   └── ventas.routes.ts
 │   │   └── utils/
 │   │       ├── catchAsync.ts        # Envoltorio para manejo asíncrono seguro
@@ -339,10 +341,14 @@ npm run dev
 | `POST` | `/api/v1/cargos` | Crea nueva disciplina o cargo con validación de unicidad |
 | `PUT` | `/api/v1/cargos/:id` | Actualiza nombre, descripción o estado (actualiza cascada en empleados) |
 | `DELETE` | `/api/v1/cargos/:id` | Eliminación lógica (bloqueada si tiene personal asignado activo) |
-| `GET` | `/api/v1/modalidades-pago` | Lista modalidades de pago ordenadas cronológicamente |
-| `POST` | `/api/v1/modalidades-pago` | Crea modalidad de pago con tarifa base estándar |
-| `PUT` | `/api/v1/modalidades-pago/:id` | Actualiza nombre, descripción, tarifa o estado |
-| `DELETE` | `/api/v1/modalidades-pago/:id` | Eliminación lógica de modalidad |
+| `GET` | `/api/v1/categorias` | Lista categorías de productos con contador de artículos |
+| `POST` | `/api/v1/categorias` | Crea categoría de inventario |
+| `PUT` | `/api/v1/categorias/:id`| Actualiza nombre o descripción de la categoría |
+| `DELETE` | `/api/v1/categorias/:id`| Eliminación lógica de categoría |
+| `GET` | `/api/v1/presentaciones`| Lista presentaciones comerciales (unidades, frascos, cajas) |
+| `POST` | `/api/v1/presentaciones`| Crea presentación de producto |
+| `PUT` | `/api/v1/presentaciones/:id`| Actualiza presentación |
+| `DELETE` | `/api/v1/presentaciones/:id`| Eliminación lógica de presentación |
 
 ### Métodos de Pago Unificados (POS & Nómina)
 | Método | Endpoint | Descripción |
@@ -356,16 +362,16 @@ npm run dev
 | Módulo | Ruta Base | Operaciones Disponibles |
 |---|---|---|
 | **Clientes** | `/api/v1/clientes` | `GET`, `POST`, `PUT`, `DELETE` (Validación de cédula y plan) |
-| **Productos** | `/api/v1/productos` | `GET`, `POST`, `PUT`, `DELETE` (Alerta Stock Crítico ≤ 5) |
+| **Productos** | `/api/v1/productos` | `GET`, `POST`, `PUT`, `DELETE` (Precios en centavos P1-P4, alertas stock $\le$ mín y caducidad $\le$ 5d) |
 | **Proveedores** | `/api/v1/proveedores`| `GET`, `POST`, `PUT`, `DELETE` (Directorio con RUC/Cédula y contacto) |
 | **Marcas** | `/api/v1/marcas` | `GET`, `POST`, `PUT`, `DELETE` (Catálogo de marcas comerciales) |
-| **Kardex** | `/api/v1/kardex` | `GET`, `POST` (Movimientos inmutables de inventario: ENTRADA / SALIDA / AJUSTE) |
+| **Kardex** | `/api/v1/kardex` | `GET`, `POST` (Movimientos: ENTRADA [lote/vence], SALIDA_VENTA, AJUSTE_MERMA [pérdida sin ingreso]) |
 | **Servicios / Planes** | `/api/v1/servicios` | `GET`, `POST`, `PUT`, `DELETE` (Membresías, aforos y disciplinas) |
 | **Cajas & Turnos** | `/api/v1/cajas` | `GET`, `POST /abrir`, `POST /cerrar`, `GET /estado` (Arqueos) |
-| **Ventas / POS** | `/api/v1/ventas` | `POST` (Transacción atómica con múltiples pagos y descuento de stock) |
-| **Empleados** | `/api/v1/empleados` | `GET`, `POST`, `PUT`, `DELETE` (CRUD, validación C.I. y teléfono) |
+| **Ventas / POS** | `/api/v1/ventas` | `POST` (Transacción atómica con múltiples pagos, descuento de stock y SALIDA_VENTA en Kardex) |
+| **Empleados** | `/api/v1/empleados` | `GET`, `POST`, `PUT`, `DELETE` (Frecuencia estática de pago: POR_HORA, SEMANAL, QUINCENAL, MENSUAL) |
 | **Asistencias** | `/api/v1/empleados/:id/asistencia` | `GET` (historial), `POST` (registro por franjas y extras), `DELETE` |
-| **Cálculo Nómina**| `/api/v1/empleados/:id/calcular-nomina` | `GET` (liquidación proporcional automática según asistencias) |
+| **Cálculo Nómina**| `/api/v1/empleados/:id/calcular-nomina` | `GET` (Liquidación: Horas $\times$ tarifa o salario dividido para 4, 2 o 1) |
 | **Nómina** | `/api/v1/nomina` | `GET`, `PATCH /:id/pagar`, Abonos parciales (Cálculo por periodo y frecuencia) |
 | **Auditoría** | `/api/v1/auditoria` | `GET` (Registro de eventos críticos, accesos y transacciones) |
 | **Reportes / KPIs** | `/api/v1/reportes/resumen`| `GET` (Métricas consolidadas para Dashboard en tiempo real) |
@@ -374,7 +380,7 @@ npm run dev
 
 ---
 
-## 📊 7. Modelos de Base de Datos (Prisma Schema — 24 Modelos)
+## 📊 7. Modelos de Base de Datos (Prisma Schema — 25 Modelos)
 
 | Modelo | Descripción | Campos Clave |
 |---|---|---|
@@ -382,9 +388,11 @@ npm run dev
 | **Proveedor** | Directorio de proveedores comerciales | `nombre_empresa` (unique), `ruc_cedula` (unique) |
 | **Cliente** | Alumnos y miembros de la academia | `cedula` (unique), `nombre`, `telefono` |
 | **Marca** | Catálogo de marcas de productos | `nombre` (unique) |
+| **Categoria** | Categorías de productos del inventario | `nombre` (unique), `descripcion` |
+| **Presentacion** | Presentaciones físicas/comerciales | `nombre` (unique), `descripcion` |
 | **MetodoPago** | Catálogo unificado de métodos de pago (POS & Nómina) | `nombre` (unique), `aplica_pos`, `aplica_nomina`, `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto` |
-| **Producto** | Inventario con control de stock | `marca_id`, `proveedor_id`, `stock`, `pvp` |
-| **MovimientoInventario** | Kardex inmutable de entradas/salidas | `producto_id`, `tipo`, `cantidad`, `motivo` |
+| **Producto** | Inventario con precios multinivel y centavos | `marca_id`, `proveedor_id`, `categoria_id`, `presentacion_id`, `precio_costo`, `precio_1` (PVP), `precio_2`, `precio_3`, `precio_4`, `stock`, `stock_minimo`, `es_perecedero`, `fecha_vencimiento` |
+| **MovimientoInventario** | Kardex inmutable y trazabilidad de mermas | `producto_id`, `tipo` (`ENTRADA`, `SALIDA_VENTA`, `AJUSTE_MERMA`), `cantidad`, `motivo`, `lote`, `fecha_caducidad` |
 | **Servicio** | Disciplinas y actividades deportivas | `nombre`, `descripcion` |
 | **Plan** | Paquetes de membresía | `servicio_id`, `tipo_plan`, `precio`, `matricula` |
 | **Horario** | Horarios de clases con cupo | `servicio_id`, `dias`, `hora_inicio`, `hora_fin`, `cupo_maximo` |
@@ -394,14 +402,13 @@ npm run dev
 | **Venta** | Transacciones comerciales | `cliente_id`, `caja_id`, `total`, `tipo_venta` |
 | **DetalleVenta** | Líneas de productos vendidos | `venta_id`, `producto_id`, `cantidad`, `subtotal` |
 | **Pago** | Pagos asociados a ventas | `venta_id`, `metodo_pago_id`, `monto`, `vuelto`, `comprobante_url`, `referencia` |
-| **Empleado** | Ficha de personal laboral | `cedula` (unique), `cargo`, `tipo_pago`, `salario_base`, `fecha_inicio_labores`, `horario_laboral` |
+| **Empleado** | Ficha de personal laboral | `cedula` (unique), `cargo`, `frecuencia_pago` / `tipo_pago`, `salario_base`, `fecha_inicio_labores`, `horario_laboral` |
 | **HorarioEmpleado** | Franjas y días laborales asignados al empleado | `empleado_id`, `dia_semana`, `hora_entrada`, `hora_salida` (cascade delete) |
 | **Asistencia** | Registro de asistencias laborales por franjas y horas | `empleado_id`, `fecha`, `hora_entrada`, `hora_salida`, `horas_trabajadas`, `detalles_horas`, `observacion` |
 | **PagoEmpleado** | Liquidación de nómina con abonos | `empleado_id`, `periodo`, `tipo_periodo`, `monto_base`, `bonos`, `deducciones`, `saldo_pendiente`, `estado` |
 | **DetallePagoEmpleado** | Conceptos de ingreso/deducción | `pago_empleado_id`, `tipo`, `concepto`, `monto` (cascade delete) |
 | **AbonoPagoEmpleado** | Abonos parciales a liquidaciones | `pago_empleado_id`, `monto`, `metodo_pago`, `referencia`, `comprobante_url` (cascade delete) |
-| **Cargo** | Catálogo de disciplinas y cargos | `nombre` (unique), `descripcion`, `estado` |
-| **ModalidadPago** | Catálogo de modalidades de pago de nómina | `nombre` (unique), `valor_defecto`, `estado` |
+| **Cargo** | Catálogo de disciplinas y cargos | `nombre` (unique), `descripcion`, `sueldo_base`, `estado` |
 
 ---
 

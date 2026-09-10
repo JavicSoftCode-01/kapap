@@ -164,10 +164,23 @@ El componente **`AuthSessionSync`** se ejecuta de forma invisible en segundo pla
 
 ---
 
-### Inventario & Kardex
-- **Control de Productos**: Registro con marca, proveedor, precio de compra, PVP, fecha de vencimiento opcional y stock actual.
-- **Trazabilidad Inmutable (Kardex)**: Registro auditado de cada entrada, salida o ajuste, con fecha, hora y usuario responsable. Los movimientos de Kardex **no se pueden editar ni eliminar** una vez registrados.
-- **Alerta de Stock Crítico**: Indicador visual automático para productos con **≤ 5 unidades** disponibles.
+### Inventario, Kardex Híbrido & Control de Mermas
+- **Catálogos Base del Inventario**: Organización estructurada por **Categorías** (Suplementos, Equipamiento, Indumentaria), **Presentaciones** (Unidad, Frasco 500g, Caja 12u), **Marcas** y **Proveedores**.
+- **Esquema de Precios Multinivel**:
+  - Almacenamiento íntegro en centavos (Int) para cero pérdida de precisión decimal.
+  - **Precio Costo** de adquisición.
+  - **4 Precios de Venta**: `P1: PVP Mostrador (Estándar)`, `P2: Mayorista / Promoción`, `P3: Alumnos / Afiliados`, `P4: Instructores / Especial`.
+  - **Cálculo Reactivo de Utilidad y Margen**: En el formulario de producto, cada precio calcula en vivo y muestra con `<FieldHint/>` la ganancia neta en dólares `$(P_X - Costo)` y el margen porcentual `%`.
+- **Productos Perecederos vs No Perecederos**:
+  - Interruptor `¿Es un producto perecedero?` que activa el control de fecha de caducidad y lote.
+  - Formulario de nueva entrada en Kardex exige fecha de caducidad para artículos perecederos.
+- **Trazabilidad Inmutable del Kardex**:
+  - `+ ENTRADA`: Ingreso por compras a proveedor o creación de stock inicial atómico.
+  - `- SALIDA_VENTA`: Facturación automática desde el Punto de Venta (POS).
+  - `- AJUSTE_MERMA`: Salidas justificadas por caducidad, roturas o deterioro, descontando el stock físico sin generar ingresos ni utilidades financieras (pérdida contable asumida).
+- **Alertas Dinámicas en Barra Superior**:
+  - **Stock Crítico**: Alerta cuando `stock <= stock_minimo` (default 5).
+  - **Caducidad Próxima**: Alerta cuando la fecha de vencimiento expira en **≤ 5 días**.
 
 ---
 
@@ -189,10 +202,11 @@ graph TD
 
     B --> B1["Fichas de Empleados con KPI Cards"]
     B --> B2["Filtros Segmentados: Total, Activos, Inactivos"]
-    B --> B3["Formulario Optimizado: Cédula, Teléfono, Cargo, Modalidad, Salario Fijado"]
-    B --> B4["EnterpriseDatePicker para Fecha de Inicio de Labores"]
-    B --> B5["HorarioConfigurator: Calendario Dinámico Semanal por Franjas"]
-    B --> B6["AsistenciaGrid: Control Semanal de Asistencia por Franjas y Horas Extras"]
+    B --> B3["Selector Horizontal: [Por Hora] [Semanal] [Quincenal] [Mensual]"]
+    B --> B4["Sueldo Base Reactivo: Tarifa x Hora o Fracción (/4, /2, /1)"]
+    B --> B5["EnterpriseDatePicker para Fecha de Inicio de Labores"]
+    B --> B6["HorarioConfigurator: Calendario Dinámico Semanal por Franjas"]
+    B --> B7["AsistenciaGrid: Control Semanal de Asistencia y Horas"]
 
     C --> C1["Listado de Usuarios del Sistema"]
     C --> C2["RoleSelector con iconos descriptivos"]
@@ -216,8 +230,14 @@ graph TD
      - **Teléfono**: Ubicado al lado derecho de la cédula, con prefijo `+593` y formato automático `99 999 9999`.
    - **Fila 2 (Configuración Contractual y Salarial)**:
      - **Disciplina / Cargo**: Selector enterprise desplegable (`CargoSelector`) con botón rápido `+ Gestionar` directo a catálogos.
-     - **Modalidad de Pago**: Selector contextual (`TipoPagoSelector`) con soporte para Por Hora, Diario, Semanal, Quincenal y Mensual, con enlace directo de gestión.
-     - **Salario Base / Tarifa Horaria ($)**: Campo con icono de candado y badge `Fijado por Modalidad`, protegido en modo solo lectura (`readOnly`) para evitar inconsistencias salariales con respecto a los parámetros de RR.HH.
+     - **Selector Horizontal de Frecuencia de Pago**:
+       `[ Por Hora ]  [ Semanal ]  [ Quincenal ]  [ Mensual ]`
+       Diseño ergonómico directo de 4 botones integrados sin necesidad de catálogos CRUD intermedios.
+     - **Sueldo Base Reactivo ($)**:
+       - Si elige **Mensual**: Sueldo del cargo dividido para 1 (`sueldo_base / 1`). Label visual: *"Sueldo Base Mensual ($):"*.
+       - Si elige **Quincenal**: Sueldo del cargo dividido para 2 (`sueldo_base / 2`). Label visual: *"Sueldo Base Quincenal ($):"*.
+       - Si elige **Semanal**: Sueldo del cargo dividido para 4 (`sueldo_base / 4`). Label visual: *"Sueldo Base Semanal ($):"*.
+       - Si elige **Por Hora**: Sueldo del cargo interpretado como tarifa unitaria directa. Label visual: *"Tarifa por Hora ($):"*.
    - **Fila 3 (Fecha de Inicio & Primer Ciclo)**:
      - **Fecha de Inicio de Labores**: Selector enterprise (`EnterpriseDatePicker`) con navegación en español. Define el punto de partida laboral formal del empleado.
      - **Insignia de Primer Ciclo**: A la derecha, muestra el cálculo automático del rango del primer ciclo de nómina según la periodicidad.
@@ -276,28 +296,23 @@ El sistema cuenta con un visor y registro de asistencia semanal accesible direct
 
 ---
 
-### Parámetros de RR.HH. & Catálogos
+### Parámetros de RR.HH. & Catálogos Operativos
 
-Este módulo centraliza la configuración de perfiles profesionales, esquemas de retribución y métodos de pago:
+Este módulo centraliza la configuración de perfiles profesionales y métodos de pago:
 
 ```mermaid
 graph TD
     A["Parámetros de RR.HH."] --> B["Catálogo de Disciplinas & Cargos"]
-    A --> C["Catálogo de Modalidades de Pago"]
-    A --> D["Catálogo de Métodos de Pago"]
+    A --> C["Catálogo de Métodos de Pago"]
 
     B --> B1["Tarjetas KPI Superiores Dinámicas"]
     B --> B2["Filtros Segmentados: Total, Activos, Inactivos, Asignados, No Asignados"]
     B --> B3["Píldora de Personal Asignado con Modal y Buscador en Vivo"]
     B --> B4["Toggle Switch con Protección de Desactivación"]
 
-    C --> C1["Tarjetas KPI de Frecuencia: Por Hora, Diario, Semanal, Quincenal, Mensual"]
-    C --> C2["Tarifa Base Estándar con Icono Banknote"]
-    C --> C3["Personal Asignado y Modal de Vinculados"]
-
-    D --> D1["Ámbitos: POS y/o Nómina"]
-    D --> D2["Requisitos: Comprobante, Imagen, Referencia"]
-    D --> D3["Indicador de Cálculo de Vuelto"]
+    C --> C1["Ámbitos: POS y/o Nómina"]
+    C --> C2["Requisitos: Comprobante, Imagen, Referencia"]
+    C --> C3["Indicador de Cálculo de Vuelto"]
 ```
 
 #### A. Catálogo de Disciplinas & Cargos
@@ -322,16 +337,7 @@ graph TD
 6. **Protección de Eliminación**:
    - Si un cargo tiene personal vinculado, el botón de eliminar se deshabilita automáticamente.
 
-#### B. Catálogo de Modalidades de Pago
-1. **Esquemas y Frecuencias**:
-   - Creación de modalidades (ej. *Por Hora, Diario, Semanal, Quincenal, Mensual*).
-   - Asignación de una **Tarifa Base Estándar ($)** por defecto.
-2. **Estandarización Visual**:
-   - Utiliza la misma paleta unificada naranja de marca corporativa (`var(--color-primary)` y `var(--color-primary-subtle)`) para los avatares, títulos e iconos.
-3. **Píldora de Tarifa Base**:
-   - Renderizado monetario verde esmeralda con icono de billete (`Banknote`).
-
-#### C. Catálogo de Métodos de Pago (Unificado POS & Nómina)
+#### B. Catálogo de Métodos de Pago (Unificado POS & Nómina)
 1. **Gestión Centralizada**: Un único catálogo de métodos de pago compartido entre el Punto de Venta (POS) y el módulo de Nómina.
 2. **Ámbitos de Aplicación**:
    - `aplica_pos`: El método estará disponible en la pantalla de cobro del POS.

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, UserPlus, Shield, ChevronRight, CheckCheck, Sparkles, DollarSign, Clock } from 'lucide-react';
+import { Bell, UserPlus, Shield, ChevronRight, CheckCheck, Sparkles, DollarSign, Clock, AlertTriangle, Calendar } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useClickOutside, useLocalStorage } from '../hooks';
@@ -30,9 +30,21 @@ interface AlertaNominaNotif {
   fecha_referencia: string;
 }
 
+interface ProductoNotif {
+  id: number;
+  nombre: string;
+  stock: number;
+  stock_minimo: number;
+  es_perecedero: boolean;
+  alerta_stock?: boolean;
+  alerta_caducidad?: boolean;
+  dias_para_caducar?: number | null;
+  fecha_proxima_caducidad?: string | null;
+}
+
 interface UnifiedNotification {
   id: string;
-  type: 'USUARIO' | 'NOMINA';
+  type: 'USUARIO' | 'NOMINA' | 'STOCK' | 'CADUCIDAD';
   title: string;
   subtitle: string;
   badgeText?: string;
@@ -51,6 +63,7 @@ export const NotificationCenter: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [usuarios, setUsuarios] = useState<UsuarioNotif[]>([]);
   const [alertasNomina, setAlertasNomina] = useState<AlertaNominaNotif[]>([]);
+  const [productosAlerta, setProductosAlerta] = useState<ProductoNotif[]>([]);
   const [readIds, setReadIds] = useLocalStorage<string[]>('kapack_read_notifs', DEFAULT_READ_NOTIFS);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -60,9 +73,10 @@ export const NotificationCenter: React.FC = () => {
   const loadNotifications = async () => {
     setIsLoading(true);
     try {
-      const [resUsers, resNomina] = await Promise.allSettled([
+      const [resUsers, resNomina, resProd] = await Promise.allSettled([
         fetchApi('/auth/usuarios'),
         fetchApi('/nomina/alertas-pendientes'),
+        fetchApi('/productos'),
       ]);
 
       if (resUsers.status === 'fulfilled' && resUsers.value?.data) {
@@ -70,6 +84,12 @@ export const NotificationCenter: React.FC = () => {
       }
       if (resNomina.status === 'fulfilled' && resNomina.value?.data) {
         setAlertasNomina(resNomina.value.data);
+      }
+      if (resProd.status === 'fulfilled' && resProd.value?.data) {
+        const prods = (resProd.value.data as ProductoNotif[]).filter(
+          (p) => p.alerta_stock || p.alerta_caducidad
+        );
+        setProductosAlerta(prods);
       }
     } catch (err) {
       console.error('Error cargando notificaciones:', err);
@@ -88,6 +108,59 @@ export const NotificationCenter: React.FC = () => {
 
   // Unificar notificaciones para presentación coherente
   const unifiedNotifications: UnifiedNotification[] = [
+    // Alertas de Caducidad de Inventario
+    ...productosAlerta
+      .filter((p) => p.alerta_caducidad)
+      .map((p) => {
+        const notifId = `caducidad-${p.id}`;
+        const dias = p.dias_para_caducar ?? 0;
+        const tiempoTexto = dias <= 0 ? '¡Caduca hoy o ya venció!' : `Vence en ${dias} día${dias === 1 ? '' : 's'}`;
+        return {
+          id: notifId,
+          type: 'CADUCIDAD' as const,
+          title: `Por vencer: ${p.nombre}`,
+          subtitle: `${tiempoTexto} • Stock actual: ${p.stock} unidades`,
+          badgeText: dias <= 0 ? 'VENCIDO' : `${dias} DÍAS`,
+          badgeClass: 'badge-danger',
+          timestamp: 'Atención prioritaria',
+          rawDate: new Date(),
+          ctaText: 'Ver en Kardex',
+          ctaClass: 'notification-cta--danger',
+          onClick: () => {
+            if (!readIds.includes(notifId)) {
+              setReadIds((prev) => [...prev, notifId]);
+            }
+            setIsOpen(false);
+            navigate(SEC_ROUTES.PRODUCTOS, { state: { filterProdId: p.id, tab: 'kardex' } });
+          },
+        };
+      }),
+    // Alertas de Stock Crítico
+    ...productosAlerta
+      .filter((p) => p.alerta_stock)
+      .map((p) => {
+        const notifId = `stock-${p.id}`;
+        return {
+          id: notifId,
+          type: 'STOCK' as const,
+          title: `Stock bajo: ${p.nombre}`,
+          subtitle: `Disponibles: ${p.stock} (Mínimo requerido: ${p.stock_minimo})`,
+          badgeText: p.stock <= 0 ? 'AGOTADO' : 'STOCK BAJO',
+          badgeClass: p.stock <= 0 ? 'badge-danger' : 'badge-warning',
+          timestamp: 'Reorden urgente',
+          rawDate: new Date(),
+          ctaText: 'Reabastecer',
+          ctaClass: 'notification-cta--warning',
+          onClick: () => {
+            if (!readIds.includes(notifId)) {
+              setReadIds((prev) => [...prev, notifId]);
+            }
+            setIsOpen(false);
+            navigate(SEC_ROUTES.PRODUCTOS, { state: { filterProdId: p.id, filterStock: 'LOW_STOCK' } });
+          },
+        };
+      }),
+    // Alertas de Nómina
     ...alertasNomina.map((a) => {
       const notifId = `nomina-${a.id}`;
       return {
@@ -225,7 +298,15 @@ export const NotificationCenter: React.FC = () => {
                         isPayroll ? 'notification-item-icon--payroll' : ''
                       }`}
                     >
-                      {isPayroll ? <DollarSign size={16} /> : <UserPlus size={16} />}
+                      {item.type === 'NOMINA' ? (
+                        <DollarSign size={16} />
+                      ) : item.type === 'STOCK' ? (
+                        <AlertTriangle size={16} color="#F59E0B" />
+                      ) : item.type === 'CADUCIDAD' ? (
+                        <Calendar size={16} color="#EF4444" />
+                      ) : (
+                        <UserPlus size={16} />
+                      )}
                     </div>
 
                     <div className="notification-item-content">
