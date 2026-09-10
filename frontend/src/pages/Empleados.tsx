@@ -44,7 +44,6 @@ import { Pagination } from '../components/Pagination';
 import { Table, type Column } from '../components/Table';
 import { RoleSelector } from '../components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../components/CargoSelector';
-import { TipoPagoSelector } from '../components/TipoPagoSelector';
 import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
@@ -70,22 +69,10 @@ const invalidateCache = (prefix: string) => {
   }
 };
 
-const isTarifaPorHora = (tipoPago?: string | null): boolean => {
-  if (!tipoPago) return false;
-  const lower = tipoPago.toLowerCase().trim();
-  return lower.includes('hora') || lower === 'por_hora';
-};
-
 const getPagoBadgeLabel = (tipoPago?: string | null): string => {
   if (!tipoPago) return 'Estándar';
   const clean = tipoPago.trim();
   const lower = clean.toLowerCase();
-  if (lower.includes('hora')) {
-    return 'Por Hora';
-  }
-  if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
-    return 'Diario';
-  }
   if (lower.startsWith('seman') || lower.includes('semanal')) {
     return 'Semanal';
   }
@@ -100,10 +87,13 @@ const getPagoBadgeLabel = (tipoPago?: string | null): string => {
 };
 
 const getSalarioInputLabel = (tipoPago?: string | null): string => {
-  if (isTarifaPorHora(tipoPago)) return 'Tarifa por Hora ($):';
-  if (!tipoPago) return 'Salario Base ($):';
+  if (!tipoPago) return 'Sueldo Base ($):';
+  const clean = tipoPago.trim().toUpperCase();
+  if (clean === 'POR_HORA' || clean.includes('HORA')) {
+    return 'Tarifa por Hora ($):';
+  }
   const badge = getPagoBadgeLabel(tipoPago);
-  return `Salario Base ${badge} ($):`;
+  return `Sueldo Base ${badge} ($):`;
 };
 
 interface Empleado {
@@ -309,57 +299,6 @@ function getInitialPeriodForModality(tipoPago: string, ultimoPago?: any, emplead
     }
   }
 
-  if (lower.includes('hora')) {
-    let startDate = new Date();
-    startDate.setDate(now.getDate() - 6);
-
-    if (ultimoPago && ultimoPago.fecha_fin) {
-      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
-      if (parts.length === 3) {
-        const lastEnd = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        lastEnd.setDate(lastEnd.getDate() + 1);
-        if (lastEnd <= now) {
-          startDate = lastEnd;
-        }
-      }
-    } else if (fechaInicioLabores) {
-      startDate = fechaInicioLabores;
-    }
-
-    const startStr = formatDateYMD(startDate);
-    let endStr = formatDateYMD(now);
-    if (startDate > now) {
-      endStr = startStr;
-    }
-    return {
-      tipo_periodo: 'POR_HORA',
-      periodo: computePeriodoString('POR_HORA', startStr, endStr),
-      fecha_inicio: startStr,
-      fecha_fin: endStr,
-    };
-  }
-
-  if (lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
-    let targetDate = new Date();
-    if (ultimoPago && ultimoPago.fecha_fin) {
-      const parts = String(ultimoPago.fecha_fin).split('T')[0].split('-');
-      if (parts.length === 3) {
-        const nextD = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        nextD.setDate(nextD.getDate() + 1);
-        targetDate = nextD;
-      }
-    } else if (fechaInicioLabores) {
-      targetDate = fechaInicioLabores;
-    }
-    const todayStr = formatDateYMD(targetDate);
-    return {
-      tipo_periodo: 'DIARIO',
-      periodo: computePeriodoString('DIARIO', todayStr, todayStr),
-      fecha_inicio: todayStr,
-      fecha_fin: todayStr,
-    };
-  }
-
   if (lower.startsWith('seman') || lower.includes('semanal')) {
     let startDate: Date;
     let endDate: Date;
@@ -500,7 +439,6 @@ export const Empleados: React.FC = () => {
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
   const [cargos, setCargos] = useState<CargoItem[]>([]);
-  const [modalidadesPago, setModalidadesPago] = useState<any[]>([]);
   
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -561,7 +499,7 @@ export const Empleados: React.FC = () => {
     return res.periodo;
   }, [empTipoPago, empFechaInicioLabores]);
 
-  // Cálculo reactivo automático en tiempo real del Salario Base según Cargo y Modalidad (Divisor)
+  // Cálculo reactivo automático en tiempo real del Salario Base según Cargo y Frecuencia de Pago
   useEffect(() => {
     if (!empCargo) {
       setEmpSalarioBase('0.00');
@@ -576,13 +514,21 @@ export const Empleados: React.FC = () => {
       return;
     }
 
-    const cleanMod = empTipoPago.trim().toLowerCase();
-    const modObj = modalidadesPago.find((m) => m.nombre.trim().toLowerCase() === cleanMod);
-    const divisor = modObj?.divisor && Number(modObj.divisor) > 0 ? Number(modObj.divisor) : 1;
+    const cleanMod = empTipoPago.trim().toUpperCase();
+    if (cleanMod === 'POR_HORA' || cleanMod.includes('HORA')) {
+      // En modalidad Por Hora se muestra el sueldo base del cargo tal cual (tarifa por hora)
+      setEmpSalarioBase(sueldoBaseCargo > 0 ? sueldoBaseCargo.toFixed(2) : '0.00');
+      return;
+    }
+
+    let divisor = 1;
+    if (cleanMod === 'SEMANAL' || cleanMod.includes('SEMAN')) divisor = 4;
+    else if (cleanMod === 'QUINCENAL' || cleanMod.includes('QUINCEN')) divisor = 2;
+    else divisor = 1; // MENSUAL
 
     const salarioCalculado = sueldoBaseCargo / divisor;
     setEmpSalarioBase(salarioCalculado.toFixed(2));
-  }, [empCargo, empTipoPago, cargos, modalidadesPago]);
+  }, [empCargo, empTipoPago, cargos]);
 
   // Modal 2: Eliminar Empleado
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
@@ -781,12 +727,8 @@ export const Empleados: React.FC = () => {
   // Refrescar catálogos de RRHH en vivo desde el servidor sin depender de caché estática
   const refreshCatalogos = async () => {
     try {
-      const [cargosRes, modRes] = await Promise.all([
-        fetchApi('/cargos?all=true'),
-        fetchApi('/modalidades-pago?all=true'),
-      ]);
+      const cargosRes = await fetchApi('/cargos?all=true');
       if (cargosRes.data) setCargos(cargosRes.data);
-      if (modRes.data) setModalidadesPago(modRes.data);
     } catch (err) {
       console.error('Error al refrescar catálogos de RRHH:', err);
     }
@@ -824,16 +766,11 @@ export const Empleados: React.FC = () => {
 
     try {
       // Garantizar catálogos para selectores
-      const [cargosRes, modRes] = await Promise.all([
-        fetchApi('/cargos?all=true'),
-        fetchApi('/modalidades-pago?all=true'),
-      ]);
+      const cargosRes = await fetchApi('/cargos?all=true');
       const currentCargos = cargosRes.data || [];
-      const currentMods = modRes.data || [];
       setCargos(currentCargos);
-      setModalidadesPago(currentMods);
 
-      let fetchedData: any = { cargos: currentCargos, modalidadesPago: currentMods };
+      let fetchedData: any = { cargos: currentCargos };
 
       if (targetTab === 'staff') {
         const queryParams = new URLSearchParams({
@@ -1112,8 +1049,7 @@ export const Empleados: React.FC = () => {
     ]);
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const handleTipoPagoChange = (val: string, _modObj?: import('../components/TipoPagoSelector').ModalidadPagoItem) => {
+  const handleTipoPagoChange = (val: string) => {
     setEmpTipoPago(val);
 
     if (val.toLowerCase().includes('hora')) {
@@ -1266,11 +1202,10 @@ export const Empleados: React.FC = () => {
 
       const targetEmp = emp || targetEmpPago;
       const baseSalary = Number(targetEmp?.salario_base) || 0;
-      const isPorHora = (targetEmp?.tipo_pago || '').toLowerCase().includes('hora');
 
-      // Calcular horas esperadas de la jornada en el período
+      // Calcular horas diarias regulares de la jornada
       let horasPorDia = 8;
-      const rawH = targetEmp?.horario_laboral || '06:00 - 08:00 / 16:00 - 22:00';
+      const rawH = targetEmp?.horario_laboral || '08:00 - 17:00';
       if (rawH.includes('/')) {
         let hSum = 0;
         rawH.split('/').forEach((p) => {
@@ -1286,21 +1221,30 @@ export const Empleados: React.FC = () => {
         }
       }
 
-      // Contar días laborables TRANSCURRIDOS hasta hoy (excluyendo domingos y días futuros)
+      // Contar días laborables transcurridos y días totales del ciclo (excluyendo domingos)
       const hoy = new Date();
       hoy.setHours(23, 59, 59, 999);
       let diasLaborables = 0;
+      let diasTotalesPeriodo = 0;
       if (fInicio && fFin) {
         const startD = new Date(fInicio + 'T12:00:00');
         const endD = new Date(fFin + 'T12:00:00');
-        // Solo contar hasta hoy, no días futuros del ciclo
         const limitD = endD < hoy ? endD : hoy;
         const cur = new Date(startD);
         while (cur <= limitD) {
           if (cur.getDay() !== 0) diasLaborables++;
           cur.setDate(cur.getDate() + 1);
         }
+
+        const curTotal = new Date(startD);
+        while (curTotal <= endD) {
+          if (curTotal.getDay() !== 0) diasTotalesPeriodo++;
+          curTotal.setDate(curTotal.getDate() + 1);
+        }
       }
+      // Por defecto 40 horas semanales o días totales * horas diarias configuradas
+      const horasTotalesPeriodo = diasTotalesPeriodo * horasPorDia || 40;
+
       // Consultar endpoint de cálculo proporcional dinámico en el backend
       let backendCalculo: any = null;
       if (fInicio && fFin) {
@@ -1316,15 +1260,16 @@ export const Empleados: React.FC = () => {
 
       const horasEsperadas = backendCalculo
         ? Number(backendCalculo.horas_esperadas || 0)
-        : (isPorHora ? normales : (diasLaborables * horasPorDia));
+        : (diasLaborables * horasPorDia || 40);
 
+      // Tarifa por hora = sueldo base del ciclo / horas esperadas del ciclo (ej. $100 / 40h = $2.50/h)
       const tarifaHora = backendCalculo
         ? Number(backendCalculo.tarifa_hora || 0)
-        : (isPorHora ? baseSalary : (horasTotalesPeriodo > 0 ? baseSalary / horasTotalesPeriodo : baseSalary / 48));
+        : (horasTotalesPeriodo > 0 ? baseSalary / horasTotalesPeriodo : (horasEsperadas > 0 ? baseSalary / horasEsperadas : baseSalary / 40));
 
       const faltantes = backendCalculo
         ? Number(backendCalculo.horas_faltantes || 0)
-        : ((!isPorHora && diasLaborables > 0 && horasEsperadas > normales) ? Math.max(0, horasEsperadas - normales) : 0);
+        : ((diasLaborables > 0 && horasEsperadas > normales) ? Math.max(0, horasEsperadas - normales) : 0);
 
       const extrasCount = backendCalculo
         ? Number(backendCalculo.horas_extras || extras)
@@ -1334,7 +1279,7 @@ export const Empleados: React.FC = () => {
         ? Number(backendCalculo.descuento_faltantes || 0)
         : Number((faltantes * tarifaHora).toFixed(2));
 
-      // 50% de recargo legal en Ecuador para horas extras (1.5x)
+      // 50% de recargo legal para horas extras (1.5x tarifa ordinaria)
       const bonoHorasExtras = backendCalculo
         ? Number(backendCalculo.bono_horas_extras || 0)
         : Number((extrasCount * tarifaHora * 1.5).toFixed(2));
@@ -1348,10 +1293,6 @@ export const Empleados: React.FC = () => {
         descuentoFaltantes,
         bonoExtras: bonoHorasExtras,
       });
-
-      if (isPorHora) {
-        setPagoHoras(String(normales));
-      }
 
       // Auto-generar bonos (extras 50%) y deducciones (faltantes 100%) manteniendo rubros manuales
       setPagoDetalles((prev) => {
@@ -1382,7 +1323,7 @@ export const Empleados: React.FC = () => {
           });
         }
 
-        const baseV = isPorHora ? normales * tarifaHora : (Number(pagoMontoBase) || baseSalary);
+        const baseV = Number(pagoMontoBase) || baseSalary;
         const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
         recalcTotales(baseV, prevD, nuevosDetalles);
         return nuevosDetalles;
@@ -1428,8 +1369,7 @@ export const Empleados: React.FC = () => {
     setPagoReferencia('');
     setPagoNotas('');
     handleRemovePagoComprobante();
-    const calculatedBase = initial.tipo_periodo === 'POR_HORA' ? 0 : Number(baseInitial);
-    const initialTotal = Math.max(0, calculatedBase + prevDebt);
+    const initialTotal = Math.max(0, Number(baseInitial) + prevDebt);
     setPagoMontoADesembolsar(initialTotal.toFixed(2));
     setShowPagoModal(true);
 
@@ -1456,24 +1396,6 @@ export const Empleados: React.FC = () => {
       }
     }
   }, [location.state]);
-
-  const handlePagoFechaInicioChange = (newDate: string) => {
-    setPagoFechaInicio(newDate);
-    const newPeriodo = computePeriodoString(pagoTipoPeriodo, newDate, pagoFechaFin);
-    setPagoPeriodo(newPeriodo);
-    if (targetEmpPago) {
-      loadAsistenciasForPeriod(targetEmpPago.id, newDate, pagoFechaFin, targetEmpPago);
-    }
-  };
-
-  const handlePagoFechaFinChange = (newDate: string) => {
-    setPagoFechaFin(newDate);
-    const newPeriodo = computePeriodoString(pagoTipoPeriodo, pagoFechaInicio, newDate);
-    setPagoPeriodo(newPeriodo);
-    if (targetEmpPago) {
-      loadAsistenciasForPeriod(targetEmpPago.id, pagoFechaInicio, newDate, targetEmpPago);
-    }
-  };
 
   const handleSavePago = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1794,11 +1716,7 @@ export const Empleados: React.FC = () => {
       align: 'center',
       render: (e) => (
         <div className="flex-justify-center">
-          <span
-            className={`pay-type-badge ${
-              isTarifaPorHora(e.tipo_pago) ? 'pay-type-badge--hora' : 'pay-type-badge--fijo'
-            }`}
-          >
+          <span className="pay-type-badge pay-type-badge--fijo">
             {getPagoBadgeLabel(e.tipo_pago)}
           </span>
         </div>
@@ -2282,7 +2200,7 @@ export const Empleados: React.FC = () => {
         <EmptyState
           icon={<Users size={32} />}
           title="No hay personal registrado"
-          description="Lleva el control del personal, sueldos fijos, tarifas por hora y asistencia diaria."
+          description="Lleva el control del personal, sueldos base, asistencia y liquidación de nómina."
           action={
             <Button
               onClick={() => {
@@ -2876,30 +2794,28 @@ export const Empleados: React.FC = () => {
             </div>
 
             <div className="form-field-z-mid flex-col gap-sm">
-              <div className="flex-justify-between">
-                <label className="fs-xl fw-700">
-                  Modalidad de Pago: <span className="text-error">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.setItem('catalogos_active_tab', 'modalidades');
-                    invalidateCache('empleados_');
-                    setShowEmpleadoModal(false);
-                    navigate(SEC_ROUTES.PARAMETROS_RRHH, { state: { tab: 'modalidades' } });
-                  }}
-                  className="btn-modal-action-link"
-                >
-                  <strong>+ Gestionar</strong>
-                </button>
+              <label className="fs-xl fw-700">
+                Modalidad de Pago: <span className="text-error">*</span>
+              </label>
+              <div className="frecuencia-pago-selector-group" role="group" aria-label="Modalidad de Pago">
+                {[
+                  { id: 'POR_HORA', label: 'Por Hora' },
+                  { id: 'SEMANAL', label: 'Semanal' },
+                  { id: 'QUINCENAL', label: 'Quincenal' },
+                  { id: 'MENSUAL', label: 'Mensual' },
+                ].map((frec) => (
+                  <button
+                    key={frec.id}
+                    type="button"
+                    className={`frecuencia-pago-btn ${empTipoPago === frec.id ? 'frecuencia-pago-btn--active' : ''}`}
+                    onClick={() => handleTipoPagoChange(frec.id)}
+                  >
+                    {frec.label}
+                  </button>
+                ))}
               </div>
-              <TipoPagoSelector
-                modalidades={modalidadesPago}
-                value={empTipoPago}
-                onChange={(val, obj) => handleTipoPagoChange(val, obj)}
-              />
               <FieldHint variant="inline">
-                Periodo de pago asignada (Semanal, Quincenal y Mensual.).
+                Periodicidad laboral asignada: Por Hora (tarifa unitaria) o ciclo cerrado (Semanal ÷4, Quincenal ÷2, Mensual).
               </FieldHint>
             </div>
 
@@ -2911,7 +2827,11 @@ export const Empleados: React.FC = () => {
                 </label>
                 <span
                   className="badge-locked-info"
-                  title="Este monto se auto-calcula: Sueldo Base del Cargo ÷ Divisor de la Modalidad"
+                  title={
+                    empTipoPago === 'POR_HORA'
+                      ? 'Tarifa horaria directa según el cargo asignado'
+                      : 'Este monto se auto-calcula: Sueldo Base del Cargo ÷ Divisor del Ciclo'
+                  }
                 >
                   <Lock size={12} /> Auto-calculado
                 </span>
@@ -2927,12 +2847,18 @@ export const Empleados: React.FC = () => {
                   readOnly
                   tabIndex={-1}
                   onKeyDown={(e) => e.preventDefault()}
-                  title="Monto auto-calculado: Sueldo Base del Cargo dividido para el divisor de la Modalidad de Pago seleccionada"
+                  title={
+                    empTipoPago === 'POR_HORA'
+                      ? 'Tarifa unitaria por hora configurada en el cargo asignado'
+                      : 'Monto auto-calculado: Sueldo Base del Cargo dividido para el ciclo de pago seleccionado'
+                  }
                   required
                 />
               </div>
               <FieldHint variant="inline">
-                Auto-calculado en tiempo real según el Cargo ($) y el periodo de la Modalidad de Pago.
+                {empTipoPago === 'POR_HORA'
+                  ? 'Tarifa unitaria que se multiplicará por las horas efectivas registradas en Asistencia.'
+                  : 'Auto-calculado en tiempo real según el Sueldo Base Mensual del Cargo y el ciclo seleccionado.'}
               </FieldHint>
             </div>
           </div>
@@ -3081,11 +3007,10 @@ export const Empleados: React.FC = () => {
               <div className="detail-card-item detail-card-item--full">
                 <span className="detail-card-label">
                   <DollarSign size={20} />
-                  <span>{isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) ? 'Tarifa por Hora' : 'Salario Base'}</span>
+                  <span>Sueldo Base ({getPagoBadgeLabel(selectedEmpleadoForDetail.tipo_pago)})</span>
                 </span>
-                <span className="detail-card-value detail-card-value--price">
-                  ${Number(selectedEmpleadoForDetail.salario_base).toFixed(2)}
-                  {isTarifaPorHora(selectedEmpleadoForDetail.tipo_pago) && <span className="fs-xs fw-600"> / hora</span>}
+                <span className="detail-card-value text-success text-mono fw-700">
+                  ${Number(selectedEmpleadoForDetail.salario_base || 0).toFixed(2)}
                 </span>
               </div>
 
@@ -3197,17 +3122,14 @@ export const Empleados: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="flex-col" style={{ gap: '0.2rem', marginTop: '0.15rem' }}>
-                    <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
-                      Modalidad: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.tipo_pago}</strong>
-                      {isHora && (
-                        <span className="text-success fw-700 ml-xs"> • Tarifa: ${tarifa.toFixed(2)} / hora</span>
-                      )}
-                    </span>
-                    <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
-                      Inicio laboral: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.fecha_inicio_labores ? String(targetEmpAsistencia.fecha_inicio_labores).split('T')[0] : 'No definida'}</strong>
-                    </span>
-                  </div>
+                    <div className="flex-col" style={{ gap: '0.2rem', marginTop: '0.15rem' }}>
+                      <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
+                        Modalidad: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.tipo_pago}</strong>
+                      </span>
+                      <span style={{ fontSize: '0.955rem', color: '#ffffff' }}>
+                        Inicio laboral: <strong style={{ color: '#ffffff' }}>{targetEmpAsistencia.fecha_inicio_labores ? String(targetEmpAsistencia.fecha_inicio_labores).split('T')[0] : 'No definida'}</strong>
+                      </span>
+                    </div>
                 </div>
 
                 {/* Columna Derecha: Horario configurado con Turnos Apilados */}
@@ -3292,102 +3214,35 @@ export const Empleados: React.FC = () => {
               </span>
             </div>
 
-            {pagoTipoPeriodo === 'POR_HORA' ? (
-              <div className="flex-col gap-md">
-                <div className="grid-2-cols gap-md">
-                  <div className="flex-col gap-xs">
-                    <label className="fs-xl fw-700">Fecha Desde:</label>
-                    <EnterpriseDatePicker
-                      value={pagoFechaInicio}
-                      onChange={handlePagoFechaInicioChange}
-                    />
-                  </div>
-                  <div className="flex-col gap-xs">
-                    <label className="fs-xl fw-700">Fecha Hasta:</label>
-                    <EnterpriseDatePicker
-                      value={pagoFechaFin}
-                      onChange={handlePagoFechaFinChange}
-                    />
-                  </div>
-                </div>
-                <div className="flex-col gap-xs">
-                  <label className="fs-xl fw-700">
-                    Horas Trabajadas en el Período: <span className="text-error">*</span>
-                  </label>
-                  <div className="input-icon-wrapper">
-                    <div className="input-icon"><Clock size={18} /></div>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      placeholder="Ej. 20"
-                      className="enterprise-input input-with-icon input-mono"
-                      value={pagoHoras}
-                      onChange={(e) => {
-                        setPagoHoras(e.target.value);
-                        const hrs = Number(e.target.value) || 0;
-                        const rate = Number(targetEmpPago?.salario_base) || 0;
-                        const newBase = hrs * rate;
-                        const prevDebt = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;
-                        const tot = Math.max(0, newBase + (pagoDetalles.filter(x => x.tipo === 'INGRESO').reduce((a,c)=>a+(Number(c.monto)||0),0)) - (pagoDetalles.filter(x => x.tipo === 'DEDUCCION').reduce((a,c)=>a+(Number(c.monto)||0),0)) + prevDebt);
-                        setPagoMontoADesembolsar(tot.toFixed(2));
-                      }}
-                      required
-                    />
-                  </div>
-                  <FieldHint variant="inline">
-                    Tarifa de ${Number(targetEmpPago?.salario_base || 0).toFixed(2)}/h. Total base horas: ${(Number(pagoHoras || 0) * Number(targetEmpPago?.salario_base || 0)).toFixed(2)}.
-                  </FieldHint>
-                </div>
-              </div>
-            ) : pagoTipoPeriodo === 'DIARIO' ? (
-              <div className="flex-col gap-xs">
+            <div className="flex-col gap-xs">
+              <div className="flex-justify-between flex-align-center">
                 <label className="fs-xl fw-700">
-                  Fecha de la Jornada: <span className="text-error">*</span>
+                  Período: <span className="text-error">*</span>
                 </label>
-                <EnterpriseDatePicker
-                  value={pagoFechaInicio}
-                  onChange={(newD) => {
-                    setPagoFechaInicio(newD);
-                    setPagoFechaFin(newD);
-                    setPagoPeriodo(computePeriodoString('DIARIO', newD, newD));
-                  }}
+                <span
+                  className="badge-locked-info"
+                  title="Este identificador se autocalcula y actualiza automáticamente según las fechas del ciclo laboral"
+                >
+                  <Lock size={12} /> Autogenerado
+                </span>
+              </div>
+              <div className="input-icon-wrapper input-icon-wrapper--locked">
+                <div className="input-icon"><Calendar size={18} /></div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-icon input-mono input-readonly-locked"
+                  value={pagoPeriodo}
+                  readOnly
+                  tabIndex={-1}
+                  onKeyDown={(e) => e.preventDefault()}
+                  title="Período determinado automáticamente según el esquema y la fecha de inicio laboral"
+                  required
                 />
-                <FieldHint variant="inline">
-                  Selecciona la fecha del día trabajado a liquidar.
-                </FieldHint>
               </div>
-            ) : (
-              <div className="flex-col gap-xs">
-                <div className="flex-justify-between flex-align-center">
-                  <label className="fs-xl fw-700">
-                    Período: <span className="text-error">*</span>
-                  </label>
-                  <span
-                    className="badge-locked-info"
-                    title="Este identificador se autocalcula y actualiza automáticamente según las fechas del ciclo laboral"
-                  >
-                    <Lock size={12} /> Autogenerado
-                  </span>
-                </div>
-                <div className="input-icon-wrapper input-icon-wrapper--locked">
-                  <div className="input-icon"><Calendar size={18} /></div>
-                  <input
-                    type="text"
-                    className="enterprise-input input-with-icon input-mono input-readonly-locked"
-                    value={pagoPeriodo}
-                    readOnly
-                    tabIndex={-1}
-                    onKeyDown={(e) => e.preventDefault()}
-                    title="Período determinado automáticamente según el esquema y la fecha de inicio laboral"
-                    required
-                  />
-                </div>
-                <FieldHint variant="inline">
-                  Ciclo autogenerado para {targetEmpPago?.nombre} según su esquema {targetEmpPago?.tipo_pago}. (Corte programado: {pagoFechaFin}).
-                </FieldHint>
-              </div>
-            )}
+              <FieldHint variant="inline">
+                Ciclo autogenerado para {targetEmpPago?.nombre} según su esquema {targetEmpPago?.tipo_pago}. (Corte programado: {pagoFechaFin}).
+              </FieldHint>
+            </div>
           </div>
 
           {/* Información del último período liquidado */}
@@ -3431,9 +3286,7 @@ export const Empleados: React.FC = () => {
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setIncluirDeudaPrevia(checked);
-                    const baseV = pagoTipoPeriodo === 'POR_HORA'
-                      ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
-                      : (Number(pagoMontoBase) || 0);
+                    const baseV = Number(pagoMontoBase) || 0;
                     const prevD = checked ? Number(deudaPreviaInfo.total_deuda) : 0;
                     const tot = Math.max(0, baseV + (pagoDetalles.filter(x => x.tipo === 'INGRESO').reduce((a,c)=>a+(Number(c.monto)||0),0)) - (pagoDetalles.filter(x => x.tipo === 'DEDUCCION').reduce((a,c)=>a+(Number(c.monto)||0),0)) + prevD);
                     setPagoMontoADesembolsar(tot.toFixed(2));
@@ -3597,7 +3450,7 @@ export const Empleados: React.FC = () => {
                         onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, monto: e.target.value } : x);
                           setPagoDetalles(n);
-                          const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                          const baseV = Number(pagoMontoBase) || 0;
                           recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
                         }}
                         required
@@ -3610,7 +3463,7 @@ export const Empleados: React.FC = () => {
                       onClick={() => {
                         const n = pagoDetalles.filter(x => x.id !== d.id);
                         setPagoDetalles(n);
-                        const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                        const baseV = Number(pagoMontoBase) || 0;
                         recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
                       }}
                     >
@@ -3672,7 +3525,7 @@ export const Empleados: React.FC = () => {
                         onChange={e => {
                           const n = pagoDetalles.map(x => x.id === d.id ? { ...x, monto: e.target.value } : x);
                           setPagoDetalles(n);
-                          const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                          const baseV = Number(pagoMontoBase) || 0;
                           recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
                         }}
                         required
@@ -3685,7 +3538,7 @@ export const Empleados: React.FC = () => {
                       onClick={() => {
                         const n = pagoDetalles.filter(x => x.id !== d.id);
                         setPagoDetalles(n);
-                        const baseV = pagoTipoPeriodo === 'POR_HORA' ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0) : (Number(pagoMontoBase) || 0);
+                        const baseV = Number(pagoMontoBase) || 0;
                         recalcTotales(baseV, (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0, n);
                       }}
                     >
@@ -3697,11 +3550,10 @@ export const Empleados: React.FC = () => {
             </div>
 
           </div>
-{/* Desglose y Resumen de Pago */}
+
+          {/* Desglose y Resumen de Pago */}
           {(() => {
-            const baseV = pagoTipoPeriodo === 'POR_HORA'
-              ? (Number(pagoHoras) || 0) * (Number(targetEmpPago?.salario_base) || 0)
-              : (Number(pagoMontoBase) || 0);
+            const baseV = Number(pagoMontoBase) || 0;
             const b = pagoDetalles.filter(x => x.tipo === 'INGRESO').reduce((acc, curr) => acc + (Number(curr.monto) || 0), 0);
             const d = pagoDetalles.filter(x => x.tipo === 'DEDUCCION').reduce((acc, curr) => acc + (Number(curr.monto) || 0), 0);
             const prevD = (incluirDeudaPrevia && deudaPreviaInfo) ? Number(deudaPreviaInfo.total_deuda) : 0;

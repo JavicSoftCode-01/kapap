@@ -250,10 +250,9 @@ model Empleado {
   cedula               String            @unique
   telefono             String?
   cargo                String?
-  tipo_pago            String?           // HORA | DIARIO | SEMANAL | QUINCENAL | MENSUAL
+  frecuencia_pago      String            @default("MENSUAL") // SEMANAL | QUINCENAL | MENSUAL | POR_HORA
   salario_base         Decimal?          @default(0)
   cargo_id             Int?
-  modalidad_id         Int?
   estado               Boolean           @default(true)
   eliminado            Boolean           @default(false)
   fecha_inicio_labores DateTime          @default(now())
@@ -262,7 +261,6 @@ model Empleado {
   fecha_actualizacion  DateTime          @updatedAt
 
   cargo_rel            Cargo?            @relation(fields: [cargo_id], references: [id])
-  modalidad_rel        ModalidadPago?    @relation(fields: [modalidad_id], references: [id])
   horarios             HorarioEmpleado[]
   asistencias          Asistencia[]
   pagos                PagoEmpleado[]
@@ -356,16 +354,4 @@ model Cargo {
   empleados           Empleado[]
 }
 
-model ModalidadPago {
-  id                  Int        @id @default(autoincrement())
-  nombre              String     @unique
-  descripcion         String?
-  divisor             Int        @default(1) // Divisor matemático: Mensual=1, Quincenal=2, Semanal=4, Diario=30
-  valor_defecto       Decimal?   @default(0.00) // Retrocompatibilidad transicional
-  estado              Boolean    @default(true) // true: activo, false: inactivo
-  eliminado           Boolean    @default(false)
-  fecha_creacion      DateTime   @default(now())
-  fecha_actualizacion DateTime   @updatedAt
 
-  empleados           Empleado[]
-}

@@ -95,7 +95,7 @@ export const NAV_GROUPS: NavGroup[] = [
       {
         path: SEC_ROUTES.PARAMETROS_RRHH,
         label: 'Parámetros RR.HH.',
-        desc: 'Modalidades de pago y disciplinas',
+        desc: 'Disciplinas, cargos y métodos de pago',
         icon: Settings,
         roles: ['ADMIN'],
       },
@@ -112,5 +112,5 @@ export const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> =
   [SEC_ROUTES.PROVEEDORES]: { title: 'Proveedores', subtitle: 'Registro de empresas y contactos de abastecimiento' },
   [SEC_ROUTES.MARCAS]: { title: 'Gestión de Marcas', subtitle: 'Catálogo de firmas comerciales y categorías' },
   [SEC_ROUTES.EMPLEADOS]: { title: 'RR.HH. & Nómina', subtitle: 'Registro del personal, tarifas base, asistencias y liquidaciones' },
-  [SEC_ROUTES.PARAMETROS_RRHH]: { title: 'Parámetros de RR.HH.', subtitle: 'Gestión de disciplinas/cargos y modalidades de pago' },
+  [SEC_ROUTES.PARAMETROS_RRHH]: { title: 'Parámetros de RR.HH.', subtitle: 'Gestión de disciplinas, cargos y métodos de pago' },
 };

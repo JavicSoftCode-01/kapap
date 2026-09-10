@@ -84,7 +84,7 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
             nombre: true,
             cedula: true,
             cargo: true,
-            tipo_pago: true,
+            frecuencia_pago: true,
             telefono: true,
           }
         },
@@ -179,7 +179,7 @@ export const getDeudaPendienteEmpleado = catchAsync(async (req: Request, res: Re
       select: {
         id: true,
         nombre: true,
-        tipo_pago: true,
+        frecuencia_pago: true,
         salario_base: true,
         fecha_inicio_labores: true,
         horario_laboral: true,
@@ -457,7 +457,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
   const responseData = await prisma.pagoEmpleado.findUnique({
     where: { id: result.id },
     include: {
-      empleado: { select: { nombre: true, cargo: true, tipo_pago: true } },
+      empleado: { select: { nombre: true, cargo: true, frecuencia_pago: true } },
       detalles: true,
       abonos: true
     }
@@ -606,7 +606,7 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
   const alertas: any[] = [];
 
   for (const emp of empleados) {
-    const tipoPago = (emp.tipo_pago || '').toUpperCase().trim();
+    const tipoPago = (emp.frecuencia_pago || 'MENSUAL').toUpperCase().trim();
     const salarioBase = Number(emp.salario_base || 0);
 
     // A. Revisar deudas ya generadas con saldo pendiente (PENDIENTE o PARCIAL)
@@ -634,7 +634,7 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
     // B. Detectar ciclo laboral actual vencido que no se ha registrado/liquidado aún
     const ultimoPago = emp.pagos.length > 0 ? emp.pagos[0] : null;
 
-    if (tipoPago.includes('HORA')) {
+    if (tipoPago === 'POR_HORA') {
       // Para POR_HORA: Asistencias registradas no cubiertas por pagos
       const lastPagoEnd = ultimoPago?.fecha_fin ? new Date(ultimoPago.fecha_fin) : null;
       const asistenciasPendientes = emp.asistencias.filter((a) => {
@@ -674,37 +674,6 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
           });
         }
       }
-    } else if (tipoPago.includes('DIAR')) {
-      // Para DIARIO: Si no se ha liquidado el día anterior o día finalizado
-      const fechaInicioBase = emp.fecha_inicio_labores ? new Date(emp.fecha_inicio_labores) : new Date(emp.fecha_creacion);
-      let targetDate: Date;
-      if (ultimoPago?.fecha_fin) {
-        targetDate = new Date(ultimoPago.fecha_fin);
-        targetDate.setDate(targetDate.getDate() + 1);
-      } else {
-        targetDate = new Date(fechaInicioBase);
-      }
-      targetDate.setHours(0, 0, 0, 0);
-
-      // Si el día objetivo ya terminó (es anterior a hoy a las 00:00)
-      if (targetDate < todayStart) {
-        const dateStr = targetDate.toISOString().split('T')[0];
-        alertas.push({
-          id: `diario-${emp.id}-${dateStr}`,
-          empleado_id: emp.id,
-          empleado_nombre: emp.nombre,
-          cedula: emp.cedula,
-          cargo: emp.cargo,
-          tipo_pago: 'DIARIO',
-          periodo: `Día ${dateStr}`,
-          monto_pendiente: salarioBase,
-          dias_atraso: Math.max(1, Math.floor((todayStart.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24))),
-          fecha_limite: dateStr,
-          motivo: 'JORNADA_PENDIENTE',
-          descripcion: `Jornada diaria del ${dateStr} pendiente de pago ($${salarioBase.toFixed(2)}).`,
-          fecha_referencia: targetDate.toISOString(),
-        });
-      }
     } else {
       // SEMANAL, QUINCENAL, MENSUAL
       let startDate: Date;
@@ -718,10 +687,10 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
       }
       startDate.setHours(0, 0, 0, 0);
 
-      if (tipoPago.includes('SEMAN')) {
+      if (tipoPago === 'SEMANAL') {
         endDate = new Date(startDate);
         endDate.setDate(startDate.getDate() + 6);
-      } else if (tipoPago.includes('QUINCEN')) {
+      } else if (tipoPago === 'QUINCENAL') {
         if (startDate.getDate() <= 15) {
           endDate = new Date(startDate.getFullYear(), startDate.getMonth(), 15);
         } else {
@@ -737,9 +706,9 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
       if (now > endDate) {
         const startStr = startDate.toISOString().split('T')[0];
         const endStr = endDate.toISOString().split('T')[0];
-        const periodoStr = tipoPago.includes('SEMAN')
+        const periodoStr = tipoPago === 'SEMANAL'
           ? `Semana (${startStr.slice(5)} - ${endStr.slice(5)})`
-          : tipoPago.includes('QUINCEN')
+          : tipoPago === 'QUINCENAL'
           ? `Quincena (${startStr.slice(5)} - ${endStr.slice(5)})`
           : `Mes ${endStr.slice(0, 7)}`;
 
@@ -809,16 +778,15 @@ export interface ResultadoNominaAutomatica {
 }
 
 /**
- * Determina el divisor matemático según la periodicidad pactada en el empleado.
- * El salario base es el ancla mensual; el tipo_pago es el divisor de la fracción.
+ * Determina el divisor matemático según la frecuencia de pago del empleado.
+ * El salario base es el ancla mensual; frecuencia_pago determina en cuántas partes se divide.
  */
-export function getDivisorModalidad(tipoPago: string): number {
-  const clean = String(tipoPago || '').trim().toUpperCase();
-  if (clean.includes('QUINCEN')) return 2; // 2 quincenas en 1 mes
-  if (clean.includes('SEMAN')) return 4;   // 4 semanas en 1 mes comercial
-  if (clean.includes('DIAR')) return 30;  // 30 días laborales comerciales
-  if (clean.includes('HORA')) return 1;   // En pago por hora la tarifa ya es horaria
-  return 1; // Mensual por defecto (1 periodo = 1 mes)
+export function getDivisorModalidad(frecuenciaPago: string): number {
+  const clean = String(frecuenciaPago || '').trim().toUpperCase();
+  if (clean === 'QUINCENAL') return 2; // 2 quincenas en 1 mes
+  if (clean === 'SEMANAL') return 4;   // 4 semanas en 1 mes comercial
+  if (clean === 'POR_HORA') return 1;  // En pago por hora la tarifa ya es horaria (sin divisor)
+  return 1; // MENSUAL por defecto (1 periodo = 1 mes completo)
 }
 
 /**
@@ -860,12 +828,11 @@ export async function procesarCalculoNominaCentavos(
     throw new Error('La fecha de inicio no puede ser posterior a la fecha de corte');
   }
 
-  // 1. Cargar datos del empleado con su Cargo (sueldo_base), Modalidad (divisor) y Horarios
+  // 1. Cargar datos del empleado con su Cargo y Horarios
   const empleado = await prisma.empleado.findUnique({
     where: { id: empleadoId },
     include: {
       cargo_rel: true,
-      modalidad_rel: true,
       horarios: true,
     }
   });
@@ -874,17 +841,16 @@ export async function procesarCalculoNominaCentavos(
     throw new Error(`Empleado con ID ${empleadoId} no encontrado`);
   }
 
-  // 2. Ancla Salarial (del Cargo) y Divisor (de la Modalidad) en Centavos
+  // 2. Ancla Salarial (del Cargo) y Divisor (de frecuencia_pago) en Centavos
   const salarioBaseCents = empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0
     ? empleado.cargo_rel.sueldo_base
     : Math.round(Number(empleado.salario_base || 0) * 100);
 
-  const divisor = empleado.modalidad_rel && empleado.modalidad_rel.divisor > 0
-    ? empleado.modalidad_rel.divisor
-    : getDivisorModalidad(empleado.tipo_pago || '');
+  const frecuencia = (empleado.frecuencia_pago || 'MENSUAL').toUpperCase();
+  const divisor = getDivisorModalidad(frecuencia);
+  const esPorHora = frecuencia === 'POR_HORA';
 
-  const modalidadNombre = empleado.modalidad_rel?.nombre || empleado.tipo_pago || 'MENSUAL';
-  const esPorHora = String(modalidadNombre).toUpperCase().includes('HORA');
+  const modalidadNombre = frecuencia;
 
   // Fracción del período según divisor
   const montoBaseFraccionCents = esPorHora ? 0 : Math.round(salarioBaseCents / divisor);
@@ -1204,7 +1170,7 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
             // Línea 1: Monto Base pactado
             {
               tipo: 'INGRESO',
-              concepto: `Salario Base Período (${calculo.tipo_periodo} - Divisor ${calculo.divisor_modalidad})`,
+              concepto: `Salario Base Período (${calculo.tipo_periodo})`,
               monto: baseDec
             },
             // Líneas automáticas de Cruce de Asistencia (Horas Extras y Deducciones)
@@ -1223,7 +1189,7 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
             nombre: true,
             cedula: true,
             cargo: true,
-            tipo_pago: true
+            frecuencia_pago: true
           }
         },
         detalles: true

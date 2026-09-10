@@ -41,20 +41,7 @@ import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
-import { FrecuenciaCicloSelector, FRECUENCIAS_CICLO } from '../components/FrecuenciaCicloSelector';
 import './styles/CatalogosRRHH.css';
-
-interface ModalidadPago {
-  id: number;
-  nombre: string;
-  descripcion?: string | null;
-  divisor: number;
-  valor_defecto?: number | string;
-  estado: boolean;
-  fecha_creacion?: string;
-  fecha_actualizacion?: string;
-  empleados_count?: number;
-}
 
 export interface MetodoPagoItem {
   id: number;
@@ -70,9 +57,6 @@ export interface MetodoPagoItem {
   fecha_creacion?: string;
   fecha_actualizacion?: string;
 }
-
-
-
 
 // Caché con TTL de 30 minutos
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -98,33 +82,18 @@ const invalidateCache = (prefix: string) => {
   }
 };
 
-// Convierte el divisor interno a una descripción de ciclo de pago en lenguaje natural
-const getCicloPagoHumano = (nombre: string, divisor: number): string => {
-  const n = (nombre || '').trim().toLowerCase();
-  if (n.includes('mensual') || divisor === 1) {
-    return 'El sueldo base se paga completo al término de cada mes';
-  }
-  if (n.includes('quincenal') || divisor === 2) {
-    return 'El sueldo base mensual se fracciona en 2 pagos, uno cada quincena';
-  }
-  if (n.includes('semanal') || divisor === 4) {
-    return 'El sueldo base mensual se fracciona en 4 pagos semanales';
-  }
-  return 'El sueldo base se fracciona en función de los períodos pactados';
-};
-
 export const CatalogosRRHH: React.FC = () => {
 
   const location = useLocation();
   const stateTab = (location.state as any)?.tab;
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'disciplinas' | 'modalidades' | 'metodos'>(() => {
-    if (stateTab === 'modalidades' || stateTab === 'disciplinas' || stateTab === 'metodos') return stateTab;
+  const [activeTab, setActiveTab] = useState<'disciplinas' | 'metodos'>(() => {
+    if (stateTab === 'disciplinas' || stateTab === 'metodos') return stateTab;
     const saved = localStorage.getItem('catalogos_active_tab');
-    return saved === 'modalidades' || saved === 'disciplinas' || saved === 'metodos' ? saved : 'disciplinas';
+    return saved === 'disciplinas' || saved === 'metodos' ? saved : 'disciplinas';
   });
 
-  const handleTabChange = (tab: 'disciplinas' | 'modalidades' | 'metodos') => {
+  const handleTabChange = (tab: 'disciplinas' | 'metodos') => {
     setActiveTab(tab);
     localStorage.setItem('catalogos_active_tab', tab);
     setSearchTerm('');
@@ -134,13 +103,11 @@ export const CatalogosRRHH: React.FC = () => {
     setTabStats({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
     setDynamicStats([]);
     if (tab === 'disciplinas') setCargoPage(1);
-    else if (tab === 'modalidades') setModalidadPage(1);
     else setMetodoPage(1);
   };
 
   // Data states
   const [cargos, setCargos] = useState<CargoItem[]>([]);
-  const [modalidades, setModalidades] = useState<ModalidadPago[]>([]);
   const [metodos, setMetodos] = useState<MetodoPagoItem[]>([]);
   const [dynamicStats, setDynamicStats] = useState<{label: string, count: number, rawKey: string}[]>([]);
   const [tabStats, setTabStats] = useState({ total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 });
@@ -153,8 +120,6 @@ export const CatalogosRRHH: React.FC = () => {
   // Pagination states
   const [cargoPage, setCargoPage] = useState(1);
   const [cargoTotalItems, setCargoTotalItems] = useState(0);
-  const [modalidadPage, setModalidadPage] = useState(1);
-  const [modalidadTotalItems, setModalidadTotalItems] = useState(0);
   const [metodoPage, setMetodoPage] = useState(1);
   const [metodoTotalItems, setMetodoTotalItems] = useState(0);
   const ITEMS_PER_PAGE = 10;
@@ -168,16 +133,6 @@ export const CatalogosRRHH: React.FC = () => {
 
   const [showDeleteCargoModal, setShowDeleteCargoModal] = useState(false);
   const [cargoToDelete, setCargoToDelete] = useState<CargoItem | null>(null);
-
-  // Modals for Modalidades de Pago
-  const [showModalidadModal, setShowModalidadModal] = useState(false);
-  const [editingModalidad, setEditingModalidad] = useState<ModalidadPago | null>(null);
-  const [modNombre, setModNombre] = useState('');
-  const [modDescripcion, setModDescripcion] = useState('');
-  const [modDivisor, setModDivisor] = useState('1');
-
-  const [showDeleteModalidadModal, setShowDeleteModalidadModal] = useState(false);
-  const [modalidadToDelete, setModalidadToDelete] = useState<ModalidadPago | null>(null);
 
   // Modals for Métodos de Pago
   const [showMetodoModal, setShowMetodoModal] = useState(false);
@@ -194,7 +149,6 @@ export const CatalogosRRHH: React.FC = () => {
 
   // Modals for Detail View
   const [selectedCargoForDetail, setSelectedCargoForDetail] = useState<CargoItem | null>(null);
-  const [selectedModalidadForDetail, setSelectedModalidadForDetail] = useState<ModalidadPago | null>(null);
   const [selectedMetodoForDetail, setSelectedMetodoForDetail] = useState<MetodoPagoItem | null>(null);
 
   // Estado de error de carga/conexión
@@ -205,7 +159,7 @@ export const CatalogosRRHH: React.FC = () => {
     isOpen: boolean;
     title: string;
     categoriaNombre: string;
-    tipo: 'cargo' | 'modalidad';
+    tipo: 'cargo';
     empleados: EmpleadoAsignado[];
   }>({
     isOpen: false,
@@ -215,7 +169,7 @@ export const CatalogosRRHH: React.FC = () => {
     empleados: [],
   });
 
-  const handleOpenAsignadosModal = async (nombre: string, tipo: 'cargo' | 'modalidad', count: number) => {
+  const handleOpenAsignadosModal = async (nombre: string, count: number) => {
     if (count === 0) {
       return showToast(`"${nombre}" no cuenta con personal asignado actualmente.`, 'info');
     }
@@ -228,15 +182,13 @@ export const CatalogosRRHH: React.FC = () => {
       }
       const cleanNombre = nombre.trim().toLowerCase();
       const matchingEmpleados = empData.filter((emp: any) => 
-        tipo === 'cargo' 
-          ? emp.cargo?.trim().toLowerCase() === cleanNombre
-          : emp.tipo_pago?.trim().toLowerCase() === cleanNombre
+        emp.cargo?.trim().toLowerCase() === cleanNombre
       );
       setActiveAsignadosModal({
         isOpen: true,
-        title: tipo === 'cargo' ? 'Personal Asignado por Disciplina / Cargo' : 'Personal Asignado por Modalidad de Pago',
+        title: 'Personal Asignado por Disciplina / Cargo',
         categoriaNombre: nombre,
-        tipo,
+        tipo: 'cargo',
         empleados: matchingEmpleados,
       });
     } catch (err: any) {
@@ -248,9 +200,6 @@ export const CatalogosRRHH: React.FC = () => {
     if (targetTab === 'disciplinas') {
       setCargos(dataRes.data || []);
       setCargoTotalItems(dataRes.meta?.total || 0);
-    } else if (targetTab === 'modalidades') {
-      setModalidades(dataRes.data || []);
-      setModalidadTotalItems(dataRes.meta?.total || 0);
     } else {
       setMetodos(dataRes.data || []);
       setMetodoTotalItems(dataRes.meta?.total || 0);
@@ -260,36 +209,15 @@ export const CatalogosRRHH: React.FC = () => {
     const sortedStats = Object.entries(statsObj).map(([label, count]) => {
       let displayLabel = label;
       const upperLabel = label.trim().toUpperCase();
-      if (targetTab === 'modalidades' || targetTab === 'metodos') {
+      if (targetTab === 'metodos') {
         displayLabel = upperLabel;
-      } else if (upperLabel === 'POR HORA') {
-        displayLabel = 'POR HORA';
-      } else if (upperLabel === 'DIA' || upperLabel === 'DÍA') {
-        displayLabel = 'DÍA';
       } else {
         displayLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
       }
       return { label: displayLabel, count: count as number, rawKey: label };
     });
 
-    if (targetTab === 'modalidades') {
-      const getTemporalRank = (lbl: string): number => {
-        const u = lbl.trim().toUpperCase();
-        if (u.includes('HORA')) return 1;
-        if (u.includes('DÍA') || u.includes('DIA') || u.includes('DIAR')) return 2;
-        if (u.includes('SEMAN')) return 3;
-        if (u.includes('QUINCEN')) return 4;
-        if (u.includes('MENSU')) return 5;
-        return 99;
-      };
-
-      sortedStats.sort((a, b) => {
-        const rankA = getTemporalRank(a.label);
-        const rankB = getTemporalRank(b.label);
-        if (rankA !== rankB) return rankA - rankB;
-        return (b.count as number) - (a.count as number);
-      });
-    } else if (targetTab === 'metodos') {
+    if (targetTab === 'metodos') {
       const getMetodoRank = (lbl: string): number => {
         const u = lbl.trim().toUpperCase();
         if (u.startsWith('EFECTIV') || u.includes('CASH') || u.includes('CAJA')) return 1;
@@ -328,8 +256,8 @@ export const CatalogosRRHH: React.FC = () => {
   };
 
   const loadData = async (targetTab = activeTab, showLoading = false) => {
-    const page = targetTab === 'disciplinas' ? cargoPage : targetTab === 'modalidades' ? modalidadPage : metodoPage;
-    const endpoint = targetTab === 'disciplinas' ? '/cargos' : targetTab === 'modalidades' ? '/modalidades-pago' : '/metodos-pago';
+    const page = targetTab === 'disciplinas' ? cargoPage : metodoPage;
+    const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/metodos-pago';
     const cacheKey = `${endpoint}?page=${page}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${statusFilter}&categoria=${selectedCard || ''}`;
 
     const cached = getCachedData(cacheKey);
@@ -363,9 +291,6 @@ export const CatalogosRRHH: React.FC = () => {
       if (targetTab === 'disciplinas') {
         setCargos([]);
         setCargoTotalItems(0);
-      } else if (targetTab === 'modalidades') {
-        setModalidades([]);
-        setModalidadTotalItems(0);
       } else {
         setMetodos([]);
         setMetodoTotalItems(0);
@@ -387,10 +312,10 @@ export const CatalogosRRHH: React.FC = () => {
   // Cambios de página (paginación suave sin pantalla blanca ni parpadeo)
   useEffect(() => {
     loadData(activeTab, false);
-  }, [cargoPage, modalidadPage, metodoPage]);
+  }, [cargoPage, metodoPage]);
 
   const invalidateAndReload = () => {
-    const ep = activeTab === 'disciplinas' ? '/cargos' : activeTab === 'modalidades' ? '/modalidades-pago' : '/metodos-pago';
+    const ep = activeTab === 'disciplinas' ? '/cargos' : '/metodos-pago';
     invalidateCache(ep);
     window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
     loadData(activeTab, false);
@@ -527,7 +452,7 @@ export const CatalogosRRHH: React.FC = () => {
       render: (c) => (
         <PersonalAsignadoBadge
           count={c.empleados_count || 0}
-          onClick={() => handleOpenAsignadosModal(c.nombre, 'cargo', c.empleados_count || 0)}
+          onClick={() => handleOpenAsignadosModal(c.nombre, c.empleados_count || 0)}
           onEmptyClick={() => {
             showToast(`La disciplina o cargo "${c.nombre}" no cuenta con personal asignado actualmente.`, 'info');
           }}
@@ -591,101 +516,7 @@ export const CatalogosRRHH: React.FC = () => {
     },
   ];
 
-  /* =========================================
-     C R U D :  MODALIDADES DE PAGO
-  ========================================= */
-  const resetModalidadForm = () => {
-    setEditingModalidad(null);
-    setModNombre('');
-    setModDescripcion('');
-    setModDivisor('1');
-  };
 
-  const handleCreateOrEditModalidad = async (e: React.FormEvent) => {
-    e.preventDefault();
-    // El nombre viene directamente del selector cerrado: siempre es uno de los labels
-    // estándar (Mensual, Quincenal, Semanal, Diario, Por Hora) — no hay texto libre.
-    const cleanNombre = modNombre.trim();
-    if (!cleanNombre) {
-      return showToast('Por favor selecciona el tipo de modalidad de pago.', 'error');
-    }
-    const divVal = parseInt(modDivisor, 10);
-    if (isNaN(divVal) || divVal < 1) {
-      return showToast('Error interno: el divisor de la modalidad no es válido.', 'error');
-    }
-
-    try {
-      const payload = {
-        nombre: cleanNombre,
-        descripcion: modDescripcion,
-        divisor: divVal,
-      };
-
-      if (editingModalidad) {
-        await fetchApi(`/modalidades-pago/${editingModalidad.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-        showToast('Modalidad actualizada exitosamente', 'success');
-      } else {
-        await fetchApi('/modalidades-pago', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        showToast('Modalidad creada exitosamente', 'success');
-      }
-      setShowModalidadModal(false);
-      resetModalidadForm();
-      setModalidadPage(1);
-      invalidateAndReload();
-    } catch (error: any) {
-      showToast(error.message || 'Error al guardar la modalidad de pago', 'error');
-    }
-  };
-
-  const handleToggleModalidadEstado = async (modalidad: ModalidadPago) => {
-    const nuevoEstado = !modalidad.estado;
-    if (!nuevoEstado && (modalidad.empleados_count || 0) > 0) {
-      return showToast(`No se puede desactivar "${modalidad.nombre}" porque tiene personal asignado.`, 'error');
-    }
-    // Actualización optimista instantánea sin desmontar la tabla ni causar parpadeo
-    setModalidades((prev) =>
-      prev.map((m) => (m.id === modalidad.id ? { ...m, estado: nuevoEstado } : m))
-    );
-    try {
-      await fetchApi(`/modalidades-pago/${modalidad.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          nombre: modalidad.nombre,
-          descripcion: modalidad.descripcion,
-          divisor: modalidad.divisor || 1,
-          estado: nuevoEstado,
-        }),
-      });
-      showToast(`Usted ha ${nuevoEstado ? 'activado' : 'desactivado'} el registro de ${modalidad.nombre}`, 'success');
-      invalidateCache('/modalidades-pago');
-      window.dispatchEvent(new CustomEvent('rrhh_catalogos_updated'));
-      loadData(activeTab, false);
-    } catch (error: any) {
-      setModalidades((prev) =>
-        prev.map((m) => (m.id === modalidad.id ? { ...m, estado: modalidad.estado } : m))
-      );
-      showToast(error.message || 'Error al actualizar el estado', 'error');
-    }
-  };
-
-  const handleDeleteModalidad = async () => {
-    if (!modalidadToDelete) return;
-    try {
-      await fetchApi(`/modalidades-pago/${modalidadToDelete.id}`, { method: 'DELETE' });
-      showToast('Modalidad de pago eliminada correctamente', 'success');
-      setShowDeleteModalidadModal(false);
-      setModalidadToDelete(null);
-      invalidateAndReload();
-    } catch (error: any) {
-      showToast(error.message || 'Error al eliminar la modalidad de pago', 'error');
-    }
-  };
 
   /* =========================================
      C R U D :  M É T O D O S   D E   P A G O
@@ -890,120 +721,8 @@ export const CatalogosRRHH: React.FC = () => {
     },
   ];
 
-  const modalidadesColumns: Column<ModalidadPago>[] = [
-    {
-      key: 'nombre',
-      header: 'Modalidad de Pago',
-      width: '22%',
-      render: (row) => (
-        <div className="cargo-name-wrapper">
-          <div className="cargo-avatar-box">
-            {row.nombre.trim().charAt(0).toUpperCase()}
-          </div>
-          <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'descripcion',
-      header: 'Descripción',
-      width: '24%',
-      render: (row) => (
-        <span className="cargo-desc-text">
-          {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
-        </span>
-      ),
-    },
-    {
-      key: 'ciclo_pago',
-      header: 'Ciclo de Pago',
-      width: '28%',
-      render: (row) => (
-        <span className="cargo-desc-text">
-          {getCicloPagoHumano(row.nombre, row.divisor || 1)}
-        </span>
-      ),
-    },
-    {
-      key: 'empleados_count',
-      header: 'Personal Asignado',
-      width: '15%',
-      render: (row) => (
-        <PersonalAsignadoBadge
-          count={row.empleados_count || 0}
-          onClick={() => handleOpenAsignadosModal(row.nombre, 'modalidad', row.empleados_count || 0)}
-          onEmptyClick={() => {
-            showToast(`La modalidad de pago "${row.nombre}" no cuenta con personal asignado actualmente.`, 'info');
-          }}
-        />
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      width: '8%',
-      render: (row) => {
-        const isLinked = (row.empleados_count || 0) > 0;
-        const isBlocked = isLinked && row.estado !== false;
-        return (
-          <Toggle
-            checked={row.estado !== false}
-            disabled={isBlocked}
-            onChange={() => handleToggleModalidadEstado(row)}
-            onDisabledClick={() => showToast(`No se puede desactivar "${row.nombre}" porque tiene personal asignado.`, 'error')}
-            title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
-          />
-        );
-      },
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '13%',
-      render: (row) => {
-        const formatted = formatDateTime(row.fecha_creacion);
-        return (
-          <span className="cargo-date-text" title={formatted}>
-            {formatted}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '8%',
-      align: 'right',
-      render: (row) => (
-        <ActionButtons
-          onEdit={() => {
-            setEditingModalidad(row);
-            // Mapear el nombre almacenado al label canónico del selector cerrado.
-            // Si el nombre es exactamente un label de FRECUENCIAS_CICLO se usa directo;
-            // de lo contrario se mantiene el nombre original (registros legacy).
-            const matched = FRECUENCIAS_CICLO.find(
-              (f) => f.label.trim().toLowerCase() === row.nombre.trim().toLowerCase()
-            );
-            setModNombre(matched ? matched.label : row.nombre);
-            setModDescripcion(row.descripcion || '');
-            setModDivisor(String(row.divisor || 1));
-            setShowModalidadModal(true);
-          }}
-          onDelete={() => {
-            setModalidadToDelete(row);
-            setShowDeleteModalidadModal(true);
-          }}
-          disableDelete={(row.empleados_count || 0) > 0}
-          editTitle="Editar modalidad de pago"
-          deleteTitle="Eliminar registro"
-        />
-      ),
-    },
-  ];
-
-  const renderEmptyState = (type: 'disciplinas' | 'modalidades' | 'metodos') => {
+  const renderEmptyState = (type: 'disciplinas' | 'metodos') => {
     const isDisciplinas = type === 'disciplinas';
-    const isModalidades = type === 'modalidades';
     const totalRegistros = tabStats.total;
     const isSearching = searchTerm.trim().length > 0;
     const isFilteringCard = Boolean(selectedCard);
@@ -1032,19 +751,15 @@ export const CatalogosRRHH: React.FC = () => {
     if (totalRegistros === 0 && !isSearching && !isFilteringCard && !hasSpecificStatus) {
       return (
         <EmptyState
-          icon={isDisciplinas ? <Award size={32} /> : isModalidades ? <Banknote size={32} /> : <CreditCard size={32} />}
+          icon={isDisciplinas ? <Award size={32} /> : <CreditCard size={32} />}
           title={
             isDisciplinas
               ? 'No hay disciplinas ni cargos registrados'
-              : isModalidades
-              ? 'No hay modalidades de pago registradas'
               : 'No hay métodos de pago registrados'
           }
           description={
             isDisciplinas
               ? 'Registra los cargos y disciplinas del personal (ej. Instructor de Boxeo, Recepcionista Planta Uno, etc.) con su sueldo base.'
-              : isModalidades
-              ? 'Agrega formas de pago (Mensual, Quincenal, Semanal, Diario, Por Hora) con sus respectivos divisores de cálculo.'
               : 'Agrega medios de pago para cobros en caja (POS) y desembolsos de nómina a empleados.'
           }
           action={
@@ -1053,9 +768,6 @@ export const CatalogosRRHH: React.FC = () => {
                 if (isDisciplinas) {
                   resetCargoForm();
                   setShowCargoModal(true);
-                } else if (isModalidades) {
-                  resetModalidadForm();
-                  setShowModalidadModal(true);
                 } else {
                   resetMetodoForm();
                   setShowMetodoModal(true);
@@ -1063,7 +775,7 @@ export const CatalogosRRHH: React.FC = () => {
               }}
             >
               <Plus size={16} />
-              <span>{isDisciplinas ? 'Crear Primer Registro' : isModalidades ? 'Crear Primera Modalidad' : 'Crear Primer Método'}</span>
+              <span>{isDisciplinas ? 'Crear Primer Registro' : 'Crear Primer Método'}</span>
             </Button>
           }
         />
@@ -1075,8 +787,8 @@ export const CatalogosRRHH: React.FC = () => {
       return (
         <EmptyState
           icon={<Users size={32} />}
-          title={isDisciplinas ? 'Sin personal asignado a disciplinas/cargos' : isModalidades ? 'Sin personal asignado a modalidades' : 'Sin uso registrado en Nómina'}
-          description={`Actualmente no existen ${isDisciplinas ? 'disciplinas o cargos' : isModalidades ? 'modalidades de pago' : 'métodos de pago'} activos asignados.`}
+          title={isDisciplinas ? 'Sin personal asignado a disciplinas/cargos' : 'Sin uso registrado en Nómina'}
+          description={`Actualmente no existen ${isDisciplinas ? 'disciplinas o cargos' : 'métodos de pago'} activos asignados.`}
           action={
             <Button
               variant="secondary"
@@ -1096,7 +808,7 @@ export const CatalogosRRHH: React.FC = () => {
         <EmptyState
           icon={<UserX size={32} />}
           title="Todos los registros cuentan con personal asignado"
-          description={`No hay ${isDisciplinas ? 'disciplinas ni cargos' : isModalidades ? 'modalidades' : 'métodos'} sin personal asignado en este momento.`}
+          description={`No hay ${isDisciplinas ? 'disciplinas ni cargos' : 'métodos'} sin personal asignado en este momento.`}
           action={
             <Button
               variant="secondary"
@@ -1115,8 +827,8 @@ export const CatalogosRRHH: React.FC = () => {
       return (
         <EmptyState
           icon={<XCircle size={32} />}
-          title={isDisciplinas ? 'Sin disciplinas ni cargos inactivos' : isModalidades ? 'Sin modalidades de pago inactivas' : 'Sin métodos de pago desactivados'}
-          description={`Todos los registros de ${isDisciplinas ? 'disciplinas y cargos' : isModalidades ? 'modalidades de pago' : 'métodos de pago'} se encuentran activos.`}
+          title={isDisciplinas ? 'Sin disciplinas ni cargos inactivos' : 'Sin métodos de pago desactivados'}
+          description={`Todos los registros de ${isDisciplinas ? 'disciplinas y cargos' : 'métodos de pago'} se encuentran activos.`}
           action={
             <Button
               variant="secondary"
@@ -1136,7 +848,7 @@ export const CatalogosRRHH: React.FC = () => {
         <EmptyState
           icon={<CheckCircle2 size={32} />}
           title="Sin registros activos"
-          description={`No se encontraron ${isDisciplinas ? 'disciplinas o cargos' : isModalidades ? 'modalidades' : 'métodos de pago'} activos con los criterios actuales.`}
+          description={`No se encontraron ${isDisciplinas ? 'disciplinas o cargos' : 'métodos de pago'} activos con los criterios actuales.`}
           action={
             <Button
               variant="secondary"
@@ -1200,13 +912,12 @@ export const CatalogosRRHH: React.FC = () => {
                 onClick={() => {
                   setSelectedCard(prev => prev === stat.label ? null : stat.label);
                   if (activeTab === 'disciplinas') setCargoPage(1);
-                  else if (activeTab === 'modalidades') setModalidadPage(1);
                   else setMetodoPage(1);
                 }}
                 title={`Filtrar por ${stat.label}`}
               >
                 <div className="stat-pill-icon stat-pill-icon--primary">
-                  {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : getMetodoIcon(stat.label, 18)}
+                  {activeTab === 'disciplinas' ? <Award size={18} /> : getMetodoIcon(stat.label, 18)}
                 </div>
                 <div className="stat-pill-info">
                   <span className="stat-pill-label">{stat.label}</span>
@@ -1217,11 +928,11 @@ export const CatalogosRRHH: React.FC = () => {
           ) : (
             <div className="stat-pill">
               <div className="stat-pill-icon stat-pill-icon--primary">
-                 {activeTab === 'disciplinas' ? <Award size={18} /> : activeTab === 'modalidades' ? <Banknote size={18} /> : <CreditCard size={18} />}
+                 {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
               </div>
               <div className="stat-pill-info">
                 <span className="stat-pill-label">
-                  {activeTab === 'disciplinas' ? 'Disciplinas & Cargos' : activeTab === 'modalidades' ? 'Modalidades de Pago' : 'Métodos de Pago'}
+                  {activeTab === 'disciplinas' ? 'Disciplinas & Cargos' : 'Métodos de Pago'}
                 </span>
                 <span className="stat-pill-value">{isLoading ? '...' : '0'}</span>
               </div>
@@ -1242,20 +953,6 @@ export const CatalogosRRHH: React.FC = () => {
           >
             <Plus size={18} />
             <span>Nuevo Registro</span>
-          </button>
-        ) : activeTab === 'modalidades' ? (
-          <button 
-            className="btn-primary-action" 
-            onClick={() => {
-              if (loadError) return;
-              resetModalidadForm();
-              setShowModalidadModal(true);
-            }}
-            disabled={Boolean(loadError) || isLoading}
-            title={loadError ? 'Servidor sin conexión: No es posible crear registros en este momento' : 'Nueva Modalidad'}
-          >
-            <Plus size={18} />
-            <span>Nueva Modalidad</span>
           </button>
         ) : (
           <button 
@@ -1282,15 +979,12 @@ export const CatalogosRRHH: React.FC = () => {
             placeholder={
               activeTab === 'disciplinas' 
                 ? 'Buscar disciplina o cargo...' 
-                : activeTab === 'modalidades'
-                ? 'Buscar modalidad de pago...'
                 : 'Buscar método de pago...'
             }
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
               if (activeTab === 'disciplinas') setCargoPage(1);
-              else if (activeTab === 'modalidades') setModalidadPage(1);
               else setMetodoPage(1);
             }}
             className="page-search-input"
@@ -1304,13 +998,6 @@ export const CatalogosRRHH: React.FC = () => {
           >
             <Award size={16} />
             <span>Disciplinas & Cargos</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeTab === 'modalidades' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => handleTabChange('modalidades')}
-          >
-            <Banknote size={20} />
-            <span>Modalidades de Pago</span>
           </button>
           <button
             className={`filter-pill-btn ${activeTab === 'metodos' ? 'filter-pill-btn--active' : ''}`}
@@ -1360,46 +1047,6 @@ export const CatalogosRRHH: React.FC = () => {
             </>
           ) : (
             renderEmptyState('disciplinas')
-          )}
-
-        </div>
-      ) : activeTab === 'modalidades' ? (
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <CreditCard size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Catálogo - Modalidades de Pago</h2>
-            </div>
-            <TableSegmentedFilters 
-              statusFilter={statusFilter} 
-              setStatusFilter={setStatusFilter} 
-              tabStats={tabStats} 
-            />
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando modalidades de pago..." />
-          ) : modalidadTotalItems > 0 ? (
-            <>
-              <Table
-                columns={modalidadesColumns}
-                data={modalidades}
-                onRowClick={(row) => setSelectedModalidadForDetail(row)}
-                isLoading={isLoading}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={modalidadPage}
-                totalItems={modalidadTotalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setModalidadPage}
-                itemLabel="modalidades"
-              />
-            </>
-          ) : (
-            renderEmptyState('modalidades')
           )}
 
         </div>
@@ -1471,12 +1118,12 @@ export const CatalogosRRHH: React.FC = () => {
                 className="enterprise-input input-with-icon"
                 value={cargoNombre}
                 onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
-                placeholder="Ej. Instructor de Boxeo, Recepcionista Planta Uno..."
+                placeholder="Ej. Instructor Boxeo, Entrenador Personal, Recepción..."
                 required minLength={3} maxLength={40} autoFocus
               />
             </div>
             <FieldHint variant="inline">
-              Debe empezar por el Cargo o Disciplina. Ej: Instructor de Boxeo, Instructor de Karate, Recepcionista Planta Uno o Recepcionista Planta Dos.
+              Nombre oficial del cargo o disciplina deportiva asignada a los instructores o personal administrativo.
             </FieldHint>
           </div>
 
@@ -1485,7 +1132,7 @@ export const CatalogosRRHH: React.FC = () => {
               Sueldo Base Mensual ($): <span className="text-error">*</span>
             </label>
             <div className="input-icon-wrapper">
-              <div className="input-icon"><DollarSign size={18} /></div>
+              <div className="input-icon"><Banknote size={18} /></div>
               <input
                 type="number"
                 step="0.01"
@@ -1493,12 +1140,12 @@ export const CatalogosRRHH: React.FC = () => {
                 className="enterprise-input input-with-icon input-mono"
                 value={cargoSueldoBase}
                 onChange={(e) => setCargoSueldoBase(e.target.value)}
-                placeholder="400.00"
+                placeholder="0.00"
                 required
               />
             </div>
             <FieldHint variant="inline">
-              Sueldo mensual de referencia asignado a esta disciplina o cargo en dólares.
+              Sueldo base de referencia para el cargo. Al asociarlo a un colaborador con modalidad Mensual, Quincenal o Semanal se fraccionará de forma proporcional automática.
             </FieldHint>
           </div>
 
@@ -1509,11 +1156,11 @@ export const CatalogosRRHH: React.FC = () => {
               icon={<AlignLeft size={18} />}
               value={cargoDescripcion}
               onChange={(e) => setCargoDescripcion(e.target.value)}
-              placeholder="Breve descripción del rol o disciplina..."
-              rows={3} maxLength={100} showCount={true}
+              placeholder="Funciones y responsabilidades principales del cargo..."
+              rows={3} maxLength={200} showCount={true}
             />
             <FieldHint variant="inline">
-              Breve descripción opcional sobre las responsabilidades o alcance del cargo.
+              Breve descripción opcional sobre las responsabilidades u horarios de este cargo.
             </FieldHint>
           </div>
         </form>
@@ -1527,65 +1174,6 @@ export const CatalogosRRHH: React.FC = () => {
           title="Eliminar Disciplina / Cargo"
           message={<>¿Está seguro de que desea eliminar la disciplina o cargo <strong className="text-main">{cargoToDelete.nombre}</strong>?</>}
           confirmText="Eliminar Disciplina / Cargo"
-        />
-      )}
-
-      {/* ================= MODALES MODALIDADES PAGO ================= */}
-      <Modal
-        isOpen={showModalidadModal}
-        onClose={() => setShowModalidadModal(false)}
-        title={editingModalidad ? 'Editar Modalidad de Pago' : 'Nueva Modalidad de Pago'}
-        icon={<CreditCard size={20} />}
-        footer={
-          <>
-            <Button variant="secondary" type="button" onClick={() => setShowModalidadModal(false)}>Cancelar</Button>
-            <Button type="submit" form="modalidadForm">{editingModalidad ? 'Guardar Cambios' : 'Guardar'}</Button>
-          </>
-        }
-      >
-        <form id="modalidadForm" onSubmit={handleCreateOrEditModalidad} className="flex-col gap-xl">
-          {/* Campo único: el selector cerrado define el nombre Y el divisor automáticamente */}
-          <div className="form-field-z-high flex-col gap-sm">
-            <label className="fs-xl fw-700">
-              Modalidad de Pago: <span className="text-error">*</span>
-            </label>
-            <FrecuenciaCicloSelector
-              value={modNombre}
-              onChange={(frecLabel, divNum) => {
-                setModNombre(frecLabel);
-                setModDivisor(String(divNum));
-              }}
-            />
-            <FieldHint variant="inline">
-              La opción seleccionada define el <strong>nombre</strong> de la modalidad y cómo se fracciona el sueldo base del cargo o disciplina asignado (ej. Quincenal → 2 pagos por mes, Semanal → 4 pagos por mes).
-            </FieldHint>
-          </div>
-
-          <div className="flex-col gap-sm">
-            <Textarea
-              label="Descripción"
-              optional={true}
-              icon={<AlignLeft size={18} />}
-              value={modDescripcion}
-              onChange={(e) => setModDescripcion(e.target.value)}
-              placeholder="Breve descripción de la modalidad de pago..."
-              rows={3} maxLength={100} showCount={true}
-            />
-            <FieldHint variant="inline">
-              Breve descripción opcional sobre las condiciones o detalles de esta modalidad de pago.
-            </FieldHint>
-          </div>
-        </form>
-      </Modal>
-
-      {modalidadToDelete && (
-        <ConfirmDialog
-          isOpen={showDeleteModalidadModal}
-          onClose={() => setShowDeleteModalidadModal(false)}
-          onConfirm={handleDeleteModalidad}
-          title="Eliminar Modalidad de Pago"
-          message={<>¿Está seguro de que desea eliminar la modalidad de pago <strong className="text-main">{modalidadToDelete.nombre}</strong>?</>}
-          confirmText="Eliminar Modalidad"
         />
       )}
 
@@ -1680,99 +1268,6 @@ export const CatalogosRRHH: React.FC = () => {
         )}
       </Modal>
 
-      {/* ================= MODAL DETALLE: MODALIDAD DE PAGO ================= */}
-      <Modal
-        isOpen={Boolean(selectedModalidadForDetail)}
-        onClose={() => setSelectedModalidadForDetail(null)}
-        title="Detalle de Modalidades de Pago"
-        icon={<CreditCard size={20} />}
-        maxWidth="560px"
-        footer={
-          <Button variant="secondary" onClick={() => setSelectedModalidadForDetail(null)}>
-            Cerrar
-          </Button>
-        }
-      >
-        {selectedModalidadForDetail && (
-          <div className="detail-modal-container">
-            <div className="detail-modal-hero">
-              <div className="detail-hero-avatar">
-                {selectedModalidadForDetail.nombre.trim().charAt(0).toUpperCase()}
-              </div>
-              <div className="detail-hero-info">
-                <h4 className="detail-hero-title">{selectedModalidadForDetail.nombre.toUpperCase()}</h4>
-                <span className="detail-hero-subtitle">Registro del Catálogo de Modalidades de Pago</span>
-              </div>
-            </div>
-
-            <div className="detail-grid">
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <CheckCircle2 size={20} />
-                  <span>Estado del Registro</span>
-                </span>
-                <span className={`detail-status-pill ${selectedModalidadForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-                  {selectedModalidadForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                  <span>{selectedModalidadForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
-                </span>
-              </div>
-
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label">
-                  <Calendar size={20} />
-                  <span>Ciclo de Pago</span>
-                </span>
-                <span className="detail-card-value">
-                  {getCicloPagoHumano(
-                    selectedModalidadForDetail.nombre,
-                    selectedModalidadForDetail.divisor || 1
-                  )}
-                </span>
-              </div>
-
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label">
-                  <Users size={20} />
-                  <span>Personal Asignado</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedModalidadForDetail.empleados_count || 0} empleado(s)
-                </span>
-              </div>
-
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label">
-                  <FileText size={20} />
-                  <span>Descripción</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedModalidadForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Calendar size={20} />
-                  <span>Fecha de Creación</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedModalidadForDetail.fecha_creacion)}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Clock size={20} />
-                  <span>Actualización</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedModalidadForDetail.fecha_actualizacion || selectedModalidadForDetail.fecha_creacion)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
 
       {/* ================= MODALES MÉTODOS DE PAGO ================= */}
       <Modal

@@ -1717,3 +1717,54 @@ input[type="date"].enterprise-input {
 .nomina-rubro-delete-btn:hover {
   color: #ef4444;
 }
+
+/* ==========================================================================
+   SELECTOR HORIZONTAL ESTILIZADO DE FRECUENCIAS DE PAGO (4 BOTONES)
+   ========================================================================== */
+.frecuencia-pago-selector-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  background: var(--color-bg-surface, #0f172a);
+  border: 1px solid var(--color-border, #1e293b);
+  border-radius: var(--radius-lg, 10px);
+  padding: 0.3rem;
+}
+
+.frecuencia-pago-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-dim, #94a3b8);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease-in-out;
+}
+
+.frecuencia-pago-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--color-text-main, #f8fafc);
+}
+
+.frecuencia-pago-btn--active {
+  background: linear-gradient(135deg, rgba(255, 107, 0, 0.15) 0%, rgba(245, 158, 11, 0.12) 100%);
+  border-color: var(--color-primary, #ff6b00);
+  color: var(--color-primary, #ff6b00);
+  box-shadow: 0 2px 8px rgba(255, 107, 0, 0.18);
+}
+
+.frecuencia-pago-btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
