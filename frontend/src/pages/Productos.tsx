@@ -7,7 +7,6 @@ import {
   Plus,
   ArrowUpDown,
   History,
-  Tag,
   DollarSign,
   AlertTriangle,
   Search,
@@ -15,8 +14,6 @@ import {
   Trash2,
   Boxes,
   Barcode,
-  LayoutGrid,
-  ListOrdered,
   Calendar,
 } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -25,6 +22,7 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Toggle } from '../components/Toggle';
 import { FieldHint } from '../components/FieldHint';
+import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
 import './styles/Productos.css';
 
 interface Marca {
@@ -99,10 +97,9 @@ export const Productos: React.FC = () => {
   const [movimientosGlobales, setMovimientosGlobales] = useState<MovimientoKardex[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Filters & Views
+  // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS'>('ALL');
-  const [activeView, setActiveView] = useState<'CARDS' | 'KARDEX_TABLE'>('CARDS');
 
   // Modals state
   const [showProductoModal, setShowProductoModal] = useState(false);
@@ -197,9 +194,13 @@ export const Productos: React.FC = () => {
       setStockFilter(state.filterStock);
     }
     if (state?.tab === 'kardex') {
-      setActiveView('KARDEX_TABLE');
+      if (productos.length > 0) {
+        setKardexProductoId(productos[0].id);
+      }
+      setKardexSubTab('ENTRADA');
+      setShowKardexModal(true);
     }
-  }, [location.state]);
+  }, [location.state, productos]);
 
   // 2. Métricas Resumen
   const totalArticulos = productos.length;
@@ -560,286 +561,189 @@ export const Productos: React.FC = () => {
             Perecederos
           </button>
         </div>
-
-        <div className="page-filter-pills">
-          <button
-            className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-            title="Vista Cuadrícula"
-          >
-            <LayoutGrid size={15} />
-            <span>Artículos</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeView === 'KARDEX_TABLE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('KARDEX_TABLE')}
-            title="Movimientos Kardex"
-          >
-            <ListOrdered size={15} />
-            <span>Historial Kardex</span>
-          </button>
-        </div>
       </div>
 
-      {/* 3. Vista Principal: Catálogo de Productos */}
-      {activeView === 'CARDS' ? (
-        filteredProductos.length > 0 ? (
-          <div className="grid-cards-sm">
-            {filteredProductos.map((p) => {
-              const stockStatus =
-                p.stock <= 0
-                  ? 'empty'
-                  : p.stock <= (p.stock_minimo || 5)
-                  ? 'low'
-                  : 'good';
-
-              const precio1Dolares = (Number(p.precio_1 || 0) / 100).toFixed(2);
-              const costoDolares = (Number(p.precio_costo || 0) / 100).toFixed(2);
-
-              return (
-                <div key={p.id} className="producto-card">
-                  <div className="producto-card-header">
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <span className="producto-brand-tag">
-                        <Tag size={12} />
-                        <span>{p.marca?.nombre || 'General'}</span>
-                      </span>
-                      {p.categoria && (
-                        <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>
-                          {p.categoria.nombre}
-                        </span>
-                      )}
-                      {p.presentacion && (
-                        <span className="badge badge-default" style={{ fontSize: '0.7rem' }}>
-                          {p.presentacion.nombre}
-                        </span>
-                      )}
-                    </div>
-
-                    <span
-                      className={`producto-stock-badge ${
-                        stockStatus === 'good'
-                          ? 'producto-stock-badge--good'
-                          : stockStatus === 'low'
-                          ? 'producto-stock-badge--low'
-                          : 'producto-stock-badge--empty'
-                      }`}
-                    >
-                      {p.stock > 0 ? `${p.stock} un.` : 'Agotado'}
-                    </span>
-                  </div>
-
-                  <div className="producto-info-block">
-                    <h3 className="producto-name">{p.nombre}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      {p.codigo_barras && (
-                        <span className="producto-code">
-                          <Barcode size={13} className="producto-barcode-icon" />
-                          {p.codigo_barras}
-                        </span>
-                      )}
-                      {p.alerta_stock && (
-                        <span className="producto-alert-pill producto-alert-pill--stock">
-                          <AlertTriangle size={11} />
-                          Stock Bajo
-                        </span>
-                      )}
-                      {p.alerta_caducidad && (
-                        <span className="producto-alert-pill producto-alert-pill--caducidad">
-                          <Calendar size={11} />
-                          Vence en {p.dias_para_caducar ?? 0}d
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="producto-pricing-row">
-                    <div className="price-item">
-                      <span className="price-item-label">Costo</span>
-                      <span className="price-item-value">${costoDolares}</span>
-                    </div>
-                    <div className="price-item">
-                      <span className="price-item-label">P1 (PVP)</span>
-                      <span className="price-item-value price-item-value--pvp">
-                        ${precio1Dolares}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Precios escalonados compactos */}
-                  {(p.precio_2 > 0 || p.precio_3 > 0) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
-                      <span>P2: ${(p.precio_2 / 100).toFixed(2)}</span>
-                      <span>P3: ${(p.precio_3 / 100).toFixed(2)}</span>
-                      <span>P4: ${(p.precio_4 / 100).toFixed(2)}</span>
-                    </div>
-                  )}
-
-                  <div className="producto-card-footer">
-                    <button
-                      className="btn-kardex-adjust"
-                      onClick={() => {
-                        setKardexProductoId(p.id);
-                        setKardexSubTab('ENTRADA');
-                        setShowKardexModal(true);
-                      }}
-                      title="Registrar entrada o merma en Kardex"
-                    >
-                      <ArrowUpDown size={13} />
-                      <span>Kardex / Merma</span>
-                    </button>
-
-                    <div className="producto-footer-actions">
-                      <button
-                        className="btn-card-action"
-                        onClick={() => handleOpenProductHistory(p)}
-                        title="Ver historial de movimientos"
-                      >
-                        <History size={14} />
-                      </button>
-
-                      <button
-                        className="btn-card-action"
-                        onClick={() => {
-                          setEditingProducto(p);
-                          setProdNombre(p.nombre);
-                          setProdCodigo(p.codigo_barras || '');
-                          setProdMarcaId(String(p.marca_id));
-                          setProdProveedorId(String(p.proveedor_id));
-                          setProdCategoriaId(p.categoria_id ? String(p.categoria_id) : '');
-                          setProdPresentacionId(p.presentacion_id ? String(p.presentacion_id) : '');
-                          setProdPrecioCosto((p.precio_costo / 100).toFixed(2));
-                          setProdPrecio1((p.precio_1 / 100).toFixed(2));
-                          setProdPrecio2((p.precio_2 / 100).toFixed(2));
-                          setProdPrecio3((p.precio_3 / 100).toFixed(2));
-                          setProdPrecio4((p.precio_4 / 100).toFixed(2));
-                          setProdStockMinimo(String(p.stock_minimo || 5));
-                          setProdEsPerecedero(Boolean(p.es_perecedero));
-                          setProdFechaVencimiento(p.fecha_vencimiento ? p.fecha_vencimiento.split('T')[0] : '');
-                          setShowProductoModal(true);
-                        }}
-                        title="Editar producto"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-
-                      <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteProducto(p.id, p.nombre)}
-                        title="Eliminar producto"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : isLoading ? (
-          <div className="kardex-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Package size={32} />}
-            title={
-              productos.length === 0
-                ? 'No hay productos registrados'
-                : 'No se encontraron resultados'
-            }
-            description={
-              productos.length === 0
-                ? 'Empieza registrando el primer artículo con Kardex híbrido y precios múltiples.'
-                : 'Prueba con otros términos de búsqueda o filtros.'
-            }
-            action={
-              productos.length === 0 ? (
-                <Button onClick={() => setShowProductoModal(true)}>
-                  <Plus size={16} />
-                  <span>Registrar Primer Producto</span>
-                </Button>
-              ) : undefined
-            }
-          />
-        )
+      {/* 3. Vista Principal: Tabla Directa de Inventario */}
+      {isLoading ? (
+        <div className="kardex-table-card animate-fade-in kardex-loading-box">
+          <span className="loader" />
+        </div>
+      ) : filteredProductos.length === 0 ? (
+        <EmptyState
+          icon={<Package size={32} />}
+          title={
+            productos.length === 0
+              ? 'No hay productos registrados'
+              : 'No se encontraron resultados'
+          }
+          description={
+            productos.length === 0
+              ? 'Empieza registrando el primer artículo con Kardex híbrido y precios múltiples.'
+              : 'Prueba con otros términos de búsqueda o filtros.'
+          }
+          action={
+            productos.length === 0 ? (
+              <Button onClick={() => setShowProductoModal(true)}>
+                <Plus size={16} />
+                <span>Registrar Primer Producto</span>
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        /* Vista de Movimientos de Kardex Globales */
         <div className="kardex-table-card">
-          <div className="kardex-header-row">
-            <h3 className="kardex-header-title">Historial de Movimientos de Kardex</h3>
-            <span className="kardex-header-meta">
-              Últimos {movimientosGlobales.length} registros
-            </span>
-          </div>
+          <div className="productos-table-container">
+            <table className="productos-table">
+              <thead>
+                <tr className="productos-table-header-row">
+                  <th className="productos-table-th" style={{ width: '60px' }}>ID</th>
+                  <th className="productos-table-th">Producto</th>
+                  <th className="productos-table-th">Marca / Cat.</th>
+                  <th className="productos-table-th">Stock</th>
+                  <th className="productos-table-th">Precios (PVP / Costo)</th>
+                  <th className="productos-table-th--right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredProductos.map((p) => {
+                  const stockStatus =
+                    p.stock <= 0
+                      ? 'empty'
+                      : p.stock <= (p.stock_minimo || 5)
+                      ? 'low'
+                      : 'good';
 
-          {movimientosGlobales.length > 0 ? (
-            <div className="kardex-table-wrapper">
-              <table className="kardex-table">
-                <thead>
-                  <tr>
-                    <th className="kardex-table-th">Fecha / Hora</th>
-                    <th className="kardex-table-th">Producto</th>
-                    <th className="kardex-table-th">Tipo</th>
-                    <th className="kardex-table-th">Cantidad</th>
-                    <th className="kardex-table-th">Lote / Caducidad</th>
-                    <th className="kardex-table-th">Motivo</th>
-                    <th className="kardex-table-th">Usuario</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {movimientosGlobales.map((m) => (
-                    <tr key={m.id}>
-                      <td className="kardex-table-td--date">
-                        {new Date(m.fecha_creacion).toLocaleString('es-EC')}
+                  const precio1Dolares = (Number(p.precio_1 || 0) / 100).toFixed(2);
+                  const costoDolares = (Number(p.precio_costo || 0) / 100).toFixed(2);
+
+                  return (
+                    <tr key={p.id} className="productos-table-row">
+                      <td className="productos-table-td" style={{ fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
+                        #{p.id}
                       </td>
-                      <td className="kardex-table-td--bold">
-                        {m.producto?.nombre || `Producto #${m.producto_id}`}
+                      <td className="productos-table-td--name">
+                        <div className="producto-table-name-wrap">
+                          <strong className="producto-table-title">{p.nombre}</strong>
+                          <div className="producto-table-badges">
+                            {p.codigo_barras && (
+                              <span className="producto-code">
+                                <Barcode size={13} className="producto-barcode-icon" />
+                                {p.codigo_barras}
+                              </span>
+                            )}
+                            {p.alerta_stock && (
+                              <span className="producto-alert-pill producto-alert-pill--stock">
+                                <AlertTriangle size={11} />
+                                Stock Bajo
+                              </span>
+                            )}
+                            {p.alerta_caducidad && (
+                              <span className="producto-alert-pill producto-alert-pill--caducidad">
+                                <Calendar size={11} />
+                                Vence {p.dias_para_caducar ?? 0}d
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </td>
-                      <td className="kardex-table-td">
+                      <td className="productos-table-td">
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                          <span style={{ fontWeight: 600, color: '#38BDF8', fontSize: '0.8rem' }}>
+                            {p.marca?.nombre || 'General'}
+                          </span>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
+                            {[p.categoria?.nombre, p.presentacion?.nombre].filter(Boolean).join(' • ') || 'Sin clasificar'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="productos-table-td">
                         <span
-                          className={`kardex-badge-tipo ${
-                            m.tipo === 'ENTRADA'
-                              ? 'kardex-badge-tipo--entrada'
-                              : m.tipo === 'AJUSTE_MERMA'
-                              ? 'kardex-badge-tipo--merma'
-                              : 'kardex-badge-tipo--salida-venta'
+                          className={`producto-stock-badge ${
+                            stockStatus === 'good'
+                              ? 'producto-stock-badge--good'
+                              : stockStatus === 'low'
+                              ? 'producto-stock-badge--low'
+                              : 'producto-stock-badge--empty'
                           }`}
                         >
-                          {m.tipo === 'ENTRADA'
-                            ? '+ ENTRADA'
-                            : m.tipo === 'AJUSTE_MERMA'
-                            ? '- MERMA'
-                            : '- VENTA'}
+                          {p.stock > 0 ? `${p.stock} un.` : 'Agotado'}
                         </span>
                       </td>
-                      <td className="kardex-table-td--qty">
-                        {m.cantidad}
+                      <td className="productos-table-td--prices">
+                        <div className="producto-prices-cell">
+                          <span className="producto-price-pvp">${precio1Dolares} PVP</span>
+                          <span className="producto-price-cost">Costo: ${costoDolares}</span>
+                          {(p.precio_2 > 0 || p.precio_3 > 0) && (
+                            <span className="producto-prices-tiers">
+                              P2: ${(p.precio_2 / 100).toFixed(2)} | P3: ${(p.precio_3 / 100).toFixed(2)}
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="kardex-table-td--muted">
-                        {m.lote ? `Lote: ${m.lote}` : '—'}
-                        {m.fecha_caducidad && (
-                          <div style={{ fontSize: '0.75rem', color: '#EF4444' }}>
-                            Vence: {new Date(m.fecha_caducidad).toLocaleDateString('es-EC')}
-                          </div>
-                        )}
-                      </td>
-                      <td className="kardex-table-td--muted">
-                        {m.motivo}
-                      </td>
-                      <td className="kardex-table-td--user">
-                        @{m.usuario?.username || 'Sistema'}
+                      <td className="productos-table-td--actions">
+                        <div className="productos-actions-wrapper">
+                          <button
+                            className="btn-kardex-adjust"
+                            style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
+                            onClick={() => {
+                              setKardexProductoId(p.id);
+                              setKardexSubTab('ENTRADA');
+                              setShowKardexModal(true);
+                            }}
+                            title="Registrar entrada o merma en Kardex"
+                          >
+                            <ArrowUpDown size={13} />
+                            <span>Kardex</span>
+                          </button>
+
+                          <button
+                            className="btn-action-table"
+                            onClick={() => handleOpenProductHistory(p)}
+                            title="Ver historial de movimientos"
+                          >
+                            <History size={14} />
+                          </button>
+
+                          <button
+                            className="btn-action-table"
+                            onClick={() => {
+                              setEditingProducto(p);
+                              setProdNombre(p.nombre);
+                              setProdCodigo(p.codigo_barras || '');
+                              setProdMarcaId(String(p.marca_id));
+                              setProdProveedorId(String(p.proveedor_id));
+                              setProdCategoriaId(p.categoria_id ? String(p.categoria_id) : '');
+                              setProdPresentacionId(p.presentacion_id ? String(p.presentacion_id) : '');
+                              setProdPrecioCosto((p.precio_costo / 100).toFixed(2));
+                              setProdPrecio1((p.precio_1 / 100).toFixed(2));
+                              setProdPrecio2((p.precio_2 / 100).toFixed(2));
+                              setProdPrecio3((p.precio_3 / 100).toFixed(2));
+                              setProdPrecio4((p.precio_4 / 100).toFixed(2));
+                              setProdStockMinimo(String(p.stock_minimo || 5));
+                              setProdEsPerecedero(Boolean(p.es_perecedero));
+                              setProdFechaVencimiento(p.fecha_vencimiento ? p.fecha_vencimiento.split('T')[0] : '');
+                              setShowProductoModal(true);
+                            }}
+                            title="Editar producto"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+
+                          <button
+                            className="btn-action-table btn-action-table--delete"
+                            onClick={() => handleDeleteProducto(p.id, p.nombre)}
+                            title="Eliminar producto"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="kardex-empty-msg">
-              No hay movimientos de inventario registrados todavía.
-            </p>
-          )}
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -986,12 +890,11 @@ export const Productos: React.FC = () => {
               <div className="grid-2 gap-md" style={{ marginTop: '0.5rem', paddingTop: '0.75rem', borderTop: '1px dashed var(--color-border)' }}>
                 <div className="input-group">
                   <label className="input-label">Fecha de Caducidad *</label>
-                  <input
-                    type="date"
-                    className="enterprise-input"
+                  <EnterpriseDatePicker
                     value={prodFechaVencimiento}
-                    onChange={(e) => setProdFechaVencimiento(e.target.value)}
-                    required={prodEsPerecedero}
+                    onChange={setProdFechaVencimiento}
+                    placeholder="Seleccionar fecha de vencimiento..."
+                    minDate={new Date().toISOString().split('T')[0]}
                   />
                 </div>
                 {!editingProducto && (
@@ -1178,91 +1081,142 @@ export const Productos: React.FC = () => {
             <AlertTriangle size={14} />
             <span>Registrar Merma / Pérdida</span>
           </button>
+          <button
+            type="button"
+            className={`kardex-tab-btn ${kardexSubTab === 'HISTORIAL' ? 'kardex-tab-btn--active-historial' : ''}`}
+            onClick={() => setKardexSubTab('HISTORIAL')}
+          >
+            <History size={14} />
+            <span>Historial Global ({movimientosGlobales.length})</span>
+          </button>
         </div>
 
-        <form id="kardexForm" onSubmit={handleSaveKardex} className="flex-col gap-xl">
-          <div className="flex-col gap-sm">
-            <label className="input-label">Seleccionar Producto *</label>
-            <select
-              className="enterprise-input"
-              value={kardexProductoId || ''}
-              onChange={(e) => setKardexProductoId(Number(e.target.value))}
-              required
-            >
-              {productos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre} (Stock actual: {p.stock} un. {p.es_perecedero ? '• Perecedero' : ''})
-                </option>
-              ))}
-            </select>
+        {kardexSubTab === 'HISTORIAL' ? (
+          <div className="kardex-modal-list">
+            {movimientosGlobales.length > 0 ? (
+              <div className="flex-col gap-sm">
+                {movimientosGlobales.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex-between p-md border-radius-lg border-1 kardex-modal-card"
+                  >
+                    <div className="flex-col gap-xs">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <strong className="fs-md">{h.producto?.nombre || `Producto #${h.producto_id}`}</strong>
+                        <span className="badge badge-default" style={{ fontSize: '0.7rem' }}>{h.motivo}</span>
+                        {h.lote && <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>Lote: {h.lote}</span>}
+                      </div>
+                      <span className="fs-sm text-dim">
+                        {new Date(h.fecha_creacion).toLocaleString('es-EC')} · @{h.usuario?.username || 'Sistema'}
+                        {h.fecha_caducidad && (
+                          <span style={{ color: '#EF4444', marginLeft: '0.5rem' }}>
+                            • Vence: {new Date(h.fecha_caducidad).toLocaleDateString('es-EC')}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <span
+                      className={`kardex-badge-tipo ${
+                        h.tipo === 'ENTRADA'
+                          ? 'kardex-badge-tipo--entrada'
+                          : h.tipo === 'AJUSTE_MERMA'
+                          ? 'kardex-badge-tipo--merma'
+                          : 'kardex-badge-tipo--salida-venta'
+                      }`}
+                    >
+                      {h.tipo === 'ENTRADA' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-center text-dim my-2xl">
+                No hay movimientos de inventario registrados todavía.
+              </p>
+            )}
           </div>
-
-          <div className="grid-2-cols gap-xl">
+        ) : (
+          <form id="kardexForm" onSubmit={handleSaveKardex} className="flex-col gap-xl">
             <div className="flex-col gap-sm">
-              <label className="input-label">Cantidad *</label>
-              <input
-                type="number"
-                min="1"
+              <label className="input-label">Seleccionar Producto *</label>
+              <select
                 className="enterprise-input"
-                value={kardexCantidad}
-                onChange={(e) => setKardexCantidad(e.target.value)}
+                value={kardexProductoId || ''}
+                onChange={(e) => setKardexProductoId(Number(e.target.value))}
                 required
-              />
+              >
+                {productos.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nombre} (Stock actual: {p.stock} un. {p.es_perecedero ? '• Perecedero' : ''})
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {kardexSubTab === 'ENTRADA' && (
+            <div className="grid-2-cols gap-xl">
               <div className="flex-col gap-sm">
-                <label className="input-label">Lote (Opcional)</label>
+                <label className="input-label">Cantidad a Afectar *</label>
+                <input
+                  type="number"
+                  min="1"
+                  className="enterprise-input"
+                  value={kardexCantidad}
+                  onChange={(e) => setKardexCantidad(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="flex-col gap-sm">
+                <label className="input-label">Número de Lote (Opcional)</label>
                 <input
                   type="text"
                   className="enterprise-input"
-                  placeholder="Ej: LOTE-EXP-2026"
+                  placeholder="Ej: L-2026-001"
                   value={kardexLote}
                   onChange={(e) => setKardexLote(e.target.value)}
                 />
               </div>
-            )}
-          </div>
+            </div>
 
-          {kardexSubTab === 'ENTRADA' && (
+            {productos.find((p) => p.id === kardexProductoId)?.es_perecedero && kardexSubTab === 'ENTRADA' && (
+              <div className="flex-col gap-sm">
+                <label className="input-label">
+                  Fecha de Caducidad {productos.find((p) => p.id === kardexProductoId)?.es_perecedero ? '*' : '(Opcional)'}
+                </label>
+                <EnterpriseDatePicker
+                  value={kardexFechaCaducidad}
+                  onChange={setKardexFechaCaducidad}
+                  placeholder="Seleccionar fecha de caducidad del lote..."
+                  minDate={new Date().toISOString().split('T')[0]}
+                />
+              </div>
+            )}
+
             <div className="flex-col gap-sm">
               <label className="input-label">
-                Fecha de Caducidad {productos.find((p) => p.id === kardexProductoId)?.es_perecedero ? '*' : '(Opcional)'}
+                {kardexSubTab === 'AJUSTE_MERMA' ? 'Motivo de la Merma (Obligatorio) *' : 'Motivo / Justificación'}
               </label>
               <input
-                type="date"
+                type="text"
                 className="enterprise-input"
-                value={kardexFechaCaducidad}
-                onChange={(e) => setKardexFechaCaducidad(e.target.value)}
-                required={Boolean(productos.find((p) => p.id === kardexProductoId)?.es_perecedero)}
+                placeholder={
+                  kardexSubTab === 'AJUSTE_MERMA'
+                    ? 'Ej: Caducado, rotura en transporte, empaque abierto...'
+                    : 'Ej: Factura de proveedor #123, reabastecimiento...'
+                }
+                value={kardexMotivo}
+                onChange={(e) => setKardexMotivo(e.target.value)}
+                required={kardexSubTab === 'AJUSTE_MERMA'}
               />
             </div>
-          )}
 
-          <div className="flex-col gap-sm">
-            <label className="input-label">
-              {kardexSubTab === 'AJUSTE_MERMA' ? 'Motivo de la Merma (Obligatorio) *' : 'Motivo / Justificación'}
-            </label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder={
-                kardexSubTab === 'AJUSTE_MERMA'
-                  ? 'Ej: Caducado, rotura en transporte, empaque abierto...'
-                  : 'Ej: Factura de proveedor #123, reabastecimiento...'
-              }
-              value={kardexMotivo}
-              onChange={(e) => setKardexMotivo(e.target.value)}
-              required={kardexSubTab === 'AJUSTE_MERMA'}
-            />
-          </div>
-
-          {kardexSubTab === 'AJUSTE_MERMA' && (
-            <FieldHint variant="card">
-              <strong>Control de Mermas:</strong> Este ajuste descuenta las unidades físicas del inventario y no genera ingresos financieros ni utilidades en Caja, asumiendo el costo como pérdida contable.
-            </FieldHint>
-          )}
-        </form>
+            {kardexSubTab === 'AJUSTE_MERMA' && (
+              <FieldHint variant="card">
+                <strong>Control de Mermas:</strong> Este ajuste descuenta las unidades físicas del inventario y no genera ingresos financieros ni utilidades en Caja, asumiendo el costo como pérdida contable.
+              </FieldHint>
+            )}
+          </form>
+        )}
       </Modal>
 
       {/* 6. Modal: Historial de Kardex de Producto Específico */}

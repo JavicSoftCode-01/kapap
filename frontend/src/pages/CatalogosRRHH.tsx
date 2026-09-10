@@ -5,7 +5,6 @@ import {
   CreditCard,
   Plus,
   AlignLeft,
-  DollarSign,
   Banknote,
   Users,
   Search,
@@ -17,7 +16,6 @@ import {
   UserX,
   RotateCcw,
   AlertTriangle,
-  Building2,
   FileCheck,
   Layers,
   Store,
@@ -26,21 +24,17 @@ import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
 import { Textarea } from '../components/Textarea';
-import { Pagination } from '../components/Pagination';
-import { Table, type Column } from '../components/Table';
-import { ActionButtons } from '../components/ActionButtons';
 import type { CargoItem } from '../components/CargoSelector';
 import { formatNombreInput, formatDateTime } from '../utils/formatters';
-import { TableSegmentedFilters } from '../components/TableSegmentedFilters';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
 import { FieldHint } from '../components/FieldHint';
-import { PersonalAsignadoBadge } from '../components/PersonalAsignadoBadge';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { DisciplinasTab } from '../features/catalogos-rrhh/components/DisciplinasTab';
+import { MetodosPagoTab, getMetodoIcon } from '../features/catalogos-rrhh/components/MetodosPagoTab';
 import './styles/CatalogosRRHH.css';
 
 export interface MetodoPagoItem {
@@ -410,114 +404,6 @@ export const CatalogosRRHH: React.FC = () => {
     }
   };
 
-  const cargosColumns: Column<CargoItem>[] = [
-    {
-      key: 'nombre',
-      header: 'Disciplina / Cargo',
-      width: '20%',
-      render: (c) => (
-        <div className="cargo-name-wrapper">
-          <div className="cargo-avatar-box">
-            {c.nombre.trim().charAt(0).toUpperCase()}
-          </div>
-          <span className="cargo-title-text">{c.nombre.toUpperCase()}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'descripcion',
-      header: 'Descripción',
-      width: '24%',
-      render: (c) => (
-        <span className="cargo-desc-text">
-          {c.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
-        </span>
-      ),
-    },
-    {
-      key: 'sueldo_base',
-      header: 'Sueldo Base',
-      width: '14%',
-      render: (c) => (
-        <span className="pago-tarifa-badge" title="Sueldo base mensual del cargo">
-          <Banknote size={16} />
-          <span>${((c.sueldo_base || 0) / 100).toFixed(2)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'empleados_count',
-      header: 'Personal Asignado',
-      width: '15%',
-      render: (c) => (
-        <PersonalAsignadoBadge
-          count={c.empleados_count || 0}
-          onClick={() => handleOpenAsignadosModal(c.nombre, c.empleados_count || 0)}
-          onEmptyClick={() => {
-            showToast(`La disciplina o cargo "${c.nombre}" no cuenta con personal asignado actualmente.`, 'info');
-          }}
-        />
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      width: '7%',
-      render: (c) => {
-        const isLinked = (c.empleados_count || 0) > 0;
-        const isBlocked = isLinked && c.estado !== false;
-        return (
-          <Toggle
-            checked={c.estado !== false}
-            disabled={isBlocked}
-            onChange={() => handleToggleCargoEstado(c)}
-            onDisabledClick={() => showToast(`No se puede desactivar "${c.nombre}" porque tiene personal asignado.`, 'error')}
-            title={isBlocked ? 'No se puede desactivar porque tiene personal asignado' : undefined}
-          />
-        );
-      },
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '12%',
-      render: (c) => {
-        const formatted = formatDateTime(c.fecha_creacion);
-        return (
-          <span className="cargo-date-text" title={formatted}>
-            {formatted}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '8%',
-      align: 'right',
-      render: (c) => (
-        <ActionButtons
-          onEdit={() => {
-            setEditingCargo(c);
-            setCargoNombre(c.nombre);
-            setCargoDescripcion(c.descripcion || '');
-            setCargoSueldoBase(((c.sueldo_base || 0) / 100).toFixed(2));
-            setShowCargoModal(true);
-          }}
-          onDelete={() => {
-            setCargoToDelete(c);
-            setShowDeleteCargoModal(true);
-          }}
-          disableDelete={(c.empleados_count || 0) > 0}
-          editTitle="Editar disciplina o cargo"
-          deleteTitle="Eliminar registro"
-        />
-      ),
-    },
-  ];
-
-
-
   /* =========================================
      C R U D :  M É T O D O S   D E   P A G O
   ========================================= */
@@ -614,112 +500,6 @@ export const CatalogosRRHH: React.FC = () => {
       showToast(error.message || 'Error al eliminar el método de pago', 'error');
     }
   };
-
-  const getMetodoIcon = (nombre: string, size = 18) => {
-    const u = nombre.toLowerCase();
-    if (u.includes('efectivo') || u.includes('caja')) return <DollarSign size={size} />;
-    if (u.includes('transferencia') || u.includes('banco') || u.includes('interbanc')) return <Building2 size={size} />;
-    if (u.includes('cheque')) return <FileCheck size={size} />;
-    return <CreditCard size={size} />;
-  };
-
-  const metodosColumns: Column<MetodoPagoItem>[] = [
-    {
-      key: 'nombre',
-      header: 'Método de Pago',
-      width: '24%',
-      render: (row) => (
-        <div className="cargo-name-wrapper">
-          <div className="cargo-avatar-box">
-            {getMetodoIcon(row.nombre, 18)}
-          </div>
-          <span className="cargo-title-text">{row.nombre.toUpperCase()}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'descripcion',
-      header: 'Descripción',
-      width: '26%',
-      render: (row) => (
-        <span className="cargo-desc-text">
-          {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
-        </span>
-      ),
-    },
-    {
-      key: 'ambito',
-      header: 'Ámbito de Uso',
-      width: '18%',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          {row.aplica_nomina && (
-            <span className="pago-tarifa-badge" title="Disponible para pagos de personal">
-              <Users size={14} />
-              <span>Nómina</span>
-            </span>
-          )}
-          {row.aplica_pos && (
-            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas">
-              <Store size={14} />
-              <span>POS</span>
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      width: '8%',
-      render: (row) => (
-        <Toggle
-          checked={row.estado !== false}
-          onChange={() => handleToggleMetodoEstado(row)}
-          title={row.estado !== false ? 'Desactivar método de pago' : 'Activar método de pago'}
-        />
-      ),
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
-      render: (row) => {
-        const formatted = formatDateTime(row.fecha_creacion);
-        return (
-          <span className="cargo-date-text" title={formatted}>
-            {formatted}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '10%',
-      align: 'right',
-      render: (row) => (
-        <ActionButtons
-          onEdit={() => {
-            setEditingMetodo(row);
-            setMetodoNombre(row.nombre);
-            setMetodoDescripcion(row.descripcion || '');
-            setMetodoAplicaPos(row.aplica_pos !== false);
-            setMetodoAplicaNomina(row.aplica_nomina !== false);
-            setMetodoRequiereImagen(Boolean(row.requiere_imagen ?? row.requiere_comprobante));
-            setMetodoRequiereReferencia(Boolean(row.requiere_referencia));
-            setShowMetodoModal(true);
-          }}
-          onDelete={() => {
-            setMetodoToDelete(row);
-            setShowDeleteMetodoModal(true);
-          }}
-          editTitle="Editar método de pago"
-          deleteTitle="Eliminar método de pago"
-        />
-      ),
-    },
-  ];
 
   const renderEmptyState = (type: 'disciplinas' | 'metodos') => {
     const isDisciplinas = type === 'disciplinas';
@@ -1011,86 +791,62 @@ export const CatalogosRRHH: React.FC = () => {
 
       {/* 3. Contenido según la pestaña activa */}
       {activeTab === 'disciplinas' ? (
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <Award size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Catálogo - Disciplinas & Cargos</h2>
-            </div>
-            <TableSegmentedFilters 
-              statusFilter={statusFilter} 
-              setStatusFilter={setStatusFilter} 
-              tabStats={tabStats} 
-            />
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando disciplinas y cargos..." />
-          ) : cargoTotalItems > 0 ? (
-            <>
-              <Table
-                columns={cargosColumns}
-                data={cargos}
-                onRowClick={(row) => setSelectedCargoForDetail(row)}
-                isLoading={isLoading}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={cargoPage}
-                totalItems={cargoTotalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setCargoPage}
-                itemLabel="disciplina & cargos"
-              />
-            </>
-          ) : (
-            renderEmptyState('disciplinas')
-          )}
-
-        </div>
+        <DisciplinasTab
+          cargos={cargos}
+          cargoTotalItems={cargoTotalItems}
+          cargoPage={cargoPage}
+          setCargoPage={setCargoPage}
+          isLoading={isLoading}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          tabStats={tabStats}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(row) => setSelectedCargoForDetail(row)}
+          onEdit={(c) => {
+            setEditingCargo(c);
+            setCargoNombre(c.nombre);
+            setCargoDescripcion(c.descripcion || '');
+            setCargoSueldoBase(((c.sueldo_base || 0) / 100).toFixed(2));
+            setShowCargoModal(true);
+          }}
+          onDelete={(c) => {
+            setCargoToDelete(c);
+            setShowDeleteCargoModal(true);
+          }}
+          onToggleEstado={handleToggleCargoEstado}
+          onOpenAsignados={handleOpenAsignadosModal}
+          onDisabledToggleClick={(nombre) => showToast(`No se puede desactivar "${nombre}" porque tiene personal asignado.`, 'error')}
+          renderEmptyState={() => renderEmptyState('disciplinas')}
+        />
       ) : (
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <CreditCard size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Catálogo - Métodos de Pago (POS & Nómina)</h2>
-            </div>
-            <TableSegmentedFilters 
-              statusFilter={statusFilter} 
-              setStatusFilter={setStatusFilter} 
-              tabStats={tabStats} 
-              hideAssigned
-            />
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando métodos de pago..." />
-          ) : metodoTotalItems > 0 ? (
-            <>
-              <Table
-                columns={metodosColumns}
-                data={metodos}
-                onRowClick={(row) => setSelectedMetodoForDetail(row)}
-                isLoading={isLoading}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={metodoPage}
-                totalItems={metodoTotalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setMetodoPage}
-                itemLabel="métodos de pago"
-              />
-            </>
-          ) : (
-            renderEmptyState('metodos')
-          )}
-
-        </div>
+        <MetodosPagoTab
+          metodos={metodos}
+          metodoTotalItems={metodoTotalItems}
+          metodoPage={metodoPage}
+          setMetodoPage={setMetodoPage}
+          isLoading={isLoading}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          tabStats={tabStats}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(row) => setSelectedMetodoForDetail(row)}
+          onEdit={(m) => {
+            setEditingMetodo(m);
+            setMetodoNombre(m.nombre);
+            setMetodoDescripcion(m.descripcion || '');
+            setMetodoAplicaPos(m.aplica_pos);
+            setMetodoAplicaNomina(m.aplica_nomina);
+            setMetodoRequiereImagen(Boolean(m.requiere_imagen || m.requiere_comprobante));
+            setMetodoRequiereReferencia(Boolean(m.requiere_referencia));
+            setShowMetodoModal(true);
+          }}
+          onDelete={(m) => {
+            setMetodoToDelete(m);
+            setShowDeleteMetodoModal(true);
+          }}
+          onToggleEstado={handleToggleMetodoEstado}
+          renderEmptyState={() => renderEmptyState('metodos')}
+        />
       )}
 
       {/* ================= MODALES DISCIPLINAS/CARGOS ================= */}

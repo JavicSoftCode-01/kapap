@@ -20,6 +20,18 @@ import {
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './styles/Dashboard.css';
 
+interface ProductoAlerta {
+  id: number;
+  nombre: string;
+  stock: number;
+  stock_minimo: number;
+  es_perecedero: boolean;
+  alerta_stock?: boolean;
+  alerta_caducidad?: boolean;
+  dias_para_caducar?: number | null;
+  fecha_proxima_caducidad?: string | null;
+}
+
 interface Resumen {
   clientes: number;
   membresias_activas: number;
@@ -77,12 +89,26 @@ export const Dashboard: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [resumen, setResumen] = useState<Resumen | null>(null);
+  const [alertasInventario, setAlertasInventario] = useState<ProductoAlerta[]>([]);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const resp = await fetchApi('/reportes/resumen');
-        setResumen(resp.data);
+        const [respResumen, respProductos] = await Promise.allSettled([
+          fetchApi('/reportes/resumen'),
+          fetchApi('/productos'),
+        ]);
+
+        if (respResumen.status === 'fulfilled' && respResumen.value?.data) {
+          setResumen(respResumen.value.data);
+        }
+
+        if (respProductos.status === 'fulfilled' && respProductos.value?.data) {
+          const prodsConAlerta = (respProductos.value.data as ProductoAlerta[]).filter(
+            (p) => Boolean(p.alerta_stock) || Boolean(p.alerta_caducidad)
+          );
+          setAlertasInventario(prodsConAlerta);
+        }
       } catch (err: any) {
         showToast('No se pudo cargar el resumen de métricas', 'error');
       }
@@ -286,12 +312,63 @@ export const Dashboard: React.FC = () => {
               <ShieldAlert size={18} className="panel-header-icon text-warning" />
               <h4>Estado de Inventario</h4>
             </div>
-            {resumen && resumen.stock_bajo.length > 0 && (
+            {alertasInventario.length > 0 ? (
+              <span className="panel-badge-warning">{alertasInventario.length} alertas</span>
+            ) : resumen && resumen.stock_bajo.length > 0 ? (
               <span className="panel-badge-warning">{resumen.stock_bajo.length} alertas</span>
-            )}
+            ) : null}
           </div>
 
-          {resumen && resumen.stock_bajo.length > 0 ? (
+          {alertasInventario.length > 0 ? (
+            <div className="stock-alert-container">
+              <div className="stock-bajo-list">
+                {alertasInventario.map((p) => {
+                  const esCaducidad = Boolean(p.alerta_caducidad);
+                  const esStockCritico = Boolean(p.alerta_stock);
+                  return (
+                    <div key={p.id} className="stock-bajo-item">
+                      <div className="stock-item-info">
+                        <span className="stock-item-name">{p.nombre}</span>
+                        <span className="stock-item-sub">
+                          {esCaducidad && p.dias_para_caducar !== undefined && p.dias_para_caducar !== null
+                            ? p.dias_para_caducar <= 0
+                              ? '¡Producto caducado!'
+                              : `Caduca en ${p.dias_para_caducar} días`
+                            : `Mínimo: ${p.stock_minimo} uds`}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                        {esStockCritico && (
+                          <span className="stock-badge-critical">
+                            {p.stock} disponibles
+                          </span>
+                        )}
+                        {esCaducidad && (
+                          <span
+                            className="stock-badge-critical"
+                            style={{
+                              background: 'rgba(245, 158, 11, 0.15)',
+                              color: '#F59E0B',
+                              borderColor: 'rgba(245, 158, 11, 0.3)',
+                            }}
+                          >
+                            Por Caducar
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                className="panel-view-all-btn"
+                onClick={() => navigate(SEC_ROUTES.PRODUCTOS)}
+              >
+                <span>Gestionar en Inventario & Kardex</span>
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
+          ) : resumen && resumen.stock_bajo.length > 0 ? (
             <div className="stock-alert-container">
               <div className="stock-bajo-list">
                 {resumen.stock_bajo.map((p) => (
@@ -318,7 +395,7 @@ export const Dashboard: React.FC = () => {
                 <Package size={28} />
               </div>
               <p className="empty-state-title">Inventario en Nivel Óptimo</p>
-              <span className="empty-state-desc">No hay productos con alertas de stock mínimo actualmente.</span>
+              <span className="empty-state-desc">No hay productos con alertas de stock mínimo o caducidad actualmente.</span>
             </div>
           )}
         </div>

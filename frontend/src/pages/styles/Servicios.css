@@ -527,3 +527,263 @@
   margin-top: 1rem;
 }
 
+
+/* Direct Table Extensions for Servicios */
+.servicios-table-container {
+  overflow-x: auto;
+}
+
+.servicios-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.servicios-table-header-row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.servicios-table-th {
+  padding: 0.85rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(15, 23, 42, 0.6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.servicios-table-th--right {
+  composes: servicios-table-th;
+  text-align: right;
+  padding: 0.85rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(15, 23, 42, 0.6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.servicios-table-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background 0.15s ease;
+}
+
+.servicios-table-row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.servicios-table-td {
+  padding: 0.85rem 1rem;
+  vertical-align: top;
+}
+
+.servicios-table-td--id {
+  padding: 0.85rem 1rem;
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+  vertical-align: top;
+}
+
+.servicios-table-td--main {
+  padding: 0.85rem 1rem;
+  vertical-align: top;
+}
+
+.servicio-table-title-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.servicio-icon-circle-sm {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 107, 0, 0.12);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.servicio-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.servicio-name-text {
+  font-size: 0.925rem;
+  color: var(--color-text-main);
+  font-weight: 700;
+}
+
+.servicio-desc-text {
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+  line-height: 1.3;
+}
+
+.servicios-subitems-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.servicios-subitems-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.subitems-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+.btn-add-table-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(255, 107, 0, 0.12);
+  border: 1px solid rgba(255, 107, 0, 0.25);
+  color: var(--color-primary);
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-add-table-mini:hover {
+  background: rgba(255, 107, 0, 0.25);
+}
+
+.servicios-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.subitem-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  border: 1px solid var(--color-border);
+}
+
+.subitem-chip--plan {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(56, 189, 248, 0.2);
+}
+
+.chip-name {
+  font-weight: 600;
+  color: var(--color-text-main);
+}
+
+.chip-price {
+  font-weight: 700;
+  color: #38BDF8;
+}
+
+.chip-matricula {
+  font-size: 0.65rem;
+  color: var(--color-text-dim);
+}
+
+.subitem-chip--schedule {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(245, 158, 11, 0.2);
+}
+
+.chip-days {
+  font-weight: 600;
+  color: #FBBF24;
+}
+
+.chip-time {
+  font-size: 0.7rem;
+  color: var(--color-text-main);
+}
+
+.chip-capacity {
+  font-size: 0.65rem;
+  color: var(--color-success);
+  background: rgba(34, 197, 94, 0.12);
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+}
+
+.chip-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--color-text-dim);
+  cursor: pointer;
+  padding: 0;
+  margin-left: 0.2rem;
+  transition: color 0.15s ease;
+}
+
+.chip-delete-btn:hover {
+  color: #EF4444;
+}
+
+.subitems-empty-text {
+  font-size: 0.725rem;
+  color: var(--color-text-dim);
+  font-style: italic;
+}
+
+.servicios-table-td--actions {
+  padding: 0.85rem 1rem;
+  text-align: right;
+  vertical-align: top;
+}
+
+.btn-action-table {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  margin-left: 0.35rem;
+  transition: all 0.15s ease;
+}
+
+.btn-action-table:hover {
+  color: var(--color-text-main);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.btn-action-table--delete:hover {
+  color: #EF4444;
+  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.1);
+}

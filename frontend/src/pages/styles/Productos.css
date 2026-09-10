@@ -447,3 +447,121 @@
   border-color: rgba(56, 189, 248, 0.4);
 }
 
+
+/* Direct Table Extensions for Productos */
+.productos-table-container {
+  overflow-x: auto;
+}
+
+.productos-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.productos-table-header-row {
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  color: var(--color-text-muted);
+}
+
+.productos-table-th {
+  padding: 0.85rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(15, 23, 42, 0.6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.productos-table-th--right {
+  text-align: right;
+  padding: 0.85rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(15, 23, 42, 0.6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.productos-table-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transition: background 0.15s ease;
+}
+
+.productos-table-row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.productos-table-td {
+  padding: 0.85rem 0.65rem;
+  vertical-align: middle;
+}
+
+.productos-table-td--name {
+  padding: 0.85rem 0.65rem;
+  vertical-align: middle;
+}
+
+.producto-table-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.producto-table-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-main);
+}
+
+.producto-table-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.productos-table-td--prices {
+  padding: 0.85rem 0.65rem;
+  vertical-align: middle;
+}
+
+.producto-prices-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.producto-price-pvp {
+  font-weight: 800;
+  color: #10B981;
+  font-size: 0.925rem;
+}
+
+.producto-price-cost {
+  font-size: 0.725rem;
+  color: var(--color-text-dim);
+}
+
+.producto-prices-tiers {
+  font-size: 0.68rem;
+  color: var(--color-text-muted);
+}
+
+.productos-table-td--actions {
+  padding: 0.85rem 0.65rem;
+  text-align: right;
+  vertical-align: middle;
+}
+
+.productos-actions-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}

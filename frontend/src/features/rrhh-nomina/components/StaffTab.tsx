@@ -1,0 +1,285 @@
+import React from 'react';
+import { Users, CheckCircle2, XCircle, Layers, Phone, Clock, DollarSign, Edit2, Trash2 } from 'lucide-react';
+import { Table, type Column } from '../../../components/Table';
+import { Pagination } from '../../../components/Pagination';
+import { Toggle } from '../../../components/Toggle';
+import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
+import { formatPhone } from '../../../utils/formatters';
+import type { HorarioDia } from '../../../components/HorarioConfigurator';
+
+export interface Empleado {
+  id: number;
+  nombre: string;
+  cedula: string;
+  telefono?: string | null;
+  cargo: string;
+  tipo_pago: 'FIJO' | 'POR_HORA' | string;
+  salario_base: number | string;
+  estado?: boolean;
+  fecha_inicio_labores?: string;
+  horario_laboral?: string | null;
+  horarios?: HorarioDia[];
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
+  _count?: {
+    asistencias: number;
+    pagos: number;
+  };
+}
+
+export const getPagoBadgeLabel = (tipoPago?: string | null): string => {
+  if (!tipoPago) return 'Estándar';
+  const clean = tipoPago.trim();
+  const lower = clean.toLowerCase();
+  if (lower.startsWith('seman') || lower.includes('semanal')) {
+    return 'Semanal';
+  }
+  if (lower.startsWith('quincen') || lower.includes('quincenal')) {
+    return 'Quincenal';
+  }
+  if (lower.startsWith('mensual') || lower.includes('mensual')) {
+    return 'Mensual';
+  }
+  const result = clean.replace(/^(pago\s+por\s+|pago\s+de\s+|pago\s+|por\s+)/i, '').trim();
+  return result.charAt(0).toUpperCase() + result.slice(1);
+};
+
+interface StaffTabProps {
+  empleados: Empleado[];
+  staffTotalItems: number;
+  staffPage: number;
+  setStaffPage: (page: number) => void;
+  isLoading: boolean;
+  staffStatusFilter: 'all' | 'active' | 'inactive';
+  setStaffStatusFilter: (filter: 'all' | 'active' | 'inactive') => void;
+  staffTabStats: { total: number; active: number; inactive: number };
+  itemsPerPage: number;
+  onRowClick: (emp: Empleado) => void;
+  onToggleEstado: (emp: Empleado) => void;
+  onOpenAsistencia: (emp: Empleado) => void;
+  onOpenPago: (emp: Empleado) => void;
+  onEdit: (emp: Empleado) => void;
+  onDelete: (emp: Empleado) => void;
+  renderEmptyState: () => React.ReactNode;
+}
+
+export const StaffTab: React.FC<StaffTabProps> = ({
+  empleados,
+  staffTotalItems,
+  staffPage,
+  setStaffPage,
+  isLoading,
+  staffStatusFilter,
+  setStaffStatusFilter,
+  staffTabStats,
+  itemsPerPage,
+  onRowClick,
+  onToggleEstado,
+  onOpenAsistencia,
+  onOpenPago,
+  onEdit,
+  onDelete,
+  renderEmptyState,
+}) => {
+  const staffColumns: Column<Empleado>[] = [
+    {
+      key: 'nombre',
+      header: 'Personal',
+      width: '25%',
+      render: (e) => {
+        const initials = e.nombre
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join('')
+          .toUpperCase();
+        return (
+          <div className="cargo-name-wrapper">
+            <div className="cargo-avatar-box">{initials}</div>
+            <div className="flex-col">
+              <span className="cargo-name-text text-uppercase" title={e.nombre}>
+                {e.nombre}
+              </span>
+              <span className="cargo-sub-text">
+                CI: {e.cedula}
+              </span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'cargo',
+      header: 'Disciplina / Cargo',
+      width: '21%',
+      render: (e) => (
+        <span className="cargo-desc-text text-uppercase" title={e.cargo}>
+          {e.cargo}
+        </span>
+      ),
+    },
+    {
+      key: 'tipo_pago',
+      header: 'Pago',
+      width: '16%',
+      align: 'center',
+      render: (e) => (
+        <div className="flex-justify-center">
+          <span className="pay-type-badge pay-type-badge--fijo">
+            {getPagoBadgeLabel(e.tipo_pago)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'telefono',
+      header: 'Teléfono',
+      width: '14%',
+      align: 'center',
+      render: (e) => (
+        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
+          {e.telefono ? (
+            <a
+              href={`https://wa.me/${e.telefono.replace('+', '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-whatsapp-action"
+              title={`Contactar vía WhatsApp (${formatPhone(e.telefono)})`}
+            >
+              <Phone size={14} />
+            </a>
+          ) : (
+            <span className="text-dim">---</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '10%',
+      align: 'center',
+      render: (e) => (
+        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
+          <Toggle
+            checked={e.estado !== false}
+            onChange={() => onToggleEstado(e)}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      width: '14%',
+      align: 'right',
+      render: (e) => (
+        <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
+          <button
+            className="btn-card-action"
+            onClick={() => onOpenAsistencia(e)}
+            title="Registrar asistencia y ver calendario"
+          >
+            <Clock size={18} />
+          </button>
+          <button
+            className="btn-card-action"
+            onClick={() => onOpenPago(e)}
+            title="Pagar nómina"
+          >
+            <DollarSign size={18} />
+          </button>
+          <button
+            className="btn-card-action"
+            onClick={() => onEdit(e)}
+            title="Editar empleado"
+          >
+            <Edit2 size={18} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={() => onDelete(e)}
+            title="Eliminar empleado"
+          >
+            <Trash2 size={18} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="kardex-table-card animate-fade-in">
+      <div className="catalogos-card-header mb-sm">
+        <div className="catalogos-card-title-group">
+          <div className="cargo-title-icon-box">
+            <Users size={18} />
+          </div>
+          <h2 className="catalogos-card-title">Catálogo - Personal</h2>
+        </div>
+
+        <div className="table-segmented-filters">
+          <button
+            type="button"
+            className={`table-filter-btn ${staffStatusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+            onClick={() => {
+              setStaffStatusFilter(staffStatusFilter === 'inactive' ? 'all' : 'inactive');
+              setStaffPage(1);
+            }}
+          >
+            <XCircle size={16} />
+            <span>Inactivos</span>
+            <span className="table-filter-badge">{staffTabStats.inactive}</span>
+          </button>
+          <button
+            type="button"
+            className={`table-filter-btn ${staffStatusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+            onClick={() => {
+              setStaffStatusFilter(staffStatusFilter === 'active' ? 'all' : 'active');
+              setStaffPage(1);
+            }}
+          >
+            <CheckCircle2 size={16} />
+            <span>Activos</span>
+            <span className="table-filter-badge">{staffTabStats.active}</span>
+          </button>
+          <button
+            type="button"
+            className={`table-filter-btn ${staffStatusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+            onClick={() => {
+              setStaffStatusFilter('all');
+              setStaffPage(1);
+            }}
+          >
+            <Layers size={16} />
+            <span>Total</span>
+            <span className="table-filter-badge">{staffTabStats.total}</span>
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <TableSpinnerLoader message="Cargando personal..." />
+      ) : staffTotalItems > 0 ? (
+        <>
+          <Table
+            columns={staffColumns}
+            data={empleados}
+            onRowClick={(row) => onRowClick(row)}
+            className="empleados-table"
+          />
+          <Pagination
+            currentPage={staffPage}
+            totalItems={staffTotalItems}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setStaffPage}
+            itemLabel="empleados"
+          />
+        </>
+      ) : (
+        renderEmptyState()
+      )}
+    </div>
+  );
+};

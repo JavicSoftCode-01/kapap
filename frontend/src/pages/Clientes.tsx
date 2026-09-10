@@ -1,22 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
-
 import {
   Users,
   Plus,
   CreditCard,
-  FileText,
   Search,
   Edit2,
   Trash2,
   ArrowRight,
   ShieldCheck,
-  CheckCircle2,
-  Clock,
-
-  LayoutGrid,
-  ListOrdered,
   AlertCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -59,16 +52,13 @@ interface Cliente {
   cedula: string;
   telefono: string;
   membresias?: Membresia[];
-  _count?: {
-    ventas: number;
-  };
 }
 
-interface ServicioConPlanes {
+interface Servicio {
   id: number;
   nombre: string;
-  planes: Plan[];
-  horarios: Horario[];
+  planes?: Plan[];
+  horarios?: Horario[];
 }
 
 export const Clientes: React.FC = () => {
@@ -76,13 +66,12 @@ export const Clientes: React.FC = () => {
 
   // Data states
   const [data, setData] = useState<Cliente[]>([]);
-  const [servicios, setServicios] = useState<ServicioConPlanes[]>([]);
+  const [servicios, setServicios] = useState<Servicio[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Filters & Views
+  // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
-  const [activeView, setActiveView] = useState<'CARDS' | 'TABLE'>('CARDS');
 
   // Modal 1: Nuevo / Editar Cliente
   const [showClienteModal, setShowClienteModal] = useState(false);
@@ -141,31 +130,28 @@ export const Clientes: React.FC = () => {
 
   // 3. Filtrar clientes
   const filteredClientes = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
     return data.filter((c) => {
-      const matchesSearch =
+      // Filtro de texto
+      const term = searchTerm.toLowerCase().trim();
+      const matchSearch =
         !term ||
         c.nombre.toLowerCase().includes(term) ||
-        c.cedula.toLowerCase().includes(term) ||
-        c.telefono.toLowerCase().includes(term);
+        c.cedula.includes(term) ||
+        c.telefono.includes(term);
 
+      // Filtro de membresía
       const hasActive = c.membresias && c.membresias.some((m) => m.estado === 'ACTIVA');
-      let matchesStatus = true;
-      if (statusFilter === 'ACTIVE') matchesStatus = !!hasActive;
-      else if (statusFilter === 'INACTIVE') matchesStatus = !hasActive;
+      let matchStatus = true;
+      if (statusFilter === 'ACTIVE') matchStatus = Boolean(hasActive);
+      if (statusFilter === 'INACTIVE') matchStatus = !hasActive;
 
-      return matchesSearch && matchesStatus;
+      return matchSearch && matchStatus;
     });
   }, [data, searchTerm, statusFilter]);
 
-  // 4. Guardar / Editar Cliente
+  // 4. Crear / Editar Cliente
   const handleSaveCliente = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim() || !cedula.trim() || !telefono.trim()) {
-      showToast('Por favor completa todos los campos obligatorios', 'warning');
-      return;
-    }
-
     if (!validateNombreCompleto(nombre)) {
       showToast('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).', 'warning');
       return;
@@ -297,7 +283,7 @@ export const Clientes: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Toolbar: Búsqueda, Filtros y Switcher */}
+      {/* 2. Toolbar: Búsqueda y Filtros de Estado */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -315,180 +301,50 @@ export const Clientes: React.FC = () => {
             className={`filter-pill-btn ${statusFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setStatusFilter('ALL')}
           >
-            Todos
+            Todos ({totalAlumnos})
           </button>
           <button
             className={`filter-pill-btn ${statusFilter === 'ACTIVE' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setStatusFilter('ACTIVE')}
           >
-            Membresía Activa
+            Membresía Activa ({membresiasActivasCount})
           </button>
           <button
             className={`filter-pill-btn ${statusFilter === 'INACTIVE' ? 'filter-pill-btn--active' : ''}`}
             onClick={() => setStatusFilter('INACTIVE')}
           >
-            Inactivos
-          </button>
-        </div>
-
-        <div className="page-filter-pills">
-          <button
-            className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-            title="Vista Tarjetas"
-          >
-            <LayoutGrid size={15} />
-            <span>Tarjetas</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeView === 'TABLE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('TABLE')}
-            title="Vista Directorio"
-          >
-            <ListOrdered size={15} />
-            <span>Directorio</span>
+            Inactivos ({sinMembresiaCount})
           </button>
         </div>
       </div>
 
-      {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {activeView === 'CARDS' ? (
-        filteredClientes.length > 0 ? (
-          <div className="grid-cards-md">
-            {filteredClientes.map((c) => {
-              const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
-              const initials = c.nombre
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase();
-
-              return (
-                <div key={c.id} className="cliente-card">
-                  <div className="cliente-card-header">
-                    <div className="cliente-avatar-group">
-                      <div className="cliente-avatar">{initials}</div>
-                      <div className="cliente-header-info">
-                        <h3 className="cliente-name" title={c.nombre}>
-                          {c.nombre}
-                        </h3>
-                        <span className="cliente-id-code">
-                          <FileText size={12} className="cliente-cedula-icon" />
-                          CI: {c.cedula} · Tel: {c.telefono}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="cliente-actions-group">
-                      <button
-                        className="btn-card-action"
-                        onClick={() => {
-                          setEditingCliente(c);
-                          setNombre(c.nombre);
-                          setCedula(c.cedula);
-                          setTelefono(c.telefono);
-                          setShowClienteModal(true);
-                        }}
-                        title="Editar alumno"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteCliente(c.id, c.nombre)}
-                        title="Eliminar alumno"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="cliente-membership-block">
-                    <div className="membership-status-row">
-                      <span
-                        className={`membership-pill ${
-                          activeMembresia ? 'membership-pill--active' : 'membership-pill--inactive'
-                        }`}
-                      >
-                        {activeMembresia ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                        <span>{activeMembresia ? 'Membresía Activa' : 'Sin Membresía'}</span>
-                      </span>
-
-                      {activeMembresia && (
-                        <span className="cliente-plan-tag">
-                          ${Number(activeMembresia.plan?.precio || 0).toFixed(2)}/mes
-                        </span>
-                      )}
-                    </div>
-
-                    {activeMembresia ? (
-                      <>
-                        <span className="membership-discipline-name">
-                          🥋 {activeMembresia.plan?.servicio?.nombre || 'Disciplina'} ({activeMembresia.plan?.tipo_plan})
-                        </span>
-
-                        {activeMembresia.horario && (
-                          <span className="membership-schedule-text">
-                            <Clock size={12} className="cliente-schedule-icon" />
-                            {activeMembresia.horario.dias} ({activeMembresia.horario.hora_inicio} - {activeMembresia.horario.hora_fin})
-                          </span>
-                        )}
-
-                        <div className="membership-dates-row">
-                          <span>
-                            Vigente desde: {new Date(activeMembresia.fecha_inicio).toLocaleDateString('es-EC')}
-                          </span>
-                          {activeMembresia.fecha_fin && (
-                            <strong className="cliente-membership-bold">
-                              Hasta: {new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')}
-                            </strong>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="cliente-no-membership-msg">
-                        El alumno no tiene un plan activo. Asigna una membresía para habilitar su acceso a clases.
-                      </span>
-                    )}
-                    <div className="cliente-card-footer">
-                      <button
-                        className="btn-assign-membership"
-                        onClick={() => {
-                          setTargetCliente(c);
-                          setShowMembresiaModal(true);
-                        }}
-                      >
-                        <CreditCard size={13} />
-                        <span>{activeMembresia ? 'Renovar / Cambiar Plan' : 'Asignar Membresía'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : isLoading ? (
-          <div className="clientes-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Users size={32} />}
-            title="No hay alumnos registrados"
-            description="Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia."
-            action={
+      {/* 3. Vista Principal: Tabla Directa */}
+      {isLoading ? (
+        <div className="kardex-table-card animate-fade-in clientes-loading-box">
+          <span className="loader" />
+        </div>
+      ) : filteredClientes.length === 0 ? (
+        <EmptyState
+          icon={<Users size={40} />}
+          title={searchTerm ? 'No se encontraron alumnos' : 'No hay alumnos registrados'}
+          description={
+            searchTerm
+              ? `No hay coincidencias para "${searchTerm}".`
+              : 'Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia.'
+          }
+          action={
+            searchTerm ? (
+              <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                Limpiar Búsqueda
+              </Button>
+            ) : (
               <Button onClick={() => setShowClienteModal(true)}>
                 <Plus size={16} />
                 <span>Registrar Primer Alumno</span>
               </Button>
-            }
-          />
-        )
-      ) : isLoading ? (
-        <div className="kardex-table-card animate-fade-in clientes-loading-box">
-          <span className="loader" />
-        </div>
+            )
+          }
+        />
       ) : (
         <div className="kardex-table-card">
           <div className="clientes-table-container">
@@ -507,10 +363,22 @@ export const Clientes: React.FC = () => {
               <tbody>
                 {filteredClientes.map((c) => {
                   const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
+                  const initials = c.nombre
+                    .split(' ')
+                    .slice(0, 2)
+                    .map((w) => w[0])
+                    .join('')
+                    .toUpperCase();
+
                   return (
                     <tr key={c.id} className="clientes-table-row">
                       <td className="clientes-table-td--name">
-                        {c.nombre}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                          <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem' }}>
+                            {initials}
+                          </div>
+                          <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+                        </div>
                       </td>
                       <td className="clientes-table-td--mono">{c.cedula}</td>
                       <td className="clientes-table-td">
@@ -558,12 +426,14 @@ export const Clientes: React.FC = () => {
                               setTelefono(c.telefono);
                               setShowClienteModal(true);
                             }}
+                            title="Editar alumno"
                           >
                             <Edit2 size={13} />
                           </button>
                           <button
                             className="btn-card-action btn-card-action--delete"
                             onClick={() => handleDeleteCliente(c.id, c.nombre)}
+                            title="Dar de baja"
                           >
                             <Trash2 size={13} />
                           </button>

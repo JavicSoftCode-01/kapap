@@ -7,7 +7,6 @@ import {
   UserCheck,
   Search,
   Plus,
-  Edit2,
   Trash2,
   Shield,
   DollarSign,
@@ -26,7 +25,6 @@ import {
   XCircle,
   TrendingUp,
   TrendingDown,
-  AlertCircle,
   FileText,
   Lock,
   Camera,
@@ -40,23 +38,20 @@ import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
 import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { Button } from '../components/Button';
-import { Pagination } from '../components/Pagination';
-import { Table, type Column } from '../components/Table';
-import { RoleSelector } from '../components/RoleSelector';
 import { CargoSelector, type CargoItem } from '../components/CargoSelector';
-import { ActionButtons } from '../components/ActionButtons';
 import { useAuthStore } from '../store/authStore';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { formatNombreInput, formatCedulaInput, formatDate, formatDateTime, formatPhone, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Toggle } from '../components/Toggle';
 import { EmptyState } from '../components/EmptyState';
 import { HorarioConfigurator, type HorarioDia } from '../components/HorarioConfigurator';
 import { AsistenciaGrid } from '../components/AsistenciaGrid';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { StaffTab, type Empleado, getPagoBadgeLabel } from '../features/rrhh-nomina/components/StaffTab';
+import { RolesTab, type UsuarioSistema } from '../features/rrhh-nomina/components/RolesTab';
+import { NominaTab, type PagoEmpleado } from '../features/rrhh-nomina/components/NominaTab';
 import './styles/Empleados.css';
 
 // Caché en memoria para transiciones instantáneas (0 ms)
@@ -69,23 +64,6 @@ const invalidateCache = (prefix: string) => {
   }
 };
 
-const getPagoBadgeLabel = (tipoPago?: string | null): string => {
-  if (!tipoPago) return 'Estándar';
-  const clean = tipoPago.trim();
-  const lower = clean.toLowerCase();
-  if (lower.startsWith('seman') || lower.includes('semanal')) {
-    return 'Semanal';
-  }
-  if (lower.startsWith('quincen') || lower.includes('quincenal')) {
-    return 'Quincenal';
-  }
-  if (lower.startsWith('mensual') || lower.includes('mensual')) {
-    return 'Mensual';
-  }
-  const result = clean.replace(/^(pago\s+por\s+|pago\s+de\s+|pago\s+|por\s+)/i, '').trim();
-  return result.charAt(0).toUpperCase() + result.slice(1);
-};
-
 const getSalarioInputLabel = (tipoPago?: string | null): string => {
   if (!tipoPago) return 'Sueldo Base ($):';
   const clean = tipoPago.trim().toUpperCase();
@@ -95,79 +73,6 @@ const getSalarioInputLabel = (tipoPago?: string | null): string => {
   const badge = getPagoBadgeLabel(tipoPago);
   return `Sueldo Base ${badge} ($):`;
 };
-
-interface Empleado {
-  id: number;
-  nombre: string;
-  cedula: string;
-  telefono?: string | null;
-  cargo: string;
-  tipo_pago: 'FIJO' | 'POR_HORA' | string;
-  salario_base: number | string;
-  estado?: boolean;
-  fecha_inicio_labores?: string;
-  horario_laboral?: string | null;
-  horarios?: HorarioDia[];
-  fecha_creacion?: string;
-  fecha_actualizacion?: string;
-  _count?: {
-    asistencias: number;
-    pagos: number;
-  };
-}
-
-interface UsuarioSistema {
-  id: number;
-  username: string;
-  rol: string;
-  telefono?: string | null;
-  fecha_creacion: string;
-}
-
-interface DetallePago {
-  id?: number;
-  pago_empleado_id?: number;
-  tipo: 'INGRESO' | 'DEDUCCION' | string;
-  concepto: string;
-  monto: number | string;
-  fecha_creacion?: string;
-}
-
-interface AbonoPago {
-  id?: number;
-  pago_empleado_id?: number;
-  monto: number | string;
-  metodo_pago: string;
-  referencia?: string | null;
-  observacion?: string | null;
-  fecha_pago: string;
-}
-
-interface PagoEmpleado {
-  id: number;
-  empleado_id: number;
-  periodo: string;
-  tipo_periodo?: string;
-  fecha_inicio?: string | null;
-  fecha_fin?: string | null;
-  horas?: number | null;
-  monto_base: number | string;
-  bonos: number | string;
-  deducciones: number | string;
-  saldo_anterior?: number | string;
-  total: number | string;
-  monto_pagado?: number | string;
-  saldo_pendiente?: number | string;
-  estado: 'PENDIENTE' | 'PARCIAL' | 'PAGADO' | string;
-  metodo_pago?: string | null;
-  referencia_pago?: string | null;
-  notas?: string | null;
-  fecha_pago?: string | null;
-  fecha_creacion: string;
-  empleado?: { id?: number; nombre: string; cargo: string; tipo_pago: string; cedula?: string; telefono?: string | null };
-  detalles?: DetallePago[];
-  abonos?: AbonoPago[];
-}
 
 function formatTimeTo24hWithSuffix(timeStr: string): string {
   const clean = (timeStr || '').trim();
@@ -907,17 +812,6 @@ export const Empleados: React.FC = () => {
         p.estado.toLowerCase().includes(term)
     );
   }, [pagosNomina, nominaFilter, searchTerm]);
-
-  // Paginación de Roles y Nómina
-  const paginatedUsuarios = useMemo(() => {
-    const start = (rolesPage - 1) * ITEMS_PER_PAGE;
-    return filteredUsuarios.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredUsuarios, rolesPage]);
-
-  const paginatedNomina = useMemo(() => {
-    const start = (nominaPage - 1) * ITEMS_PER_PAGE;
-    return filteredNomina.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredNomina, nominaPage]);
 
   // Manejadores de Formularios y Acciones
   const handleSaveEmpleado = async (e: React.FormEvent) => {
@@ -1670,452 +1564,74 @@ export const Empleados: React.FC = () => {
     }
   };
 
-  // Columnas para la Tabla de Personal
-  const staffColumns: Column<Empleado>[] = [
-    {
-      key: 'nombre',
-      header: 'Personal',
-      width: '25%',
-      render: (e) => {
-        const initials = e.nombre
-          .split(' ')
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((w) => w[0])
-          .join('')
-          .toUpperCase();
-        return (
-          <div className="cargo-name-wrapper">
-            <div className="cargo-avatar-box">{initials}</div>
-            <div className="flex-col">
-              <span className="cargo-name-text text-uppercase" title={e.nombre}>
-                {e.nombre}
-              </span>
-              <span className="cargo-sub-text">
-                CI: {e.cedula}
-              </span>
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'cargo',
-      header: 'Disciplina / Cargo',
-      width: '21%',
-      render: (e) => (
-        <span className="cargo-desc-text text-uppercase" title={e.cargo}>
-          {e.cargo}
-        </span>
-      ),
-    },
-    {
-      key: 'tipo_pago',
-      header: 'Pago',
-      width: '16%',
-      align: 'center',
-      render: (e) => (
-        <div className="flex-justify-center">
-          <span className="pay-type-badge pay-type-badge--fijo">
-            {getPagoBadgeLabel(e.tipo_pago)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'telefono',
-      header: 'Teléfono',
-      width: '14%',
-      align: 'center',
-      render: (e) => (
-        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
-          {e.telefono ? (
-            <a
-              href={`https://wa.me/${e.telefono.replace('+', '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-whatsapp-action"
-              title={`Contactar vía WhatsApp (${formatPhone(e.telefono)})`}
-            >
-              <Phone size={14} />
-            </a>
-          ) : (
-            <span className="text-dim">---</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      width: '10%',
-      align: 'center',
-      render: (e) => (
-        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
-          <Toggle
-            checked={e.estado !== false}
-            onChange={() => handleToggleEmpleadoEstado(e)}
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '14%',
-      align: 'right',
-      render: (e) => (
-        <div className="flex-align-center flex-justify-end gap-xs" onClick={(ev) => ev.stopPropagation()}>
-          <button
-            className="btn-card-action"
-            onClick={() => handleOpenAsistenciaModal(e)}
-            title="Registrar asistencia y ver calendario"
-          >
-            <Clock size={18} />
-          </button>
-          <button
-            className="btn-card-action"
-            onClick={() => handleOpenPagoModal(e)}
-            title="Pagar nómina"
-          >
-            <DollarSign size={18} />
-          </button>
-          <button
-            className="btn-card-action"
-            onClick={() => {
-              setEditingEmpleado(e);
-              setEmpNombre(e.nombre);
-              setEmpCedula(e.cedula);
-              let rawPhone = e.telefono || '';
-              if (rawPhone.startsWith('+593')) {
-                rawPhone = rawPhone.substring(4);
-              } else if (rawPhone.startsWith('593')) {
-                rawPhone = rawPhone.substring(3);
-              } else if (rawPhone.startsWith('0')) {
-                rawPhone = rawPhone.substring(1);
-              }
-              setEmpTelefono(formatPhoneInput(rawPhone));
-              setEmpCargo(e.cargo);
-              setEmpTipoPago(e.tipo_pago);
-              setEmpSalarioBase(e.salario_base.toString());
-              if (e.fecha_inicio_labores) {
-                setEmpFechaInicioLabores(String(e.fecha_inicio_labores).split('T')[0]);
-              } else if (e.fecha_creacion) {
-                setEmpFechaInicioLabores(String(e.fecha_creacion).split('T')[0]);
-              }
-              if (e.horarios && Array.isArray(e.horarios) && e.horarios.length > 0) {
-                const existingMap = new Map(e.horarios.map((h: any) => [Number(h.dia_semana), h]));
-                const fullWeek: HorarioDia[] = [1, 2, 3, 4, 5, 6, 7].map((d) => {
-                  const found = existingMap.get(d);
-                  if (found) {
-                    return {
-                      dia_semana: d,
-                      hora_entrada: found.hora_entrada || '08:00',
-                      hora_salida: found.hora_salida || '17:00',
-                      activo: true,
-                    };
-                  }
-                  return {
-                    dia_semana: d,
-                    hora_entrada: '08:00',
-                    hora_salida: '17:00',
-                    activo: false,
-                  };
-                });
-                setEmpHorarios(fullWeek);
-              } else {
-                let defaultEntrada = '08:00';
-                let defaultSalida = '17:00';
-                const rawH = e.horario_laboral || '';
-                if (rawH.includes('-')) {
-                  const parts = rawH.split('/')[0].split('-');
-                  if (parts.length === 2) {
-                    defaultEntrada = parts[0].trim();
-                    defaultSalida = parts[1].trim();
-                  }
-                }
-                const isHora = (e.tipo_pago || '').toLowerCase().includes('hora');
-                if (isHora && defaultEntrada === '08:00' && defaultSalida === '17:00') {
-                  defaultSalida = '09:00';
-                }
-                setEmpHorarios([
-                  { dia_semana: 1, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
-                  { dia_semana: 2, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
-                  { dia_semana: 3, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
-                  { dia_semana: 4, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
-                  { dia_semana: 5, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
-                  { dia_semana: 6, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
-                  { dia_semana: 7, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
-                ]);
-              }
-              setShowEmpleadoModal(true);
-            }}
-            title="Editar empleado"
-          >
-            <Edit2 size={18} />
-          </button>
-          <button
-            className="btn-card-action btn-card-action--delete"
-            onClick={() => {
-              setEmpToDelete(e);
-              setShowDeleteEmpModal(true);
-            }}
-            title="Eliminar empleado"
-          >
-            <Trash2 size={18} />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
-  // Columnas para la Tabla de Roles y Permisos
-  const usuariosColumns: Column<UsuarioSistema>[] = [
-    {
-      key: 'username',
-      header: 'Usuario',
-      width: '20%',
-      render: (u) => <span className="cargo-name-text">@{u.username}</span>,
-    },
-    {
-      key: 'telefono',
-      header: 'Teléfono',
-      width: '18%',
-      render: (u) => (
-        <span className="text-mono fs-md">
-          {u.telefono ? (
-            <a
-              href={`https://wa.me/${u.telefono.replace('+', '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="link-whatsapp"
-              title="Contactar vía WhatsApp"
-            >
-              <Phone size={13} className="text-dim" />
-              <span>{formatPhone(u.telefono)}</span>
-            </a>
-          ) : (
-            <span className="text-dim fs-md">---</span>
-          )}
-        </span>
-      ),
-    },
-    {
-      key: 'estado',
-      header: 'Estado de Acceso',
-      width: '22%',
-      render: (u) =>
-        u.rol === 'PENDIENTE' ? (
-          <div className="flex-align-center gap-sm text-warning">
-            <Clock size={14} />
-            <span className="fw-600 fs-md">Pendiente de Aprobación</span>
-          </div>
-        ) : (
-          <div className="flex-align-center gap-sm text-success">
-            <ShieldCheck size={14} />
-            <span className="fw-600 fs-md">Con Acceso Activo</span>
-          </div>
-        ),
-    },
-    {
-      key: 'rol',
-      header: 'Rol Asignado (Permisos)',
-      width: '20%',
-      render: (u) => (
-        <RoleSelector
-          currentRole={u.rol}
-          isLocked={u.username === 'jscAdmin'}
-          lockTooltip="Administrador Principal (Propietario Inmutable)"
-          onSelectRole={(newRole) => handleUpdateRole(u.id, newRole)}
-        />
-      ),
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
-      align: 'center',
-      render: (u) => (
-        <div className="flex-justify-center">
-          <span className="cargo-date-text" title={formatDateTime(u.fecha_creacion)}>
-            {formatDateTime(u.fecha_creacion)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '6%',
-      align: 'right',
-      render: (u) => (
-        <ActionButtons
-          onEdit={
-            u.username !== 'jscAdmin'
-              ? () => {
-                  setEditingUser(u);
-                  setUserUsername(u.username);
-                  let rawPhone = u.telefono || '';
-                  if (rawPhone.startsWith('+593')) {
-                    rawPhone = rawPhone.substring(4);
-                  }
-                  setUserTelefono(formatPhoneInput(rawPhone));
-                  setShowUserModal(true);
-                }
-              : undefined
-          }
-          onDelete={
-            u.username !== 'jscAdmin'
-              ? () => {
-                  setUserToDelete(u);
-                  setShowDeleteUserModal(true);
-                }
-              : undefined
-          }
-          editTitle="Editar usuario y teléfono"
-          deleteTitle="Eliminar usuario"
-        />
-      ),
-    },
-  ];
-
-  // Columnas para la Tabla de Nómina y Liquidaciones
-  const nominaColumns: Column<PagoEmpleado>[] = [
-    {
-      key: 'periodo',
-      header: 'Período & Esquema',
-      width: '18%',
-      render: (p) => (
-        <div className="flex-col gap-xs">
-          <span className="cargo-name-text">{p.periodo}</span>
-          <span className="text-dim fs-xs fw-500">
-            {p.tipo_periodo ? p.tipo_periodo.replace('_', ' ') : 'MENSUAL'}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'empleado_id',
-      header: 'Personal',
-      width: '18%',
-      render: (p) => (
-        <div className="flex-col gap-xs">
-          <span className="cargo-name-text text-uppercase">
-            {p.empleado?.nombre || `Empleado #${p.empleado_id}`}
-          </span>
-          <span className="text-dim fs-xs text-uppercase">{p.empleado?.cargo || ''}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'monto_base',
-      header: 'Base',
-      width: '10%',
-      render: (p) => <span className="cargo-desc-text">${Number(p.monto_base).toFixed(2)}</span>,
-    },
-    {
-      key: 'bonos',
-      header: 'Ajustes',
-      width: '12%',
-      render: (p) => {
-        const b = Number(p.bonos || 0);
-        const d = Number(p.deducciones || 0);
-        const a = Number(p.saldo_anterior || 0);
-        return (
-          <div className="flex-col gap-xs fs-xs">
-            {b > 0 && <span className="text-success fw-600">+{`$${b.toFixed(2)}`} (Bono)</span>}
-            {d > 0 && <span className="text-error fw-600">-{`$${d.toFixed(2)}`} (Deduc)</span>}
-            {a > 0 && <span className="text-warning fw-600">+{`$${a.toFixed(2)}`} (Deuda prev.)</span>}
-            {b === 0 && d === 0 && a === 0 && <span className="text-dim">Sin ajustes</span>}
-          </div>
-        );
-      },
-    },
-    {
-      key: 'total',
-      header: 'Total Neto',
-      width: '11%',
-      render: (p) => (
-        <span className="fw-700 text-main fs-md">
-          ${Number(p.total).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      key: 'monto_pagado',
-      header: 'Pagado',
-      width: '11%',
-      render: (p) => (
-        <span className="fw-700 text-success fs-md">
-          ${Number(p.monto_pagado !== undefined && p.monto_pagado !== null ? p.monto_pagado : (p.estado === 'PAGADO' ? p.total : 0)).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      key: 'saldo_pendiente',
-      header: 'Saldo Pendiente',
-      width: '11%',
-      render: (p) => {
-        const sp = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
-        return sp > 0 ? (
-          <span className="fw-700 text-error fs-md">
-            ${sp.toFixed(2)}
-          </span>
-        ) : (
-          <span className="text-dim fs-sm">$0.00</span>
-        );
-      },
-    },
-    {
-      key: 'estado',
-      header: 'Estado',
-      width: '10%',
-      render: (p) => {
-        let badgeClass = 'pay-type-badge--pendiente';
-        if (p.estado === 'PAGADO') badgeClass = 'pay-type-badge--pagado';
-        else if (p.estado === 'PARCIAL') badgeClass = 'pay-type-badge--parcial';
-
-        return (
-          <span className={`pay-type-badge ${badgeClass}`}>
-            {p.estado}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '9%',
-      align: 'right',
-      render: (p) => {
-        const pend = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
-        return (
-          <div className="flex-align-center gap-xs flex-justify-end">
-            {pend > 0 && (
-              <button
-                className="btn-empleado-action action-btn-abono"
-                onClick={() => handleOpenAbonoModal(p)}
-                title="Abonar a saldo pendiente"
-              >
-                <DollarSign size={13} />
-                <span>Abonar</span>
-              </button>
-            )}
-            <button
-              className="btn-card-action"
-              onClick={() => {
-                setSelectedPagoComprobante(p);
-                setShowComprobanteModal(true);
-              }}
-              title="Ver comprobante y desglose"
-            >
-              <ReceiptText size={18} />
-            </button>
-          </div>
-        );
-      },
-    },
-  ];
+  const handleOpenEditPersonal = (e: Empleado) => {
+    setEditingEmpleado(e);
+    setEmpNombre(e.nombre);
+    setEmpCedula(e.cedula);
+    let rawPhone = e.telefono || '';
+    if (rawPhone.startsWith('+593')) {
+      rawPhone = rawPhone.substring(4);
+    } else if (rawPhone.startsWith('593')) {
+      rawPhone = rawPhone.substring(3);
+    } else if (rawPhone.startsWith('0')) {
+      rawPhone = rawPhone.substring(1);
+    }
+    setEmpTelefono(formatPhoneInput(rawPhone));
+    setEmpCargo(e.cargo);
+    setEmpTipoPago(e.tipo_pago);
+    setEmpSalarioBase(e.salario_base.toString());
+    if (e.fecha_inicio_labores) {
+      setEmpFechaInicioLabores(String(e.fecha_inicio_labores).split('T')[0]);
+    } else if (e.fecha_creacion) {
+      setEmpFechaInicioLabores(String(e.fecha_creacion).split('T')[0]);
+    }
+    if (e.horarios && Array.isArray(e.horarios) && e.horarios.length > 0) {
+      const existingMap = new Map(e.horarios.map((h: any) => [Number(h.dia_semana), h]));
+      const fullWeek: HorarioDia[] = [1, 2, 3, 4, 5, 6, 7].map((d) => {
+        const found = existingMap.get(d);
+        if (found) {
+          return {
+            dia_semana: d,
+            hora_entrada: found.hora_entrada || '08:00',
+            hora_salida: found.hora_salida || '17:00',
+            activo: true,
+          };
+        }
+        return {
+          dia_semana: d,
+          hora_entrada: '08:00',
+          hora_salida: '17:00',
+          activo: false,
+        };
+      });
+      setEmpHorarios(fullWeek);
+    } else {
+      let defaultEntrada = '08:00';
+      let defaultSalida = '17:00';
+      const rawH = e.horario_laboral || '';
+      if (rawH.includes('-')) {
+        const parts = rawH.split('/')[0].split('-');
+        if (parts.length === 2) {
+          defaultEntrada = parts[0].trim();
+          defaultSalida = parts[1].trim();
+        }
+      }
+      const isHora = (e.tipo_pago || '').toLowerCase().includes('hora');
+      if (isHora && defaultEntrada === '08:00' && defaultSalida === '17:00') {
+        defaultSalida = '09:00';
+      }
+      setEmpHorarios([
+        { dia_semana: 1, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+        { dia_semana: 2, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+        { dia_semana: 3, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+        { dia_semana: 4, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+        { dia_semana: 5, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: true },
+        { dia_semana: 6, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
+        { dia_semana: 7, hora_entrada: defaultEntrada, hora_salida: defaultSalida, activo: false },
+      ]);
+    }
+    setShowEmpleadoModal(true);
+  };
 
   // Renderizado dinámico y contextual de Estados Vacíos
   const renderEmptyState = (tab: 'staff' | 'roles' | 'nomina') => {
@@ -2470,215 +1986,77 @@ export const Empleados: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Contenido según la pestaña activa */}
+      {/* 3. Contenido según la pestaña activa (Submódulos Desacoplados) */}
       {activeTab === 'staff' ? (
-        /* Pestaña 1: Personal */
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <Users size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Catálogo - Personal</h2>
-            </div>
-
-            <div className="table-segmented-filters">
-              <button
-                type="button"
-                className={`table-filter-btn ${staffStatusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => {
-                  setStaffStatusFilter(staffStatusFilter === 'inactive' ? 'all' : 'inactive');
-                  setStaffPage(1);
-                }}
-              >
-                <XCircle size={16} />
-                <span>Inactivos</span>
-                <span className="table-filter-badge">{staffTabStats.inactive}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${staffStatusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => {
-                  setStaffStatusFilter(staffStatusFilter === 'active' ? 'all' : 'active');
-                  setStaffPage(1);
-                }}
-              >
-                <CheckCircle2 size={16} />
-                <span>Activos</span>
-                <span className="table-filter-badge">{staffTabStats.active}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${staffStatusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => {
-                  setStaffStatusFilter('all');
-                  setStaffPage(1);
-                }}
-              >
-                <Layers size={16} />
-                <span>Total</span>
-                <span className="table-filter-badge">{staffTabStats.total}</span>
-              </button>
-            </div>
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando personal..." />
-          ) : staffTotalItems > 0 ? (
-            <>
-              <Table
-                columns={staffColumns}
-                data={empleados}
-                onRowClick={(row) => setSelectedEmpleadoForDetail(row)}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={staffPage}
-                totalItems={staffTotalItems}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setStaffPage}
-                itemLabel="empleados"
-              />
-            </>
-          ) : (
-            renderEmptyState('staff')
-          )}
-        </div>
+        <StaffTab
+          empleados={empleados}
+          staffTotalItems={staffTotalItems}
+          staffPage={staffPage}
+          setStaffPage={setStaffPage}
+          isLoading={isLoading}
+          staffStatusFilter={staffStatusFilter}
+          setStaffStatusFilter={setStaffStatusFilter}
+          staffTabStats={staffTabStats}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(emp) => setSelectedEmpleadoForDetail(emp)}
+          onToggleEstado={(emp) => handleToggleEmpleadoEstado(emp)}
+          onOpenAsistencia={(emp) => handleOpenAsistenciaModal(emp)}
+          onOpenPago={(emp) => handleOpenPagoModal(emp)}
+          onEdit={(emp) => handleOpenEditPersonal(emp)}
+          onDelete={(emp) => {
+            setEmpToDelete(emp);
+            setShowDeleteEmpModal(true);
+          }}
+          renderEmptyState={() => renderEmptyState('staff')}
+        />
       ) : activeTab === 'roles' ? (
-        /* Pestaña 2: Roles de Usuario */
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <Shield size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Gestión de Permisos & Cuentas</h2>
-            </div>
-
-            <div className="table-segmented-filters">
-              <button
-                type="button"
-                className={`table-filter-btn ${rolesFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setRolesFilter(rolesFilter === 'pendiente' ? 'all' : 'pendiente')}
-              >
-                <Clock size={15} />
-                <span>Pendientes</span>
-                <span className="table-filter-badge">{rolesStats.pendiente}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${rolesFilter === 'activo' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setRolesFilter(rolesFilter === 'activo' ? 'all' : 'activo')}
-              >
-                <ShieldCheck size={15} />
-                <span>Con Acceso</span>
-                <span className="table-filter-badge">{rolesStats.activo}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${rolesFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setRolesFilter('all')}
-              >
-                <Layers size={15} />
-                <span>Total</span>
-                <span className="table-filter-badge">{rolesStats.total}</span>
-              </button>
-            </div>
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando cuentas y permisos..." />
-          ) : filteredUsuarios.length > 0 ? (
-            <>
-              <Table
-                data={paginatedUsuarios}
-                columns={usuariosColumns}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={rolesPage}
-                totalItems={filteredUsuarios.length}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setRolesPage}
-                itemLabel="cuentas"
-              />
-            </>
-          ) : (
-            renderEmptyState('roles')
-          )}
-        </div>
+        <RolesTab
+          usuarios={filteredUsuarios}
+          rolesPage={rolesPage}
+          setRolesPage={setRolesPage}
+          isLoading={isLoading}
+          rolesFilter={rolesFilter}
+          setRolesFilter={setRolesFilter}
+          rolesStats={rolesStats}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onUpdateRole={(userId, newRole) => handleUpdateRole(userId, newRole)}
+          onEditUser={(user) => {
+            setEditingUser(user);
+            setUserUsername(user.username);
+            let rawPhone = user.telefono || '';
+            if (rawPhone.startsWith('+593')) {
+              rawPhone = rawPhone.substring(4);
+            } else if (rawPhone.startsWith('593')) {
+              rawPhone = rawPhone.substring(3);
+            } else if (rawPhone.startsWith('0')) {
+              rawPhone = rawPhone.substring(1);
+            }
+            setUserTelefono(formatPhoneInput(rawPhone));
+            setShowUserModal(true);
+          }}
+          onDeleteUser={(user) => {
+            setUserToDelete(user);
+            setShowDeleteUserModal(true);
+          }}
+          renderEmptyState={() => renderEmptyState('roles')}
+        />
       ) : activeTab === 'nomina' ? (
-        /* Pestaña 3: Nómina & Liquidaciones */
-        <div className="kardex-table-card animate-fade-in">
-          <div className="catalogos-card-header mb-sm">
-            <div className="catalogos-card-title-group">
-              <div className="cargo-title-icon-box">
-                <ReceiptText size={18} />
-              </div>
-              <h2 className="catalogos-card-title">Historial de Pagos de Nómina</h2>
-            </div>
-
-            <div className="table-segmented-filters">
-              <button
-                type="button"
-                className={`table-filter-btn ${nominaFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setNominaFilter(nominaFilter === 'pendiente' ? 'all' : 'pendiente')}
-              >
-                <Clock size={15} />
-                <span>Pendientes</span>
-                <span className="table-filter-badge">{nominaStats.pendiente}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${nominaFilter === 'parcial' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setNominaFilter(nominaFilter === 'parcial' ? 'all' : 'parcial')}
-              >
-                <AlertCircle size={15} />
-                <span>Parciales</span>
-                <span className="table-filter-badge">{nominaStats.parcial}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${nominaFilter === 'pagado' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setNominaFilter(nominaFilter === 'pagado' ? 'all' : 'pagado')}
-              >
-                <CheckCircle2 size={15} />
-                <span>Pagadas</span>
-                <span className="table-filter-badge">{nominaStats.pagado}</span>
-              </button>
-              <button
-                type="button"
-                className={`table-filter-btn ${nominaFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-                onClick={() => setNominaFilter('all')}
-              >
-                <Layers size={15} />
-                <span>Total</span>
-                <span className="table-filter-badge">{nominaStats.total}</span>
-              </button>
-            </div>
-          </div>
-
-          {isLoading ? (
-            <TableSpinnerLoader message="Cargando historial de nómina y pagos..." />
-          ) : filteredNomina.length > 0 ? (
-            <>
-              <Table
-                data={paginatedNomina}
-                columns={nominaColumns}
-                className="empleados-table"
-              />
-              <Pagination
-                currentPage={nominaPage}
-                totalItems={filteredNomina.length}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={setNominaPage}
-                itemLabel="pagos de nómina"
-              />
-            </>
-          ) : (
-            renderEmptyState('nomina')
-          )}
-        </div>
+        <NominaTab
+          pagosNomina={filteredNomina}
+          nominaPage={nominaPage}
+          setNominaPage={setNominaPage}
+          isLoading={isLoading}
+          nominaFilter={nominaFilter}
+          setNominaFilter={setNominaFilter}
+          nominaStats={nominaStats}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onOpenAbono={(pago) => handleOpenAbonoModal(pago)}
+          onOpenComprobante={(pago) => {
+            setSelectedPagoComprobante(pago);
+            setShowComprobanteModal(true);
+          }}
+          renderEmptyState={() => renderEmptyState('nomina')}
+        />
       ) : null}
 
       {/* 4. Modal: Crear / Editar Empleado */}

@@ -5,17 +5,12 @@ import { useToast } from '../components/ToastContext';
 import {
   Dumbbell,
   Plus,
-  Calendar,
   Layers,
   Clock,
   Trash2,
   Edit2,
   Search,
   ArrowRight,
-  Flame,
-  Swords,
-  Shield,
-  LayoutGrid,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -53,7 +48,6 @@ export const Servicios: React.FC = () => {
   const [data, setData] = useState<Servicio[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeView, setActiveView] = useState<'CARDS' | 'CALENDAR'>('CARDS');
 
   // Modals state
   const [showServicioModal, setShowServicioModal] = useState(false);
@@ -278,7 +272,7 @@ export const Servicios: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Toolbar: Búsqueda & Selector de Vista */}
+      {/* 2. Toolbar: Búsqueda */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -290,237 +284,190 @@ export const Servicios: React.FC = () => {
             className="page-search-input"
           />
         </div>
-
-        <div className="servicios-view-pills">
-          <button
-            className={`view-pill-btn ${activeView === 'CARDS' ? 'view-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-          >
-            <LayoutGrid size={15} />
-            <span>Tarjetas</span>
-          </button>
-          <button
-            className={`view-pill-btn ${activeView === 'CALENDAR' ? 'view-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CALENDAR')}
-          >
-            <Calendar size={15} />
-            <span>Horarios</span>
-          </button>
-        </div>
       </div>
 
-      {/* 3. Vista Principal: Tarjetas o Calendario */}
-      {activeView === 'CARDS' ? (
-        filteredServicios.length > 0 ? (
-          <div className="grid-cards-md">
-            {filteredServicios.map((s) => (
-              <div key={s.id} className="servicio-card">
-                {/* Header de la tarjeta */}
-                <div className="servicio-card-header">
-                  <div className="servicio-title-group">
-                    <div className="servicio-icon-circle">
-                      {s.nombre.toLowerCase().includes('krav') || s.nombre.toLowerCase().includes('combate') ? (
-                        <Shield size={22} />
-                      ) : s.nombre.toLowerCase().includes('jiu') || s.nombre.toLowerCase().includes('bjj') ? (
-                        <Swords size={22} />
-                      ) : (
-                        <Flame size={22} />
-                      )}
-                    </div>
-                    <div className="servicio-header-text">
-                      <h3 className="servicio-title">{s.nombre}</h3>
-                      <p className="servicio-desc">{s.descripcion || 'Sin descripción asignada'}</p>
-                    </div>
-                  </div>
-
-                  <div className="servicio-actions-menu">
-                    <button
-                      className="btn-card-action"
-                      onClick={() => {
-                        setEditingServicio(s);
-                        setServicioNombre(s.nombre);
-                        setServicioDesc(s.descripcion || '');
-                        setShowServicioModal(true);
-                      }}
-                      title="Editar disciplina"
-                    >
-                      <Edit2 size={14} />
-                    </button>
-                    <button
-                      className="btn-card-action btn-card-action--delete"
-                      onClick={() => handleDeleteServicio(s.id, s.nombre)}
-                      title="Eliminar disciplina"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Bloque de Planes de Membresía */}
-                <div className="card-section-block">
-                  <div className="card-section-header">
-                    <span className="card-section-label">
-                      <Layers size={13} />
-                      <span>Planes & Cuotas ({s.planes?.length || 0})</span>
-                    </span>
-                    <button
-                      className="btn-add-mini"
-                      onClick={() => {
-                        setTargetServicioId(s.id);
-                        setShowPlanModal(true);
-                      }}
-                    >
-                      <Plus size={12} />
-                      <span>Agregar Plan</span>
-                    </button>
-                  </div>
-
-                  {s.planes && s.planes.length > 0 ? (
-                    <div className="planes-pills-list">
-                      {s.planes.map((p) => (
-                        <div key={p.id} className="plan-item-row">
-                          <span className="plan-item-name">{p.tipo_plan}</span>
-                          <div className="plan-item-prices">
-                            <span className="plan-price-tag">${Number(p.precio).toFixed(2)}</span>
-                            {Number(p.matricula || 0) > 0 && (
-                              <span className="plan-matricula-tag">(Matrícula: ${Number(p.matricula).toFixed(2)})</span>
-                            )}
-                            <button
-                              className="btn-delete-item-mini"
-                              onClick={() => handleDeletePlan(p.id)}
-                              title="Eliminar plan"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="card-section-empty-msg">
-                      No tiene planes configurados. Haz clic en "Agregar Plan".
-                    </span>
-                  )}
-                </div>
-
-                {/* Bloque de Horarios & Clases */}
-                <div className="card-section-block">
-                  <div className="card-section-header">
-                    <span className="card-section-label">
-                      <Clock size={13} />
-                      <span>Horarios & Cupos ({s.horarios?.length || 0})</span>
-                    </span>
-                    <button
-                      className="btn-add-mini"
-                      onClick={() => {
-                        setTargetServicioId(s.id);
-                        setShowHorarioModal(true);
-                      }}
-                    >
-                      <Plus size={12} />
-                      <span>Asignar Horario</span>
-                    </button>
-                  </div>
-
-                  {s.horarios && s.horarios.length > 0 ? (
-                    <div className="horarios-list">
-                      {s.horarios.map((h) => (
-                        <div key={h.id} className="horario-item-row">
-                          <div className="horario-info-col">
-                            <span className="horario-days-badge">{h.dias}</span>
-                            <span className="horario-time-text">
-                              {h.hora_inicio} - {h.hora_fin}
-                            </span>
-                          </div>
-                          <div className="horario-actions-group">
-                            <span className="horario-capacity-tag">{h.cupo_maximo} cupos</span>
-                            <button
-                              className="btn-delete-item-mini"
-                              onClick={() => handleDeleteHorario(h.id)}
-                              title="Eliminar horario"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="card-section-empty-msg">
-                      Sin horarios semanales asignados.
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : isLoading ? (
-          <div className="servicios-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Dumbbell size={32} />}
-            title={data.length === 0 ? 'No hay disciplinas registradas' : 'No se encontraron resultados'}
-            description={
-              data.length === 0
-                ? 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
-                : 'Prueba con otros términos de búsqueda.'
-            }
-            action={
-              data.length === 0 ? (
-                <Button
-                  onClick={() => {
-                    setEditingServicio(null);
-                    setServicioNombre('');
-                    setServicioDesc('');
-                    setShowServicioModal(true);
-                  }}
-                >
-                  <Plus size={16} />
-                  <span>Registrar Primera Disciplina</span>
-                </Button>
-              ) : undefined
-            }
-          />
-        )
+      {/* 3. Vista Principal: Tabla Directa de Disciplinas, Planes y Horarios */}
+      {isLoading ? (
+        <div className="kardex-table-card animate-fade-in servicios-loading-box">
+          <span className="loader" />
+        </div>
+      ) : filteredServicios.length === 0 ? (
+        <EmptyState
+          icon={<Dumbbell size={36} />}
+          title={searchTerm ? 'No se encontraron resultados' : 'No hay disciplinas registradas'}
+          description={
+            searchTerm
+              ? `No se encontró información que coincida con "${searchTerm}".`
+              : 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
+          }
+          action={
+            searchTerm ? (
+              <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                Limpiar Filtro
+              </Button>
+            ) : (
+              <Button
+                onClick={() => {
+                  setEditingServicio(null);
+                  setServicioNombre('');
+                  setServicioDesc('');
+                  setShowServicioModal(true);
+                }}
+              >
+                <Plus size={16} />
+                <span>Registrar Primera Disciplina</span>
+              </Button>
+            )
+          }
+        />
       ) : (
-        /* Vista de Calendario Semanal */
-        <div className="weekly-calendar-grid">
-          {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map((dia) => {
-            // Filtrar clases que incluyan este día
-            const clasesDia: Array<{ servicio: string; horario: Horario }> = [];
-            data.forEach((s) => {
-              s.horarios.forEach((h) => {
-                if (h.dias.toLowerCase().includes(dia.toLowerCase()) || (dia !== 'Sábado' && dia !== 'Domingo' && h.dias.toLowerCase().includes('lunes a viernes'))) {
-                  clasesDia.push({ servicio: s.nombre, horario: h });
-                }
-              });
-            });
-
-            return (
-              <div key={dia} className="calendar-day-column">
-                <span className="calendar-day-header">{dia}</span>
-                <div className="calendar-classes-list">
-                  {clasesDia.length > 0 ? (
-                    clasesDia.map((c, idx) => (
-                      <div key={idx} className="calendar-class-pill">
-                        <span className="class-pill-title">{c.servicio}</span>
-                        <span className="class-pill-time">
-                          {c.horario.hora_inicio} - {c.horario.hora_fin}
-                        </span>
-                        <span className="class-pill-cupos">Cupo: {c.horario.cupo_maximo} alumnos</span>
+        <div className="kardex-table-card">
+          <div className="servicios-table-container">
+            <table className="servicios-table">
+              <thead>
+                <tr className="servicios-table-header-row">
+                  <th className="servicios-table-th" style={{ width: '60px' }}>ID</th>
+                  <th className="servicios-table-th" style={{ width: '220px' }}>Disciplina</th>
+                  <th className="servicios-table-th">Planes de Membresía</th>
+                  <th className="servicios-table-th">Horarios y Cupos</th>
+                  <th className="servicios-table-th--right" style={{ width: '130px' }}>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredServicios.map((s) => (
+                  <tr key={s.id} className="servicios-table-row">
+                    <td className="servicios-table-td--id">#{s.id}</td>
+                    <td className="servicios-table-td--main">
+                      <div className="servicio-table-title-cell">
+                        <div className="servicio-icon-circle-sm">
+                          <Dumbbell size={16} />
+                        </div>
+                        <div className="servicio-name-col">
+                          <strong className="servicio-name-text">{s.nombre}</strong>
+                          <span className="servicio-desc-text">
+                            {s.descripcion || 'Sin descripción'}
+                          </span>
+                        </div>
                       </div>
-                    ))
-                  ) : (
-                    <span className="calendar-empty-day-msg">
-                      Sin clases
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                    </td>
+
+                    {/* Planes */}
+                    <td className="servicios-table-td">
+                      <div className="servicios-subitems-block">
+                        <div className="servicios-subitems-header">
+                          <span className="subitems-badge">
+                            <Layers size={11} />
+                            <span>{s.planes?.length || 0} Planes</span>
+                          </span>
+                          <button
+                            className="btn-add-table-mini"
+                            onClick={() => {
+                              setTargetServicioId(s.id);
+                              setShowPlanModal(true);
+                            }}
+                            title="Añadir nuevo plan a esta disciplina"
+                          >
+                            <Plus size={12} />
+                            <span>Añadir</span>
+                          </button>
+                        </div>
+
+                        {s.planes && s.planes.length > 0 ? (
+                          <div className="servicios-chips-wrap">
+                            {s.planes.map((p) => (
+                              <div key={p.id} className="subitem-chip subitem-chip--plan">
+                                <span className="chip-name">{p.tipo_plan}</span>
+                                <span className="chip-price">${Number(p.precio).toFixed(2)}</span>
+                                {Number(p.matricula || 0) > 0 && (
+                                  <span className="chip-matricula">+{Number(p.matricula).toFixed(2)} mat.</span>
+                                )}
+                                <button
+                                  className="chip-delete-btn"
+                                  onClick={() => handleDeletePlan(p.id)}
+                                  title="Eliminar este plan"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="subitems-empty-text">Sin planes definidos</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Horarios */}
+                    <td className="servicios-table-td">
+                      <div className="servicios-subitems-block">
+                        <div className="servicios-subitems-header">
+                          <span className="subitems-badge">
+                            <Clock size={11} />
+                            <span>{s.horarios?.length || 0} Horarios</span>
+                          </span>
+                          <button
+                            className="btn-add-table-mini"
+                            onClick={() => {
+                              setTargetServicioId(s.id);
+                              setShowHorarioModal(true);
+                            }}
+                            title="Asignar horario y cupo"
+                          >
+                            <Plus size={12} />
+                            <span>Asignar</span>
+                          </button>
+                        </div>
+
+                        {s.horarios && s.horarios.length > 0 ? (
+                          <div className="servicios-chips-wrap">
+                            {s.horarios.map((h) => (
+                              <div key={h.id} className="subitem-chip subitem-chip--schedule">
+                                <span className="chip-days">{h.dias}</span>
+                                <span className="chip-time">{h.hora_inicio} - {h.hora_fin}</span>
+                                <span className="chip-capacity">{h.cupo_maximo} cupos</span>
+                                <button
+                                  className="chip-delete-btn"
+                                  onClick={() => handleDeleteHorario(h.id)}
+                                  title="Eliminar este horario"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="subitems-empty-text">Sin horarios definidos</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Acciones principales */}
+                    <td className="servicios-table-td--actions">
+                      <button
+                        className="btn-action-table"
+                        onClick={() => {
+                          setEditingServicio(s);
+                          setServicioNombre(s.nombre);
+                          setServicioDesc(s.descripcion || '');
+                          setShowServicioModal(true);
+                        }}
+                        title="Editar disciplina"
+                      >
+                        <Edit2 size={15} />
+                      </button>
+                      <button
+                        className="btn-action-table btn-action-table--delete"
+                        onClick={() => handleDeleteServicio(s.id, s.nombre)}
+                        title="Eliminar disciplina"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

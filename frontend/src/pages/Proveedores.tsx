@@ -5,19 +5,11 @@ import {
   Truck,
   Plus,
   Building2,
-
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  FileText,
   Search,
   Edit2,
   Trash2,
   ArrowRight,
   Package,
-  LayoutGrid,
-  ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -47,7 +39,6 @@ export const Proveedores: React.FC = () => {
   const [data, setData] = useState<Proveedor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeView, setActiveView] = useState<'CARDS' | 'TABLE'>('CARDS');
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -60,6 +51,15 @@ export const Proveedores: React.FC = () => {
   const [telefono, setTelefono] = useState('');
   const [correo, setCorreo] = useState('');
   const [ubicacion, setUbicacion] = useState('');
+
+  const resetForm = () => {
+    setNombreEmpresa('');
+    setNombreProveedor('');
+    setRucCedula('');
+    setTelefono('');
+    setCorreo('');
+    setUbicacion('');
+  };
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -126,10 +126,10 @@ export const Proveedores: React.FC = () => {
       const payload = {
         nombre_empresa: nombreEmpresa.trim(),
         nombre_proveedor: nombreProveedor.trim(),
-        ruc_cedula: rucCedula.trim() || null,
+        ruc_cedula: doc || undefined,
         telefono_empresa: telefono.trim(),
-        correo_empresa: correo.trim() || null,
-        ubicacion_empresa: ubicacion.trim() || null,
+        correo_empresa: correo.trim() || undefined,
+        ubicacion_empresa: ubicacion.trim() || undefined,
       };
 
       if (editingProveedor) {
@@ -137,13 +137,13 @@ export const Proveedores: React.FC = () => {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
-        showToast('Proveedor actualizado exitosamente', 'success');
+        showToast('Proveedor actualizado con éxito', 'success');
       } else {
         await fetchApi('/proveedores', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        showToast('Proveedor registrado en el catálogo', 'success');
+        showToast('Proveedor creado con éxito', 'success');
       }
 
       setShowModal(false);
@@ -155,31 +155,23 @@ export const Proveedores: React.FC = () => {
     }
   };
 
-  const handleDeleteProveedor = async (id: number, nombre: string) => {
-    if (!window.confirm(`¿Estás seguro de eliminar al proveedor "${nombre}"?`)) return;
+  // 5. Eliminar Proveedor
+  const handleDeleteProveedor = async (id: number, empresa: string) => {
+    if (!window.confirm(`¿Estás seguro de eliminar al proveedor "${empresa}"? Los productos asignados quedarán sin proveedor asignado.`)) {
+      return;
+    }
     try {
       await fetchApi(`/proveedores/${id}`, { method: 'DELETE' });
-      showToast(`Proveedor "${nombre}" eliminado`, 'info');
+      showToast('Proveedor eliminado con éxito', 'success');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  const resetForm = () => {
-    setNombreEmpresa('');
-    setNombreProveedor('');
-    setRucCedula('');
-    setTelefono('');
-    setCorreo('');
-    setUbicacion('');
-  };
-
-  
-
   return (
     <div className="proveedores-page">
-      {/* 1. Header Bar & KPIs */}
+      {/* 1. Header & KPIs */}
       <div className="proveedores-header-bar">
         <StatsScrollContainer>
           <div className="stat-pill">
@@ -226,7 +218,7 @@ export const Proveedores: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Toolbar: Búsqueda y Switcher de Vista */}
+      {/* 2. Toolbar: Búsqueda */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -238,141 +230,41 @@ export const Proveedores: React.FC = () => {
             className="page-search-input"
           />
         </div>
-
-        <div className="proveedores-view-pills">
-          <button
-            className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-            title="Vista Tarjetas"
-          >
-            <LayoutGrid size={15} />
-            <span>Tarjetas</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeView === 'TABLE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('TABLE')}
-            title="Vista Tabla"
-          >
-            <ListOrdered size={15} />
-            <span>Tabla</span>
-          </button>
-        </div>
       </div>
 
-      {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {activeView === 'CARDS' ? (
-        filteredProveedores.length > 0 ? (
-          <div className="grid-cards-md">
-            {filteredProveedores.map((p) => {
-              const initials = p.nombre_empresa
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase();
-
-              return (
-                <div key={p.id} className="proveedor-card">
-                  {/* Header de la tarjeta */}
-                  <div className="proveedor-card-header">
-                    <div className="proveedor-brand-group">
-                      <div className="proveedor-avatar">{initials}</div>
-                      <div className="proveedor-header-info">
-                        <h3 className="proveedor-company-name" title={p.nombre_empresa}>
-                          {p.nombre_empresa}
-                        </h3>
-                        <span className="proveedor-products-badge">
-                          {p._count?.productos || 0} {p._count?.productos === 1 ? 'producto vinculado' : 'productos vinculados'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="proveedor-actions-group">
-                      <button
-                        className="btn-card-action"
-                        onClick={() => {
-                          setEditingProveedor(p);
-                          setNombreEmpresa(p.nombre_empresa);
-                          setNombreProveedor(p.nombre_proveedor);
-                          setRucCedula(p.ruc_cedula || '');
-                          setTelefono(p.telefono_empresa);
-                          setCorreo(p.correo_empresa || '');
-                          setUbicacion(p.ubicacion_empresa || '');
-                          setShowModal(true);
-                        }}
-                        title="Editar proveedor"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteProveedor(p.id, p.nombre_empresa)}
-                        title="Eliminar proveedor"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Bloque de Información de Contacto */}
-                  <div className="proveedor-contact-details">
-                    <div className="contact-detail-row">
-                      <User size={14} className="contact-icon" />
-                      <span>{p.nombre_proveedor}</span>
-                    </div>
-
-                    <div className="contact-detail-row">
-                      <Phone size={14} className="contact-icon" />
-                      <a href={`tel:${p.telefono_empresa}`}>{p.telefono_empresa}</a>
-                    </div>
-
-                    {p.correo_empresa && (
-                      <div className="contact-detail-row">
-                        <Mail size={14} className="contact-icon" />
-                        <a href={`mailto:${p.correo_empresa}`}>{p.correo_empresa}</a>
-                      </div>
-                    )}
-
-                    {p.ubicacion_empresa && (
-                      <div className="contact-detail-row">
-                        <MapPin size={14} className="contact-icon" />
-                        <span>{p.ubicacion_empresa}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Footer con RUC */}
-                  <div className="proveedor-card-footer">
-                    <span className="proveedor-ruc-tag">
-                      <FileText size={12} className="proveedor-ruc-icon" />
-                      RUC: {p.ruc_cedula || 'No registrado'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : isLoading ? (
-          <div className="proveedores-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Truck size={32} />}
-            title="No hay proveedores registrados"
-            description="Lleva el control de tus distribuidores de material marcial, fabricantes de tatamis, uniformes y equipamiento deportivo."
-            action={
-              <Button onClick={() => setShowModal(true)}>
-                <Plus size={16} />
-                <span>Registrar Primer Proveedor</span>
-              </Button>
-            }
-          />
-        )
-      ) : isLoading ? (
+      {/* 3. Vista Principal: Tabla Directa */}
+      {isLoading ? (
         <div className="kardex-table-card animate-fade-in proveedores-loading-box">
           <span className="loader" />
         </div>
+      ) : filteredProveedores.length === 0 ? (
+        <EmptyState
+          icon={<Truck size={40} />}
+          title={searchTerm ? 'No se encontraron proveedores' : 'No hay proveedores registrados'}
+          description={
+            searchTerm
+              ? `No hay coincidencias para "${searchTerm}".`
+              : 'Lleva el control de tus distribuidores de material marcial, fabricantes de tatamis, uniformes y equipamiento deportivo.'
+          }
+          action={
+            searchTerm ? (
+              <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                Limpiar Filtro
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setEditingProveedor(null);
+                  resetForm();
+                  setShowModal(true);
+                }}
+              >
+                Registrar Primer Proveedor
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="kardex-table-card">
           <div className="proveedores-table-container">
@@ -392,7 +284,10 @@ export const Proveedores: React.FC = () => {
                 {filteredProveedores.map((p) => (
                   <tr key={p.id} className="proveedores-table-row">
                     <td className="proveedores-table-td--company">
-                      {p.nombre_empresa}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <Building2 size={16} style={{ color: 'var(--color-primary)' }} />
+                        <span style={{ fontWeight: 700 }}>{p.nombre_empresa}</span>
+                      </div>
                     </td>
                     <td className="proveedores-table-td">{p.nombre_proveedor}</td>
                     <td className="proveedores-table-td--mono">
@@ -423,12 +318,14 @@ export const Proveedores: React.FC = () => {
                             setUbicacion(p.ubicacion_empresa || '');
                             setShowModal(true);
                           }}
+                          title="Editar proveedor"
                         >
                           <Edit2 size={13} />
                         </button>
                         <button
                           className="btn-card-action btn-card-action--delete"
                           onClick={() => handleDeleteProveedor(p.id, p.nombre_empresa)}
+                          title="Eliminar proveedor"
                         >
                           <Trash2 size={13} />
                         </button>
