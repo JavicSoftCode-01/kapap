@@ -20,6 +20,7 @@ export interface MetodoPagoItem {
   descripcion?: string | null;
   aplica_pos: boolean;
   aplica_nomina: boolean;
+  permite_desembolso?: boolean;
   requiere_comprobante: boolean;
   requiere_imagen?: boolean;
   requiere_referencia?: boolean;
@@ -71,6 +72,7 @@ export const CatalogosRRHH: React.FC = () => {
   const [metodoDescripcion, setMetodoDescripcion] = useState('');
   const [metodoAplicaPos, setMetodoAplicaPos] = useState(true);
   const [metodoAplicaNomina, setMetodoAplicaNomina] = useState(true);
+  const [metodoPermiteDesembolso, setMetodoPermiteDesembolso] = useState(false);
   const [metodoRequiereImagen, setMetodoRequiereImagen] = useState(false);
   const [metodoRequiereReferencia, setMetodoRequiereReferencia] = useState(false);
   const [showDeleteMetodoModal, setShowDeleteMetodoModal] = useState(false);
@@ -205,7 +207,17 @@ export const CatalogosRRHH: React.FC = () => {
   const handleSaveMetodo = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const payload = { nombre: metodoNombre.trim(), descripcion: metodoDescripcion, aplica_pos: metodoAplicaPos, aplica_nomina: metodoAplicaNomina, requiere_imagen: metodoRequiereImagen, requiere_comprobante: metodoRequiereImagen, requiere_referencia: metodoRequiereReferencia, calcula_vuelto: true };
+      const payload = {
+        nombre: metodoNombre.trim(),
+        descripcion: metodoDescripcion,
+        aplica_pos: metodoAplicaPos,
+        aplica_nomina: metodoAplicaNomina,
+        permite_desembolso: metodoAplicaPos ? metodoPermiteDesembolso : false,
+        requiere_imagen: metodoRequiereImagen,
+        requiere_comprobante: metodoRequiereImagen,
+        requiere_referencia: metodoRequiereReferencia,
+        calcula_vuelto: true,
+      };
       if (editingMetodo) await fetchApi(`/metodos-pago/${editingMetodo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
       else await fetchApi('/metodos-pago', { method: 'POST', body: JSON.stringify(payload) });
       showToast('Método de pago guardado exitosamente', 'success');
@@ -251,6 +263,9 @@ export const CatalogosRRHH: React.FC = () => {
             setMetodoDescripcion('');
             setMetodoAplicaPos(true);
             setMetodoAplicaNomina(true);
+            setMetodoPermiteDesembolso(false);
+            setMetodoRequiereImagen(false);
+            setMetodoRequiereReferencia(false);
             setShowMetodoModal(true);
           }
         }}
@@ -393,7 +408,17 @@ export const CatalogosRRHH: React.FC = () => {
           tabStats={tabStats}
           itemsPerPage={ITEMS_PER_PAGE}
           onRowClick={(m) => setSelectedMetodoForDetail(m)}
-          onEdit={(m) => { setEditingMetodo(m); setMetodoNombre(m.nombre); setMetodoDescripcion(m.descripcion || ''); setMetodoAplicaPos(m.aplica_pos); setMetodoAplicaNomina(m.aplica_nomina); setMetodoRequiereImagen(Boolean(m.requiere_imagen)); setMetodoRequiereReferencia(Boolean(m.requiere_referencia)); setShowMetodoModal(true); }}
+          onEdit={(m) => {
+            setEditingMetodo(m);
+            setMetodoNombre(m.nombre);
+            setMetodoDescripcion(m.descripcion || '');
+            setMetodoAplicaPos(m.aplica_pos);
+            setMetodoAplicaNomina(m.aplica_nomina);
+            setMetodoPermiteDesembolso(Boolean(m.permite_desembolso));
+            setMetodoRequiereImagen(Boolean(m.requiere_imagen));
+            setMetodoRequiereReferencia(Boolean(m.requiere_referencia));
+            setShowMetodoModal(true);
+          }}
           onDelete={(m) => { setMetodoToDelete(m); setShowDeleteMetodoModal(true); }}
           onToggleEstado={async (m) => {
             const nuevo = !m.estado;
@@ -507,6 +532,8 @@ export const CatalogosRRHH: React.FC = () => {
         setMetodoAplicaPos={setMetodoAplicaPos}
         metodoAplicaNomina={metodoAplicaNomina}
         setMetodoAplicaNomina={setMetodoAplicaNomina}
+        metodoPermiteDesembolso={metodoPermiteDesembolso}
+        setMetodoPermiteDesembolso={setMetodoPermiteDesembolso}
         metodoRequiereImagen={metodoRequiereImagen}
         setMetodoRequiereImagen={setMetodoRequiereImagen}
         metodoRequiereReferencia={metodoRequiereReferencia}

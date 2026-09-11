@@ -1,5 +1,5 @@
 import React from 'react';
-import { CreditCard, DollarSign, Building2, FileCheck, Users, Store } from 'lucide-react';
+import { CreditCard, DollarSign, Building2, FileCheck, Users, Store, RotateCcw } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { ActionButtons } from '../../../components/ActionButtons';
@@ -89,6 +89,20 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
             <span className="pago-tarifa-badge" title="Disponible para cobros en ventas">
               <Store size={14} />
               <span>POS</span>
+            </span>
+          )}
+          {row.aplica_pos && row.permite_desembolso && (
+            <span
+              className="pago-tarifa-badge"
+              style={{
+                color: 'var(--color-success, #10b981)',
+                borderColor: 'rgba(16, 185, 129, 0.35)',
+                background: 'rgba(16, 185, 129, 0.08)',
+              }}
+              title="Autorizado para devoluciones y desembolsos a clientes en el POS"
+            >
+              <RotateCcw size={13} />
+              <span>Devoluciones</span>
             </span>
           )}
         </div>

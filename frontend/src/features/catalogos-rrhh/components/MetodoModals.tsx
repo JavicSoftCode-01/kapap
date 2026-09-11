@@ -1,5 +1,5 @@
 import React from 'react';
-import { CreditCard, AlignLeft, FileCheck, Layers, Store, Users, Calendar, Clock, CheckCircle2, XCircle, FileText } from 'lucide-react';
+import { CreditCard, AlignLeft, FileCheck, Layers, Store, Users, Calendar, Clock, CheckCircle2, XCircle, FileText, RotateCcw } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
@@ -22,6 +22,8 @@ interface MetodoModalsProps {
   setMetodoAplicaPos: (val: boolean) => void;
   metodoAplicaNomina: boolean;
   setMetodoAplicaNomina: (val: boolean) => void;
+  metodoPermiteDesembolso: boolean;
+  setMetodoPermiteDesembolso: (val: boolean) => void;
   metodoRequiereImagen: boolean;
   setMetodoRequiereImagen: (val: boolean) => void;
   metodoRequiereReferencia: boolean;
@@ -47,6 +49,8 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
   setMetodoAplicaPos,
   metodoAplicaNomina,
   setMetodoAplicaNomina,
+  metodoPermiteDesembolso,
+  setMetodoPermiteDesembolso,
   metodoRequiereImagen,
   setMetodoRequiereImagen,
   metodoRequiereReferencia,
@@ -147,10 +151,37 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
               <div style={{ flexShrink: 0 }}>
                 <ToggleComponent
                   checked={metodoAplicaPos}
-                  onChange={() => setMetodoAplicaPos(!metodoAplicaPos)}
+                  onChange={() => {
+                    const nextAplicaPos = !metodoAplicaPos;
+                    setMetodoAplicaPos(nextAplicaPos);
+                    if (!nextAplicaPos) {
+                      setMetodoPermiteDesembolso(false);
+                    }
+                  }}
                 />
               </div>
             </div>
+
+            {metodoAplicaPos && (
+              <>
+                <div className="metodo-toggle-divider" />
+
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
+                  <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem', gap: '4px' }}>
+                    <span className="fw-600" style={{ fontSize: '0.988rem' }}>Permite Devoluciones / Desembolsos</span>
+                    <FieldHint variant="inline">
+                      Autoriza a los cajeros a usar este método para devolver dinero a clientes en el Punto de Venta.
+                    </FieldHint>
+                  </div>
+                  <div style={{ flexShrink: 0, marginTop: '2px' }}>
+                    <ToggleComponent
+                      checked={metodoPermiteDesembolso}
+                      onChange={() => setMetodoPermiteDesembolso(!metodoPermiteDesembolso)}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex-col gap-md" style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
@@ -258,6 +289,12 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
                     <span className="pago-tarifa-badge" style={{ padding: '4px 10px', marginLeft: selectedMetodoForDetail.aplica_nomina ? 'auto' : undefined }}>
                       <Store size={14} />
                       <span>POS</span>
+                    </span>
+                  )}
+                  {selectedMetodoForDetail.aplica_pos && selectedMetodoForDetail.permite_desembolso && (
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', color: 'var(--color-success, #10b981)', borderColor: 'rgba(16, 185, 129, 0.3)' }} title="Autorizado para devoluciones y desembolsos a clientes en el POS">
+                      <RotateCcw size={14} />
+                      <span>Devoluciones</span>
                     </span>
                   )}
                 </div>

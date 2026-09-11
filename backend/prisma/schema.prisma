@@ -89,6 +89,7 @@ model MetodoPago {
   descripcion          String?
   aplica_pos           Boolean  @default(true)
   aplica_nomina        Boolean  @default(true)
+  permite_desembolso   Boolean  @default(false)
   requiere_comprobante Boolean  @default(false)
   requiere_imagen      Boolean  @default(false)
   requiere_referencia  Boolean  @default(false)

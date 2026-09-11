@@ -54,6 +54,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
         descripcion: true,
         aplica_pos: true,
         aplica_nomina: true,
+        permite_desembolso: true,
         requiere_comprobante: true,
         requiere_imagen: true,
         requiere_referencia: true,
@@ -204,6 +205,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
         descripcion: true,
         aplica_pos: true,
         aplica_nomina: true,
+        permite_desembolso: true,
         requiere_comprobante: true,
         requiere_imagen: true,
         requiere_referencia: true,
@@ -265,7 +267,7 @@ export const getMetodoPagoById = catchAsync(async (req: Request, res: Response) 
 
 // Crear un nuevo método de pago
 export const createMetodoPago = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion, aplica_pos, aplica_nomina, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto } = req.body;
+  const { nombre, descripcion, aplica_pos, aplica_nomina, permite_desembolso, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto } = req.body;
 
   const cleanNombre = typeof nombre === 'string' ? nombre.trim() : '';
   if (cleanNombre.length < 3 || cleanNombre.length > 50) {
@@ -289,6 +291,8 @@ export const createMetodoPago = catchAsync(async (req: Request, res: Response) =
   }
 
   const isEfectivo = /efectivo|cash|caja/i.test(cleanNombre);
+  const isPos = aplica_pos !== undefined ? Boolean(aplica_pos) : true;
+  const canRefund = isPos && Boolean(permite_desembolso);
   const requiresImage = Boolean(requiere_imagen !== undefined ? requiere_imagen : requiere_comprobante);
   const requiresRef = Boolean(requiere_referencia);
 
@@ -296,8 +300,9 @@ export const createMetodoPago = catchAsync(async (req: Request, res: Response) =
     data: {
       nombre: cleanNombre,
       descripcion: typeof descripcion === 'string' ? descripcion.trim() : null,
-      aplica_pos: aplica_pos !== undefined ? Boolean(aplica_pos) : true,
+      aplica_pos: isPos,
       aplica_nomina: aplica_nomina !== undefined ? Boolean(aplica_nomina) : true,
+      permite_desembolso: canRefund,
       requiere_comprobante: requiresImage,
       requiere_imagen: requiresImage,
       requiere_referencia: requiresRef,
@@ -328,7 +333,7 @@ export const updateMetodoPago = catchAsync(async (req: Request, res: Response) =
     return res.status(404).json({ error: 'Método de pago no encontrado.' });
   }
 
-  const { nombre, descripcion, aplica_pos, aplica_nomina, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto, estado } = req.body;
+  const { nombre, descripcion, aplica_pos, aplica_nomina, permite_desembolso, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto, estado } = req.body;
 
   const dataToUpdate: any = {};
   let currentNombre = existente.nombre;
@@ -363,8 +368,17 @@ export const updateMetodoPago = catchAsync(async (req: Request, res: Response) =
     dataToUpdate.descripcion = typeof descripcion === 'string' ? descripcion.trim() : null;
   }
 
+  const newAplicaPos = aplica_pos !== undefined ? Boolean(aplica_pos) : existente.aplica_pos;
   if (aplica_pos !== undefined) {
-    dataToUpdate.aplica_pos = Boolean(aplica_pos);
+    dataToUpdate.aplica_pos = newAplicaPos;
+  }
+
+  if (permite_desembolso !== undefined) {
+    // Solo puede ser true si aplica_pos está activado
+    dataToUpdate.permite_desembolso = newAplicaPos ? Boolean(permite_desembolso) : false;
+  } else if (aplica_pos !== undefined && !newAplicaPos) {
+    // Si se desactiva aplica_pos y no se pasó permite_desembolso, forzarlo a false
+    dataToUpdate.permite_desembolso = false;
   }
 
   if (aplica_nomina !== undefined) {
