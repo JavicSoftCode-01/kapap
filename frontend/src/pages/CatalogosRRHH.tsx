@@ -195,12 +195,35 @@ export const CatalogosRRHH: React.FC = () => {
     <div className="empleados-page">
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-          {dynamicStats.map((stat, idx) => (
-            <div key={idx} className={`stat-pill stat-pill-clickable ${selectedCard === stat.label ? 'stat-pill--selected' : ''}`} onClick={() => setSelectedCard(prev => prev === stat.label ? null : stat.label)}>
-              <div className="stat-pill-icon stat-pill-icon--primary">{activeTab === 'disciplinas' ? <Award size={18} /> : getMetodoIcon(stat.label, 18)}</div>
-              <div className="stat-pill-info"><span className="stat-pill-label">{stat.label}</span><span className="stat-pill-value">{stat.count}</span></div>
+          {dynamicStats.length === 0 ? (
+            <div className="stat-pill">
+              <div className="stat-pill-icon stat-pill-icon--primary">
+                {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
+              </div>
+              <div className="stat-pill-info">
+                <span className="stat-pill-label">
+                  {activeTab === 'disciplinas' ? 'Disciplinas y Cargos' : 'Métodos de Pago (POS & Nómina)'}
+                </span>
+                <span className="stat-pill-value">0</span>
+              </div>
             </div>
-          ))}
+          ) : (
+            dynamicStats.map((stat, idx) => (
+              <div
+                key={idx}
+                className={`stat-pill stat-pill-clickable ${selectedCard === stat.label ? 'stat-pill--selected' : ''}`}
+                onClick={() => setSelectedCard(prev => prev === stat.label ? null : stat.label)}
+              >
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  {activeTab === 'disciplinas' ? <Award size={18} /> : getMetodoIcon(stat.label, 18)}
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">{stat.label}</span>
+                  <span className="stat-pill-value">{stat.count}</span>
+                </div>
+              </div>
+            ))
+          )}
         </StatsScrollContainer>
         <button className="btn-primary-action" onClick={() => { if (activeTab === 'disciplinas') { setEditingCargo(null); setCargoNombre(''); setCargoDescripcion(''); setCargoSueldoBase('0.00'); setShowCargoModal(true); } else { setEditingMetodo(null); setMetodoNombre(''); setMetodoDescripcion(''); setMetodoAplicaPos(true); setMetodoAplicaNomina(true); setShowMetodoModal(true); } }}>
           <Plus size={18} /><span>{activeTab === 'disciplinas' ? 'Nuevo Registro' : 'Nuevo Método'}</span>
