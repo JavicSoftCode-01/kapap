@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -47,6 +48,7 @@ export const Categorias: React.FC = () => {
   const [editingCategoria, setEditingCategoria] = useState<Categoria | null>(null);
   const [categoriaNombre, setCategoriaNombre] = useState('');
   const [categoriaDescripcion, setCategoriaDescripcion] = useState('');
+  const [selectedCategoriaForDetail, setSelectedCategoriaForDetail] = useState<Categoria | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -297,16 +299,83 @@ export const Categorias: React.FC = () => {
         <Table<Categoria>
           columns={columns}
           data={filteredCategorias}
-          onRowClick={(c) => {
-            setEditingCategoria(c);
-            setCategoriaNombre(c.nombre);
-            setCategoriaDescripcion(c.descripcion || '');
-            setShowModal(true);
-          }}
+          onRowClick={(c) => setSelectedCategoriaForDetail(c)}
         />
       )}
 
-      {/* 4. Modal: Crear / Editar Categoría */}
+      {/* 4. Modal: Detalle de Categoría (Lectura) */}
+      {selectedCategoriaForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedCategoriaForDetail)}
+          onClose={() => setSelectedCategoriaForDetail(null)}
+          title="Detalle de Categoría de Inventario"
+          icon={<Layers size={20} />}
+          avatarText={selectedCategoriaForDetail.nombre}
+          heroTitle={selectedCategoriaForDetail.nombre.toUpperCase()}
+          heroSubtitle="Clasificación de Productos y Artículos"
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'Identificador (ID)',
+              value: `#${selectedCategoriaForDetail.id}`,
+              icon: <Layers size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Productos Clasificados',
+              value: `${selectedCategoriaForDetail._count?.productos ?? selectedCategoriaForDetail.productos?.length ?? 0} artículo(s)`,
+              icon: <Package size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Descripción de Categoría',
+              value: selectedCategoriaForDetail.descripcion || <em className="text-dim">Sin descripción detallada</em>,
+              icon: <Layers size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            selectedCategoriaForDetail.productos && selectedCategoriaForDetail.productos.length > 0 ? (
+              <div style={{ marginTop: '0.5rem' }}>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <Package size={16} />
+                  <span>Muestra de Artículos en esta Categoría</span>
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {selectedCategoriaForDetail.productos.slice(0, 5).map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '0.55rem 0.85rem',
+                        background: 'rgba(255,255,255,0.02)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{p.nombre}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Stock: {p.stock}</span>
+                    </div>
+                  ))}
+                  {selectedCategoriaForDetail.productos.length > 5 && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', textAlign: 'right' }}>
+                      + {selectedCategoriaForDetail.productos.length - 5} artículo(s) más
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : undefined
+          }
+        />
+      )}
+
+      {/* 5. Modal: Crear / Editar Categoría */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}

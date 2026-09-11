@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -45,6 +46,7 @@ export const Marcas: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingMarca, setEditingMarca] = useState<Marca | null>(null);
   const [marcaNombre, setMarcaNombre] = useState('');
+  const [selectedMarcaForDetail, setSelectedMarcaForDetail] = useState<Marca | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -276,15 +278,83 @@ export const Marcas: React.FC = () => {
         <Table<Marca>
           columns={columns}
           data={filteredMarcas}
-          onRowClick={(m) => {
-            setEditingMarca(m);
-            setMarcaNombre(m.nombre);
-            setShowModal(true);
-          }}
+          onRowClick={(m) => setSelectedMarcaForDetail(m)}
         />
       )}
 
-      {/* 4. Modal: Crear / Editar Marca */}
+      {/* 4. Modal: Detalle de Marca (Lectura) */}
+      {selectedMarcaForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedMarcaForDetail)}
+          onClose={() => setSelectedMarcaForDetail(null)}
+          title="Detalle de Marca Comercial"
+          icon={<Tag size={20} />}
+          avatarText={selectedMarcaForDetail.nombre}
+          heroTitle={selectedMarcaForDetail.nombre.toUpperCase()}
+          heroSubtitle="Registro del Catálogo de Marcas"
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'Identificador (ID)',
+              value: `#${selectedMarcaForDetail.id}`,
+              icon: <Tag size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Artículos Vinculados',
+              value: `${selectedMarcaForDetail._count?.productos ?? selectedMarcaForDetail.productos?.length ?? 0} producto(s)`,
+              icon: <Package size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Nombre Comercial',
+              value: selectedMarcaForDetail.nombre,
+              icon: <Tag size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            selectedMarcaForDetail.productos && selectedMarcaForDetail.productos.length > 0 ? (
+              <div style={{ marginTop: '0.5rem' }}>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <Package size={16} />
+                  <span>Muestra de Productos Asociados</span>
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {selectedMarcaForDetail.productos.slice(0, 5).map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '0.55rem 0.85rem',
+                        background: 'rgba(255,255,255,0.02)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{p.nombre}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Stock: {p.stock}</span>
+                    </div>
+                  ))}
+                  {selectedMarcaForDetail.productos.length > 5 && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', textAlign: 'right' }}>
+                      + {selectedMarcaForDetail.productos.length - 5} artículo(s) más
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : undefined
+          }
+        />
+      )}
+
+      {/* 5. Modal: Crear / Editar Marca */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}

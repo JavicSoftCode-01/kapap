@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -45,6 +46,7 @@ export const Presentaciones: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingPresentacion, setEditingPresentacion] = useState<Presentacion | null>(null);
   const [presentacionNombre, setPresentacionNombre] = useState('');
+  const [selectedPresentacionForDetail, setSelectedPresentacionForDetail] = useState<Presentacion | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -275,15 +277,83 @@ export const Presentaciones: React.FC = () => {
         <Table<Presentacion>
           columns={columns}
           data={filteredPresentaciones}
-          onRowClick={(pr) => {
-            setEditingPresentacion(pr);
-            setPresentacionNombre(pr.nombre);
-            setShowModal(true);
-          }}
+          onRowClick={(pr) => setSelectedPresentacionForDetail(pr)}
         />
       )}
 
-      {/* 4. Modal: Crear / Editar Presentación */}
+      {/* 4. Modal: Detalle de Presentación (Lectura) */}
+      {selectedPresentacionForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedPresentacionForDetail)}
+          onClose={() => setSelectedPresentacionForDetail(null)}
+          title="Detalle de Presentación de Producto"
+          icon={<Boxes size={20} />}
+          avatarText={selectedPresentacionForDetail.nombre}
+          heroTitle={selectedPresentacionForDetail.nombre.toUpperCase()}
+          heroSubtitle="Formato de Empaque y Medida"
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'Identificador (ID)',
+              value: `#${selectedPresentacionForDetail.id}`,
+              icon: <Boxes size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Artículos Vinculados',
+              value: `${selectedPresentacionForDetail._count?.productos ?? selectedPresentacionForDetail.productos?.length ?? 0} producto(s)`,
+              icon: <Package size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Formato / Unidad de Medida',
+              value: selectedPresentacionForDetail.nombre,
+              icon: <Boxes size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            selectedPresentacionForDetail.productos && selectedPresentacionForDetail.productos.length > 0 ? (
+              <div style={{ marginTop: '0.5rem' }}>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <Package size={16} />
+                  <span>Muestra de Artículos con esta Presentación</span>
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {selectedPresentacionForDetail.productos.slice(0, 5).map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '0.55rem 0.85rem',
+                        background: 'rgba(255,255,255,0.02)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{p.nombre}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Stock: {p.stock}</span>
+                    </div>
+                  ))}
+                  {selectedPresentacionForDetail.productos.length > 5 && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', textAlign: 'right' }}>
+                      + {selectedPresentacionForDetail.productos.length - 5} artículo(s) más
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : undefined
+          }
+        />
+      )}
+
+      {/* 5. Modal: Crear / Editar Presentación */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}

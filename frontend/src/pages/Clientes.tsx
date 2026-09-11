@@ -11,11 +11,18 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle,
+  Phone,
+  Calendar,
+  Clock,
+  Dumbbell,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -87,6 +94,9 @@ export const Clientes: React.FC = () => {
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [selectedHorarioId, setSelectedHorarioId] = useState<string>('');
   const [duracionMeses, setDuracionMeses] = useState<string>('1');
+
+  // Modal 3: Detalle de Alumno / Cliente
+  const [selectedClienteForDetail, setSelectedClienteForDetail] = useState<Cliente | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -480,9 +490,130 @@ export const Clientes: React.FC = () => {
         <Table<Cliente>
           columns={columns}
           data={filteredClientes}
-          onRowClick={(c) => handleOpenEdit(c)}
+          onRowClick={(c) => setSelectedClienteForDetail(c)}
         />
       )}
+
+      {/* Modal Detalle de Alumno (Lectura) */}
+      {selectedClienteForDetail && (() => {
+        const activeMem = selectedClienteForDetail.membresias?.find((m) => m.estado === 'ACTIVA');
+        const latestMem = activeMem || selectedClienteForDetail.membresias?.[0];
+        const isActivo = Boolean(activeMem);
+
+        return (
+          <DetailModal
+            isOpen={Boolean(selectedClienteForDetail)}
+            onClose={() => setSelectedClienteForDetail(null)}
+            title="Detalle del Alumno / Cliente"
+            icon={<Users size={20} />}
+            avatarText={selectedClienteForDetail.nombre}
+            heroTitle={selectedClienteForDetail.nombre.toUpperCase()}
+            heroSubtitle={
+              latestMem?.plan?.servicio?.nombre
+                ? `Disciplina: ${latestMem.plan.servicio.nombre} • ${latestMem.plan.tipo_plan}`
+                : 'Directorio de Alumnos Registrados'
+            }
+            statusBadge={
+              <span className={`detail-status-pill ${isActivo ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                {isActivo ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                <span>{isActivo ? 'Membresía Activa' : 'Sin Membresía / Vencido'}</span>
+              </span>
+            }
+            fields={[
+              {
+                label: 'Cédula de Identidad',
+                value: selectedClienteForDetail.cedula,
+                icon: <ShieldCheck size={16} />,
+                isMono: true,
+              },
+              {
+                label: 'Teléfono / Celular',
+                value: (
+                  <a
+                    href={`tel:${selectedClienteForDetail.telefono}`}
+                    style={{ color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 600 }}
+                  >
+                    {selectedClienteForDetail.telefono}
+                  </a>
+                ),
+                icon: <Phone size={16} />,
+              },
+              {
+                label: 'Plan Actual',
+                value: latestMem?.plan ? (
+                  `${latestMem.plan.tipo_plan} ($${Number(latestMem.plan.precio).toFixed(2)})`
+                ) : (
+                  <em className="text-dim">Ninguno asignado</em>
+                ),
+                icon: <CreditCard size={16} />,
+              },
+              {
+                label: 'Horario Asignado',
+                value: latestMem?.horario ? (
+                  `${latestMem.horario.dias} (${latestMem.horario.hora_inicio} - ${latestMem.horario.hora_fin})`
+                ) : (
+                  <em className="text-dim">Horario Libre / Sin asignar</em>
+                ),
+                icon: <Clock size={16} />,
+              },
+              {
+                label: 'Vigencia de Membresía',
+                value: latestMem?.fecha_fin ? (
+                  `Hasta el ${new Date(latestMem.fecha_fin).toLocaleDateString('es-EC', { dateStyle: 'long' })}`
+                ) : latestMem?.fecha_inicio ? (
+                  `Inició: ${new Date(latestMem.fecha_inicio).toLocaleDateString('es-EC')}`
+                ) : (
+                  'No registra fechas activas'
+                ),
+                icon: <Calendar size={16} />,
+                fullWidth: true,
+              },
+            ]}
+            extraContent={
+              selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 ? (
+                <div style={{ marginTop: '0.5rem' }}>
+                  <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                    <Dumbbell size={16} />
+                    <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
+                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {selectedClienteForDetail.membresias.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '0.6rem 0.85rem',
+                          background: 'rgba(255,255,255,0.02)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                            {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                            {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
+                          </span>
+                        </div>
+                        <span
+                          className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
+                          style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                        >
+                          {m.estado}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : undefined
+            }
+          />
+        );
+      })()}
 
       {/* 4. Modal: Crear / Editar Alumno */}
       <Modal

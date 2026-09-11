@@ -11,9 +11,11 @@ import {
   Edit2,
   Search,
   ArrowRight,
+  DollarSign,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -55,6 +57,7 @@ export const Servicios: React.FC = () => {
   const [editingServicio, setEditingServicio] = useState<Servicio | null>(null);
   const [servicioNombre, setServicioNombre] = useState('');
   const [servicioDesc, setServicioDesc] = useState('');
+  const [selectedServicioForDetail, setSelectedServicioForDetail] = useState<Servicio | null>(null);
 
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [targetServicioId, setTargetServicioId] = useState<number | null>(null);
@@ -491,7 +494,137 @@ export const Servicios: React.FC = () => {
         <Table<Servicio>
           columns={columns}
           data={filteredServicios}
-          onRowClick={(s) => handleOpenEdit(s)}
+          onRowClick={(s) => setSelectedServicioForDetail(s)}
+        />
+      )}
+
+      {/* Modal Detalle de Disciplina (Lectura) */}
+      {selectedServicioForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedServicioForDetail)}
+          onClose={() => setSelectedServicioForDetail(null)}
+          title="Detalle de Disciplina & Planes"
+          icon={<Dumbbell size={20} />}
+          avatarText={selectedServicioForDetail.nombre}
+          heroTitle={selectedServicioForDetail.nombre.toUpperCase()}
+          heroSubtitle="Catálogo de Servicios y Disciplinas Marciales"
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'Identificador (ID)',
+              value: `#${selectedServicioForDetail.id}`,
+              icon: <Dumbbell size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Planes Tarifarios',
+              value: `${selectedServicioForDetail.planes?.length ?? 0} plan(es) configurado(s)`,
+              icon: <DollarSign size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Horarios Semanales',
+              value: `${selectedServicioForDetail.horarios?.length ?? 0} clase(s) programada(s)`,
+              icon: <Clock size={16} />,
+            },
+            {
+              label: 'Descripción del Servicio',
+              value: selectedServicioForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>,
+              icon: <Dumbbell size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem' }}>
+              {/* Planes asociados */}
+              <div>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <DollarSign size={16} />
+                  <span>Planes y Tarifas</span>
+                </span>
+                {selectedServicioForDetail.planes && selectedServicioForDetail.planes.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    {selectedServicioForDetail.planes.map((p) => (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '0.55rem 0.85rem',
+                          background: 'rgba(255,255,255,0.02)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{p.tipo_plan}</span>
+                        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                          {p.matricula && Number(p.matricula) > 0 && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                              Matrícula: ${Number(p.matricula).toFixed(2)}
+                            </span>
+                          )}
+                          <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
+                            ${Number(p.precio).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '0.82rem', color: 'var(--color-text-dim)' }}>
+                    No hay planes configurados aún para esta disciplina.
+                  </span>
+                )}
+              </div>
+
+              {/* Horarios asociados */}
+              <div>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <Clock size={16} />
+                  <span>Horarios de Entrenamiento</span>
+                </span>
+                {selectedServicioForDetail.horarios && selectedServicioForDetail.horarios.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    {selectedServicioForDetail.horarios.map((h) => (
+                      <div
+                        key={h.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '0.55rem 0.85rem',
+                          background: 'rgba(255,255,255,0.02)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        <div>
+                          <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{h.dias}</span>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginLeft: '0.5rem' }}>
+                            ({h.hora_inicio} - {h.hora_fin})
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                          Cupo: {h.cupo_maximo} alumnos
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '0.82rem', color: 'var(--color-text-dim)' }}>
+                    No hay horarios fijados aún para esta disciplina.
+                  </span>
+                )}
+              </div>
+            </div>
+          }
         />
       )}
 

@@ -1,0 +1,120 @@
+import React from 'react';
+import { Modal } from './Modal';
+import { Button } from './Button';
+import './styles/DetailModal.css';
+
+export interface DetailCardField {
+  label: string;
+  value: React.ReactNode;
+  icon?: React.ReactNode;
+  fullWidth?: boolean;
+  highlight?: boolean | 'price' | 'success' | 'warning' | 'error';
+  isMono?: boolean;
+}
+
+export interface DetailModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  icon?: React.ReactNode;
+  avatarText?: string;
+  avatarIcon?: React.ReactNode;
+  heroTitle: string;
+  heroSubtitle?: string;
+  statusBadge?: React.ReactNode;
+  fields: DetailCardField[];
+  extraContent?: React.ReactNode;
+  footerActions?: React.ReactNode;
+  maxWidth?: string;
+}
+
+export const DetailModal: React.FC<DetailModalProps> = ({
+  isOpen,
+  onClose,
+  title,
+  icon,
+  avatarText,
+  avatarIcon,
+  heroTitle,
+  heroSubtitle,
+  statusBadge,
+  fields,
+  extraContent,
+  footerActions,
+  maxWidth = '580px',
+}) => {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={title}
+      icon={icon}
+      maxWidth={maxWidth}
+      footer={
+        footerActions || (
+          <Button variant="secondary" onClick={onClose}>
+            Cerrar
+          </Button>
+        )
+      }
+    >
+      <div className="detail-modal-container">
+        {/* Hero Section */}
+        <div className="detail-modal-hero">
+          <div className="detail-hero-avatar">
+            {avatarIcon || (avatarText ? avatarText.trim().charAt(0).toUpperCase() : '•')}
+          </div>
+          <div className="detail-hero-info">
+            <div className="detail-hero-header-row">
+              <h4 className="detail-hero-title">{heroTitle}</h4>
+              {statusBadge}
+            </div>
+            {heroSubtitle && <span className="detail-hero-subtitle">{heroSubtitle}</span>}
+          </div>
+        </div>
+
+        {/* Fields Grid */}
+        <div className="detail-grid">
+          {fields.map((field, idx) => {
+            let valueClass = 'detail-card-value';
+            if (field.highlight === 'price' || field.highlight === true) {
+              valueClass += ' detail-card-value--price';
+            } else if (field.highlight === 'success') {
+              valueClass += ' text-success fw-700';
+            } else if (field.highlight === 'warning') {
+              valueClass += ' text-warning fw-700';
+            } else if (field.highlight === 'error') {
+              valueClass += ' text-error fw-700';
+            }
+
+            if (field.isMono) {
+              valueClass += ' text-mono';
+            }
+
+            return (
+              <div
+                key={`${field.label}-${idx}`}
+                className={`detail-card-item ${field.fullWidth ? 'detail-card-item--full' : ''}`}
+              >
+                <span className="detail-card-label">
+                  {field.icon}
+                  <span>{field.label}</span>
+                </span>
+                <span className={valueClass}>
+                  {field.value !== undefined && field.value !== null && field.value !== '' ? (
+                    field.value
+                  ) : (
+                    <em className="text-dim">No especificado</em>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Custom Extra Content (Tables, lists, breakdown) */}
+        {extraContent}
+      </div>
+    </Modal>
+  );
+};

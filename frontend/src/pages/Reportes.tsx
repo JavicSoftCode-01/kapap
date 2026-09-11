@@ -4,7 +4,6 @@ import {
   RotateCcw,
   Search,
   Printer,
-  Eye,
   DollarSign,
   ShoppingBag,
   CreditCard,
@@ -326,26 +325,17 @@ export const Reportes: React.FC = () => {
       key: 'acciones',
       header: 'Acciones',
       align: 'center',
-      width: '190px',
+      width: '140px',
       render: (row) => (
         <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
           <button
             type="button"
             className="reportes-action-btn"
-            title="Ver Detalle"
-            onClick={() => {
-              setSelectedVenta(row);
-              setShowDetailModal(true);
-            }}
-          >
-            <Eye size={15} />
-            <span>Detalle</span>
-          </button>
-          <button
-            type="button"
-            className="reportes-action-btn"
             title="Reimprimir Ticket PDF"
-            onClick={() => handlePrintTicket(row)}
+            onClick={(e) => {
+              e.stopPropagation();
+              handlePrintTicket(row);
+            }}
           >
             <Printer size={15} />
             <span>Reimprimir</span>

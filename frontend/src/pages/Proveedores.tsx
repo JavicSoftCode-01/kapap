@@ -10,9 +10,15 @@ import {
   Trash2,
   ArrowRight,
   Package,
+  User,
+  Phone,
+  Mail,
+  MapPin,
+  FileText,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
@@ -44,6 +50,7 @@ export const Proveedores: React.FC = () => {
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingProveedor, setEditingProveedor] = useState<Proveedor | null>(null);
+  const [selectedProveedorForDetail, setSelectedProveedorForDetail] = useState<Proveedor | null>(null);
 
   // Form states
   const [nombreEmpresa, setNombreEmpresa] = useState('');
@@ -353,7 +360,77 @@ export const Proveedores: React.FC = () => {
         <Table<Proveedor>
           columns={columns}
           data={filteredProveedores}
-          onRowClick={(p) => handleOpenEdit(p)}
+          onRowClick={(p) => setSelectedProveedorForDetail(p)}
+        />
+      )}
+
+      {/* 4. Modal: Detalle de Proveedor (Lectura) */}
+      {selectedProveedorForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedProveedorForDetail)}
+          onClose={() => setSelectedProveedorForDetail(null)}
+          title="Detalle de Empresa Proveedora"
+          icon={<Truck size={20} />}
+          avatarIcon={<Building2 size={24} />}
+          heroTitle={selectedProveedorForDetail.nombre_empresa.toUpperCase()}
+          heroSubtitle={`Contacto Comercial: ${selectedProveedorForDetail.nombre_proveedor}`}
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'RUC / Cédula Fiscal',
+              value: selectedProveedorForDetail.ruc_cedula || '---',
+              icon: <FileText size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Teléfono / Celular',
+              value: (
+                <a
+                  href={`tel:${selectedProveedorForDetail.telefono_empresa}`}
+                  className="proveedores-phone-link"
+                >
+                  {selectedProveedorForDetail.telefono_empresa}
+                </a>
+              ),
+              icon: <Phone size={16} />,
+            },
+            {
+              label: 'Persona de Contacto',
+              value: selectedProveedorForDetail.nombre_proveedor,
+              icon: <User size={16} />,
+            },
+            {
+              label: 'Artículos Suministrados',
+              value: `${selectedProveedorForDetail._count?.productos ?? 0} producto(s) en catálogo`,
+              icon: <Package size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Correo Electrónico',
+              value: selectedProveedorForDetail.correo_empresa ? (
+                <a
+                  href={`mailto:${selectedProveedorForDetail.correo_empresa}`}
+                  style={{ color: 'var(--color-primary)', textDecoration: 'none' }}
+                >
+                  {selectedProveedorForDetail.correo_empresa}
+                </a>
+              ) : (
+                'No registrado'
+              ),
+              icon: <Mail size={16} />,
+              fullWidth: true,
+            },
+            {
+              label: 'Dirección / Ubicación',
+              value: selectedProveedorForDetail.ubicacion_empresa || 'No especificada',
+              icon: <MapPin size={16} />,
+              fullWidth: true,
+            },
+          ]}
         />
       )}
 

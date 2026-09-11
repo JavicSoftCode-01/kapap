@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Toggle } from '../components/Toggle';
@@ -137,6 +138,9 @@ export const Productos: React.FC = () => {
   const [showProductHistoryModal, setShowProductHistoryModal] = useState(false);
   const [productHistory, setProductHistory] = useState<MovimientoKardex[]>([]);
   const [historyTargetProduct, setHistoryTargetProduct] = useState<Producto | null>(null);
+
+  // Detail modal for read-only row click
+  const [selectedProductoForDetail, setSelectedProductoForDetail] = useState<Producto | null>(null);
 
   // 1. Cargar datos iniciales
   const loadData = async () => {
@@ -776,7 +780,125 @@ export const Productos: React.FC = () => {
         <Table<Producto>
           columns={columns}
           data={filteredProductos}
-          onRowClick={(p) => handleOpenEdit(p)}
+          onRowClick={(p) => setSelectedProductoForDetail(p)}
+        />
+      )}
+
+      {/* Modal Detalle de Producto (Lectura) */}
+      {selectedProductoForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedProductoForDetail)}
+          onClose={() => setSelectedProductoForDetail(null)}
+          title="Detalle del Producto"
+          icon={<Package size={20} />}
+          avatarText={selectedProductoForDetail.nombre}
+          heroTitle={selectedProductoForDetail.nombre.toUpperCase()}
+          heroSubtitle={`Categoría: ${selectedProductoForDetail.categoria?.nombre || 'General'} • Marca: ${selectedProductoForDetail.marca?.nombre || 'Genérica'}`}
+          statusBadge={
+            selectedProductoForDetail.stock <= 0 ? (
+              <span className="detail-status-pill detail-status-pill--inactive">Agotado</span>
+            ) : selectedProductoForDetail.alerta_stock ? (
+              <span className="detail-status-pill detail-status-pill--warning">Stock Bajo</span>
+            ) : (
+              <span className="detail-status-pill detail-status-pill--active">En Stock</span>
+            )
+          }
+          fields={[
+            {
+              label: 'Código de Barras / SKU',
+              value: selectedProductoForDetail.codigo_barras || <em className="text-dim">Sin código</em>,
+              icon: <Barcode size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Proveedor Aliado',
+              value: selectedProductoForDetail.proveedor?.nombre_empresa || 'Proveedor General',
+              icon: <Package size={16} />,
+            },
+            {
+              label: 'Stock Actual',
+              value: `${selectedProductoForDetail.stock} unidades (Mínimo: ${selectedProductoForDetail.stock_minimo})`,
+              icon: <Boxes size={16} />,
+              highlight: selectedProductoForDetail.stock <= selectedProductoForDetail.stock_minimo ? 'warning' : 'success',
+            },
+            {
+              label: 'Precio PVP (P1)',
+              value: `$${(selectedProductoForDetail.precio_1 / 100).toFixed(2)}`,
+              icon: <DollarSign size={16} />,
+              highlight: 'price',
+            },
+            {
+              label: 'Costo Unitario',
+              value: `$${(selectedProductoForDetail.precio_costo / 100).toFixed(2)}`,
+              icon: <DollarSign size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Presentación / Formato',
+              value: selectedProductoForDetail.presentacion?.nombre || 'Unidad estándar',
+              icon: <Boxes size={16} />,
+            },
+            {
+              label: 'Caducidad & Perecibilidad',
+              value: selectedProductoForDetail.es_perecedero ? (
+                selectedProductoForDetail.fecha_vencimiento ? (
+                  `Vence: ${new Date(selectedProductoForDetail.fecha_vencimiento).toLocaleDateString('es-EC', { dateStyle: 'long' })}`
+                ) : (
+                  'Perecedero (Sin fecha fijada)'
+                )
+              ) : (
+                'No perecedero'
+              ),
+              icon: <Calendar size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <span className="detail-card-label">
+                <DollarSign size={16} />
+                <span>Niveles de Precios Mayoristas / Afiliados</span>
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+                <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>P2 (Intermedio)</div>
+                  <div style={{ fontWeight: 700, color: 'var(--color-text-main)', fontSize: '0.95rem' }}>
+                    ${(selectedProductoForDetail.precio_2 / 100).toFixed(2)}
+                  </div>
+                </div>
+                <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>P3 (Mayorista)</div>
+                  <div style={{ fontWeight: 700, color: 'var(--color-text-main)', fontSize: '0.95rem' }}>
+                    ${(selectedProductoForDetail.precio_3 / 100).toFixed(2)}
+                  </div>
+                </div>
+                <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>P4 (Especial)</div>
+                  <div style={{ fontWeight: 700, color: 'var(--color-text-main)', fontSize: '0.95rem' }}>
+                    ${(selectedProductoForDetail.precio_4 / 100).toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+          footerActions={
+            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+              <Button
+                variant="secondary"
+                icon={<History size={15} />}
+                onClick={() => {
+                  const p = selectedProductoForDetail;
+                  setSelectedProductoForDetail(null);
+                  if (p) handleOpenProductHistory(p);
+                }}
+              >
+                Ver Historial Kardex
+              </Button>
+              <Button variant="secondary" onClick={() => setSelectedProductoForDetail(null)}>
+                Cerrar
+              </Button>
+            </div>
+          }
         />
       )}
 
