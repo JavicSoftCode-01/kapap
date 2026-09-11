@@ -15,6 +15,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { Table, type Column } from '../components/Table';
 import { formatRucCedulaInput } from '../utils/formatters';
 import { validateCedulaEcuador } from '../utils/validators';
 import './styles/Proveedores.css';
@@ -169,6 +170,89 @@ export const Proveedores: React.FC = () => {
     }
   };
 
+  const handleOpenEdit = (p: Proveedor) => {
+    setEditingProveedor(p);
+    setNombreEmpresa(p.nombre_empresa);
+    setNombreProveedor(p.nombre_proveedor);
+    setRucCedula(p.ruc_cedula || '');
+    setTelefono(p.telefono_empresa);
+    setCorreo(p.correo_empresa || '');
+    setUbicacion(p.ubicacion_empresa || '');
+    setShowModal(true);
+  };
+
+  const columns: Column<Proveedor>[] = [
+    {
+      key: 'nombre_empresa',
+      header: 'Empresa',
+      render: (p) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <Building2 size={16} style={{ color: 'var(--color-primary)' }} />
+          <span style={{ fontWeight: 700 }}>{p.nombre_empresa}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'nombre_proveedor',
+      header: 'Contacto',
+      render: (p) => <span>{p.nombre_proveedor}</span>,
+    },
+    {
+      key: 'ruc_cedula',
+      header: 'RUC / Cédula',
+      render: (p) => <span className="proveedores-table-td--mono">{p.ruc_cedula || '---'}</span>,
+    },
+    {
+      key: 'telefono_empresa',
+      header: 'Teléfono',
+      render: (p) => (
+        <a href={`tel:${p.telefono_empresa}`} className="proveedores-phone-link" onClick={(e) => e.stopPropagation()}>
+          {p.telefono_empresa}
+        </a>
+      ),
+    },
+    {
+      key: 'correo_empresa',
+      header: 'Correo',
+      render: (p) => <span className="proveedores-table-td--muted">{p.correo_empresa || '---'}</span>,
+    },
+    {
+      key: 'ubicacion_empresa',
+      header: 'Ubicación',
+      render: (p) => <span className="proveedores-table-td--dim">{p.ubicacion_empresa || '---'}</span>,
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '120px',
+      render: (p) => (
+        <div className="proveedores-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn-card-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenEdit(p);
+            }}
+            title="Editar proveedor"
+          >
+            <Edit2 size={13} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteProveedor(p.id, p.nombre_empresa);
+            }}
+            title="Eliminar proveedor"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="proveedores-page">
       {/* 1. Header & KPIs */}
@@ -266,77 +350,11 @@ export const Proveedores: React.FC = () => {
           }
         />
       ) : (
-        <div className="kardex-table-card">
-          <div className="proveedores-table-container">
-            <table className="proveedores-table">
-              <thead>
-                <tr className="proveedores-table-header-row">
-                  <th className="proveedores-table-th">Empresa</th>
-                  <th className="proveedores-table-th">Contacto</th>
-                  <th className="proveedores-table-th">RUC / Cédula</th>
-                  <th className="proveedores-table-th">Teléfono</th>
-                  <th className="proveedores-table-th">Correo</th>
-                  <th className="proveedores-table-th">Ubicación</th>
-                  <th className="proveedores-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredProveedores.map((p) => (
-                  <tr key={p.id} className="proveedores-table-row">
-                    <td className="proveedores-table-td--company">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <Building2 size={16} style={{ color: 'var(--color-primary)' }} />
-                        <span style={{ fontWeight: 700 }}>{p.nombre_empresa}</span>
-                      </div>
-                    </td>
-                    <td className="proveedores-table-td">{p.nombre_proveedor}</td>
-                    <td className="proveedores-table-td--mono">
-                      {p.ruc_cedula || '---'}
-                    </td>
-                    <td className="proveedores-table-td">
-                      <a href={`tel:${p.telefono_empresa}`} className="proveedores-phone-link">
-                        {p.telefono_empresa}
-                      </a>
-                    </td>
-                    <td className="proveedores-table-td--muted">
-                      {p.correo_empresa || '---'}
-                    </td>
-                    <td className="proveedores-table-td--dim">
-                      {p.ubicacion_empresa || '---'}
-                    </td>
-                    <td className="proveedores-table-td--right">
-                      <div className="proveedores-actions-wrapper">
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingProveedor(p);
-                            setNombreEmpresa(p.nombre_empresa);
-                            setNombreProveedor(p.nombre_proveedor);
-                            setRucCedula(p.ruc_cedula || '');
-                            setTelefono(p.telefono_empresa);
-                            setCorreo(p.correo_empresa || '');
-                            setUbicacion(p.ubicacion_empresa || '');
-                            setShowModal(true);
-                          }}
-                          title="Editar proveedor"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          className="btn-card-action btn-card-action--delete"
-                          onClick={() => handleDeleteProveedor(p.id, p.nombre_empresa)}
-                          title="Eliminar proveedor"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table<Proveedor>
+          columns={columns}
+          data={filteredProveedores}
+          onRowClick={(p) => handleOpenEdit(p)}
+        />
       )}
 
       {/* 4. Modal: Crear / Editar Proveedor */}

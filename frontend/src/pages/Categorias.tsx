@@ -14,6 +14,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { Table, type Column } from '../components/Table';
 import './styles/Marcas.css';
 
 interface ProductoMini {
@@ -133,6 +134,77 @@ export const Categorias: React.FC = () => {
     }
   };
 
+  const columns: Column<Categoria>[] = [
+    {
+      key: 'id',
+      header: 'ID',
+      width: '100px',
+      render: (c) => <span className="marcas-table-td--id">#{c.id}</span>,
+    },
+    {
+      key: 'nombre',
+      header: 'Nombre de la Categoría',
+      render: (c) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <Layers size={15} style={{ color: 'var(--color-primary)' }} />
+          <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'descripcion',
+      header: 'Descripción',
+      render: (c) => (
+        <span style={{ color: 'var(--color-text-dim)', fontSize: '0.85rem' }}>
+          {c.descripcion || '--'}
+        </span>
+      ),
+    },
+    {
+      key: 'productos',
+      header: 'Productos Vinculados',
+      width: '200px',
+      render: (c) => (
+        <span className="marcas-table-td--products">
+          {c._count?.productos || c.productos?.length || 0} artículos
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '120px',
+      render: (c) => (
+        <div className="marcas-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn-card-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingCategoria(c);
+              setCategoriaNombre(c.nombre);
+              setCategoriaDescripcion(c.descripcion || '');
+              setShowModal(true);
+            }}
+            title="Editar categoría"
+          >
+            <Edit2 size={13} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteCategoria(c.id, c.nombre);
+            }}
+            title="Eliminar categoría"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="marcas-page">
       {/* 1. Header & KPIs */}
@@ -222,63 +294,16 @@ export const Categorias: React.FC = () => {
           }
         />
       ) : (
-        <div className="kardex-table-card">
-          <div className="marcas-table-container">
-            <table className="marcas-table">
-              <thead>
-                <tr className="marcas-table-header-row">
-                  <th className="marcas-table-th">ID</th>
-                  <th className="marcas-table-th">Nombre de la Categoría</th>
-                  <th className="marcas-table-th">Descripción</th>
-                  <th className="marcas-table-th">Productos Vinculados</th>
-                  <th className="marcas-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredCategorias.map((c) => (
-                  <tr key={c.id} className="marcas-table-row">
-                    <td className="marcas-table-td--id">#{c.id}</td>
-                    <td className="marcas-table-td--name">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                        <Layers size={15} style={{ color: 'var(--color-primary)' }} />
-                        <span style={{ fontWeight: 600 }}>{c.nombre}</span>
-                      </div>
-                    </td>
-                    <td style={{ color: 'var(--color-text-dim)', fontSize: '0.85rem' }}>
-                      {c.descripcion || '--'}
-                    </td>
-                    <td className="marcas-table-td--products">
-                      {c._count?.productos || c.productos?.length || 0} artículos
-                    </td>
-                    <td className="marcas-table-td--right">
-                      <div className="marcas-actions-wrapper">
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingCategoria(c);
-                            setCategoriaNombre(c.nombre);
-                            setCategoriaDescripcion(c.descripcion || '');
-                            setShowModal(true);
-                          }}
-                          title="Editar categoría"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          className="btn-card-action btn-card-action--delete"
-                          onClick={() => handleDeleteCategoria(c.id, c.nombre)}
-                          title="Eliminar categoría"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table<Categoria>
+          columns={columns}
+          data={filteredCategorias}
+          onRowClick={(c) => {
+            setEditingCategoria(c);
+            setCategoriaNombre(c.nombre);
+            setCategoriaDescripcion(c.descripcion || '');
+            setShowModal(true);
+          }}
+        />
       )}
 
       {/* 4. Modal: Crear / Editar Categoría */}

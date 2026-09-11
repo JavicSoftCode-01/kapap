@@ -14,6 +14,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { Table, type Column } from '../components/Table';
 import './styles/Marcas.css';
 
 interface ProductoMini {
@@ -123,6 +124,67 @@ export const Presentaciones: React.FC = () => {
     }
   };
 
+  const columns: Column<Presentacion>[] = [
+    {
+      key: 'id',
+      header: 'ID',
+      width: '100px',
+      render: (pr) => <span className="marcas-table-td--id">#{pr.id}</span>,
+    },
+    {
+      key: 'nombre',
+      header: 'Nombre de la Presentación',
+      render: (pr) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <Boxes size={15} style={{ color: 'var(--color-primary)' }} />
+          <span style={{ fontWeight: 600 }}>{pr.nombre}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'productos',
+      header: 'Productos Vinculados',
+      width: '220px',
+      render: (pr) => (
+        <span className="marcas-table-td--products">
+          {pr._count?.productos || pr.productos?.length || 0} artículos
+        </span>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '120px',
+      render: (pr) => (
+        <div className="marcas-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn-card-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingPresentacion(pr);
+              setPresentacionNombre(pr.nombre);
+              setShowModal(true);
+            }}
+            title="Editar presentación"
+          >
+            <Edit2 size={13} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeletePresentacion(pr.id, pr.nombre);
+            }}
+            title="Eliminar presentación"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="marcas-page">
       {/* 1. Header & KPIs */}
@@ -210,58 +272,15 @@ export const Presentaciones: React.FC = () => {
           }
         />
       ) : (
-        <div className="kardex-table-card">
-          <div className="marcas-table-container">
-            <table className="marcas-table">
-              <thead>
-                <tr className="marcas-table-header-row">
-                  <th className="marcas-table-th">ID</th>
-                  <th className="marcas-table-th">Nombre de la Presentación</th>
-                  <th className="marcas-table-th">Productos Vinculados</th>
-                  <th className="marcas-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPresentaciones.map((pr) => (
-                  <tr key={pr.id} className="marcas-table-row">
-                    <td className="marcas-table-td--id">#{pr.id}</td>
-                    <td className="marcas-table-td--name">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                        <Boxes size={15} style={{ color: 'var(--color-primary)' }} />
-                        <span style={{ fontWeight: 600 }}>{pr.nombre}</span>
-                      </div>
-                    </td>
-                    <td className="marcas-table-td--products">
-                      {pr._count?.productos || pr.productos?.length || 0} artículos
-                    </td>
-                    <td className="marcas-table-td--right">
-                      <div className="marcas-actions-wrapper">
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingPresentacion(pr);
-                            setPresentacionNombre(pr.nombre);
-                            setShowModal(true);
-                          }}
-                          title="Editar presentación"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          className="btn-card-action btn-card-action--delete"
-                          onClick={() => handleDeletePresentacion(pr.id, pr.nombre)}
-                          title="Eliminar presentación"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table<Presentacion>
+          columns={columns}
+          data={filteredPresentaciones}
+          onRowClick={(pr) => {
+            setEditingPresentacion(pr);
+            setPresentacionNombre(pr.nombre);
+            setShowModal(true);
+          }}
+        />
       )}
 
       {/* 4. Modal: Crear / Editar Presentación */}

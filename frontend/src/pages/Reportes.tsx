@@ -131,6 +131,10 @@ export const Reportes: React.FC = () => {
   const [selectedVenta, setSelectedVenta] = useState<VentaRow | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
 
+  // Modal Detalle Devolución
+  const [selectedDevolucion, setSelectedDevolucion] = useState<DevolucionRow | null>(null);
+  const [showDevolucionModal, setShowDevolucionModal] = useState(false);
+
   // Fetch Ventas
   const loadVentas = useCallback(async (page: number, search: string) => {
     try {
@@ -538,6 +542,10 @@ export const Reportes: React.FC = () => {
               <Table<VentaRow>
                 columns={ventasColumns}
                 data={ventas}
+                onRowClick={(row) => {
+                  setSelectedVenta(row);
+                  setShowDetailModal(true);
+                }}
               />
               <Pagination
                 currentPage={ventasPage}
@@ -568,6 +576,10 @@ export const Reportes: React.FC = () => {
               <Table<DevolucionRow>
                 columns={devolucionesColumns}
                 data={devoluciones}
+                onRowClick={(row) => {
+                  setSelectedDevolucion(row);
+                  setShowDevolucionModal(true);
+                }}
               />
               <Pagination
                 currentPage={devPage}
@@ -666,6 +678,111 @@ export const Reportes: React.FC = () => {
               <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>TOTAL COBRADO</span>
               <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--color-primary)' }}>
                 ${Number(selectedVenta.total).toFixed(2)}
+              </span>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal Detalle Devolución */}
+      {showDevolucionModal && selectedDevolucion && (
+        <Modal
+          isOpen={showDevolucionModal}
+          onClose={() => {
+            setShowDevolucionModal(false);
+            setSelectedDevolucion(null);
+          }}
+          title={`Auditoría de Reembolso #${selectedDevolucion.id}`}
+          icon={<RotateCcw size={20} />}
+          maxWidth="600px"
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setShowDevolucionModal(false);
+                  setSelectedDevolucion(null);
+                }}
+              >
+                Cerrar
+              </Button>
+            </div>
+          }
+        >
+          <div className="modal-detalle-content">
+            <div className="modal-detalle-grid">
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Fecha y Hora</span>
+                <span className="modal-detalle-val">
+                  {formatDateTime(selectedDevolucion.fecha_creacion || selectedDevolucion.created_at)}
+                </span>
+              </div>
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Ticket Origen</span>
+                <span className="modal-detalle-val">#{selectedDevolucion.venta_id}</span>
+              </div>
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Cliente</span>
+                <span className="modal-detalle-val">
+                  {selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final'}
+                </span>
+              </div>
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Método de Desembolso</span>
+                <span className="modal-detalle-val">
+                  {selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja'}
+                </span>
+              </div>
+            </div>
+
+            <div className="modal-detalle-grid">
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Producto / Ítem Devuelto</span>
+                <span className="modal-detalle-val">
+                  {selectedDevolucion.cantidad_devuelta}x{' '}
+                  {selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio'}
+                </span>
+              </div>
+              <div className="modal-detalle-item">
+                <span className="modal-detalle-label">Estado Físico</span>
+                <div>
+                  <span
+                    className={`status-badge ${
+                      selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
+                        ? 'status-badge--bueno'
+                        : 'status-badge--danado'
+                    }`}
+                  >
+                    {selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
+                      ? 'Bueno / Reingreso a Inventario'
+                      : 'Mermado / Dañado'}
+                  </span>
+                </div>
+              </div>
+              <div className="modal-detalle-item" style={{ gridColumn: '1 / -1' }}>
+                <span className="modal-detalle-label">Motivo de Devolución</span>
+                <span className="modal-detalle-val" style={{ fontWeight: 400 }}>
+                  {selectedDevolucion.motivo || 'Sin motivo especificado'}
+                </span>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.75rem 1rem',
+                background: 'rgba(244, 63, 94, 0.08)',
+                borderRadius: 'var(--radius-lg)',
+                border: '1px solid rgba(244, 63, 94, 0.2)',
+              }}
+            >
+              <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                TOTAL REEMBOLSADO
+              </span>
+              <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#F43F5E' }}>
+                ${(selectedDevolucion.monto_reembolsado / 100).toFixed(2)}
               </span>
             </div>
           </div>

@@ -23,6 +23,7 @@ import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Toggle } from '../components/Toggle';
 import { FieldHint } from '../components/FieldHint';
 import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
+import { Table, type Column } from '../components/Table';
 import './styles/Productos.css';
 
 interface Marca {
@@ -415,6 +416,187 @@ export const Productos: React.FC = () => {
     }
   };
 
+  const handleOpenEdit = (p: Producto) => {
+    setEditingProducto(p);
+    setProdNombre(p.nombre);
+    setProdCodigo(p.codigo_barras || '');
+    setProdMarcaId(String(p.marca_id));
+    setProdProveedorId(String(p.proveedor_id));
+    setProdCategoriaId(p.categoria_id ? String(p.categoria_id) : '');
+    setProdPresentacionId(p.presentacion_id ? String(p.presentacion_id) : '');
+    setProdPrecioCosto((p.precio_costo / 100).toFixed(2));
+    setProdPrecio1((p.precio_1 / 100).toFixed(2));
+    setProdPrecio2((p.precio_2 / 100).toFixed(2));
+    setProdPrecio3((p.precio_3 / 100).toFixed(2));
+    setProdPrecio4((p.precio_4 / 100).toFixed(2));
+    setProdStockMinimo(String(p.stock_minimo || 5));
+    setProdEsPerecedero(Boolean(p.es_perecedero));
+    setProdFechaVencimiento(p.fecha_vencimiento ? p.fecha_vencimiento.split('T')[0] : '');
+    setShowProductoModal(true);
+  };
+
+  const columns: Column<Producto>[] = [
+    {
+      key: 'id',
+      header: 'ID',
+      width: '70px',
+      render: (p) => (
+        <span style={{ fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
+          #{p.id}
+        </span>
+      ),
+    },
+    {
+      key: 'nombre',
+      header: 'Producto',
+      render: (p) => (
+        <div className="producto-table-name-wrap">
+          <strong className="producto-table-title">{p.nombre}</strong>
+          <div className="producto-table-badges">
+            {p.codigo_barras && (
+              <span className="producto-code">
+                <Barcode size={13} className="producto-barcode-icon" />
+                {p.codigo_barras}
+              </span>
+            )}
+            {p.alerta_stock && (
+              <span className="producto-alert-pill producto-alert-pill--stock">
+                <AlertTriangle size={11} />
+                Stock Bajo
+              </span>
+            )}
+            {p.alerta_caducidad && (
+              <span className="producto-alert-pill producto-alert-pill--caducidad">
+                <Calendar size={11} />
+                Vence {p.dias_para_caducar ?? 0}d
+              </span>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'marca',
+      header: 'Marca / Cat.',
+      width: '180px',
+      render: (p) => (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+          <span style={{ fontWeight: 600, color: '#38BDF8', fontSize: '0.8rem' }}>
+            {p.marca?.nombre || 'General'}
+          </span>
+          <span style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
+            {[p.categoria?.nombre, p.presentacion?.nombre].filter(Boolean).join(' • ') || 'Sin clasificar'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'stock',
+      header: 'Stock',
+      width: '120px',
+      render: (p) => {
+        const stockStatus =
+          p.stock <= 0
+            ? 'empty'
+            : p.stock <= (p.stock_minimo || 5)
+            ? 'low'
+            : 'good';
+
+        return (
+          <span
+            className={`producto-stock-badge ${
+              stockStatus === 'good'
+                ? 'producto-stock-badge--good'
+                : stockStatus === 'low'
+                ? 'producto-stock-badge--low'
+                : 'producto-stock-badge--empty'
+            }`}
+          >
+            {p.stock > 0 ? `${p.stock} un.` : 'Agotado'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'precios',
+      header: 'Precios (PVP / Costo)',
+      width: '180px',
+      render: (p) => {
+        const precio1Dolares = (Number(p.precio_1 || 0) / 100).toFixed(2);
+        const costoDolares = (Number(p.precio_costo || 0) / 100).toFixed(2);
+
+        return (
+          <div className="producto-prices-cell">
+            <span className="producto-price-pvp">${precio1Dolares} PVP</span>
+            <span className="producto-price-cost">Costo: ${costoDolares}</span>
+            {(p.precio_2 > 0 || p.precio_3 > 0) && (
+              <span className="producto-prices-tiers">
+                P2: ${(p.precio_2 / 100).toFixed(2)} | P3: ${(p.precio_3 / 100).toFixed(2)}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '180px',
+      render: (p) => (
+        <div className="productos-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn-kardex-adjust"
+            style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setKardexProductoId(p.id);
+              setKardexSubTab('ENTRADA');
+              setShowKardexModal(true);
+            }}
+            title="Registrar entrada o merma en Kardex"
+          >
+            <ArrowUpDown size={13} />
+            <span>Kardex</span>
+          </button>
+
+          <button
+            className="btn-action-table"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenProductHistory(p);
+            }}
+            title="Ver historial de movimientos"
+          >
+            <History size={14} />
+          </button>
+
+          <button
+            className="btn-action-table"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenEdit(p);
+            }}
+            title="Editar producto"
+          >
+            <Edit2 size={14} />
+          </button>
+
+          <button
+            className="btn-action-table btn-action-table--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteProducto(p.id, p.nombre);
+            }}
+            title="Eliminar producto"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="productos-page">
       {/* 1. Header Bar & KPIs */}
@@ -591,160 +773,11 @@ export const Productos: React.FC = () => {
           }
         />
       ) : (
-        <div className="kardex-table-card">
-          <div className="productos-table-container">
-            <table className="productos-table">
-              <thead>
-                <tr className="productos-table-header-row">
-                  <th className="productos-table-th" style={{ width: '60px' }}>ID</th>
-                  <th className="productos-table-th">Producto</th>
-                  <th className="productos-table-th">Marca / Cat.</th>
-                  <th className="productos-table-th">Stock</th>
-                  <th className="productos-table-th">Precios (PVP / Costo)</th>
-                  <th className="productos-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredProductos.map((p) => {
-                  const stockStatus =
-                    p.stock <= 0
-                      ? 'empty'
-                      : p.stock <= (p.stock_minimo || 5)
-                      ? 'low'
-                      : 'good';
-
-                  const precio1Dolares = (Number(p.precio_1 || 0) / 100).toFixed(2);
-                  const costoDolares = (Number(p.precio_costo || 0) / 100).toFixed(2);
-
-                  return (
-                    <tr key={p.id} className="productos-table-row">
-                      <td className="productos-table-td" style={{ fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
-                        #{p.id}
-                      </td>
-                      <td className="productos-table-td--name">
-                        <div className="producto-table-name-wrap">
-                          <strong className="producto-table-title">{p.nombre}</strong>
-                          <div className="producto-table-badges">
-                            {p.codigo_barras && (
-                              <span className="producto-code">
-                                <Barcode size={13} className="producto-barcode-icon" />
-                                {p.codigo_barras}
-                              </span>
-                            )}
-                            {p.alerta_stock && (
-                              <span className="producto-alert-pill producto-alert-pill--stock">
-                                <AlertTriangle size={11} />
-                                Stock Bajo
-                              </span>
-                            )}
-                            {p.alerta_caducidad && (
-                              <span className="producto-alert-pill producto-alert-pill--caducidad">
-                                <Calendar size={11} />
-                                Vence {p.dias_para_caducar ?? 0}d
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="productos-table-td">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                          <span style={{ fontWeight: 600, color: '#38BDF8', fontSize: '0.8rem' }}>
-                            {p.marca?.nombre || 'General'}
-                          </span>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
-                            {[p.categoria?.nombre, p.presentacion?.nombre].filter(Boolean).join(' • ') || 'Sin clasificar'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="productos-table-td">
-                        <span
-                          className={`producto-stock-badge ${
-                            stockStatus === 'good'
-                              ? 'producto-stock-badge--good'
-                              : stockStatus === 'low'
-                              ? 'producto-stock-badge--low'
-                              : 'producto-stock-badge--empty'
-                          }`}
-                        >
-                          {p.stock > 0 ? `${p.stock} un.` : 'Agotado'}
-                        </span>
-                      </td>
-                      <td className="productos-table-td--prices">
-                        <div className="producto-prices-cell">
-                          <span className="producto-price-pvp">${precio1Dolares} PVP</span>
-                          <span className="producto-price-cost">Costo: ${costoDolares}</span>
-                          {(p.precio_2 > 0 || p.precio_3 > 0) && (
-                            <span className="producto-prices-tiers">
-                              P2: ${(p.precio_2 / 100).toFixed(2)} | P3: ${(p.precio_3 / 100).toFixed(2)}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="productos-table-td--actions">
-                        <div className="productos-actions-wrapper">
-                          <button
-                            className="btn-kardex-adjust"
-                            style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
-                            onClick={() => {
-                              setKardexProductoId(p.id);
-                              setKardexSubTab('ENTRADA');
-                              setShowKardexModal(true);
-                            }}
-                            title="Registrar entrada o merma en Kardex"
-                          >
-                            <ArrowUpDown size={13} />
-                            <span>Kardex</span>
-                          </button>
-
-                          <button
-                            className="btn-action-table"
-                            onClick={() => handleOpenProductHistory(p)}
-                            title="Ver historial de movimientos"
-                          >
-                            <History size={14} />
-                          </button>
-
-                          <button
-                            className="btn-action-table"
-                            onClick={() => {
-                              setEditingProducto(p);
-                              setProdNombre(p.nombre);
-                              setProdCodigo(p.codigo_barras || '');
-                              setProdMarcaId(String(p.marca_id));
-                              setProdProveedorId(String(p.proveedor_id));
-                              setProdCategoriaId(p.categoria_id ? String(p.categoria_id) : '');
-                              setProdPresentacionId(p.presentacion_id ? String(p.presentacion_id) : '');
-                              setProdPrecioCosto((p.precio_costo / 100).toFixed(2));
-                              setProdPrecio1((p.precio_1 / 100).toFixed(2));
-                              setProdPrecio2((p.precio_2 / 100).toFixed(2));
-                              setProdPrecio3((p.precio_3 / 100).toFixed(2));
-                              setProdPrecio4((p.precio_4 / 100).toFixed(2));
-                              setProdStockMinimo(String(p.stock_minimo || 5));
-                              setProdEsPerecedero(Boolean(p.es_perecedero));
-                              setProdFechaVencimiento(p.fecha_vencimiento ? p.fecha_vencimiento.split('T')[0] : '');
-                              setShowProductoModal(true);
-                            }}
-                            title="Editar producto"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-
-                          <button
-                            className="btn-action-table btn-action-table--delete"
-                            onClick={() => handleDeleteProducto(p.id, p.nombre)}
-                            title="Eliminar producto"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table<Producto>
+          columns={columns}
+          data={filteredProductos}
+          onRowClick={(p) => handleOpenEdit(p)}
+        />
       )}
 
       {/* 4. Modal: Crear / Editar Producto */}

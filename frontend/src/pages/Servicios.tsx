@@ -16,6 +16,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { Table, type Column } from '../components/Table';
 import './styles/Servicios.css';
 
 interface Plan {
@@ -220,6 +221,172 @@ export const Servicios: React.FC = () => {
     }
   };
 
+  const handleOpenEdit = (s: Servicio) => {
+    setEditingServicio(s);
+    setServicioNombre(s.nombre);
+    setServicioDesc(s.descripcion || '');
+    setShowServicioModal(true);
+  };
+
+  const columns: Column<Servicio>[] = [
+    {
+      key: 'id',
+      header: 'ID',
+      width: '70px',
+      render: (s) => <span className="servicios-table-td--id">#{s.id}</span>,
+    },
+    {
+      key: 'nombre',
+      header: 'Disciplina',
+      width: '230px',
+      render: (s) => (
+        <div className="servicio-table-title-cell">
+          <div className="servicio-icon-circle-sm">
+            <Dumbbell size={16} />
+          </div>
+          <div className="servicio-name-col">
+            <strong className="servicio-name-text">{s.nombre}</strong>
+            <span className="servicio-desc-text">{s.descripcion || 'Sin descripción'}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'planes',
+      header: 'Planes de Membresía',
+      render: (s) => (
+        <div className="servicios-subitems-block">
+          <div className="servicios-subitems-header">
+            <span className="subitems-badge">
+              <Layers size={11} />
+              <span>{s.planes?.length || 0} Planes</span>
+            </span>
+            <button
+              className="btn-add-table-mini"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTargetServicioId(s.id);
+                setShowPlanModal(true);
+              }}
+              title="Añadir nuevo plan a esta disciplina"
+            >
+              <Plus size={12} />
+              <span>Añadir</span>
+            </button>
+          </div>
+
+          {s.planes && s.planes.length > 0 ? (
+            <div className="servicios-chips-wrap">
+              {s.planes.map((p) => (
+                <div key={p.id} className="subitem-chip subitem-chip--plan">
+                  <span className="chip-name">{p.tipo_plan}</span>
+                  <span className="chip-price">${Number(p.precio).toFixed(2)}</span>
+                  {Number(p.matricula || 0) > 0 && (
+                    <span className="chip-matricula">+{Number(p.matricula).toFixed(2)} mat.</span>
+                  )}
+                  <button
+                    className="chip-delete-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeletePlan(p.id);
+                    }}
+                    title="Eliminar este plan"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className="subitems-empty-text">Sin planes definidos</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'horarios',
+      header: 'Horarios y Cupos',
+      render: (s) => (
+        <div className="servicios-subitems-block">
+          <div className="servicios-subitems-header">
+            <span className="subitems-badge">
+              <Clock size={11} />
+              <span>{s.horarios?.length || 0} Horarios</span>
+            </span>
+            <button
+              className="btn-add-table-mini"
+              onClick={(e) => {
+                e.stopPropagation();
+                setTargetServicioId(s.id);
+                setShowHorarioModal(true);
+              }}
+              title="Asignar horario y cupo"
+            >
+              <Plus size={12} />
+              <span>Asignar</span>
+            </button>
+          </div>
+
+          {s.horarios && s.horarios.length > 0 ? (
+            <div className="servicios-chips-wrap">
+              {s.horarios.map((h) => (
+                <div key={h.id} className="subitem-chip subitem-chip--schedule">
+                  <span className="chip-days">{h.dias}</span>
+                  <span className="chip-time">
+                    {h.hora_inicio} - {h.hora_fin}
+                  </span>
+                  <span className="chip-capacity">{h.cupo_maximo} cupos</span>
+                  <button
+                    className="chip-delete-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteHorario(h.id);
+                    }}
+                    title="Eliminar este horario"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <span className="subitems-empty-text">Sin horarios definidos</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '120px',
+      render: (s) => (
+        <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+          <button
+            className="btn-action-table"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenEdit(s);
+            }}
+            title="Editar disciplina"
+          >
+            <Edit2 size={15} />
+          </button>
+          <button
+            className="btn-action-table btn-action-table--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteServicio(s.id, s.nombre);
+            }}
+            title="Eliminar disciplina"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="servicios-page">
       {/* 1. Header Bar & KPI Counters */}
@@ -321,154 +488,11 @@ export const Servicios: React.FC = () => {
           }
         />
       ) : (
-        <div className="kardex-table-card">
-          <div className="servicios-table-container">
-            <table className="servicios-table">
-              <thead>
-                <tr className="servicios-table-header-row">
-                  <th className="servicios-table-th" style={{ width: '60px' }}>ID</th>
-                  <th className="servicios-table-th" style={{ width: '220px' }}>Disciplina</th>
-                  <th className="servicios-table-th">Planes de Membresía</th>
-                  <th className="servicios-table-th">Horarios y Cupos</th>
-                  <th className="servicios-table-th--right" style={{ width: '130px' }}>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredServicios.map((s) => (
-                  <tr key={s.id} className="servicios-table-row">
-                    <td className="servicios-table-td--id">#{s.id}</td>
-                    <td className="servicios-table-td--main">
-                      <div className="servicio-table-title-cell">
-                        <div className="servicio-icon-circle-sm">
-                          <Dumbbell size={16} />
-                        </div>
-                        <div className="servicio-name-col">
-                          <strong className="servicio-name-text">{s.nombre}</strong>
-                          <span className="servicio-desc-text">
-                            {s.descripcion || 'Sin descripción'}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Planes */}
-                    <td className="servicios-table-td">
-                      <div className="servicios-subitems-block">
-                        <div className="servicios-subitems-header">
-                          <span className="subitems-badge">
-                            <Layers size={11} />
-                            <span>{s.planes?.length || 0} Planes</span>
-                          </span>
-                          <button
-                            className="btn-add-table-mini"
-                            onClick={() => {
-                              setTargetServicioId(s.id);
-                              setShowPlanModal(true);
-                            }}
-                            title="Añadir nuevo plan a esta disciplina"
-                          >
-                            <Plus size={12} />
-                            <span>Añadir</span>
-                          </button>
-                        </div>
-
-                        {s.planes && s.planes.length > 0 ? (
-                          <div className="servicios-chips-wrap">
-                            {s.planes.map((p) => (
-                              <div key={p.id} className="subitem-chip subitem-chip--plan">
-                                <span className="chip-name">{p.tipo_plan}</span>
-                                <span className="chip-price">${Number(p.precio).toFixed(2)}</span>
-                                {Number(p.matricula || 0) > 0 && (
-                                  <span className="chip-matricula">+{Number(p.matricula).toFixed(2)} mat.</span>
-                                )}
-                                <button
-                                  className="chip-delete-btn"
-                                  onClick={() => handleDeletePlan(p.id)}
-                                  title="Eliminar este plan"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="subitems-empty-text">Sin planes definidos</span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Horarios */}
-                    <td className="servicios-table-td">
-                      <div className="servicios-subitems-block">
-                        <div className="servicios-subitems-header">
-                          <span className="subitems-badge">
-                            <Clock size={11} />
-                            <span>{s.horarios?.length || 0} Horarios</span>
-                          </span>
-                          <button
-                            className="btn-add-table-mini"
-                            onClick={() => {
-                              setTargetServicioId(s.id);
-                              setShowHorarioModal(true);
-                            }}
-                            title="Asignar horario y cupo"
-                          >
-                            <Plus size={12} />
-                            <span>Asignar</span>
-                          </button>
-                        </div>
-
-                        {s.horarios && s.horarios.length > 0 ? (
-                          <div className="servicios-chips-wrap">
-                            {s.horarios.map((h) => (
-                              <div key={h.id} className="subitem-chip subitem-chip--schedule">
-                                <span className="chip-days">{h.dias}</span>
-                                <span className="chip-time">{h.hora_inicio} - {h.hora_fin}</span>
-                                <span className="chip-capacity">{h.cupo_maximo} cupos</span>
-                                <button
-                                  className="chip-delete-btn"
-                                  onClick={() => handleDeleteHorario(h.id)}
-                                  title="Eliminar este horario"
-                                >
-                                  <Trash2 size={11} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="subitems-empty-text">Sin horarios definidos</span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Acciones principales */}
-                    <td className="servicios-table-td--actions">
-                      <button
-                        className="btn-action-table"
-                        onClick={() => {
-                          setEditingServicio(s);
-                          setServicioNombre(s.nombre);
-                          setServicioDesc(s.descripcion || '');
-                          setShowServicioModal(true);
-                        }}
-                        title="Editar disciplina"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        className="btn-action-table btn-action-table--delete"
-                        onClick={() => handleDeleteServicio(s.id, s.nombre)}
-                        title="Eliminar disciplina"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table<Servicio>
+          columns={columns}
+          data={filteredServicios}
+          onRowClick={(s) => handleOpenEdit(s)}
+        />
       )}
 
       {/* 4. Modal: Crear / Editar Disciplina */}
