@@ -40,7 +40,7 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
     id,
     fecha,
     hora,
-    cajaTerminal = 'POS-DOJO 01',
+    cajaTerminal = 'POS-CAJA #01',
     cliente,
     metodoPago,
     items,
@@ -49,7 +49,19 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
     total,
   } = data;
 
-  const clientInitial = cliente.nombre ? cliente.nombre.trim().slice(0, 2).toUpperCase() : 'CF';
+  const rawName = cliente.nombre ? cliente.nombre.trim() : '';
+  const isConsumidorFinal =
+    !rawName ||
+    rawName.toLowerCase() === 'consumidor final' ||
+    rawName.toLowerCase().includes('final') ||
+    cliente.esMiembro === false;
+
+  const displayName = isConsumidorFinal ? 'Consumidor Final' : rawName;
+  const displayCedula = isConsumidorFinal || !cliente.cedula ? '##########' : cliente.cedula;
+  const displayTelefono = isConsumidorFinal || !cliente.telefono ? '##########' : cliente.telefono;
+  const displayMetodoPago = metodoPago || 'Efectivo / Caja';
+
+  const clientInitial = isConsumidorFinal ? 'CF' : displayName.slice(0, 2).toUpperCase();
 
   return (
     <div className="receipt-invoice-card">
@@ -94,7 +106,7 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
             <span>Datos del Alumno / Cliente</span>
           </div>
           <span className="receipt-member-pill">
-            {cliente.esMiembro !== false ? 'Miembro Activo' : 'Consumidor Final'}
+            {isConsumidorFinal ? 'Consumidor Final' : 'Miembro Activo'}
           </span>
         </div>
 
@@ -102,31 +114,31 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
           <div className="receipt-client-avatar">{clientInitial}</div>
 
           <div className="receipt-client-info-block">
-            <span className="receipt-client-label">Nombre / Razón</span>
-            <span className="receipt-client-value" title={cliente.nombre}>
-              {cliente.nombre || 'Consumidor Final'}
+            <span className="receipt-client-label">Cliente</span>
+            <span className="receipt-client-value" title={displayName}>
+              {displayName}
             </span>
           </div>
 
           <div className="receipt-client-info-block">
-            <span className="receipt-client-label">Cédula / DNI</span>
+            <span className="receipt-client-label">Cédula / RUC</span>
             <span className="receipt-client-value">
-              {cliente.cedula || 'Consumidor Final'}
+              {displayCedula}
             </span>
           </div>
 
           <div className="receipt-client-info-block">
-            <span className="receipt-client-label">Teléfono de Contacto</span>
+            <span className="receipt-client-label">Teléfono</span>
             <span className="receipt-client-value">
-              {cliente.telefono ? (cliente.telefono.startsWith('+') ? cliente.telefono : `+593 ${cliente.telefono}`) : 'No registrado'}
+              {displayTelefono}
             </span>
           </div>
 
           <div className="receipt-client-info-block">
-            <span className="receipt-client-label">Método de Pago</span>
+            <span className="receipt-client-label">Forma Pago</span>
             <span className="receipt-client-value payment-highlight">
               <CreditCard size={13} />
-              <span>{metodoPago || 'Efectivo / Caja'}</span>
+              <span>{displayMetodoPago}</span>
             </span>
           </div>
         </div>

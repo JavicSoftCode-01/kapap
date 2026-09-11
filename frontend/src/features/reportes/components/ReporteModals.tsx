@@ -52,9 +52,15 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
     const fechaFormatted = isValidDate
       ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
       : '-';
-    const horaFormatted = isValidDate
-      ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
-      : '-';
+    const formatHora24WithPeriod = (d: Date): string => {
+      const h = String(d.getHours()).padStart(2, '0');
+      const m = String(d.getMinutes()).padStart(2, '0');
+      const s = String(d.getSeconds()).padStart(2, '0');
+      const period = d.getHours() >= 12 ? 'p. m.' : 'a. m.';
+      return `${h}:${m}:${s} ${period}`;
+    };
+
+    const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
     const items = (selectedVenta.detalles || []).map((det) => {
       const isMembresia =
@@ -81,7 +87,7 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
       id: selectedVenta.id,
       fecha: fechaFormatted,
       hora: horaFormatted,
-      cajaTerminal: selectedVenta.caja?.id ? `POS-DOJO 0${selectedVenta.caja.id}` : 'POS-DOJO 01',
+      cajaTerminal: selectedVenta.caja?.id ? `POS-CAJA #0${selectedVenta.caja.id}` : 'POS-CAJA #01',
       cajero: selectedVenta.caja?.usuario?.username || 'Caja Principal',
       cliente: {
         nombre: selectedVenta.cliente?.nombre || 'Consumidor Final',

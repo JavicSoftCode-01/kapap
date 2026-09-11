@@ -473,7 +473,7 @@ export const POS: React.FC = () => {
       // Guardar ticket y mostrar recibo
       setLastVentaTicket({
         venta: res.data,
-        cliente: selectedCliente?.nombre || 'CLIENTE FRECUENTE',
+        cliente: selectedCliente?.nombre || 'Consumidor Final',
         clienteObj: selectedCliente ? { ...selectedCliente } : null,
         items: [...cart],
         total: totalPagar,
@@ -482,7 +482,7 @@ export const POS: React.FC = () => {
         metodo: currentMetodo?.nombre || 'TRANSFERENCIA BANCARIA',
         fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
         hora: now.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
-        terminal: cajaActiva?.id ? `POS-DOJO 0${cajaActiva.id}` : 'POS-DOJO 01',
+        terminal: cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01',
         cajero: cajaActiva?.usuario?.username || 'ADMIN',
       });
 
@@ -1022,11 +1022,18 @@ export const POS: React.FC = () => {
 
       {/* 5. Modal Ticket / Recibo de Venta Exitosa Reutilizable */}
       {showTicketModal && lastVentaTicket && (() => {
+        const now = new Date();
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        const period = now.getHours() >= 12 ? 'p. m.' : 'a. m.';
+        const horaFormatted = `${h}:${m}:${s} ${period}`;
+
         const receiptData: ReceiptData = {
           id: lastVentaTicket.venta?.id || '---',
-          fecha: new Date().toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-          hora: new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
-          cajaTerminal: cajaActiva?.id ? `POS-DOJO 0${cajaActiva.id}` : 'POS-DOJO 01',
+          fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+          hora: horaFormatted,
+          cajaTerminal: cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01',
           cajero: cajaActiva?.usuario?.username || 'Cajero POS',
           cliente: {
             nombre: lastVentaTicket.cliente || 'Consumidor Final',

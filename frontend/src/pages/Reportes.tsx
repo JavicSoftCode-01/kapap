@@ -284,7 +284,7 @@ export const Reportes: React.FC = () => {
 
       const doc = generateTicketPdf({
         venta: { id: venta.id },
-        cliente: venta.cliente?.nombre || 'CLIENTE FRECUENTE',
+        cliente: venta.cliente?.nombre || 'Consumidor Final',
         clienteObj: venta.cliente
           ? {
               id: venta.cliente.id,
@@ -306,7 +306,7 @@ export const Reportes: React.FC = () => {
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'TRANSFERENCIA BANCARIA',
         fecha: fechaStr,
         hora: horaStr,
-        terminal: venta.caja?.id ? `POS-DOJO 0${venta.caja.id}` : 'POS-DOJO 01',
+        terminal: venta.caja?.id ? `POS-CAJA #0${venta.caja.id}` : 'POS-CAJA #01',
         cajero: venta.caja?.usuario?.username || 'ADMIN',
       });
 

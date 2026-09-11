@@ -36,21 +36,32 @@ export interface TicketData {
 
 /**
  * 1. Generador de Ticket Térmico Oficial (80mm)
- * Fondo blanco, texto monocromático/negro de alta nitidez, estructura y tipografía idéntica a la imagen.
+ * Fondo blanco, tipografía courier monocromática de alta nitidez.
  */
 export function generateThermal80mmPdf(data: TicketData): jsPDF {
   const ticketWidth = 80; // 80 mm estándar
 
-  // Medición preliminar con fuente courier monospace
+  // Medición preliminar con fuente courier
   const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 450] });
   measureDoc.setFont('courier', 'bold');
   measureDoc.setFontSize(8);
 
-  const clientName = (data.cliente || 'CLIENTE FRECUENTE').toUpperCase();
+  // Lógica dinámica de Consumidor Final vs Cliente Registrado
+  const rawClientName = (data.cliente || data.clienteObj?.nombre || '').trim();
+  const isConsumidorFinal =
+    !rawClientName ||
+    rawClientName.toLowerCase() === 'consumidor final' ||
+    rawClientName.toLowerCase().includes('final') ||
+    data.clienteObj?.esMiembro === false;
+
+  const clientName = isConsumidorFinal ? 'CONSUMIDOR FINAL' : rawClientName.toUpperCase();
+  const clientCedula = isConsumidorFinal || !data.clienteObj?.cedula ? '##########' : data.clienteObj.cedula;
+  const clientTelefono = isConsumidorFinal || !data.clienteObj?.telefono ? '##########' : data.clienteObj.telefono;
+
   const clientLines = measureDoc.splitTextToSize(clientName, 36);
   const clientHeight = clientLines.length * 3.4;
 
-  const paymentMethod = (data.metodo || 'EFECTIVO').toUpperCase();
+  const paymentMethod = (data.metodo || 'EFECTIVO / CAJA').toUpperCase();
   const payLines = measureDoc.splitTextToSize(paymentMethod, 36);
   const payHeight = payLines.length * 3.4;
 
@@ -79,8 +90,8 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   // Cálculo de altura total dinámica
   let estimatedHeight = 8;
   estimatedHeight += 6;  // Header corte
-  estimatedHeight += 12; // Box KAPAP POS
-  estimatedHeight += 18; // Nombre y RUC
+  estimatedHeight += 12; // Box KAPAP ECUADOR
+  estimatedHeight += 24; // International Kapap Association + Subtítulo combate + RUC/Tel + Ubicación
   estimatedHeight += 12; // Comprobante de pago interno
   estimatedHeight += 14; // Transacción / fecha / hora / caja / cajero
   estimatedHeight += 4;  // Separador
@@ -88,7 +99,7 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   estimatedHeight += 6;  // Header cant / descrip / total
   estimatedHeight += itemsCalculatedHeight; // Ítems
   estimatedHeight += 4;  // Separador
-  estimatedHeight += 16; // Subtotal artículos / Descuento / Tarifa 0% / IVA
+  estimatedHeight += 12; // Subtotal artículos / IVA
   estimatedHeight += 14; // Box TOTAL A PAGAR
   estimatedHeight += 16; // Gracias por tu confianza
   estimatedHeight += 12; // Conserve este ticket / Impreso
@@ -115,36 +126,34 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
 
   let y = 8;
 
-  // --- Recuadro KAPAP POS ---
+  // --- Recuadro KAPAP ECUADOR ---
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.4);
-  doc.rect(ticketWidth / 2 - 14, y, 28, 7.5, 'S');
+  doc.rect(ticketWidth / 2 - 18, y, 36, 7.5, 'S');
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(0, 0, 0);
-  doc.text('KAPAP POS', ticketWidth / 2, y + 5.2, { align: 'center' });
+  doc.text('KAPAP ECUADOR', ticketWidth / 2, y + 5.2, { align: 'center' });
 
   y += 12;
   doc.setFont('courier', 'bold');
-  doc.setFontSize(9);
-  doc.text('KAPAP POS & ACADEMY', ticketWidth / 2, y, { align: 'center' });
+  doc.setFontSize(8.5);
+  doc.text('International Kapap Association', ticketWidth / 2, y, { align: 'center' });
 
-  y += 4;
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(7);
-  doc.text('COMBATIVES & ARTES MARCIALES', ticketWidth / 2, y, { align: 'center' });
+  y += 3.8;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(5.8);
+  doc.text('Sistema de Combate de Defensa Personal Militar Israelí', ticketWidth / 2, y, { align: 'center' });
 
-  y += 3.5;
+  y += 3.4;
   doc.setFont('courier', 'normal');
   doc.setFontSize(6.2);
-  doc.text('Sistema de Gestión y Entrenamiento', ticketWidth / 2, y, { align: 'center' });
+  doc.text('RUC: 0923074199001 • Tel: +593 93 979 7544', ticketWidth / 2, y, { align: 'center' });
 
   y += 3.2;
-  doc.text('RUC/ID: 0940126212001 • MATRIZ DOJO 01', ticketWidth / 2, y, { align: 'center' });
-
-  y += 3.2;
-  doc.text('PBX / Tel: +593 0999999999', ticketWidth / 2, y, { align: 'center' });
+  doc.setFontSize(5.8);
+  doc.text('Ubicación: Ecuador - Guayas - Milagro - Barrio San Miguel', ticketWidth / 2, y, { align: 'center' });
 
   // Línea gruesa divisoria
   y += 3.5;
@@ -187,7 +196,7 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   doc.setFont('courier', 'bold');
   doc.text('TERMINAL:', 5, y);
   doc.setFont('courier', 'normal');
-  doc.text(data.terminal || 'POS-DOJO 01', 23, y);
+  doc.text(data.terminal || 'POS-CAJA #01', 23, y);
 
   doc.setFont('courier', 'bold');
   doc.text('CAJERO:', 48, y);
@@ -210,11 +219,11 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   y += clientHeight;
 
   doc.text('CÉDULA/RUC:', 5, y);
-  doc.text(data.clienteObj?.cedula || '0940126212', ticketWidth - 5, y, { align: 'right' });
+  doc.text(clientCedula, ticketWidth - 5, y, { align: 'right' });
 
   y += 3.6;
   doc.text('TELÉFONO:', 5, y);
-  doc.text(data.clienteObj?.telefono || '0999999999', ticketWidth - 5, y, { align: 'right' });
+  doc.text(clientTelefono, ticketWidth - 5, y, { align: 'right' });
 
   y += 3.6;
   doc.text('FORMA PAGO:', 5, y);
@@ -284,14 +293,6 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 5, y, { align: 'right' });
 
   y += 3.6;
-  doc.text('DESCUENTO ALUMNO:', 5, y);
-  doc.text('-$0.00', ticketWidth - 5, y, { align: 'right' });
-
-  y += 3.6;
-  doc.text('BASE TARIFA 0%:', 5, y);
-  doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 5, y, { align: 'right' });
-
-  y += 3.6;
   doc.text('IVA TOTAL (0%):', 5, y);
   doc.text('$0.00', ticketWidth - 5, y, { align: 'right' });
 
@@ -336,13 +337,11 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   y += 4;
   doc.setFontSize(5.5);
   doc.setTextColor(80, 80, 80);
-  doc.text('Conserve este ticket como constancia de pago e ingreso', ticketWidth / 2, y, { align: 'center' });
-  y += 2.8;
-  doc.text('al Dojo.', ticketWidth / 2, y, { align: 'center' });
+  doc.text('Conserve este ticket como constancia de pago.', ticketWidth / 2, y, { align: 'center' });
 
   y += 3.2;
   const currentStamp = `${data.fecha} ${data.hora || '13:33:22'}`;
-  doc.text(`Impreso: ${currentStamp} • Sistema KAPAP Cloud POS v2.4`, ticketWidth / 2, y, { align: 'center' });
+  doc.text(`Impreso: ${currentStamp} • Sistema KAPAP POS -JSC-`, ticketWidth / 2, y, { align: 'center' });
 
   // Dientes de sierra decorativos de corte térmico
   y += 5;
@@ -359,7 +358,6 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
 
 /**
  * 2. Generador de Ticket Estilizado Digital / PDF de Alta Definición
- * Conserva la versión visual para archivo o descarga estándar
  */
 export function generateTicketPdf(data: TicketData): jsPDF {
   return generateThermal80mmPdf(data);
