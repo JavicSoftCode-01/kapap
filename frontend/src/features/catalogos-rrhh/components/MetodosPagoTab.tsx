@@ -131,7 +131,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
           </div>
           <h2 className="catalogos-card-title">Catálogo - Métodos de Pago (POS & Nómina)</h2>
         </div>
-        {tabStats.total > 0 && (
+        {(tabStats.total > 0 || statusFilter !== 'all') && (
           <TableSegmentedFilters
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}

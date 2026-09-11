@@ -30,7 +30,6 @@ export interface MetodoPagoItem {
 }
 
 const ITEMS_PER_PAGE = 10;
-const memoryCache = new Map<string, any>();
 
 export const CatalogosRRHH: React.FC = () => {
   const location = useLocation();
@@ -87,21 +86,60 @@ export const CatalogosRRHH: React.FC = () => {
     empleados: EmpleadoAsignado[];
   }>({ isOpen: false, title: '', categoriaNombre: '', tipo: 'cargo', empleados: [] });
 
-  const loadData = async (targetTab = activeTab) => {
+  const tabDataCache = React.useRef<{
+    disciplinas?: { data: CargoItem[]; total: number; dynamicStats: any[]; tabStats: any };
+    metodos?: { data: MetodoPagoItem[]; total: number; dynamicStats: any[]; tabStats: any };
+  }>({});
+
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 280);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
+
+  const loadData = async (targetTab = activeTab, silent = false) => {
     const page = targetTab === 'disciplinas' ? cargoPage : metodoPage;
     const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/metodos-pago';
-    const cacheKey = `${endpoint}?p=${page}&s=${searchTerm}&f=${statusFilter}&c=${selectedCard || ''}`;
-    if (memoryCache.has(cacheKey)) {
-      applyResponse(targetTab, memoryCache.get(cacheKey));
+    
+    // Si ya tenemos datos de la pestaña y no hay búsqueda ni filtro activo, usarlos al instante sin parpadear
+    const isDefaultQuery = !debouncedSearchTerm && statusFilter === 'all' && !selectedCard && page === 1;
+    if (!silent && isDefaultQuery && tabDataCache.current[targetTab]) {
+      const cached = tabDataCache.current[targetTab]!;
+      if (targetTab === 'disciplinas') {
+        setCargos(cached.data as CargoItem[]);
+        setCargoTotalItems(cached.total);
+      } else {
+        setMetodos(cached.data as MetodoPagoItem[]);
+        setMetodoTotalItems(cached.total);
+      }
+      setDynamicStats(cached.dynamicStats);
+      setTabStats(cached.tabStats);
       setIsLoading(false);
-      return;
+      // Actualizar silenciosamente en segundo plano para tener siempre datos frescos
+      silent = true;
     }
-    setIsLoading(true);
+
+    // Si ya hay datos cargados, no mostrar el skeleton completo (evita parpadeos bruscos al filtrar o escribir)
+    const hasExistingData = targetTab === 'disciplinas' ? cargos.length > 0 : metodos.length > 0;
+    const shouldShowSkeleton = !silent && !hasExistingData;
+
+    if (shouldShowSkeleton) setIsLoading(true);
     try {
-      const q = new URLSearchParams({ page: String(page), limit: String(ITEMS_PER_PAGE), search: searchTerm, status: statusFilter, categoria: selectedCard || '' });
+      const q = new URLSearchParams({ page: String(page), limit: String(ITEMS_PER_PAGE), search: debouncedSearchTerm, status: statusFilter, categoria: selectedCard || '' });
       const res: any = await fetchApi(`${endpoint}?${q.toString()}`);
-      memoryCache.set(cacheKey, res);
       applyResponse(targetTab, res);
+      if (isDefaultQuery) {
+        const stats = Object.entries(res.stats || {}).map(([label, count]) => ({ label, count: count as number, rawKey: label }));
+        tabDataCache.current[targetTab] = {
+          data: res.data || [],
+          total: res.meta?.total || 0,
+          dynamicStats: stats,
+          tabStats: res.meta?.tabStats || { total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 }
+        };
+      }
     } catch {
       showToast('Error al conectar con el servidor', 'error');
     } finally {
@@ -122,7 +160,7 @@ export const CatalogosRRHH: React.FC = () => {
     if (res.meta?.tabStats) setTabStats(res.meta.tabStats);
   };
 
-  useEffect(() => { loadData(activeTab); }, [activeTab, searchTerm, selectedCard, statusFilter, cargoPage, metodoPage]);
+  useEffect(() => { loadData(activeTab); }, [activeTab, debouncedSearchTerm, selectedCard, statusFilter, cargoPage, metodoPage]);
 
   const handleOpenAsignadosModal = async (nombre: string, count: number) => {
     if (count === 0) return showToast(`"${nombre}" no tiene personal asignado actualmente.`, 'info');
@@ -143,7 +181,7 @@ export const CatalogosRRHH: React.FC = () => {
       else await fetchApi('/cargos', { method: 'POST', body: JSON.stringify(payload) });
       showToast('Disciplina/Cargo guardado exitosamente', 'success');
       setShowCargoModal(false);
-      memoryCache.clear();
+      delete tabDataCache.current.disciplinas;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al guardar', 'error');
@@ -157,7 +195,7 @@ export const CatalogosRRHH: React.FC = () => {
       showToast('Disciplina/Cargo eliminado correctamente', 'success');
       setShowDeleteCargoModal(false);
       setCargoToDelete(null);
-      memoryCache.clear();
+      delete tabDataCache.current.disciplinas;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar', 'error');
@@ -172,7 +210,7 @@ export const CatalogosRRHH: React.FC = () => {
       else await fetchApi('/metodos-pago', { method: 'POST', body: JSON.stringify(payload) });
       showToast('Método de pago guardado exitosamente', 'success');
       setShowMetodoModal(false);
-      memoryCache.clear();
+      delete tabDataCache.current.metodos;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al guardar', 'error');
@@ -186,7 +224,7 @@ export const CatalogosRRHH: React.FC = () => {
       showToast('Método de pago eliminado correctamente', 'success');
       setShowDeleteMetodoModal(false);
       setMetodoToDelete(null);
-      memoryCache.clear();
+      delete tabDataCache.current.metodos;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar', 'error');
@@ -250,42 +288,98 @@ export const CatalogosRRHH: React.FC = () => {
           onToggleEstado={async (c) => {
             const nuevoEstado = !c.estado;
             setCargos(prev => prev.map(x => x.id === c.id ? { ...x, estado: nuevoEstado } : x));
-            await fetchApi(`/cargos/${c.id}`, { method: 'PUT', body: JSON.stringify({ nombre: c.nombre, descripcion: c.descripcion, estado: nuevoEstado }) });
-            loadData('disciplinas');
+            try {
+              await fetchApi(`/cargos/${c.id}`, {
+                method: 'PUT',
+                body: JSON.stringify({
+                  nombre: c.nombre,
+                  descripcion: c.descripcion,
+                  sueldo_base: c.sueldo_base,
+                  estado: nuevoEstado,
+                }),
+              });
+              loadData('disciplinas', true);
+            } catch (err: any) {
+              setCargos(prev => prev.map(x => x.id === c.id ? { ...x, estado: c.estado } : x));
+              showToast(err.message || 'Error al cambiar estado', 'error');
+              loadData('disciplinas', true);
+            }
           }}
           onOpenAsignados={handleOpenAsignadosModal}
           onDisabledToggleClick={(n) => showToast(`No se puede desactivar "${n}" porque tiene personal asignado.`, 'error')}
-          renderEmptyState={() => (
-            <EmptyState
-              icon={<Award size={40} />}
-              title={searchTerm || statusFilter !== 'all' ? 'No se encontraron disciplinas o cargos' : 'No hay disciplinas o cargos registrados'}
-              description={
-                searchTerm || statusFilter !== 'all'
-                  ? `No hay coincidencias para el filtro actual.`
-                  : 'Define las disciplinas marciales, roles técnicos y cargos del personal con sus sueldos base configurados.'
+          renderEmptyState={() => {
+            let title = 'No hay disciplinas o cargos registrados';
+            let description = 'Define las disciplinas marciales, roles técnicos y cargos del personal con sus sueldos base configurados.';
+            let buttonText = 'Registrar Primera Disciplina';
+            const isFiltered = Boolean(debouncedSearchTerm) || statusFilter !== 'all' || Boolean(selectedCard);
+
+            if (isFiltered) {
+              if (debouncedSearchTerm) {
+                title = `No se encontraron resultados para "${debouncedSearchTerm}"`;
+                description = 'Intenta ajustar los términos de búsqueda o limpiar los filtros.';
+                buttonText = 'Restablecer Búsqueda';
+              } else if (statusFilter === 'active') {
+                title = 'No hay disciplinas o cargos activos';
+                description = 'Actualmente no existen registros habilitados en el sistema.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (statusFilter === 'inactive') {
+                title = 'No hay disciplinas o cargos inactivos';
+                description = 'Todos los registros se encuentran actualmente activos.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (statusFilter === 'assigned') {
+                title = 'No hay disciplinas con personal asignado';
+                description = 'Ningún empleado tiene asignada esta disciplina actualmente.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (statusFilter === 'unassigned') {
+                title = 'Todas las disciplinas tienen personal asignado';
+                description = 'No se encontraron disciplinas o cargos disponibles sin asignar.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (selectedCard) {
+                title = `Sin registros para "${selectedCard}"`;
+                description = 'No se encontraron disciplinas que coincidan con la categoría seleccionada.';
+                buttonText = 'Ver Todos los Registros';
+              } else {
+                title = 'No se encontraron disciplinas o cargos';
+                description = 'No hay coincidencias para el filtro seleccionado.';
+                buttonText = 'Restablecer Filtros';
               }
-              action={
-                searchTerm || statusFilter !== 'all' ? (
-                  <Button variant="secondary" onClick={() => { setSearchTerm(''); setStatusFilter('all'); }}>
-                    Limpiar Filtro
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setEditingCargo(null);
-                      setCargoNombre('');
-                      setCargoDescripcion('');
-                      setCargoSueldoBase('0.00');
-                      setShowCargoModal(true);
-                    }}
-                  >
-                    Registrar Primera Disciplina
-                  </Button>
-                )
-              }
-            />
-          )}
+            }
+
+            return (
+              <EmptyState
+                icon={<Award size={40} />}
+                title={title}
+                description={description}
+                action={
+                  isFiltered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('all');
+                        setSelectedCard(null);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setEditingCargo(null);
+                        setCargoNombre('');
+                        setCargoDescripcion('');
+                        setCargoSueldoBase('0.00');
+                        setShowCargoModal(true);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  )
+                }
+              />
+            );
+          }}
         />
       ) : (
         <MetodosPagoTab
@@ -304,41 +398,81 @@ export const CatalogosRRHH: React.FC = () => {
           onToggleEstado={async (m) => {
             const nuevo = !m.estado;
             setMetodos(prev => prev.map(x => x.id === m.id ? { ...x, estado: nuevo } : x));
-            await fetchApi(`/metodos-pago/${m.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
-            loadData('metodos');
+            try {
+              await fetchApi(`/metodos-pago/${m.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
+              loadData('metodos', true);
+            } catch (err: any) {
+              setMetodos(prev => prev.map(x => x.id === m.id ? { ...x, estado: m.estado } : x));
+              showToast(err.message || 'Error al cambiar estado', 'error');
+              loadData('metodos', true);
+            }
           }}
-          renderEmptyState={() => (
-            <EmptyState
-              icon={<CreditCard size={40} />}
-              title={searchTerm || statusFilter !== 'all' ? 'No se encontraron métodos de pago' : 'No hay métodos de pago registrados'}
-              description={
-                searchTerm || statusFilter !== 'all'
-                  ? `No hay coincidencias para el filtro actual.`
-                  : 'Configura las formas de cobro para el Punto de Venta (POS) y los métodos de desembolso para el pago de Nómina.'
+          renderEmptyState={() => {
+            let title = 'No hay métodos de pago registrados';
+            let description = 'Configura las formas de cobro para el Punto de Venta (POS) y los métodos de desembolso para el pago de Nómina.';
+            let buttonText = 'Registrar Primer Método';
+            const isFiltered = Boolean(debouncedSearchTerm) || statusFilter !== 'all' || Boolean(selectedCard);
+
+            if (isFiltered) {
+              if (debouncedSearchTerm) {
+                title = `No se encontraron resultados para "${debouncedSearchTerm}"`;
+                description = 'Intenta ajustar los términos de búsqueda o limpiar los filtros.';
+                buttonText = 'Restablecer Búsqueda';
+              } else if (statusFilter === 'active') {
+                title = 'No hay métodos de pago activos';
+                description = 'Actualmente no existen métodos de pago en estado activo.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (statusFilter === 'inactive') {
+                title = 'No hay métodos de pago inactivos';
+                description = 'Todos los métodos de pago se encuentran actualmente activos.';
+                buttonText = 'Ver Todos los Registros';
+              } else if (selectedCard) {
+                title = `Sin métodos de pago para "${selectedCard}"`;
+                description = 'No se encontraron métodos que coincidan con la categoría seleccionada.';
+                buttonText = 'Ver Todos los Registros';
+              } else {
+                title = 'No se encontraron métodos de pago';
+                description = 'No hay coincidencias para el filtro seleccionado.';
+                buttonText = 'Restablecer Filtros';
               }
-              action={
-                searchTerm || statusFilter !== 'all' ? (
-                  <Button variant="secondary" onClick={() => { setSearchTerm(''); setStatusFilter('all'); }}>
-                    Limpiar Filtro
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setEditingMetodo(null);
-                      setMetodoNombre('');
-                      setMetodoDescripcion('');
-                      setMetodoAplicaPos(true);
-                      setMetodoAplicaNomina(true);
-                      setShowMetodoModal(true);
-                    }}
-                  >
-                    Registrar Primer Método
-                  </Button>
-                )
-              }
-            />
-          )}
+            }
+
+            return (
+              <EmptyState
+                icon={<CreditCard size={40} />}
+                title={title}
+                description={description}
+                action={
+                  isFiltered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('all');
+                        setSelectedCard(null);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setEditingMetodo(null);
+                        setMetodoNombre('');
+                        setMetodoDescripcion('');
+                        setMetodoAplicaPos(true);
+                        setMetodoAplicaNomina(true);
+                        setShowMetodoModal(true);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  )
+                }
+              />
+            );
+          }}
         />
       )}
 

@@ -137,7 +137,7 @@ export const DisciplinasTab: React.FC<DisciplinasTabProps> = ({
           </div>
           <h2 className="catalogos-card-title">Catálogo - Disciplinas y Cargos</h2>
         </div>
-        {tabStats.total > 0 && (
+        {(tabStats.total > 0 || statusFilter !== 'all') && (
           <TableSegmentedFilters
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}

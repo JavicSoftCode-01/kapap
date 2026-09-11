@@ -163,15 +163,20 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
   }
 
   if (search) {
-    const searchFilter = [
-      { nombre: { contains: search } },
-      { descripcion: { contains: search } },
-    ];
-    if (whereClause.OR) {
-      whereClause.AND = [{ OR: whereClause.OR }, { OR: searchFilter }];
+    if (whereClause.nombre) {
+      whereClause.AND = [
+        { nombre: whereClause.nombre },
+        { nombre: { contains: search } }
+      ];
+      delete whereClause.nombre;
+    } else if (whereClause.OR) {
+      whereClause.AND = [
+        { OR: whereClause.OR },
+        { nombre: { contains: search } }
+      ];
       delete whereClause.OR;
     } else {
-      whereClause.OR = searchFilter;
+      whereClause.nombre = { contains: search };
     }
   }
 
@@ -221,11 +226,11 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
       limit,
       totalPages: Math.ceil(totalItems / limit) || 1,
       tabStats: {
-        total: totalItems,
-        active: filteredActive,
-        inactive: filteredInactive,
+        total: tabStats.total,
+        active: tabStats.active,
+        inactive: tabStats.inactive,
         assigned: 0,
-        unassigned: totalItems,
+        unassigned: tabStats.total,
       },
     },
     pagination: {

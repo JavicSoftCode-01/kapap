@@ -55,7 +55,8 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     assignedCount = 0;
   }
 
-  const [totalBase, activeCount, inactiveCount] = await Promise.all([
+  const [totalGlobal, totalBase, activeCount, inactiveCount] = await Promise.all([
+    prisma.cargo.count({ where: { eliminado: false } }),
     prisma.cargo.count({ where: baseWhere }),
     prisma.cargo.count({ where: { ...baseWhere, estado: true } }),
     prisma.cargo.count({ where: { ...baseWhere, estado: false } }),
@@ -165,7 +166,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
       limit,
       totalPages: Math.ceil(total / limit),
       tabStats: {
-        total: totalBase,
+        total: totalGlobal,
         active: activeCount,
         inactive: inactiveCount,
         assigned: assignedCount,

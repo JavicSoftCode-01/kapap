@@ -386,6 +386,8 @@ model Cargo {
   fecha_actualizacion DateTime   @updatedAt
 
   empleados           Empleado[]
+
+  @@index([nombre])
 }
 
 
