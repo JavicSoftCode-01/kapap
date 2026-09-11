@@ -11,6 +11,7 @@ import {
   Settings,
   Layers,
   Boxes,
+  BarChart3,
 } from 'lucide-react';
 import { SEC_ROUTES } from './routeSecurity';
 
@@ -113,6 +114,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Settings,
         roles: ['ADMIN'],
       },
+      {
+        path: SEC_ROUTES.REPORTES,
+        label: 'Reportes',
+        desc: 'Historial de facturación, ventas y devoluciones',
+        icon: BarChart3,
+        roles: ['ADMIN'],
+      },
     ],
   },
 ];
@@ -129,4 +137,5 @@ export const ROUTE_TITLES: Record<string, { title: string; subtitle: string }> =
   [SEC_ROUTES.MARCAS]: { title: 'Gestión de Marcas', subtitle: 'Catálogo de firmas comerciales y categorías' },
   [SEC_ROUTES.EMPLEADOS]: { title: 'RR.HH. & Nómina', subtitle: 'Registro del personal, tarifas base, asistencias y liquidaciones' },
   [SEC_ROUTES.PARAMETROS_RRHH]: { title: 'Parámetros de RR.HH.', subtitle: 'Gestión de disciplinas, cargos y métodos de pago' },
+  [SEC_ROUTES.REPORTES]: { title: 'Reportes & Facturación', subtitle: 'Auditoría de ventas realizadas, comprobantes y reembolsos POS' },
 };

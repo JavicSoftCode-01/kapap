@@ -23,6 +23,7 @@ const Categorias = React.lazy(() => import('./pages/Categorias').then(m => ({ de
 const Presentaciones = React.lazy(() => import('./pages/Presentaciones').then(m => ({ default: m.Presentaciones })));
 const Empleados = React.lazy(() => import('./pages/Empleados').then(m => ({ default: m.Empleados })));
 const CatalogosRRHH = React.lazy(() => import('./pages/CatalogosRRHH').then(m => ({ default: m.CatalogosRRHH })));
+const Reportes = React.lazy(() => import('./pages/Reportes').then(m => ({ default: m.Reportes })));
 
 // Security & Constants
 import { SEC_ROUTES } from './utils/routeSecurity';
@@ -125,6 +126,14 @@ const App: React.FC = () => {
                   </RoleRouteGuard>
                 }
               />
+              <Route
+                path={SEC_ROUTES.REPORTES}
+                element={
+                  <RoleRouteGuard allowedRoles={[USER_ROLES.ADMIN]}>
+                    <Reportes />
+                  </RoleRouteGuard>
+                }
+              />
             </Route>
 
             {/* Aliases de redirección a rutas seguras */}
@@ -139,6 +148,7 @@ const App: React.FC = () => {
             <Route path="/marcas" element={<Navigate to={SEC_ROUTES.MARCAS} replace />} />
             <Route path="/empleados" element={<Navigate to={SEC_ROUTES.EMPLEADOS} replace />} />
             <Route path="/parametros-rrhh" element={<Navigate to={SEC_ROUTES.PARAMETROS_RRHH} replace />} />
+            <Route path="/reportes" element={<Navigate to={SEC_ROUTES.REPORTES} replace />} />
 
             {/* Ruta fallback 404 / comodín */}
             <Route path="*" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />

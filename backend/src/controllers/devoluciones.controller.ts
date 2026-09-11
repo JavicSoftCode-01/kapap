@@ -264,3 +264,76 @@ export const procesarDevolucionVenta = catchAsync(async (req: AuthRequest, res: 
     data: resultado,
   });
 });
+
+/**
+ * Listar todo el historial de devoluciones y reembolsos con paginación y filtros
+ * GET /api/v1/devoluciones
+ */
+export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Response) => {
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 10;
+  const search = (req.query.search as string || '').trim();
+  const skip = (page - 1) * limit;
+
+  const whereClause: any = { eliminado: false };
+
+  if (search) {
+    const isNum = !isNaN(Number(search));
+    whereClause.OR = [
+      ...(isNum ? [{ venta_id: Number(search) }, { id: Number(search) }] : []),
+      { motivo: { contains: search } },
+      { estado_producto: { contains: search } },
+      { venta: { cliente: { nombre: { contains: search } } } },
+      { venta: { cliente: { cedula: { contains: search } } } },
+      { metodo_pago: { nombre: { contains: search } } },
+      { detalle_venta: { producto: { nombre: { contains: search } } } },
+    ];
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.devolucion.findMany({
+      where: whereClause,
+      orderBy: { fecha_creacion: 'desc' },
+      skip,
+      take: limit,
+      include: {
+        venta: {
+          include: {
+            cliente: true,
+            caja: {
+              select: {
+                id: true,
+                usuario: { select: { id: true, username: true } },
+              }
+            }
+          }
+        },
+        detalle_venta: {
+          include: {
+            producto: { select: { id: true, nombre: true } }
+          }
+        },
+        metodo_pago: {
+          select: { id: true, nombre: true, permite_desembolso: true }
+        }
+      }
+    }),
+    prisma.devolucion.count({ where: whereClause })
+  ]);
+
+  res.json({
+    data,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    }
+  });
+});

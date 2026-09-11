@@ -86,13 +86,65 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
 });
 
 export const getVentas = catchAsync(async (req: Request, res: Response) => {
-  const data = await prisma.venta.findMany({
-    orderBy: { fecha_creacion: 'desc' },
-    include: {
-      cliente: true,
-      pagos: { include: { metodo_pago: true } },
-      detalles: true
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 10;
+  const search = (req.query.search as string || '').trim();
+  const skip = (page - 1) * limit;
+
+  const whereClause: any = { eliminado: false };
+
+  if (search) {
+    const isNum = !isNaN(Number(search));
+    whereClause.OR = [
+      ...(isNum ? [{ id: Number(search) }] : []),
+      { cliente: { nombre: { contains: search } } },
+      { cliente: { cedula: { contains: search } } },
+      { tipo_venta: { contains: search } },
+    ];
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.venta.findMany({
+      where: whereClause,
+      orderBy: { fecha_creacion: 'desc' },
+      skip,
+      take: limit,
+      include: {
+        cliente: true,
+        caja: {
+          select: {
+            id: true,
+            usuario: { select: { id: true, username: true } },
+          }
+        },
+        pagos: { include: { metodo_pago: true } },
+        detalles: {
+          include: {
+            producto: { select: { id: true, nombre: true } }
+          }
+        },
+        devoluciones: {
+          where: { eliminado: false },
+          select: { id: true, cantidad_devuelta: true, monto_reembolsado: true }
+        }
+      }
+    }),
+    prisma.venta.count({ where: whereClause })
+  ]);
+
+  res.json({
+    data,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
     }
   });
-  res.json({ data });
 });
