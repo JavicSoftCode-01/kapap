@@ -6,7 +6,6 @@ import { ActionButtons } from '../../../components/ActionButtons';
 import { Toggle } from '../../../components/Toggle';
 import { TableSegmentedFilters } from '../../../components/TableSegmentedFilters';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
-import { formatDateTime } from '../../../utils/formatters';
 import type { MetodoPagoItem } from '../../../pages/CatalogosRRHH';
 
 interface MetodosPagoTabProps {
@@ -108,19 +107,6 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
       ),
     },
     {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
-      render: (row) => {
-        const formatted = formatDateTime(row.fecha_creacion);
-        return (
-          <span className="cargo-date-text" title={formatted}>
-            {formatted}
-          </span>
-        );
-      },
-    },
-    {
       key: 'acciones',
       header: 'Acciones',
       width: '10%',
@@ -145,12 +131,14 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
           </div>
           <h2 className="catalogos-card-title">Catálogo - Métodos de Pago (POS & Nómina)</h2>
         </div>
-        <TableSegmentedFilters
-          statusFilter={statusFilter}
-          setStatusFilter={setStatusFilter}
-          tabStats={tabStats}
-          hideAssigned
-        />
+        {tabStats.total > 0 && (
+          <TableSegmentedFilters
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            tabStats={tabStats}
+            hideAssigned
+          />
+        )}
       </div>
 
       {isLoading ? (

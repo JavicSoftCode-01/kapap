@@ -1,11 +1,11 @@
 import React from 'react';
-import { Award, AlignLeft, Banknote } from 'lucide-react';
+import { Award, AlignLeft, Banknote, Calendar, Clock } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { Textarea } from '../../../components/Textarea';
 import { FieldHint } from '../../../components/FieldHint';
-import { formatNombreInput } from '../../../utils/formatters';
+import { formatNombreInput, formatDateTime } from '../../../utils/formatters';
 import type { CargoItem } from '../../../components/CargoSelector';
 
 interface CargoModalsProps {
@@ -203,6 +203,26 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
                 </span>
                 <span className="detail-card-value">
                   {selectedCargoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
+                </span>
+              </div>
+
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Calendar size={20} />
+                  <span>Fecha de Registro</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedCargoForDetail.fecha_creacion)}
+                </span>
+              </div>
+              
+              <div className="detail-card-item">
+                <span className="detail-card-label">
+                  <Clock size={20} />
+                  <span>Actualización</span>
+                </span>
+                <span className="detail-card-value">
+                  {formatDateTime(selectedCargoForDetail.fecha_actualizacion || selectedCargoForDetail.fecha_creacion)}
                 </span>
               </div>
             </div>

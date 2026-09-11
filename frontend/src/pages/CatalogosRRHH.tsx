@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Award, CreditCard, Plus, Search } from 'lucide-react';
+import { Award, CreditCard, Search } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
-import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { EmptyState } from '../components/EmptyState';
+import { Button } from '../components/Button';
 import { PersonalAsignadoModal, type EmpleadoAsignado } from '../components/PersonalAsignadoModal';
+import { CatalogosHeaderBar } from '../features/catalogos-rrhh/components/CatalogosHeaderBar';
 import { DisciplinasTab } from '../features/catalogos-rrhh/components/DisciplinasTab';
-import { MetodosPagoTab, getMetodoIcon } from '../features/catalogos-rrhh/components/MetodosPagoTab';
+import { MetodosPagoTab } from '../features/catalogos-rrhh/components/MetodosPagoTab';
 import { CargoModals } from '../features/catalogos-rrhh/components/CargoModals';
 import { MetodoModals } from '../features/catalogos-rrhh/components/MetodoModals';
 import type { CargoItem } from '../components/CargoSelector';
@@ -193,42 +195,28 @@ export const CatalogosRRHH: React.FC = () => {
 
   return (
     <div className="empleados-page">
-      <div className="empleados-header-bar">
-        <StatsScrollContainer>
-          {dynamicStats.length === 0 ? (
-            <div className="stat-pill">
-              <div className="stat-pill-icon stat-pill-icon--primary">
-                {activeTab === 'disciplinas' ? <Award size={18} /> : <CreditCard size={18} />}
-              </div>
-              <div className="stat-pill-info">
-                <span className="stat-pill-label">
-                  {activeTab === 'disciplinas' ? 'Disciplinas y Cargos' : 'Métodos de Pago (POS & Nómina)'}
-                </span>
-                <span className="stat-pill-value">0</span>
-              </div>
-            </div>
-          ) : (
-            dynamicStats.map((stat, idx) => (
-              <div
-                key={idx}
-                className={`stat-pill stat-pill-clickable ${selectedCard === stat.label ? 'stat-pill--selected' : ''}`}
-                onClick={() => setSelectedCard(prev => prev === stat.label ? null : stat.label)}
-              >
-                <div className="stat-pill-icon stat-pill-icon--primary">
-                  {activeTab === 'disciplinas' ? <Award size={18} /> : getMetodoIcon(stat.label, 18)}
-                </div>
-                <div className="stat-pill-info">
-                  <span className="stat-pill-label">{stat.label}</span>
-                  <span className="stat-pill-value">{stat.count}</span>
-                </div>
-              </div>
-            ))
-          )}
-        </StatsScrollContainer>
-        <button className="btn-primary-action" onClick={() => { if (activeTab === 'disciplinas') { setEditingCargo(null); setCargoNombre(''); setCargoDescripcion(''); setCargoSueldoBase('0.00'); setShowCargoModal(true); } else { setEditingMetodo(null); setMetodoNombre(''); setMetodoDescripcion(''); setMetodoAplicaPos(true); setMetodoAplicaNomina(true); setShowMetodoModal(true); } }}>
-          <Plus size={18} /><span>{activeTab === 'disciplinas' ? 'Nuevo Registro' : 'Nuevo Método'}</span>
-        </button>
-      </div>
+      <CatalogosHeaderBar
+        activeTab={activeTab}
+        dynamicStats={dynamicStats}
+        selectedCard={selectedCard}
+        onSelectCard={(lbl) => setSelectedCard(prev => prev === lbl ? null : lbl)}
+        onNewRecord={() => {
+          if (activeTab === 'disciplinas') {
+            setEditingCargo(null);
+            setCargoNombre('');
+            setCargoDescripcion('');
+            setCargoSueldoBase('0.00');
+            setShowCargoModal(true);
+          } else {
+            setEditingMetodo(null);
+            setMetodoNombre('');
+            setMetodoDescripcion('');
+            setMetodoAplicaPos(true);
+            setMetodoAplicaNomina(true);
+            setShowMetodoModal(true);
+          }
+        }}
+      />
 
       <div className="page-toolbar-glass">
         <div className="page-search-box">
@@ -267,7 +255,37 @@ export const CatalogosRRHH: React.FC = () => {
           }}
           onOpenAsignados={handleOpenAsignadosModal}
           onDisabledToggleClick={(n) => showToast(`No se puede desactivar "${n}" porque tiene personal asignado.`, 'error')}
-          renderEmptyState={() => <div className="text-center py-xl text-dim">No se encontraron registros.</div>}
+          renderEmptyState={() => (
+            <EmptyState
+              icon={<Award size={40} />}
+              title={searchTerm || statusFilter !== 'all' ? 'No se encontraron disciplinas o cargos' : 'No hay disciplinas o cargos registrados'}
+              description={
+                searchTerm || statusFilter !== 'all'
+                  ? `No hay coincidencias para el filtro actual.`
+                  : 'Define las disciplinas marciales, roles técnicos y cargos del personal con sus sueldos base configurados.'
+              }
+              action={
+                searchTerm || statusFilter !== 'all' ? (
+                  <Button variant="secondary" onClick={() => { setSearchTerm(''); setStatusFilter('all'); }}>
+                    Limpiar Filtro
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setEditingCargo(null);
+                      setCargoNombre('');
+                      setCargoDescripcion('');
+                      setCargoSueldoBase('0.00');
+                      setShowCargoModal(true);
+                    }}
+                  >
+                    Registrar Primera Disciplina
+                  </Button>
+                )
+              }
+            />
+          )}
         />
       ) : (
         <MetodosPagoTab
@@ -289,7 +307,38 @@ export const CatalogosRRHH: React.FC = () => {
             await fetchApi(`/metodos-pago/${m.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
             loadData('metodos');
           }}
-          renderEmptyState={() => <div className="text-center py-xl text-dim">No se encontraron métodos de pago.</div>}
+          renderEmptyState={() => (
+            <EmptyState
+              icon={<CreditCard size={40} />}
+              title={searchTerm || statusFilter !== 'all' ? 'No se encontraron métodos de pago' : 'No hay métodos de pago registrados'}
+              description={
+                searchTerm || statusFilter !== 'all'
+                  ? `No hay coincidencias para el filtro actual.`
+                  : 'Configura las formas de cobro para el Punto de Venta (POS) y los métodos de desembolso para el pago de Nómina.'
+              }
+              action={
+                searchTerm || statusFilter !== 'all' ? (
+                  <Button variant="secondary" onClick={() => { setSearchTerm(''); setStatusFilter('all'); }}>
+                    Limpiar Filtro
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setEditingMetodo(null);
+                      setMetodoNombre('');
+                      setMetodoDescripcion('');
+                      setMetodoAplicaPos(true);
+                      setMetodoAplicaNomina(true);
+                      setShowMetodoModal(true);
+                    }}
+                  >
+                    Registrar Primer Método
+                  </Button>
+                )
+              }
+            />
+          )}
         />
       )}
 
