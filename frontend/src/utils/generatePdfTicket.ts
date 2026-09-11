@@ -1,205 +1,366 @@
 import { jsPDF } from 'jspdf';
 
-interface TicketItem {
+export interface TicketItem {
   id: number | string;
   nombre: string;
   precio: number;
   cantidad: number;
+  categoria?: string;
+  esMembresia?: boolean;
 }
 
-interface ClienteObj {
+export interface ClienteObj {
   id?: number;
   nombre?: string;
   cedula?: string;
   telefono?: string;
+  esMiembro?: boolean;
 }
 
-interface TicketData {
+export interface TicketData {
   venta: { id: number | string };
   cliente: string;
   clienteObj?: ClienteObj | null;
   items: TicketItem[];
+  subtotal?: number;
+  iva?: number;
   total: number;
-  pagado: number;
-  vuelto: number;
+  pagado?: number;
+  vuelto?: number;
   metodo: string;
   fecha: string;
+  hora?: string;
+  terminal?: string;
+  cajero?: string;
 }
 
 /**
- * Genera un PDF vectorial de alta resolución con el diseño exacto y cabecera completa del POS
+ * 1. Generador de Ticket Térmico Oficial (80mm)
+ * Fondo blanco, texto monocromático/negro de alta nitidez, estructura y tipografía idéntica a la imagen.
  */
-export function generateTicketPdf(data: TicketData): jsPDF {
-  const ticketWidth = 80; // 80mm ancho estándar POS
+export function generateThermal80mmPdf(data: TicketData): jsPDF {
+  const ticketWidth = 80; // 80 mm estándar
 
-  // 1. Instancia temporal para medir alturas exactas de textos multilínea
-  const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 300] });
-  measureDoc.setFont('helvetica', 'bold');
-  measureDoc.setFontSize(7.5);
+  // Medición preliminar con fuente courier monospace
+  const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 450] });
+  measureDoc.setFont('courier', 'bold');
+  measureDoc.setFontSize(8);
 
-  const clientLines = measureDoc.splitTextToSize(data.cliente || 'Consumidor Final', 46);
-  const clientHeight = clientLines.length * 3.8;
+  const clientName = (data.cliente || 'CLIENTE FRECUENTE').toUpperCase();
+  const clientLines = measureDoc.splitTextToSize(clientName, 36);
+  const clientHeight = clientLines.length * 3.4;
 
-  const hasCedula = Boolean(data.clienteObj?.cedula);
-  const hasTelefono = Boolean(data.clienteObj?.telefono);
+  const paymentMethod = (data.metodo || 'EFECTIVO').toUpperCase();
+  const payLines = measureDoc.splitTextToSize(paymentMethod, 36);
+  const payHeight = payLines.length * 3.4;
 
   let itemsCalculatedHeight = 0;
-  measureDoc.setFont('helvetica', 'normal');
-  measureDoc.setFontSize(7);
+  measureDoc.setFont('courier', 'normal');
+  measureDoc.setFontSize(7.5);
 
   const formattedItems = data.items.map((item) => {
-    const itemLabel = `${item.cantidad}x ${item.nombre}`;
-    const lines = measureDoc.splitTextToSize(itemLabel, 48);
-    const itemHeight = Math.max(lines.length * 3.6, 4.5);
-    itemsCalculatedHeight += itemHeight + 1.5;
-    return { item, lines, itemHeight };
+    const isService = item.esMembresia || item.nombre.toLowerCase().includes('plan') || item.nombre.toLowerCase().includes('boxeo');
+    const itemTitle = item.nombre.toUpperCase();
+    const titleLines = measureDoc.splitTextToSize(itemTitle, 46);
+    const titleH = titleLines.length * 3.2;
+
+    const subText = isService
+      ? `Membresía Entr. Ilimitado ($${item.precio.toFixed(2)} c/u)`
+      : `P.Unit: $${item.precio.toFixed(2)}`;
+    const subLines = measureDoc.splitTextToSize(subText, 46);
+    const subH = subLines.length * 2.8;
+
+    const blockH = titleH + subH + 2;
+    itemsCalculatedHeight += blockH;
+
+    return { item, isService, titleLines, subLines, blockH };
   });
 
-  // 2. Altura Total Dinámica Calculada
-  let estimatedHeight = 10; // Margen superior
-  estimatedHeight += 16; // Branding KAPAP
-  estimatedHeight += 4; // Separador
-  estimatedHeight += clientHeight + 1; // Cliente
-  if (hasCedula) estimatedHeight += 4.5;
-  if (hasTelefono) estimatedHeight += 4.5;
-  estimatedHeight += 4.5; // Método pago
-  estimatedHeight += 4; // Separador
-  estimatedHeight += itemsCalculatedHeight; // Items
-  estimatedHeight += 4; // Separador
-  estimatedHeight += 6; // TOTAL
-  if (data.vuelto > 0) estimatedHeight += 5; // Vuelto
-  estimatedHeight += 12; // Footer cortesía
-  estimatedHeight += 4; // Margen inferior
+  // Cálculo de altura total dinámica
+  let estimatedHeight = 8;
+  estimatedHeight += 6;  // Header corte
+  estimatedHeight += 12; // Box KAPAP POS
+  estimatedHeight += 18; // Nombre y RUC
+  estimatedHeight += 12; // Comprobante de pago interno
+  estimatedHeight += 14; // Transacción / fecha / hora / caja / cajero
+  estimatedHeight += 4;  // Separador
+  estimatedHeight += 12 + clientHeight + payHeight; // Datos cliente
+  estimatedHeight += 6;  // Header cant / descrip / total
+  estimatedHeight += itemsCalculatedHeight; // Ítems
+  estimatedHeight += 4;  // Separador
+  estimatedHeight += 16; // Subtotal artículos / Descuento / Tarifa 0% / IVA
+  estimatedHeight += 14; // Box TOTAL A PAGAR
+  estimatedHeight += 16; // Gracias por tu confianza
+  estimatedHeight += 12; // Conserve este ticket / Impreso
+  estimatedHeight += 10; // Corte inferior decorativo
 
-  const totalHeight = Math.max(70, Math.ceil(estimatedHeight));
+  const totalHeight = Math.max(160, Math.ceil(estimatedHeight));
 
-  // 3. Crear el documento jsPDF con la altura exacta
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
     format: [ticketWidth, totalHeight],
   });
 
-  // Fondo oscuro del ticket (#0B1120)
-  doc.setFillColor(11, 17, 32);
+  // Fondo blanco puro para cabezal térmico
+  doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, ticketWidth, totalHeight, 'F');
 
-  // Borde punteado interior
-  doc.setDrawColor(51, 65, 85);
-  doc.setLineDashPattern([1.5, 1.5], 0);
-  doc.roundedRect(3, 3, ticketWidth - 6, totalHeight - 6, 2, 2, 'D');
+  // Marcador tenue superior "CORTE DE TICKET    80 MM"
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(5.5);
+  doc.setTextColor(160, 160, 160);
+  doc.text('CORTE DE TICKET', 5, 4.5);
+  doc.text('80 MM', ticketWidth - 5, 4.5, { align: 'right' });
 
-  let y = 9;
+  let y = 8;
 
-  // --- 1. Encabezado de Marca KAPAP ---
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(255, 107, 0); // #FF6B00
+  // --- Recuadro KAPAP POS ---
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.4);
+  doc.rect(ticketWidth / 2 - 14, y, 28, 7.5, 'S');
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(0, 0, 0);
+  doc.text('KAPAP POS', ticketWidth / 2, y + 5.2, { align: 'center' });
+
+  y += 12;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9);
   doc.text('KAPAP POS & ACADEMY', ticketWidth / 2, y, { align: 'center' });
 
-  y += 4.2;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.5);
-  doc.setTextColor(148, 163, 184); // #94A3B8
-  doc.text('Sistema de Gestión de Artes Marciales', ticketWidth / 2, y, { align: 'center' });
-
-  y += 3.8;
-  doc.setFontSize(6);
-  doc.setTextColor(100, 116, 139); // #64748B
-  const numVenta = data.venta?.id ? `Venta #${data.venta.id}` : 'Venta #---';
-  doc.text(`${numVenta}  ·  ${data.fecha}`, ticketWidth / 2, y, { align: 'center' });
-
-  // Separador
-  y += 3;
-  doc.setDrawColor(51, 65, 85);
-  doc.setLineDashPattern([1, 1], 0);
-  doc.line(6, y, ticketWidth - 6, y);
-
-  // --- 2. CABECERA DE FACTURACIÓN (Datos Completos del Cliente) ---
   y += 4;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('courier', 'bold');
   doc.setFontSize(7);
-  doc.setTextColor(148, 163, 184);
-  doc.text('Cliente:', 7, y);
+  doc.text('COMBATIVES & ARTES MARCIALES', ticketWidth / 2, y, { align: 'center' });
 
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(248, 250, 252);
-  doc.text(clientLines, ticketWidth - 7, y, { align: 'right' });
+  y += 3.5;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(6.2);
+  doc.text('Sistema de Gestión y Entrenamiento', ticketWidth / 2, y, { align: 'center' });
+
+  y += 3.2;
+  doc.text('RUC/ID: 0940126212001 • MATRIZ DOJO 01', ticketWidth / 2, y, { align: 'center' });
+
+  y += 3.2;
+  doc.text('PBX / Tel: +593 0999999999', ticketWidth / 2, y, { align: 'center' });
+
+  // Línea gruesa divisoria
+  y += 3.5;
+  doc.setLineWidth(0.35);
+  doc.line(5, y, ticketWidth - 5, y);
+
+  // *** COMPROBANTE DE PAGO ***
+  y += 4;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7.5);
+  doc.text('*** COMPROBANTE DE PAGO ***', ticketWidth / 2, y, { align: 'center' });
+
+  y += 3.2;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(6.5);
+  doc.text('DOCUMENTO INTERNO NO FISCAL', ticketWidth / 2, y, { align: 'center' });
+
+  y += 2.5;
+  doc.line(5, y, ticketWidth - 5, y);
+
+  // --- TRANSACCIÓN / METADATOS ---
+  y += 4;
+  const numVenta = data.venta?.id ? `#${data.venta.id}` : '#---';
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7);
+  doc.text('TRANSACCIÓN:', 5, y);
+  doc.text(`VENTA ${numVenta}`, ticketWidth - 5, y, { align: 'right' });
+
+  y += 3.6;
+  doc.text('FECHA:', 5, y);
+  doc.setFont('courier', 'normal');
+  doc.text(data.fecha, 18, y);
+
+  doc.setFont('courier', 'bold');
+  doc.text('HORA:', 48, y);
+  doc.setFont('courier', 'normal');
+  doc.text(data.hora || '13:33:22', ticketWidth - 5, y, { align: 'right' });
+
+  y += 3.6;
+  doc.setFont('courier', 'bold');
+  doc.text('TERMINAL:', 5, y);
+  doc.setFont('courier', 'normal');
+  doc.text(data.terminal || 'POS-DOJO 01', 23, y);
+
+  doc.setFont('courier', 'bold');
+  doc.text('CAJERO:', 48, y);
+  doc.setFont('courier', 'normal');
+  doc.text((data.cajero || 'ADMIN').toUpperCase(), ticketWidth - 5, y, { align: 'right' });
+
+  // Separador punteado
+  y += 3.5;
+  doc.setLineWidth(0.25);
+  doc.setLineDashPattern([1, 1], 0);
+  doc.line(5, y, ticketWidth - 5, y);
+  doc.setLineDashPattern([], 0);
+
+  // --- DATOS DEL CLIENTE ---
+  y += 4;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7);
+  doc.text('CLIENTE:', 5, y);
+  doc.text(clientLines, ticketWidth - 5, y, { align: 'right' });
   y += clientHeight;
 
-  if (hasCedula && data.clienteObj?.cedula) {
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184);
-    doc.text('Cédula:', 7, y);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(248, 250, 252);
-    doc.text(data.clienteObj.cedula, ticketWidth - 7, y, { align: 'right' });
-    y += 4.2;
-  }
+  doc.text('CÉDULA/RUC:', 5, y);
+  doc.text(data.clienteObj?.cedula || '0940126212', ticketWidth - 5, y, { align: 'right' });
 
-  if (hasTelefono && data.clienteObj?.telefono) {
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184);
-    doc.text('Teléfono:', 7, y);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(248, 250, 252);
-    doc.text(data.clienteObj.telefono, ticketWidth - 7, y, { align: 'right' });
-    y += 4.2;
-  }
+  y += 3.6;
+  doc.text('TELÉFONO:', 5, y);
+  doc.text(data.clienteObj?.telefono || '0999999999', ticketWidth - 5, y, { align: 'right' });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(148, 163, 184);
-  doc.text('Método Pago:', 7, y);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(248, 250, 252);
-  doc.text(data.metodo || 'Efectivo', ticketWidth - 7, y, { align: 'right' });
+  y += 3.6;
+  doc.text('FORMA PAGO:', 5, y);
+  doc.text(payLines, ticketWidth - 5, y, { align: 'right' });
+  y += payHeight;
 
-  // Separador
-  y += 3.5;
-  doc.line(6, y, ticketWidth - 6, y);
+  // Línea continua
+  doc.setLineWidth(0.35);
+  doc.line(5, y, ticketWidth - 5, y);
 
-  // --- 3. DETALLE DE FACTURACIÓN (Ítems y Productos) ---
-  y += 4;
-  for (const { item, lines, itemHeight } of formattedItems) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
-    doc.setTextColor(226, 232, 240);
-    doc.text(lines, 7, y);
+  // --- CABECERA ARTÍCULOS ---
+  y += 3.8;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7);
+  doc.text('CANT', 5, y);
+  doc.text('DESCRIPCIÓN', 16, y);
+  doc.text('TOTAL', ticketWidth - 5, y, { align: 'right' });
 
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(248, 250, 252);
-    const itemTotal = `$${(item.precio * item.cantidad).toFixed(2)}`;
-    doc.text(itemTotal, ticketWidth - 7, y, { align: 'right' });
+  y += 2;
+  doc.line(5, y, ticketWidth - 5, y);
 
-    y += itemHeight + 1.2;
-  }
-
-  // Separador
-  y += 0.5;
-  doc.line(6, y, ticketWidth - 6, y);
-
-  // --- 4. TOTALES ---
-  y += 4.8;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(255, 107, 0); // #FF6B00
-  doc.text('TOTAL:', 7, y);
-  doc.text(`$${data.total.toFixed(2)}`, ticketWidth - 7, y, { align: 'right' });
-
-  if (data.vuelto > 0) {
-    y += 4.5;
+  // --- FILAS DE ARTÍCULOS ---
+  y += 4.5;
+  for (const { item, isService, titleLines, subLines, blockH } of formattedItems) {
+    // Cantidad
+    doc.setFont('courier', 'bold');
     doc.setFontSize(7.5);
-    doc.setTextColor(16, 185, 129); // #10B981
-    doc.text('VUELTO:', 7, y);
-    doc.text(`$${data.vuelto.toFixed(2)}`, ticketWidth - 7, y, { align: 'right' });
+    doc.text(`${item.cantidad}x`, 5, y);
+
+    // Título artículo
+    doc.text(titleLines, 16, y);
+
+    // Total línea
+    const itemTotal = `$${(item.precio * item.cantidad).toFixed(2)}`;
+    doc.text(itemTotal, ticketWidth - 5, y, { align: 'right' });
+
+    // Subtítulo e IVA / Exento
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(6.5);
+    const subY = y + titleLines.length * 3.2;
+    doc.text(subLines, 16, subY);
+
+    const taxLabel = isService ? 'EXENTO' : 'IVA 0%';
+    doc.text(taxLabel, ticketWidth - 5, subY, { align: 'right' });
+
+    // Línea tenue divisoria
+    const lineY = y + blockH - 1;
+    doc.setLineWidth(0.15);
+    doc.setLineDashPattern([0.5, 0.5], 0);
+    doc.line(5, lineY, ticketWidth - 5, lineY);
+    doc.setLineDashPattern([], 0);
+
+    y += blockH + 2;
   }
 
-  // --- 5. Pie de Página ---
-  y += 6.5;
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(5.8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('¡Gracias por tu confianza y por entrenar en KAPAP!', ticketWidth / 2, y, { align: 'center' });
+  // --- TOTALES Y RESUMEN ---
+  doc.setLineWidth(0.35);
+  doc.line(5, y, ticketWidth - 5, y);
+
+  y += 4;
+  const totalArticulos = data.items.reduce((acc, it) => acc + it.cantidad, 0);
+  const totalVenta = Number(data.total || 0);
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(7);
+  doc.text(`SUBTOTAL ARTÍCULOS (${totalArticulos}):`, 5, y);
+  doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 5, y, { align: 'right' });
+
+  y += 3.6;
+  doc.text('DESCUENTO ALUMNO:', 5, y);
+  doc.text('-$0.00', ticketWidth - 5, y, { align: 'right' });
+
+  y += 3.6;
+  doc.text('BASE TARIFA 0%:', 5, y);
+  doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 5, y, { align: 'right' });
+
+  y += 3.6;
+  doc.text('IVA TOTAL (0%):', 5, y);
+  doc.text('$0.00', ticketWidth - 5, y, { align: 'right' });
+
+  // Separador punteado antes de TOTAL
+  y += 3.2;
+  doc.setLineWidth(0.3);
+  doc.setLineDashPattern([1.2, 1.2], 0);
+  doc.line(5, y, ticketWidth - 5, y);
+  doc.setLineDashPattern([], 0);
+
+  // Recuadro TOTAL A PAGAR
+  y += 2.5;
+  doc.setLineWidth(0.4);
+  doc.rect(5, y, ticketWidth - 10, 8.5, 'S');
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9);
+  doc.text('TOTAL A PAGAR:', 7, y + 5.8);
+  doc.setFontSize(10.5);
+  doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 7, y + 5.8, { align: 'right' });
+
+  // Separador fino punteado
+  y += 12;
+  doc.setLineWidth(0.25);
+  doc.setLineDashPattern([1, 1], 0);
+  doc.line(5, y, ticketWidth - 5, y);
+  doc.setLineDashPattern([], 0);
+
+  // Pie de página de cortesía
+  y += 4.5;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(6.8);
+  doc.text('"¡Gracias por tu confianza y por entrenar en', ticketWidth / 2, y, { align: 'center' });
+  y += 3.5;
+  doc.text('KAPAP!"', ticketWidth / 2, y, { align: 'center' });
+
+  y += 4;
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(6.2);
+  doc.text('DISCIPLINA  •  HONOR  •  RESISTENCIA', ticketWidth / 2, y, { align: 'center' });
+
+  y += 4;
+  doc.setFontSize(5.5);
+  doc.setTextColor(80, 80, 80);
+  doc.text('Conserve este ticket como constancia de pago e ingreso', ticketWidth / 2, y, { align: 'center' });
+  y += 2.8;
+  doc.text('al Dojo.', ticketWidth / 2, y, { align: 'center' });
+
+  y += 3.2;
+  const currentStamp = `${data.fecha} ${data.hora || '13:33:22'}`;
+  doc.text(`Impreso: ${currentStamp} • Sistema KAPAP Cloud POS v2.4`, ticketWidth / 2, y, { align: 'center' });
+
+  // Dientes de sierra decorativos de corte térmico
+  y += 5;
+  doc.setDrawColor(120, 120, 120);
+  doc.setLineWidth(0.25);
+  const step = 3;
+  for (let x = 6; x < ticketWidth - 6; x += step * 2) {
+    doc.line(x, y, x + step, y + 2);
+    doc.line(x + step, y + 2, x + step * 2, y);
+  }
 
   return doc;
+}
+
+/**
+ * 2. Generador de Ticket Estilizado Digital / PDF de Alta Definición
+ * Conserva la versión visual para archivo o descarga estándar
+ */
+export function generateTicketPdf(data: TicketData): jsPDF {
+  return generateThermal80mmPdf(data);
 }

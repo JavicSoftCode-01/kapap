@@ -3,13 +3,16 @@ import {
   ShoppingBag,
   RotateCcw,
   Calendar,
-  User,
   CreditCard,
   DollarSign,
   Printer,
+  FileText,
+  MessageCircle,
 } from 'lucide-react';
+import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { Button } from '../../../components/Button';
+import { ReceiptInvoice, type ReceiptData } from '../../../components/ReceiptInvoice';
 import type { VentaRow, DevolucionRow } from '../../../pages/Reportes';
 
 interface ReporteModalsProps {
@@ -18,6 +21,8 @@ interface ReporteModalsProps {
   selectedVenta: VentaRow | null;
   onCloseVenta: () => void;
   onPrintTicket: (venta: VentaRow) => void;
+  onPrintThermal?: (venta: VentaRow) => void;
+  onShareWhatsApp?: (venta: VentaRow) => void;
 
   // Modal Devolución
   showDevolucionModal: boolean;
@@ -32,106 +37,131 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
   selectedVenta,
   onCloseVenta,
   onPrintTicket,
+  onPrintThermal,
+  onShareWhatsApp,
   showDevolucionModal,
   selectedDevolucion,
   onCloseDevolucion,
   formatDateTime,
 }) => {
+  // Conversión de datos dinámicos de VentaRow para ReceiptInvoice
+  let receiptData: ReceiptData | null = null;
+  if (selectedVenta) {
+    const rawDate = new Date(selectedVenta.fecha_creacion);
+    const isValidDate = !isNaN(rawDate.getTime());
+    const fechaFormatted = isValidDate
+      ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      : '-';
+    const horaFormatted = isValidDate
+      ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
+      : '-';
+
+    const items = (selectedVenta.detalles || []).map((det) => {
+      const isMembresia =
+        det.producto?.tipo?.toLowerCase().includes('plan') ||
+        det.producto?.tipo?.toLowerCase().includes('servicio') ||
+        det.producto?.nombre?.toLowerCase().includes('plan') ||
+        det.producto?.nombre?.toLowerCase().includes('membres');
+
+      return {
+        id: det.id,
+        cantidad: det.cantidad,
+        nombre: det.producto?.nombre || 'Servicio / Membresía',
+        categoria: det.producto?.tipo || (isMembresia ? 'Entrenamiento' : 'Equipamiento'),
+        esMembresia: Boolean(isMembresia),
+        precioUnitario: Number(det.precio_unitario || 0),
+        subtotal: Number(det.subtotal || 0),
+      };
+    });
+
+    const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
+    const totalCalc = Number(selectedVenta.total || subtotalCalc);
+
+    receiptData = {
+      id: selectedVenta.id,
+      fecha: fechaFormatted,
+      hora: horaFormatted,
+      cajaTerminal: selectedVenta.caja?.id ? `POS-DOJO 0${selectedVenta.caja.id}` : 'POS-DOJO 01',
+      cajero: selectedVenta.caja?.usuario?.username || 'Caja Principal',
+      cliente: {
+        nombre: selectedVenta.cliente?.nombre || 'Consumidor Final',
+        cedula: selectedVenta.cliente?.cedula || null,
+        telefono: selectedVenta.cliente?.telefono || null,
+        esMiembro: Boolean(selectedVenta.cliente?.id),
+      },
+      metodoPago: selectedVenta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
+      items,
+      subtotal: subtotalCalc,
+      iva: 0,
+      total: totalCalc,
+    };
+  }
+
   return (
     <>
-      {/* Modal Detalle Venta / Factura */}
-      {showDetailModal && selectedVenta && (
-        <DetailModal
+      {/* Modal Detalle Venta / Factura Reutilizable */}
+      {showDetailModal && selectedVenta && receiptData && (
+        <Modal
           isOpen={showDetailModal}
           onClose={onCloseVenta}
-          title={`Detalle de Historial de Facturación (Ventas POS)`}
+          title="Detalle de Historial de Facturación (Ventas POS)"
           icon={<ShoppingBag size={20} />}
-          avatarIcon={<ShoppingBag size={24} />}
-          heroTitle={`TICKET DE VENTA #${selectedVenta.id}`}
-          heroSubtitle={`Cajero responsable: ${selectedVenta.caja?.usuario?.username || 'Caja Principal'}`}
-          statusBadge={
-            <span className="detail-status-pill detail-status-pill--active">
-              Cobrado
-            </span>
-          }
-          fields={[
-            {
-              label: 'Fecha y Hora',
-              value: formatDateTime(selectedVenta.fecha_creacion),
-              icon: <Calendar size={16} />,
-            },
-            {
-              label: 'Cliente',
-              value: selectedVenta.cliente?.nombre || 'Consumidor Final',
-              icon: <User size={16} />,
-            },
-            {
-              label: 'Método de Pago',
-              value: selectedVenta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Total Facturado',
-              value: `$${Number(selectedVenta.total).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'price',
-            },
-          ]}
-          extraContent={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.5rem' }}>
-              <span className="detail-card-label">
-                <ShoppingBag size={16} />
-                <span>Ítems y Productos Facturados</span>
-              </span>
-              <div className="modal-items-list">
-                {selectedVenta.detalles?.map((det) => (
-                  <div key={det.id} className="modal-item-row">
-                    <div>
-                      <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                        {det.cantidad}x {det.producto?.nombre || 'Servicio / Membresía'}
-                      </span>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                        Precio unitario: ${Number(det.precio_unitario).toFixed(2)}
-                      </div>
-                    </div>
-                    <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
-                      ${Number(det.subtotal).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '0.75rem 1rem',
-                background: 'rgba(255, 107, 0, 0.08)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid rgba(255, 107, 0, 0.2)',
-              }}>
-                <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>TOTAL COBRADO</span>
-                <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--color-primary)' }}>
-                  ${Number(selectedVenta.total).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          }
-          footerActions={
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
+          maxWidth="640px"
+          footer={
+            <div className="receipt-actions-bar">
               <Button variant="secondary" onClick={onCloseVenta}>
                 Cerrar
               </Button>
-              <Button
-                variant="primary"
-                icon={<Printer size={16} />}
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-print"
                 onClick={() => onPrintTicket(selectedVenta)}
+                title="Imprimir o descargar comprobante en PDF"
               >
-                Reimprimir Ticket PDF
-              </Button>
+                <Printer size={16} />
+                <span>Imprimir Ticket</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-thermal"
+                onClick={() => {
+                  if (onPrintThermal) {
+                    onPrintThermal(selectedVenta);
+                  } else {
+                    onPrintTicket(selectedVenta);
+                  }
+                }}
+                title="Generar formato de ticket para impresora térmica de 80mm"
+              >
+                <FileText size={16} />
+                <span>Térmica (80mm)</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-share"
+                onClick={() => {
+                  if (onShareWhatsApp) {
+                    onShareWhatsApp(selectedVenta);
+                  } else {
+                    // Fallback directo compartir / descargar
+                    onPrintTicket(selectedVenta);
+                  }
+                }}
+                title="Compartir comprobante oficial con el cliente"
+              >
+                <MessageCircle size={16} />
+                <span>Compartir</span>
+              </button>
             </div>
           }
-        />
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+            <ReceiptInvoice data={receiptData} />
+          </div>
+        </Modal>
       )}
 
       {/* Modal Detalle Devolución */}
@@ -139,14 +169,22 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
         <DetailModal
           isOpen={showDevolucionModal}
           onClose={onCloseDevolucion}
-          title={`Detalle de Auditoría de Reembolso y Devoluciones`}
+          title="Detalle de Auditoría de Reembolso y Devoluciones"
           icon={<RotateCcw size={20} />}
           avatarIcon={<RotateCcw size={24} />}
           heroTitle={`AUDITORÍA DE REEMBOLSO #${selectedDevolucion.id}`}
           heroSubtitle={`Ticket Origen: #${selectedDevolucion.venta_id} • Cliente: ${selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final'}`}
           statusBadge={
-            <span className={`detail-status-pill ${selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-              {selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO' ? 'Reingresado a Stock' : 'Mermado / Dañado'}
+            <span
+              className={`detail-status-pill ${
+                selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
+                  ? 'detail-status-pill--active'
+                  : 'detail-status-pill--inactive'
+              }`}
+            >
+              {selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
+                ? 'Reingresado a Stock'
+                : 'Mermado / Dañado'}
             </span>
           }
           fields={[
@@ -162,7 +200,9 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
             },
             {
               label: 'Ítem Devuelto',
-              value: `${selectedDevolucion.cantidad_devuelta}x ${selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio'}`,
+              value: `${selectedDevolucion.cantidad_devuelta}x ${
+                selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio'
+              }`,
               icon: <ShoppingBag size={16} />,
             },
             {
@@ -178,16 +218,18 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
             },
           ]}
           extraContent={
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '0.75rem 1rem',
-              background: 'rgba(244, 63, 94, 0.08)',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid rgba(244, 63, 94, 0.2)',
-              marginTop: '0.5rem',
-            }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                padding: '0.75rem 1rem',
+                background: 'rgba(244, 63, 94, 0.08)',
+                borderRadius: 'var(--radius-lg)',
+                border: '1px solid rgba(244, 63, 94, 0.2)',
+                marginTop: '0.5rem',
+              }}
+            >
               <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 TOTAL DESEMBOLSADO
               </span>

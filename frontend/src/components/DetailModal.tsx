@@ -41,7 +41,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   fields,
   extraContent,
   footerActions,
-  maxWidth = '580px',
+  maxWidth = '660px',
 }) => {
   return (
     <Modal

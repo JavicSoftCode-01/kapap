@@ -25,6 +25,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import { ReceiptInvoice, type ReceiptData } from '../components/ReceiptInvoice';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
 import { DevolucionModal } from '../components/DevolucionModal';
@@ -467,17 +469,21 @@ export const POS: React.FC = () => {
         body: JSON.stringify(payload),
       });
 
+      const now = new Date();
       // Guardar ticket y mostrar recibo
       setLastVentaTicket({
         venta: res.data,
-        cliente: selectedCliente?.nombre || 'Consumidor Final',
+        cliente: selectedCliente?.nombre || 'CLIENTE FRECUENTE',
         clienteObj: selectedCliente ? { ...selectedCliente } : null,
         items: [...cart],
         total: totalPagar,
         pagado: currentMetodo?.calcula_vuelto ? (numRecibido > totalPagar ? numRecibido : totalPagar) : totalPagar,
         vuelto: currentMetodo?.calcula_vuelto ? vueltoCalculado : 0,
-        metodo: currentMetodo?.nombre || 'Efectivo',
-        fecha: new Date().toLocaleString('es-EC'),
+        metodo: currentMetodo?.nombre || 'TRANSFERENCIA BANCARIA',
+        fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        hora: now.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+        terminal: cajaActiva?.id ? `POS-DOJO 0${cajaActiva.id}` : 'POS-DOJO 01',
+        cajero: cajaActiva?.usuario?.username || 'ADMIN',
       });
 
       showToast(`¡Cobro exitoso! Total: $${totalPagar.toFixed(2)}`, 'success');
@@ -493,9 +499,38 @@ export const POS: React.FC = () => {
     }
   };
 
-  // 7. Enviar Comprobante a WhatsApp y Descargar PDF
+  // 7. Acciones de Ticket / Recibo
+  const handleImprimirTicket = () => {
+    if (!lastVentaTicket) return;
+    try {
+      const doc = generateTicketPdf(lastVentaTicket);
+      const filename = `Comprobante_Venta_${lastVentaTicket.venta?.id || 'ticket'}.pdf`;
+      doc.save(filename);
+      showToast('Comprobante descargado en PDF', 'success');
+    } catch (err) {
+      console.error('Error generando PDF de venta:', err);
+      showToast('Error al generar comprobante en PDF', 'error');
+    }
+  };
+
+  const handleImprimirTermica = () => {
+    if (!lastVentaTicket) return;
+    try {
+      const doc = generateTicketPdf(lastVentaTicket);
+      const blobUrl = doc.output('bloburl');
+      const printWindow = window.open(blobUrl, '_blank');
+      if (printWindow) {
+        printWindow.focus();
+      }
+      showToast('Ticket térmico 80mm listo para imprimir', 'success');
+    } catch (err) {
+      console.error('Error generando ticket térmico:', err);
+      showToast('Error al generar ticket térmico', 'error');
+    }
+  };
+
   const handleEnviarWhatsApp = () => {
-    if (!lastVentaTicket || !lastVentaTicket.clienteObj?.telefono) return;
+    if (!lastVentaTicket) return;
 
     // 1. Descargar automáticamente el PDF oficial
     try {
@@ -507,29 +542,30 @@ export const POS: React.FC = () => {
       console.error('Error generando PDF para WhatsApp:', err);
     }
 
-    // 2. Normalizar número de teléfono (Ecuador +593)
-    const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
-    let cleanPhone = rawPhone.replace(/\D/g, '');
+    // 2. Si tiene teléfono, abrir WhatsApp con mensaje
+    if (lastVentaTicket.clienteObj?.telefono) {
+      const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
+      let cleanPhone = rawPhone.replace(/\D/g, '');
 
-    if (cleanPhone.startsWith('0')) {
-      cleanPhone = '593' + cleanPhone.slice(1);
-    } else if (!cleanPhone.startsWith('593')) {
-      cleanPhone = '593' + cleanPhone;
+      if (cleanPhone.startsWith('0')) {
+        cleanPhone = '593' + cleanPhone.slice(1);
+      } else if (!cleanPhone.startsWith('593')) {
+        cleanPhone = '593' + cleanPhone;
+      }
+
+      const message =
+        `*KAPAP POS & ACADEMY*\n` +
+        `*Comprobante Digital de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
+        `Fecha: ${lastVentaTicket.fecha}\n\n` +
+        `Cliente: ${lastVentaTicket.cliente}\n` +
+        `Total Pagado: $${lastVentaTicket.total.toFixed(2)} (${lastVentaTicket.metodo})\n\n` +
+        `*Te comparto tu comprobante oficial en formato PDF adjunto.*\n` +
+        `_¡Gracias por tu preferencia y por entrenar en KAPAP Academy!_`;
+
+      const encoded = encodeURIComponent(message);
+      const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
+      window.open(waUrl, '_blank');
     }
-
-    // 3. Mensaje limpio sin emojis con símbolos rotos
-    const message =
-      `*KAPAP POS & ACADEMY*\n` +
-      `*Comprobante Digital de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
-      `Fecha: ${lastVentaTicket.fecha}\n\n` +
-      `Cliente: ${lastVentaTicket.cliente}\n` +
-      `Total Pagado: $${lastVentaTicket.total.toFixed(2)} (${lastVentaTicket.metodo})\n\n` +
-      `*Te comparto tu comprobante oficial en formato PDF adjunto.*\n` +
-      `_¡Gracias por tu preferencia y por entrenar en KAPAP Academy!_`;
-
-    const encoded = encodeURIComponent(message);
-    const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
-    window.open(waUrl, '_blank');
   };
 
   return (
@@ -984,119 +1020,87 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* 5. Modal Ticket / Recibo de Venta Exitosa */}
-      {showTicketModal && lastVentaTicket && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <div className="pos-modal-title-row">
-                <CheckCircle2 size={22} className="text-success" />
-                <h3>Comprobante de Venta</h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                onClick={() => setShowTicketModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
+      {/* 5. Modal Ticket / Recibo de Venta Exitosa Reutilizable */}
+      {showTicketModal && lastVentaTicket && (() => {
+        const receiptData: ReceiptData = {
+          id: lastVentaTicket.venta?.id || '---',
+          fecha: new Date().toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+          hora: new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
+          cajaTerminal: cajaActiva?.id ? `POS-DOJO 0${cajaActiva.id}` : 'POS-DOJO 01',
+          cajero: cajaActiva?.usuario?.username || 'Cajero POS',
+          cliente: {
+            nombre: lastVentaTicket.cliente || 'Consumidor Final',
+            cedula: lastVentaTicket.clienteObj?.cedula || null,
+            telefono: lastVentaTicket.clienteObj?.telefono || null,
+            esMiembro: Boolean(lastVentaTicket.clienteObj?.id),
+          },
+          metodoPago: lastVentaTicket.metodo || 'Efectivo / Caja',
+          items: (lastVentaTicket.items || []).map((it: CartItem) => ({
+            id: it.id,
+            cantidad: it.cantidad,
+            nombre: it.nombre,
+            categoria: it.tipo === 'MEMBRESIA' ? 'Entrenamiento' : 'Equipamiento',
+            esMembresia: it.tipo === 'MEMBRESIA',
+            precioUnitario: it.precio,
+            subtotal: it.precio * it.cantidad,
+          })),
+          subtotal: lastVentaTicket.total,
+          iva: 0,
+          total: lastVentaTicket.total,
+        };
 
-            <div className="ticket-receipt-card">
-              <div className="ticket-brand">
-                <h4>KAPAP POS & ACADEMY</h4>
-                <span>Sistema de Gestión de Artes Marciales</span>
-                <div className="ticket-brand-date">
-                  Venta #{lastVentaTicket.venta?.id || '---'} · {lastVentaTicket.fecha}
-                </div>
-              </div>
-
-              <div className="ticket-lines">
-                <div className="ticket-line">
-                  <span>Cliente:</span>
-                  <strong className="ticket-client-name">
-                    {lastVentaTicket.cliente}
-                  </strong>
-                </div>
-                {lastVentaTicket.clienteObj?.cedula && (
-                  <div className="ticket-line">
-                    <span>Cédula:</span>
-                    <strong>{lastVentaTicket.clienteObj.cedula}</strong>
-                  </div>
-                )}
-                {lastVentaTicket.clienteObj?.telefono && (
-                  <div className="ticket-line">
-                    <span>Teléfono:</span>
-                    <strong>{lastVentaTicket.clienteObj.telefono}</strong>
-                  </div>
-                )}
-                <div className="ticket-line">
-                  <span>Método Pago:</span>
-                  <strong>{lastVentaTicket.metodo}</strong>
-                </div>
-              </div>
-
-              <div className="ticket-divider-dashed" />
-
-              <div className="ticket-lines">
-                {lastVentaTicket.items.map((it: CartItem) => (
-                  <div key={it.id} className="ticket-line">
-                    <span>
-                      {it.cantidad}x {it.nombre}
-                    </span>
-                    <span>${(it.precio * it.cantidad).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="ticket-divider-dashed" />
-
-              <div className="ticket-lines ticket-total-line">
-                <div className="ticket-line text-primary">
-                  <span>TOTAL:</span>
-                  <span>${lastVentaTicket.total.toFixed(2)}</span>
-                </div>
-                {lastVentaTicket.vuelto > 0 && (
-                  <div className="ticket-line text-success fs-sm">
-                    <span>VUELTO:</span>
-                    <span>${lastVentaTicket.vuelto.toFixed(2)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="pos-modal-footer">
-              {/* Botón Dinámico de WhatsApp (Solo si la venta fue a un cliente registrado con teléfono) */}
-              {lastVentaTicket.clienteObj && lastVentaTicket.clienteObj.telefono && (
+        return (
+          <Modal
+            isOpen={showTicketModal}
+            onClose={() => setShowTicketModal(false)}
+            title="Comprobante de Venta"
+            icon={<CheckCircle2 size={20} className="text-success" />}
+            maxWidth="640px"
+            footer={
+              <div className="receipt-actions-bar">
                 <button
                   type="button"
-                  className="btn-pos-whatsapp"
+                  className="btn-receipt-action btn-receipt-print"
+                  onClick={handleImprimirTicket}
+                  title="Descargar comprobante oficial en PDF"
+                >
+                  <Printer size={16} />
+                  <span>Imprimir Ticket</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-receipt-action btn-receipt-thermal"
+                  onClick={handleImprimirTermica}
+                  title="Imprimir ticket para impresora térmica de 80mm"
+                >
+                  <FileText size={16} />
+                  <span>Térmica (80mm)</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-receipt-action btn-receipt-share"
                   onClick={handleEnviarWhatsApp}
-                  title={`Enviar comprobante a WhatsApp (+593 ${lastVentaTicket.clienteObj.telefono})`}
+                  title="Compartir comprobante vía WhatsApp"
                 >
                   <MessageCircle size={16} />
-                  <span>Enviar a WhatsApp</span>
+                  <span>Compartir</span>
                 </button>
-              )}
 
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  window.print();
-                }}
-                title="Imprimir ticket físico"
-              >
-                <Printer size={16} />
-                <span>Imprimir Ticket</span>
-              </Button>
-
-              <Button onClick={() => setShowTicketModal(false)}>
-                <span>Nueva Venta</span>
-                <ArrowRight size={16} />
-              </Button>
+                <Button onClick={() => setShowTicketModal(false)}>
+                  <span>Nueva Venta</span>
+                  <ArrowRight size={16} />
+                </Button>
+              </div>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+              <ReceiptInvoice data={receiptData} />
             </div>
-          </div>
-        </div>
-      )}
+          </Modal>
+        );
+      })()}
 
       {/* Modal de Devoluciones y Reembolsos */}
       <DevolucionModal

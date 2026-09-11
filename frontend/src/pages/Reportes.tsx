@@ -257,9 +257,10 @@ export const Reportes: React.FC = () => {
         pagado: Number(venta.total),
         vuelto: 0,
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / POS',
-        fecha: new Date(venta.fecha_creacion).toLocaleString('es-EC', {
-          dateStyle: 'short',
-          timeStyle: 'short',
+        fecha: new Date(venta.fecha_creacion).toLocaleDateString('es-EC', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
         }),
       });
 
@@ -267,6 +268,90 @@ export const Reportes: React.FC = () => {
       showToast(`Ticket #${venta.id} descargado en PDF`, 'success');
     } catch {
       showToast('Error al generar el PDF del ticket', 'error');
+    }
+  };
+
+  const handlePrintThermal = (venta: VentaRow) => {
+    try {
+      const rawDate = new Date(venta.fecha_creacion);
+      const isValidDate = !isNaN(rawDate.getTime());
+      const fechaStr = isValidDate
+        ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : '11/09/2026';
+      const horaStr = isValidDate
+        ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+        : '13:33:22';
+
+      const doc = generateTicketPdf({
+        venta: { id: venta.id },
+        cliente: venta.cliente?.nombre || 'CLIENTE FRECUENTE',
+        clienteObj: venta.cliente
+          ? {
+              id: venta.cliente.id,
+              nombre: venta.cliente.nombre,
+              cedula: venta.cliente.cedula || undefined,
+              telefono: venta.cliente.telefono || undefined,
+            }
+          : undefined,
+        items: (venta.detalles || []).map((d) => ({
+          id: d.id,
+          nombre: d.producto?.nombre || 'Membresía / Servicio',
+          precio: Number(d.precio_unitario),
+          cantidad: d.cantidad,
+          categoria: d.producto?.tipo || '',
+        })),
+        total: Number(venta.total),
+        pagado: Number(venta.total),
+        vuelto: 0,
+        metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'TRANSFERENCIA BANCARIA',
+        fecha: fechaStr,
+        hora: horaStr,
+        terminal: venta.caja?.id ? `POS-DOJO 0${venta.caja.id}` : 'POS-DOJO 01',
+        cajero: venta.caja?.usuario?.username || 'ADMIN',
+      });
+
+      // Abrir vista previa para impresión térmica directa
+      const blobUrl = doc.output('bloburl');
+      const printWindow = window.open(blobUrl, '_blank');
+      if (printWindow) {
+        printWindow.focus();
+      }
+      showToast(`Generado formato de ticket térmico 80mm`, 'success');
+    } catch {
+      showToast('Error al procesar ticket térmico', 'error');
+    }
+  };
+
+  const handleShareWhatsApp = (venta: VentaRow) => {
+    try {
+      // Descargar PDF para adjuntar
+      handlePrintTicket(venta);
+
+      // Si tiene teléfono, abrir WhatsApp con mensaje profesional
+      if (venta.cliente?.telefono) {
+        const rawPhone = String(venta.cliente.telefono).trim();
+        let cleanPhone = rawPhone.replace(/\D/g, '');
+        if (cleanPhone.startsWith('0')) {
+          cleanPhone = '593' + cleanPhone.slice(1);
+        } else if (!cleanPhone.startsWith('593')) {
+          cleanPhone = '593' + cleanPhone;
+        }
+
+        const fechaStr = new Date(venta.fecha_creacion).toLocaleString('es-EC');
+        const metodoStr = venta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo';
+        const msg =
+          `*KAPAP POS & ACADEMY*\n` +
+          `*Comprobante Oficial de Venta #${venta.id}*\n` +
+          `Fecha: ${fechaStr}\n\n` +
+          `Cliente: ${venta.cliente.nombre}\n` +
+          `Total Cobrado: $${Number(venta.total).toFixed(2)} (${metodoStr})\n\n` +
+          `*Te compartimos tu comprobante de pago oficial adjunto en formato PDF.*\n` +
+          `_¡Gracias por tu confianza y por entrenar en KAPAP!_`;
+
+        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+      }
+    } catch {
+      showToast('Error al compartir comprobante', 'error');
     }
   };
 
@@ -409,6 +494,8 @@ export const Reportes: React.FC = () => {
         selectedVenta={selectedVenta}
         onCloseVenta={() => { setShowDetailModal(false); setSelectedVenta(null); }}
         onPrintTicket={handlePrintTicket}
+        onPrintThermal={handlePrintThermal}
+        onShareWhatsApp={handleShareWhatsApp}
         showDevolucionModal={showDevolucionModal}
         selectedDevolucion={selectedDevolucion}
         onCloseDevolucion={() => { setShowDevolucionModal(false); setSelectedDevolucion(null); }}
