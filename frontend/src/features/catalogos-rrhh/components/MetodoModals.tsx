@@ -1,6 +1,7 @@
 import React from 'react';
 import { CreditCard, AlignLeft, FileCheck, Layers, Store, Users, Calendar, Clock, CheckCircle2, XCircle, FileText, RotateCcw } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
+import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { Textarea } from '../../../components/Textarea';
@@ -237,48 +238,26 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
         />
       )}
 
-      <Modal
-        isOpen={Boolean(selectedMetodoForDetail)}
-        onClose={() => setSelectedMetodoForDetail(null)}
-        title="Detalle del Método de Pago"
-        icon={<CreditCard size={20} />}
-        maxWidth="560px"
-        footer={
-          <Button variant="secondary" onClick={() => setSelectedMetodoForDetail(null)}>
-            Cerrar
-          </Button>
-        }
-      >
-        {selectedMetodoForDetail && (
-          <div className="detail-modal-container">
-            <div className="detail-modal-hero">
-              <div className="detail-hero-avatar">
-                {getMetodoIcon(selectedMetodoForDetail.nombre, 24)}
-              </div>
-              <div className="detail-hero-info">
-                <h4 className="detail-hero-title">{selectedMetodoForDetail.nombre.toUpperCase()}</h4>
-                <span className="detail-hero-subtitle">Parámetro Central de Métodos de Pago</span>
-              </div>
-            </div>
-
-            <div className="detail-grid">
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <CheckCircle2 size={20} />
-                  <span>Estado del Registro</span>
-                </span>
-                <span className={`detail-status-pill ${selectedMetodoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-                  {selectedMetodoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                  <span>{selectedMetodoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Layers size={20} />
-                  <span>Ámbitos Habilitados</span>
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.75rem', flexWrap: 'wrap' }}>
+      {selectedMetodoForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedMetodoForDetail)}
+          onClose={() => setSelectedMetodoForDetail(null)}
+          title="Detalle del Método de Pago"
+          icon={<CreditCard size={20} />}
+          avatarIcon={getMetodoIcon(selectedMetodoForDetail.nombre, 24)}
+          heroTitle={selectedMetodoForDetail.nombre.toUpperCase()}
+          heroSubtitle="Parámetro Central de Métodos de Pago"
+          statusBadge={
+            <span className={`detail-status-pill ${selectedMetodoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+              {selectedMetodoForDetail.estado !== false ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+              <span>{selectedMetodoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+            </span>
+          }
+          fields={[
+            {
+              label: 'Ámbitos Habilitados',
+              value: (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   {selectedMetodoForDetail.aplica_nomina && (
                     <span className="pago-tarifa-badge" style={{ padding: '4px 10px' }}>
                       <Users size={14} />
@@ -286,53 +265,40 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
                     </span>
                   )}
                   {selectedMetodoForDetail.aplica_pos && (
-                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', marginLeft: selectedMetodoForDetail.aplica_nomina ? 'auto' : undefined }}>
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px' }}>
                       <Store size={14} />
                       <span>POS</span>
                     </span>
                   )}
                   {selectedMetodoForDetail.aplica_pos && selectedMetodoForDetail.permite_desembolso && (
-                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', color: 'var(--color-success, #10b981)', borderColor: 'rgba(16, 185, 129, 0.3)' }} title="Autorizado para devoluciones y desembolsos a clientes en el POS">
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', color: 'var(--color-success, #10b981)', borderColor: 'rgba(16, 185, 129, 0.3)' }}>
                       <RotateCcw size={14} />
                       <span>Devoluciones</span>
                     </span>
                   )}
                 </div>
-              </div>
-
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label">
-                  <FileText size={20} />
-                  <span>Descripción</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedMetodoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Calendar size={20} />
-                  <span>Fecha de Creación</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedMetodoForDetail.fecha_creacion)}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Clock size={20} />
-                  <span>Actualización</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedMetodoForDetail.fecha_actualizacion || selectedMetodoForDetail.fecha_creacion)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
+              ),
+              icon: <Layers size={16} />,
+            },
+            {
+              label: 'Descripción',
+              value: selectedMetodoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>,
+              icon: <FileText size={16} />,
+              fullWidth: true,
+            },
+            {
+              label: 'Fecha de Creación',
+              value: formatDateTime(selectedMetodoForDetail.fecha_creacion),
+              icon: <Calendar size={16} />,
+            },
+            {
+              label: 'Actualización',
+              value: formatDateTime(selectedMetodoForDetail.fecha_actualizacion || selectedMetodoForDetail.fecha_creacion),
+              icon: <Clock size={16} />,
+            },
+          ]}
+        />
+      )}
     </>
   );
 };

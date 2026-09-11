@@ -1,6 +1,7 @@
 import React from 'react';
 import { Award, AlignLeft, Banknote, Calendar, Clock } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
+import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { Textarea } from '../../../components/Textarea';
@@ -144,91 +145,49 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
         />
       )}
 
-      <Modal
-        isOpen={Boolean(selectedCargoForDetail)}
-        onClose={() => setSelectedCargoForDetail(null)}
-        title="Detalle de Disciplinas & Cargos"
-        icon={<Award size={20} />}
-        maxWidth="560px"
-        footer={
-          <Button variant="secondary" onClick={() => setSelectedCargoForDetail(null)}>
-            Cerrar
-          </Button>
-        }
-      >
-        {selectedCargoForDetail && (
-          <div className="detail-modal-container">
-            <div className="detail-modal-hero">
-              <div className="detail-hero-avatar">
-                {selectedCargoForDetail.nombre.trim().charAt(0).toUpperCase()}
-              </div>
-              <div className="detail-hero-info">
-                <h4 className="detail-hero-title">{selectedCargoForDetail.nombre.toUpperCase()}</h4>
-                <span className="detail-hero-subtitle">Registro del Catálogo de Disciplinas & Cargos</span>
-              </div>
-            </div>
-
-            <div className="detail-grid">
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <span>Estado del Registro</span>
-                </span>
-                <span className={`detail-status-pill ${selectedCargoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-                  <span>{selectedCargoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Banknote size={20} />
-                  <span>Sueldo Base</span>
-                </span>
-                <span className="detail-card-value detail-card-value--price">
-                  ${((selectedCargoForDetail.sueldo_base || 0) / 100).toFixed(2)}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <span>Personal Asignado</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedCargoForDetail.empleados_count || 0} empleado(s)
-                </span>
-              </div>
-
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label">
-                  <span>Descripción</span>
-                </span>
-                <span className="detail-card-value">
-                  {selectedCargoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>}
-                </span>
-              </div>
-
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Calendar size={20} />
-                  <span>Fecha de Registro</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedCargoForDetail.fecha_creacion)}
-                </span>
-              </div>
-              
-              <div className="detail-card-item">
-                <span className="detail-card-label">
-                  <Clock size={20} />
-                  <span>Actualización</span>
-                </span>
-                <span className="detail-card-value">
-                  {formatDateTime(selectedCargoForDetail.fecha_actualizacion || selectedCargoForDetail.fecha_creacion)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {selectedCargoForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedCargoForDetail)}
+          onClose={() => setSelectedCargoForDetail(null)}
+          title="Detalle de Disciplinas & Cargos"
+          icon={<Award size={20} />}
+          avatarText={selectedCargoForDetail.nombre}
+          heroTitle={selectedCargoForDetail.nombre.toUpperCase()}
+          heroSubtitle="Registro del Catálogo de Disciplinas & Cargos"
+          statusBadge={
+            <span className={`detail-status-pill ${selectedCargoForDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+              <span>{selectedCargoForDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+            </span>
+          }
+          fields={[
+            {
+              label: 'Sueldo Base',
+              value: `$${((selectedCargoForDetail.sueldo_base || 0) / 100).toFixed(2)}`,
+              icon: <Banknote size={16} />,
+              highlight: 'price',
+            },
+            {
+              label: 'Personal Asignado',
+              value: `${selectedCargoForDetail.empleados_count || 0} empleado(s)`,
+            },
+            {
+              label: 'Descripción',
+              value: selectedCargoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>,
+              fullWidth: true,
+            },
+            {
+              label: 'Fecha de Registro',
+              value: formatDateTime(selectedCargoForDetail.fecha_creacion),
+              icon: <Calendar size={16} />,
+            },
+            {
+              label: 'Actualización',
+              value: formatDateTime(selectedCargoForDetail.fecha_actualizacion || selectedCargoForDetail.fecha_creacion),
+              icon: <Clock size={16} />,
+            },
+          ]}
+        />
+      )}
     </>
   );
 };

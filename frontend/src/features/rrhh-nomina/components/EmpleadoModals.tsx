@@ -1,6 +1,7 @@
 import React from 'react';
 import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
+import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { FieldHint } from '../../../components/FieldHint';
@@ -246,40 +247,46 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
         />
       )}
 
-      <Modal
-        isOpen={Boolean(selectedDetail)}
-        onClose={() => setSelectedDetail(null)}
-        title="Detalle del Personal"
-        icon={<UserCheck size={20} />}
-        maxWidth="560px"
-        footer={<Button variant="secondary" onClick={() => setSelectedDetail(null)}>Cerrar</Button>}
-      >
-        {selectedDetail && (
-          <div className="detail-modal-container">
-            <div className="detail-modal-hero">
-              <div className="detail-hero-avatar">{selectedDetail.nombre.trim().charAt(0).toUpperCase()}</div>
-              <div className="detail-hero-info">
-                <h4 className="detail-hero-title">{selectedDetail.nombre.toUpperCase()}</h4>
-                <span className="detail-hero-subtitle">{selectedDetail.cargo.toUpperCase()}</span>
-              </div>
-            </div>
-            <div className="detail-grid">
-              <div className="detail-card-item">
-                <span className="detail-card-label"><span>Cédula</span></span>
-                <span className="detail-card-value text-mono">{selectedDetail.cedula}</span>
-              </div>
-              <div className="detail-card-item">
-                <span className="detail-card-label"><span>Modalidad</span></span>
-                <span className="detail-card-value">{getPagoBadgeLabel(selectedDetail.tipo_pago)}</span>
-              </div>
-              <div className="detail-card-item detail-card-item--full">
-                <span className="detail-card-label"><span>Sueldo Base</span></span>
-                <span className="detail-card-value text-success text-mono fw-700">${Number(selectedDetail.salario_base || 0).toFixed(2)}</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {selectedDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedDetail)}
+          onClose={() => setSelectedDetail(null)}
+          title="Detalle del Personal"
+          icon={<UserCheck size={20} />}
+          avatarText={selectedDetail.nombre}
+          heroTitle={selectedDetail.nombre.toUpperCase()}
+          heroSubtitle={selectedDetail.cargo.toUpperCase()}
+          statusBadge={
+            <span className={`detail-status-pill ${selectedDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+              <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+            </span>
+          }
+          fields={[
+            {
+              label: 'Cédula de Identidad',
+              value: selectedDetail.cedula,
+              icon: <User size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Modalidad de Pago',
+              value: getPagoBadgeLabel(selectedDetail.tipo_pago),
+              icon: <CreditCard size={16} />,
+            },
+            {
+              label: 'Teléfono / Celular',
+              value: selectedDetail.telefono || 'No registrado',
+              icon: <Phone size={16} />,
+            },
+            {
+              label: 'Sueldo Base',
+              value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
+              icon: <DollarSign size={16} />,
+              highlight: 'price',
+            },
+          ]}
+        />
+      )}
     </>
   );
 };
