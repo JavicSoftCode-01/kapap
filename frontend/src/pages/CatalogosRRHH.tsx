@@ -177,11 +177,16 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleSaveCargo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nombreRegistro = cargoNombre.trim();
     try {
-      const payload = { nombre: cargoNombre.trim(), descripcion: cargoDescripcion, sueldo_base: Math.round(parseFloat(cargoSueldoBase) * 100) };
-      if (editingCargo) await fetchApi(`/cargos/${editingCargo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-      else await fetchApi('/cargos', { method: 'POST', body: JSON.stringify(payload) });
-      showToast('Disciplina/Cargo guardado exitosamente', 'success');
+      const payload = { nombre: nombreRegistro, descripcion: cargoDescripcion, sueldo_base: Math.round(parseFloat(cargoSueldoBase) * 100) };
+      if (editingCargo) {
+        await fetchApi(`/cargos/${editingCargo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        showToast(`Disciplina "${nombreRegistro}" actualizada exitosamente`, 'success');
+      } else {
+        await fetchApi('/cargos', { method: 'POST', body: JSON.stringify(payload) });
+        showToast(`Disciplina "${nombreRegistro}" creada exitosamente`, 'success');
+      }
       setShowCargoModal(false);
       delete tabDataCache.current.disciplinas;
       loadData(activeTab);
@@ -192,9 +197,10 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleDeleteCargo = async () => {
     if (!cargoToDelete) return;
+    const nombreEliminado = cargoToDelete.nombre;
     try {
       await fetchApi(`/cargos/${cargoToDelete.id}`, { method: 'DELETE' });
-      showToast('Disciplina/Cargo eliminado correctamente', 'success');
+      showToast(`Disciplina "${nombreEliminado}" eliminada correctamente`, 'success');
       setShowDeleteCargoModal(false);
       setCargoToDelete(null);
       delete tabDataCache.current.disciplinas;
@@ -206,9 +212,10 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleSaveMetodo = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nombreRegistro = metodoNombre.trim();
     try {
       const payload = {
-        nombre: metodoNombre.trim(),
+        nombre: nombreRegistro,
         descripcion: metodoDescripcion,
         aplica_pos: metodoAplicaPos,
         aplica_nomina: metodoAplicaNomina,
@@ -218,9 +225,13 @@ export const CatalogosRRHH: React.FC = () => {
         requiere_referencia: metodoRequiereReferencia,
         calcula_vuelto: true,
       };
-      if (editingMetodo) await fetchApi(`/metodos-pago/${editingMetodo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-      else await fetchApi('/metodos-pago', { method: 'POST', body: JSON.stringify(payload) });
-      showToast('Método de pago guardado exitosamente', 'success');
+      if (editingMetodo) {
+        await fetchApi(`/metodos-pago/${editingMetodo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        showToast(`Método de pago "${nombreRegistro}" actualizado exitosamente`, 'success');
+      } else {
+        await fetchApi('/metodos-pago', { method: 'POST', body: JSON.stringify(payload) });
+        showToast(`Método de pago "${nombreRegistro}" creado exitosamente`, 'success');
+      }
       setShowMetodoModal(false);
       delete tabDataCache.current.metodos;
       loadData(activeTab);
@@ -231,9 +242,10 @@ export const CatalogosRRHH: React.FC = () => {
 
   const handleDeleteMetodo = async () => {
     if (!metodoToDelete) return;
+    const nombreEliminado = metodoToDelete.nombre;
     try {
       await fetchApi(`/metodos-pago/${metodoToDelete.id}`, { method: 'DELETE' });
-      showToast('Método de pago eliminado correctamente', 'success');
+      showToast(`Método de pago "${nombreEliminado}" eliminado correctamente`, 'success');
       setShowDeleteMetodoModal(false);
       setMetodoToDelete(null);
       delete tabDataCache.current.metodos;
@@ -313,6 +325,7 @@ export const CatalogosRRHH: React.FC = () => {
                   estado: nuevoEstado,
                 }),
               });
+              showToast(`Disciplina "${c.nombre}" ${nuevoEstado ? 'activada' : 'desactivada'} exitosamente`, 'success');
               loadData('disciplinas', true);
             } catch (err: any) {
               setCargos(prev => prev.map(x => x.id === c.id ? { ...x, estado: c.estado } : x));
@@ -425,6 +438,7 @@ export const CatalogosRRHH: React.FC = () => {
             setMetodos(prev => prev.map(x => x.id === m.id ? { ...x, estado: nuevo } : x));
             try {
               await fetchApi(`/metodos-pago/${m.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
+              showToast(`Método de pago "${m.nombre}" ${nuevo ? 'activado' : 'desactivado'} exitosamente`, 'success');
               loadData('metodos', true);
             } catch (err: any) {
               setMetodos(prev => prev.map(x => x.id === m.id ? { ...x, estado: m.estado } : x));

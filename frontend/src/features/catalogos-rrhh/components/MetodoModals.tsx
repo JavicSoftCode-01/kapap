@@ -257,21 +257,21 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
             {
               label: 'Ámbitos Habilitados',
               value: (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'nowrap', overflowX: 'auto' }}>
                   {selectedMetodoForDetail.aplica_nomina && (
-                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px' }}>
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', whiteSpace: 'nowrap' }}>
                       <Users size={14} />
                       <span>Nómina</span>
                     </span>
                   )}
                   {selectedMetodoForDetail.aplica_pos && (
-                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px' }}>
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', whiteSpace: 'nowrap' }}>
                       <Store size={14} />
                       <span>POS</span>
                     </span>
                   )}
                   {selectedMetodoForDetail.aplica_pos && selectedMetodoForDetail.permite_desembolso && (
-                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', color: 'var(--color-success, #10b981)', borderColor: 'rgba(16, 185, 129, 0.3)' }}>
+                    <span className="pago-tarifa-badge" style={{ padding: '4px 10px', whiteSpace: 'nowrap', color: 'var(--color-success, #10b981)', borderColor: 'rgba(16, 185, 129, 0.3)' }}>
                       <RotateCcw size={14} />
                       <span>Devoluciones</span>
                     </span>
@@ -279,12 +279,33 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
                 </div>
               ),
               icon: <Layers size={16} />,
+              fullWidth: true,
             },
             {
               label: 'Descripción',
               value: selectedMetodoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>,
               icon: <FileText size={16} />,
               fullWidth: true,
+            },
+            {
+              label: 'Exigir Comprobante / Foto',
+              value: (
+                <span className={`detail-status-pill ${selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedMetodoForDetail.requiere_imagen || selectedMetodoForDetail.requiere_comprobante ? 'Obligatorio' : 'No obligatorio'}</span>
+                </span>
+              ),
+              icon: <FileCheck size={16} />,
+            },
+            {
+              label: 'Exigir Referencia Escrita',
+              value: (
+                <span className={`detail-status-pill ${selectedMetodoForDetail.requiere_referencia ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                  {selectedMetodoForDetail.requiere_referencia ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                  <span>{selectedMetodoForDetail.requiere_referencia ? 'Obligatorio' : 'No obligatorio'}</span>
+                </span>
+              ),
+              icon: <AlignLeft size={16} />,
             },
             {
               label: 'Fecha de Creación',

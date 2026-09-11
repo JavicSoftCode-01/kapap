@@ -53,7 +53,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'nombre',
       header: 'Método de Pago',
-      width: '24%',
+      width: '20%',
       render: (row) => (
         <div className="cargo-name-wrapper">
           <div className="cargo-avatar-box">
@@ -66,7 +66,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'descripcion',
       header: 'Descripción',
-      width: '26%',
+      width: '24%',
       render: (row) => (
         <span className="cargo-desc-text">
           {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
@@ -76,18 +76,18 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'ambito',
       header: 'Ámbito de Uso',
-      width: '18%',
+      width: '32%',
       render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'nowrap' }}>
           {row.aplica_nomina && (
-            <span className="pago-tarifa-badge" title="Disponible para pagos de personal">
-              <Users size={14} />
+            <span className="pago-tarifa-badge" title="Disponible para pagos de personal" style={{ whiteSpace: 'nowrap' }}>
+              <Users size={13} />
               <span>Nómina</span>
             </span>
           )}
           {row.aplica_pos && (
-            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas">
-              <Store size={14} />
+            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas" style={{ whiteSpace: 'nowrap' }}>
+              <Store size={13} />
               <span>POS</span>
             </span>
           )}
@@ -98,10 +98,11 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
                 color: 'var(--color-success, #10b981)',
                 borderColor: 'rgba(16, 185, 129, 0.35)',
                 background: 'rgba(16, 185, 129, 0.08)',
+                whiteSpace: 'nowrap',
               }}
               title="Autorizado para devoluciones y desembolsos a clientes en el POS"
             >
-              <RotateCcw size={13} />
+              <RotateCcw size={12} />
               <span>Devoluciones</span>
             </span>
           )}
@@ -111,7 +112,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'estado',
       header: 'Estado',
-      width: '8%',
+      width: '10%',
       render: (row) => (
         <Toggle
           checked={row.estado !== false}

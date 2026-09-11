@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, AlignLeft, Banknote, Calendar, Clock } from 'lucide-react';
+import { Award, AlignLeft, Banknote, Calendar, Clock, FileText, Users } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -169,10 +169,12 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
             {
               label: 'Personal Asignado',
               value: `${selectedCargoForDetail.empleados_count || 0} empleado(s)`,
+              icon: <Users size={16} />,
             },
             {
               label: 'Descripción',
               value: selectedCargoForDetail.descripcion || <em className="text-dim">Sin descripción registrada</em>,
+              icon: <FileText size={16} />,
               fullWidth: true,
             },
             {
