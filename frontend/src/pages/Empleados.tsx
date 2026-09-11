@@ -110,7 +110,7 @@ export const Empleados: React.FC = () => {
         const res: any = await fetchApi('/auth/usuarios');
         setUsuarios(res.data || []);
       } else {
-        const res: any = await fetchApi('/nomina/pagos');
+        const res: any = await fetchApi('/nomina');
         setPagosNomina(res.data || []);
       }
       const cargosRes: any = await fetchApi('/cargos?all=true');
@@ -200,7 +200,7 @@ export const Empleados: React.FC = () => {
     e.preventDefault();
     if (!targetEmpPago) return;
     try {
-      await fetchApi('/nomina/pagos', {
+      await fetchApi('/nomina', {
         method: 'POST',
         body: JSON.stringify({ empleado_id: targetEmpPago.id, periodo: pagoPeriodo, monto_base: Number(pagoMontoBase), monto_desembolsar: Number(pagoMontoADesembolsar), metodo_pago: pagoMetodo, referencia_pago: pagoReferencia }),
       });
@@ -216,7 +216,7 @@ export const Empleados: React.FC = () => {
     e.preventDefault();
     if (!targetPagoAbono) return;
     try {
-      await fetchApi(`/nomina/pagos/${targetPagoAbono.id}/abono`, {
+      await fetchApi(`/nomina/${targetPagoAbono.id}/abono`, {
         method: 'POST',
         body: JSON.stringify({ monto: Number(abonoMonto), metodo_pago: abonoMetodo, referencia: abonoReferencia }),
       });
