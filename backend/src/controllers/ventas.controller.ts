@@ -89,9 +89,14 @@ export const getVentas = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || 10;
   const search = (req.query.search as string || '').trim();
+  const excluirConDevolucion = req.query.excluir_con_devolucion === 'true' || req.query.sin_devolucion === 'true';
   const skip = (page - 1) * limit;
 
   const whereClause: any = { eliminado: false };
+
+  if (excluirConDevolucion) {
+    whereClause.devoluciones = { none: { eliminado: false } };
+  }
 
   if (search) {
     const isNum = !isNaN(Number(search));

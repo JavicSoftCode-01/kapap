@@ -1,29 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  FileText,
-  RotateCcw,
-  Search,
-  Printer,
-  DollarSign,
-  ShoppingBag,
-  CreditCard,
-  CheckCircle2,
-  XCircle,
-  User,
-  Calendar,
-} from 'lucide-react';
+import { FileText, RotateCcw, Search } from 'lucide-react';
 import { fetchApi } from '../services/api';
-import { Table, type Column } from '../components/Table';
-import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
-import { Pagination } from '../components/Pagination';
 import { EmptyState } from '../components/EmptyState';
-import { DetailModal } from '../components/DetailModal';
-import { Button } from '../components/Button';
-import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { useToast } from '../components/ToastContext';
+import { generateTicketPdf } from '../utils/generatePdfTicket';
+import { ReportesHeaderBar } from '../features/reportes/components/ReportesHeaderBar';
+import { VentasTab } from '../features/reportes/components/VentasTab';
+import { DevolucionesTab } from '../features/reportes/components/DevolucionesTab';
+import { ReporteModals } from '../features/reportes/components/ReporteModals';
 import './styles/Reportes.css';
 
-interface Cliente {
+/* ─── Interfaces exportadas para reutilizar en feature components ─── */
+
+export interface Cliente {
   id: number;
   nombre: string;
   cedula?: string | null;
@@ -31,7 +20,7 @@ interface Cliente {
   email?: string | null;
 }
 
-interface DetalleVenta {
+export interface DetalleVenta {
   id: number;
   producto_id?: number | null;
   precio_unitario: string | number;
@@ -44,7 +33,7 @@ interface DetalleVenta {
   } | null;
 }
 
-interface PagoVenta {
+export interface PagoVenta {
   id: number;
   monto: string | number;
   metodo_pago?: {
@@ -53,7 +42,7 @@ interface PagoVenta {
   } | null;
 }
 
-interface VentaRow {
+export interface VentaRow {
   id: number;
   caja_id: number;
   cliente_id?: number | null;
@@ -73,7 +62,7 @@ interface VentaRow {
   pagos: PagoVenta[];
 }
 
-interface DevolucionRow {
+export interface DevolucionRow {
   id: number;
   venta_id: number;
   detalle_venta_id: number;
@@ -89,30 +78,25 @@ interface DevolucionRow {
     cliente?: Cliente | null;
     caja?: {
       id: number;
-      usuario?: {
-        username: string;
-      } | null;
+      usuario?: { username: string } | null;
     } | null;
   } | null;
   detalle_venta?: {
     id: number;
     precio_unitario: string | number;
-    producto?: {
-      id: number;
-      nombre: string;
-    } | null;
+    producto?: { id: number; nombre: string } | null;
   } | null;
-  metodo_pago?: {
-    id: number;
-    nombre: string;
-  } | null;
+  metodo_pago?: { id: number; nombre: string } | null;
 }
 
 const ITEMS_PER_PAGE = 10;
 
 export const Reportes: React.FC = () => {
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'ventas' | 'devoluciones'>('ventas');
+  const [activeTab, setActiveTab] = useState<'ventas' | 'devoluciones'>(() => {
+    const saved = localStorage.getItem('reportes_active_tab');
+    return saved === 'ventas' || saved === 'devoluciones' ? saved : 'ventas';
+  });
 
   // Ventas state
   const [ventas, setVentas] = useState<VentaRow[]>([]);
@@ -128,6 +112,15 @@ export const Reportes: React.FC = () => {
   const [devTotal, setDevTotal] = useState(0);
   const [devSearch, setDevSearch] = useState('');
 
+  // Metricas consolidada del backend
+  const [metricas, setMetricas] = useState<{
+    ganancia_neta: number;
+    total_devuelto: number;
+    ventas_sin_devolucion_count: number;
+    ventas_con_devolucion_count: number;
+    devoluciones_count: number;
+  } | null>(null);
+
   // Modal Detalle Venta
   const [selectedVenta, setSelectedVenta] = useState<VentaRow | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -136,13 +129,34 @@ export const Reportes: React.FC = () => {
   const [selectedDevolucion, setSelectedDevolucion] = useState<DevolucionRow | null>(null);
   const [showDevolucionModal, setShowDevolucionModal] = useState(false);
 
-  // Fetch Ventas
+  /* ─── Data fetching ─── */
+
+  const loadMetricas = useCallback(async () => {
+    try {
+      const res = await fetchApi<{
+        data: {
+          ganancia_neta: number;
+          total_devuelto: number;
+          ventas_sin_devolucion_count: number;
+          ventas_con_devolucion_count: number;
+          devoluciones_count: number;
+        };
+      }>('/reportes/metricas');
+      if (res && res.data) {
+        setMetricas(res.data);
+      }
+    } catch {
+      // Silencioso para no bloquear la UI si las métricas tardan
+    }
+  }, []);
+
   const loadVentas = useCallback(async (page: number, search: string) => {
     try {
       setVentasLoading(true);
       const params = new URLSearchParams();
       params.append('page', String(page));
       params.append('limit', String(ITEMS_PER_PAGE));
+      params.append('excluir_con_devolucion', 'true');
       if (search.trim()) params.append('search', search.trim());
 
       const res = await fetchApi<{
@@ -160,14 +174,12 @@ export const Reportes: React.FC = () => {
         setVentasTotal(0);
       }
     } catch (err: any) {
-      console.error('Error cargando ventas:', err);
       showToast('Error al cargar historial de facturación', 'error');
     } finally {
       setVentasLoading(false);
     }
   }, [showToast]);
 
-  // Fetch Devoluciones
   const loadDevoluciones = useCallback(async (page: number, search: string) => {
     try {
       setDevLoading(true);
@@ -191,30 +203,37 @@ export const Reportes: React.FC = () => {
         setDevTotal(0);
       }
     } catch (err: any) {
-      console.error('Error cargando devoluciones:', err);
       showToast('Error al cargar auditoría de devoluciones', 'error');
     } finally {
       setDevLoading(false);
     }
   }, [showToast]);
 
-  // Debounced trigger for search in Ventas
+  // Cargar métricas globales al montar y al cambiar pestañas
   useEffect(() => {
-    const handler = setTimeout(() => {
-      loadVentas(ventasPage, ventasSearch);
-    }, 300);
+    loadMetricas();
+  }, [loadMetricas]);
+
+  // Debounce search
+  useEffect(() => {
+    const handler = setTimeout(() => loadVentas(ventasPage, ventasSearch), 300);
     return () => clearTimeout(handler);
   }, [ventasPage, ventasSearch, loadVentas]);
 
-  // Debounced trigger for search in Devoluciones
   useEffect(() => {
-    const handler = setTimeout(() => {
-      loadDevoluciones(devPage, devSearch);
-    }, 300);
+    const handler = setTimeout(() => loadDevoluciones(devPage, devSearch), 300);
     return () => clearTimeout(handler);
   }, [devPage, devSearch, loadDevoluciones]);
 
-  // Handler reimprimir ticket PDF
+  /* ─── Handlers ─── */
+
+  const handleTabChange = (tab: 'ventas' | 'devoluciones') => {
+    setActiveTab(tab);
+    localStorage.setItem('reportes_active_tab', tab);
+    setVentasSearch('');
+    setDevSearch('');
+  };
+
   const handlePrintTicket = (venta: VentaRow) => {
     try {
       const doc = generateTicketPdf({
@@ -246,14 +265,23 @@ export const Reportes: React.FC = () => {
 
       doc.save(`Ticket_KAPAP_#${venta.id}.pdf`);
       showToast(`Ticket #${venta.id} descargado en PDF`, 'success');
-    } catch (error) {
-      console.error('Error generando PDF de ticket:', error);
+    } catch {
       showToast('Error al generar el PDF del ticket', 'error');
     }
   };
 
-  // Formato Fecha Hora
-  const formatDateTime = (dateStr?: string | null) => {
+  const handleRefresh = () => {
+    loadMetricas();
+    if (activeTab === 'ventas') {
+      setVentasPage(1);
+      loadVentas(1, ventasSearch);
+    } else {
+      setDevPage(1);
+      loadDevoluciones(1, devSearch);
+    }
+  };
+
+  const formatDateTime = (dateStr?: string | null): string => {
     if (!dateStr) return '-';
     try {
       const d = new Date(dateStr);
@@ -270,256 +298,76 @@ export const Reportes: React.FC = () => {
     }
   };
 
-  // Columnas Facturación (Ventas)
-  const ventasColumns: Column<VentaRow>[] = [
-    {
-      key: 'id',
-      header: 'Ticket #',
-      width: '110px',
-      render: (row) => <span className="ticket-badge">#{row.id}</span>,
-    },
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha y Hora',
-      width: '180px',
-      render: (row) => (
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-          {formatDateTime(row.fecha_creacion)}
-        </span>
-      ),
-    },
-    {
-      key: 'cliente',
-      header: 'Cliente',
-      render: (row) => (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            {row.cliente?.nombre || 'Consumidor Final'}
-          </span>
-          {row.cliente?.cedula && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              CI: {row.cliente.cedula}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'total',
-      header: 'Total Cobrado',
-      align: 'right',
-      width: '140px',
-      render: (row) => (
-        <span className="amount-badge">${Number(row.total).toFixed(2)}</span>
-      ),
-    },
-    {
-      key: 'cajero',
-      header: 'Cajero',
-      width: '150px',
-      render: (row) => (
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-          {row.caja?.usuario?.username || 'Caja Principal'}
-        </span>
-      ),
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      align: 'center',
-      width: '140px',
-      render: (row) => (
-        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-          <button
-            type="button"
-            className="reportes-action-btn"
-            title="Reimprimir Ticket PDF"
-            onClick={(e) => {
-              e.stopPropagation();
-              handlePrintTicket(row);
-            }}
-          >
-            <Printer size={15} />
-            <span>Reimprimir</span>
-          </button>
-        </div>
-      ),
-    },
-  ];
+  const isLoading = activeTab === 'ventas' ? ventasLoading : devLoading;
 
-  // Columnas Devoluciones
-  const devolucionesColumns: Column<DevolucionRow>[] = [
-    {
-      key: 'fecha_creacion',
-      header: 'Fecha y Hora',
-      width: '170px',
-      render: (row) => (
-        <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-          {formatDateTime(row.fecha_creacion || row.created_at)}
-        </span>
-      ),
-    },
-    {
-      key: 'venta_id',
-      header: 'Ticket Origen',
-      width: '130px',
-      render: (row) => <span className="ticket-badge">#{row.venta_id}</span>,
-    },
-    {
-      key: 'cliente',
-      header: 'Cliente',
-      render: (row) => (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            {row.venta?.cliente?.nombre || 'Consumidor Final'}
-          </span>
-          {row.venta?.cliente?.cedula && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              CI: {row.venta.cliente.cedula}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'producto',
-      header: 'Ítem Devuelto',
-      render: (row) => (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>
-            {row.cantidad_devuelta}x {row.detalle_venta?.producto?.nombre || 'Producto / Servicio'}
-          </span>
-          {row.motivo && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              Motivo: {row.motivo}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'estado_producto',
-      header: 'Estado',
-      width: '150px',
-      render: (row) => {
-        const isBueno = row.estado_producto?.toUpperCase() === 'BUENO';
-        return (
-          <span className={`status-badge ${isBueno ? 'status-badge--bueno' : 'status-badge--danado'}`}>
-            {isBueno ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-            {isBueno ? 'Bueno / Reingreso' : 'Mermado / Dañado'}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'monto_reembolsado',
-      header: 'Monto Reembolsado',
-      align: 'right',
-      width: '160px',
-      render: (row) => (
-        <span className="amount-badge amount-badge--refund">
-          -${(row.monto_reembolsado / 100).toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      key: 'metodo_pago',
-      header: 'Método de Desembolso',
-      width: '180px',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
-          <CreditCard size={14} style={{ color: 'var(--color-primary)' }} />
-          <span>{row.metodo_pago?.nombre || 'Efectivo'}</span>
-        </div>
-      ),
-    },
-  ];
+  /* ─── Render ─── */
 
   return (
-    <div className="reportes-page">
-      {/* Header & Tabs */}
-      <div className="reportes-header">
-        <div className="reportes-tabs-bar">
-          <div className="reportes-nav-tabs">
-            <button
-              type="button"
-              className={`reportes-tab-btn ${activeTab === 'ventas' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('ventas')}
-            >
-              <FileText size={18} />
-              <span>Facturación (Historial de Ventas)</span>
-              <span className="reportes-tab-badge">{ventasTotal}</span>
-            </button>
-            <button
-              type="button"
-              className={`reportes-tab-btn ${activeTab === 'devoluciones' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('devoluciones')}
-            >
-              <RotateCcw size={18} />
-              <span>Devoluciones (Auditoría de Reembolsos)</span>
-              <span className="reportes-tab-badge">{devTotal}</span>
-            </button>
-          </div>
+    <div className="empleados-page">
+      {/* Header con tarjetas de métricas estándar stat-pill */}
+      <ReportesHeaderBar
+        activeTab={activeTab}
+        metricas={metricas}
+        onRefresh={handleRefresh}
+        isLoading={isLoading}
+      />
 
-          {/* Quick KPIs */}
-          <div className="reportes-kpi-row">
-            {activeTab === 'ventas' ? (
-              <div className="reportes-kpi-pill">
-                <div className="reportes-kpi-icon reportes-kpi-icon--green">
-                  <DollarSign size={18} />
-                </div>
-                <div className="reportes-kpi-info">
-                  <span className="reportes-kpi-label">Ventas Registradas</span>
-                  <span className="reportes-kpi-val">{ventasTotal}</span>
-                </div>
-              </div>
-            ) : (
-              <div className="reportes-kpi-pill">
-                <div className="reportes-kpi-icon reportes-kpi-icon--rose">
-                  <RotateCcw size={18} />
-                </div>
-                <div className="reportes-kpi-info">
-                  <span className="reportes-kpi-label">Reembolsos Totales</span>
-                  <span className="reportes-kpi-val">{devTotal}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Predictive Search Toolbar */}
-        <div className="reportes-toolbar">
-          <div className="reportes-search-box">
-            <Search size={18} />
-            <input
-              type="text"
-              className="reportes-search-input"
-              placeholder={
-                activeTab === 'ventas'
-                  ? 'Buscar por ticket # o nombre del cliente...'
-                  : 'Buscar devoluciones por cliente o ticket...'
+      {/* Toolbar: buscador + pestañas tipo pastilla */}
+      <div className="page-toolbar-glass">
+        <div className="page-search-box">
+          <Search size={18} className="search-icon" />
+          <input
+            type="text"
+            className="page-search-input"
+            placeholder={
+              activeTab === 'ventas'
+                ? 'Buscar por ticket # o nombre del cliente...'
+                : 'Buscar devoluciones por cliente o ticket...'
+            }
+            value={activeTab === 'ventas' ? ventasSearch : devSearch}
+            onChange={(e) => {
+              if (activeTab === 'ventas') {
+                setVentasSearch(e.target.value);
+                setVentasPage(1);
+              } else {
+                setDevSearch(e.target.value);
+                setDevPage(1);
               }
-              value={activeTab === 'ventas' ? ventasSearch : devSearch}
-              onChange={(e) => {
-                if (activeTab === 'ventas') {
-                  setVentasSearch(e.target.value);
-                  setVentasPage(1);
-                } else {
-                  setDevSearch(e.target.value);
-                  setDevPage(1);
-                }
-              }}
-            />
-          </div>
+            }}
+          />
+        </div>
+        <div className="page-filter-pills">
+          <button
+            className={`filter-pill-btn ${activeTab === 'ventas' ? 'filter-pill-btn--active' : ''}`}
+            onClick={() => handleTabChange('ventas')}
+          >
+            <FileText size={16} />
+            <span>Facturación</span>
+          </button>
+          <button
+            className={`filter-pill-btn ${activeTab === 'devoluciones' ? 'filter-pill-btn--active' : ''}`}
+            onClick={() => handleTabChange('devoluciones')}
+          >
+            <RotateCcw size={16} />
+            <span>Devoluciones</span>
+          </button>
         </div>
       </div>
 
-      {/* Main Content Area */}
+      {/* Tab activo */}
       {activeTab === 'ventas' ? (
-        <div>
-          {ventasLoading ? (
-            <TableSpinnerLoader message="Consultando facturas y ventas..." />
-          ) : ventas.length === 0 ? (
+        <VentasTab
+          ventas={ventas}
+          paginationTotal={ventasTotal}
+          ventasTotal={ventasTotal}
+          ventasPage={ventasPage}
+          setVentasPage={setVentasPage}
+          isLoading={ventasLoading}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(row) => { setSelectedVenta(row); setShowDetailModal(true); }}
+          onPrintTicket={handlePrintTicket}
+          formatDateTime={formatDateTime}
+          renderEmptyState={() => (
             <EmptyState
               icon={<FileText size={40} />}
               title="No se encontraron ventas"
@@ -529,31 +377,19 @@ export const Reportes: React.FC = () => {
                   : 'Aún no se han emitido facturas ni tickets en el punto de venta.'
               }
             />
-          ) : (
-            <>
-              <Table<VentaRow>
-                columns={ventasColumns}
-                data={ventas}
-                onRowClick={(row) => {
-                  setSelectedVenta(row);
-                  setShowDetailModal(true);
-                }}
-              />
-              <Pagination
-                currentPage={ventasPage}
-                totalItems={ventasTotal}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={(p) => setVentasPage(p)}
-                itemLabel="ventas"
-              />
-            </>
           )}
-        </div>
+        />
       ) : (
-        <div>
-          {devLoading ? (
-            <TableSpinnerLoader message="Consultando auditoría de devoluciones..." />
-          ) : devoluciones.length === 0 ? (
+        <DevolucionesTab
+          devoluciones={devoluciones}
+          devTotal={devTotal}
+          devPage={devPage}
+          setDevPage={setDevPage}
+          isLoading={devLoading}
+          itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(row) => { setSelectedDevolucion(row); setShowDevolucionModal(true); }}
+          formatDateTime={formatDateTime}
+          renderEmptyState={() => (
             <EmptyState
               icon={<RotateCcw size={40} />}
               title="No se encontraron devoluciones"
@@ -563,193 +399,21 @@ export const Reportes: React.FC = () => {
                   : 'No existen registros de reembolsos ni devoluciones en el sistema.'
               }
             />
-          ) : (
-            <>
-              <Table<DevolucionRow>
-                columns={devolucionesColumns}
-                data={devoluciones}
-                onRowClick={(row) => {
-                  setSelectedDevolucion(row);
-                  setShowDevolucionModal(true);
-                }}
-              />
-              <Pagination
-                currentPage={devPage}
-                totalItems={devTotal}
-                itemsPerPage={ITEMS_PER_PAGE}
-                onPageChange={(p) => setDevPage(p)}
-                itemLabel="devoluciones"
-              />
-            </>
           )}
-        </div>
-      )}
-
-      {/* Modal Detalle Venta / Factura con DetailModal reutilizable */}
-      {showDetailModal && selectedVenta && (
-        <DetailModal
-          isOpen={showDetailModal}
-          onClose={() => {
-            setShowDetailModal(false);
-            setSelectedVenta(null);
-          }}
-          title={`Detalle de Venta #${selectedVenta.id}`}
-          icon={<ShoppingBag size={20} />}
-          avatarIcon={<ShoppingBag size={24} />}
-          heroTitle={`TICKET DE VENTA #${selectedVenta.id}`}
-          heroSubtitle={`Cajero responsable: ${selectedVenta.caja?.usuario?.username || 'Caja Principal'}`}
-          statusBadge={
-            <span className="detail-status-pill detail-status-pill--active">
-              Cobrado
-            </span>
-          }
-          fields={[
-            {
-              label: 'Fecha y Hora',
-              value: formatDateTime(selectedVenta.fecha_creacion),
-              icon: <Calendar size={16} />,
-            },
-            {
-              label: 'Cliente',
-              value: selectedVenta.cliente?.nombre || 'Consumidor Final',
-              icon: <User size={16} />,
-            },
-            {
-              label: 'Método de Pago',
-              value: selectedVenta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Total Facturado',
-              value: `$${Number(selectedVenta.total).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'price',
-            },
-          ]}
-          extraContent={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', marginTop: '0.5rem' }}>
-              <span className="detail-card-label">
-                <ShoppingBag size={16} />
-                <span>Ítems y Productos Facturados</span>
-              </span>
-              <div className="modal-items-list">
-                {selectedVenta.detalles?.map((det) => (
-                  <div key={det.id} className="modal-item-row">
-                    <div>
-                      <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                        {det.cantidad}x {det.producto?.nombre || 'Servicio / Membresía'}
-                      </span>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                        Precio unitario: ${Number(det.precio_unitario).toFixed(2)}
-                      </div>
-                    </div>
-                    <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
-                      ${Number(det.subtotal).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'rgba(255, 107, 0, 0.08)', borderRadius: 'var(--radius-lg)', border: '1px solid rgba(255, 107, 0, 0.2)' }}>
-                <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>TOTAL COBRADO</span>
-                <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--color-primary)' }}>
-                  ${Number(selectedVenta.total).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          }
-          footerActions={
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setShowDetailModal(false);
-                  setSelectedVenta(null);
-                }}
-              >
-                Cerrar
-              </Button>
-              <Button
-                variant="primary"
-                icon={<Printer size={16} />}
-                onClick={() => handlePrintTicket(selectedVenta)}
-              >
-                Reimprimir Ticket PDF
-              </Button>
-            </div>
-          }
         />
       )}
 
-      {/* Modal Detalle Devolución con DetailModal reutilizable */}
-      {showDevolucionModal && selectedDevolucion && (
-        <DetailModal
-          isOpen={showDevolucionModal}
-          onClose={() => {
-            setShowDevolucionModal(false);
-            setSelectedDevolucion(null);
-          }}
-          title={`Auditoría de Reembolso #${selectedDevolucion.id}`}
-          icon={<RotateCcw size={20} />}
-          avatarIcon={<RotateCcw size={24} />}
-          heroTitle={`AUDITORÍA DE REEMBOLSO #${selectedDevolucion.id}`}
-          heroSubtitle={`Ticket Origen: #${selectedDevolucion.venta_id} • Cliente: ${selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final'}`}
-          statusBadge={
-            <span className={`detail-status-pill ${selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-              {selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO' ? 'Reingresado a Stock' : 'Mermado / Dañado'}
-            </span>
-          }
-          fields={[
-            {
-              label: 'Fecha y Hora',
-              value: formatDateTime(selectedDevolucion.fecha_creacion || selectedDevolucion.created_at),
-              icon: <Calendar size={16} />,
-            },
-            {
-              label: 'Método de Desembolso',
-              value: selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja',
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Ítem Devuelto',
-              value: `${selectedDevolucion.cantidad_devuelta}x ${selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio'}`,
-              icon: <ShoppingBag size={16} />,
-            },
-            {
-              label: 'Monto Reembolsado',
-              value: `-$${(selectedDevolucion.monto_reembolsado / 100).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'error',
-            },
-            {
-              label: 'Motivo del Reembolso',
-              value: selectedDevolucion.motivo || 'Sin motivo especificado',
-              fullWidth: true,
-            },
-          ]}
-          extraContent={
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '0.75rem 1rem',
-                background: 'rgba(244, 63, 94, 0.08)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid rgba(244, 63, 94, 0.2)',
-                marginTop: '0.5rem',
-              }}
-            >
-              <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                TOTAL DESEMBOLSADO
-              </span>
-              <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#F43F5E' }}>
-                ${(selectedDevolucion.monto_reembolsado / 100).toFixed(2)}
-              </span>
-            </div>
-          }
-        />
-      )}
+      {/* Modales de detalle */}
+      <ReporteModals
+        showDetailModal={showDetailModal}
+        selectedVenta={selectedVenta}
+        onCloseVenta={() => { setShowDetailModal(false); setSelectedVenta(null); }}
+        onPrintTicket={handlePrintTicket}
+        showDevolucionModal={showDevolucionModal}
+        selectedDevolucion={selectedDevolucion}
+        onCloseDevolucion={() => { setShowDevolucionModal(false); setSelectedDevolucion(null); }}
+        formatDateTime={formatDateTime}
+      />
     </div>
   );
 };
