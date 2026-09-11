@@ -74,7 +74,7 @@ interface Producto {
 interface MovimientoKardex {
   id: number;
   producto_id: number;
-  tipo: 'ENTRADA' | 'SALIDA_VENTA' | 'AJUSTE_MERMA' | 'SALIDA';
+  tipo: 'ENTRADA' | 'SALIDA_VENTA' | 'AJUSTE_MERMA' | 'SALIDA' | 'ENTRADA_DEVOLUCION';
   cantidad: number;
   motivo: string;
   lote?: string | null;
@@ -1119,12 +1119,14 @@ export const Productos: React.FC = () => {
                       className={`kardex-badge-tipo ${
                         h.tipo === 'ENTRADA'
                           ? 'kardex-badge-tipo--entrada'
+                          : h.tipo === 'ENTRADA_DEVOLUCION'
+                          ? 'kardex-badge-tipo--devolucion'
                           : h.tipo === 'AJUSTE_MERMA'
                           ? 'kardex-badge-tipo--merma'
                           : 'kardex-badge-tipo--salida-venta'
                       }`}
                     >
-                      {h.tipo === 'ENTRADA' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                      {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
                     </span>
                   </div>
                 ))}
@@ -1263,12 +1265,14 @@ export const Productos: React.FC = () => {
                       className={`kardex-badge-tipo ${
                         h.tipo === 'ENTRADA'
                           ? 'kardex-badge-tipo--entrada'
+                          : h.tipo === 'ENTRADA_DEVOLUCION'
+                          ? 'kardex-badge-tipo--devolucion'
                           : h.tipo === 'AJUSTE_MERMA'
                           ? 'kardex-badge-tipo--merma'
                           : 'kardex-badge-tipo--salida-venta'
                       }`}
                     >
-                      {h.tipo === 'ENTRADA' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                      {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
                     </span>
                   </div>
                 ))}

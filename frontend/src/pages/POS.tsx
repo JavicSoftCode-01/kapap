@@ -22,10 +22,12 @@ import {
   Upload,
   Camera,
   FileText,
+  RotateCcw,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
+import { DevolucionModal } from '../components/DevolucionModal';
 import './styles/POS.css';
 
 interface Producto {
@@ -113,6 +115,7 @@ export const POS: React.FC = () => {
   // Modals
   const [showAbrirCajaModal, setShowAbrirCajaModal] = useState(false);
   const [showCerrarCajaModal, setShowCerrarCajaModal] = useState(false);
+  const [showDevolucionModal, setShowDevolucionModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [lastVentaTicket, setLastVentaTicket] = useState<any>(null);
   const [montoAperturaInput, setMontoAperturaInput] = useState('100.00');
@@ -553,6 +556,16 @@ export const POS: React.FC = () => {
         </div>
 
         <div className="pos-caja-actions">
+          <button
+            type="button"
+            className="btn-devoluciones"
+            onClick={() => setShowDevolucionModal(true)}
+            title="Gestionar devoluciones de productos y reembolsos por ticket"
+          >
+            <RotateCcw size={15} />
+            <span>Devoluciones / Historial</span>
+          </button>
+
           {cajaActiva ? (
             <button className="btn-caja-close" onClick={() => setShowCerrarCajaModal(true)}>
               <Lock size={15} />
@@ -1084,6 +1097,15 @@ export const POS: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Modal de Devoluciones y Reembolsos */}
+      <DevolucionModal
+        isOpen={showDevolucionModal}
+        onClose={() => setShowDevolucionModal(false)}
+        onDevolucionExitosa={() => {
+          loadPosData();
+        }}
+      />
     </div>
   );
 };

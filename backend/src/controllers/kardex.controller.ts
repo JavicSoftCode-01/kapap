@@ -15,10 +15,10 @@ export const createMovimiento = catchAsync(async (req: AuthRequest, res: Respons
 
   // Normalización de tipos de movimiento inmutables
   const tipoNormalizado = String(tipo).trim().toUpperCase();
-  const TIPOS_VALIDOS = ['ENTRADA', 'SALIDA_VENTA', 'AJUSTE_MERMA', 'SALIDA'];
+  const TIPOS_VALIDOS = ['ENTRADA', 'SALIDA_VENTA', 'AJUSTE_MERMA', 'SALIDA', 'ENTRADA_DEVOLUCION'];
   if (!TIPOS_VALIDOS.includes(tipoNormalizado)) {
     return res.status(400).json({ 
-      error: `Tipo de movimiento inválido (${tipoNormalizado}). Permitidos: ENTRADA, SALIDA_VENTA, AJUSTE_MERMA.` 
+      error: `Tipo de movimiento inválido (${tipoNormalizado}). Permitidos: ENTRADA, SALIDA_VENTA, AJUSTE_MERMA, ENTRADA_DEVOLUCION.` 
     });
   }
 
@@ -30,7 +30,7 @@ export const createMovimiento = catchAsync(async (req: AuthRequest, res: Respons
     const cant = Math.round(Number(cantidad));
     let nuevoStock = product.stock;
 
-    if (tipoNormalizado === 'ENTRADA') {
+    if (tipoNormalizado === 'ENTRADA' || tipoNormalizado === 'ENTRADA_DEVOLUCION') {
       nuevoStock += cant;
     } else {
       // Salidas: SALIDA_VENTA, AJUSTE_MERMA, SALIDA legacy

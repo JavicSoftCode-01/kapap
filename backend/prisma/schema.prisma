@@ -101,6 +101,7 @@ model MetodoPago {
   fecha_actualizacion  DateTime @updatedAt
 
   pagos Pago[]
+  devoluciones Devolucion[]
 
   @@index([nombre])
 }
@@ -251,6 +252,7 @@ model Venta {
   membresia Membresia?     @relation(fields: [membresia_id], references: [id])
   detalles  DetalleVenta[]
   pagos     Pago[]
+  devoluciones Devolucion[]
 }
 
 model DetalleVenta {
@@ -261,8 +263,27 @@ model DetalleVenta {
   precio_unitario Decimal
   subtotal        Decimal
 
-  venta    Venta     @relation(fields: [venta_id], references: [id])
-  producto Producto? @relation(fields: [producto_id], references: [id])
+  venta        Venta        @relation(fields: [venta_id], references: [id])
+  producto     Producto?    @relation(fields: [producto_id], references: [id])
+  devoluciones Devolucion[]
+}
+
+model Devolucion {
+  id                 Int          @id @default(autoincrement())
+  venta_id           Int
+  detalle_venta_id   Int
+  cantidad_devuelta  Int
+  monto_reembolsado  Int          // En centavos enteros o subtotal proporcional
+  metodo_pago_id     Int
+  motivo             String
+  estado_producto    String       // BUENO o DANADO
+  usuario_id         Int?
+  eliminado          Boolean      @default(false)
+  fecha_creacion     DateTime     @default(now())
+
+  venta         Venta        @relation(fields: [venta_id], references: [id])
+  detalle_venta DetalleVenta @relation(fields: [detalle_venta_id], references: [id])
+  metodo_pago   MetodoPago   @relation(fields: [metodo_pago_id], references: [id])
 }
 
 model Pago {
