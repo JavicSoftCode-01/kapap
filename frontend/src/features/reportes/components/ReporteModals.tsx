@@ -160,8 +160,10 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
-    // Obtener todas las devoluciones asociadas a esta venta para consolidar la auditoría
-    const allDevs = (selectedDevolucion.venta?.devoluciones && selectedDevolucion.venta.devoluciones.length > 0)
+    // Obtener las devoluciones de este lote/transacción consolidado
+    const allDevs = (selectedDevolucion.items_devueltos && selectedDevolucion.items_devueltos.length > 0)
+      ? selectedDevolucion.items_devueltos
+      : (selectedDevolucion.venta?.devoluciones && selectedDevolucion.venta.devoluciones.length > 0)
       ? selectedDevolucion.venta.devoluciones
       : [selectedDevolucion];
 

@@ -1065,6 +1065,9 @@ export const POS: React.FC = () => {
           subtotal: lastVentaTicket.total,
           iva: 0,
           total: lastVentaTicket.total,
+          esActualizada: Boolean(lastVentaTicket.esActualizada),
+          totalOriginal: lastVentaTicket.totalOriginal,
+          totalReembolsado: lastVentaTicket.totalReembolsado,
         };
 
         return (
@@ -1119,8 +1122,74 @@ export const POS: React.FC = () => {
       <DevolucionModal
         isOpen={showDevolucionModal}
         onClose={() => setShowDevolucionModal(false)}
-        onDevolucionExitosa={() => {
+        onDevolucionExitosa={async (ventaId: number) => {
           loadPosData();
+          setShowDevolucionModal(false);
+          try {
+            const res = await fetchApi<any>(`/ventas/${ventaId}`);
+            if (res && res.data) {
+              const v = res.data;
+              const sumReembolsos = Number(v.total_reembolsado || 0);
+              const totalNeto = v.total_neto !== undefined ? Number(v.total_neto) : Math.max(0, Number(v.total) - sumReembolsos);
+              const esParcial = v.estado_devolucion === 'PARCIAL' || (sumReembolsos > 0 && totalNeto > 0);
+
+              // Mapear ítems remanentes vigentes para el recibo
+              const mappedItems: CartItem[] = (v.detalles || []).map((det: any) => {
+                const isMemb = !det.producto_id || !det.producto;
+                let nombre = det.producto?.nombre;
+                if (!nombre) {
+                  const plan = v.membresia?.plan;
+                  if (plan?.servicio?.nombre) {
+                    nombre = `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+                  } else if (plan?.tipo_plan) {
+                    nombre = `Plan ${plan.tipo_plan}`;
+                  } else if (v.tipo_venta === 'MEMBRESIA') {
+                    nombre = 'Plan mensual de boxeo - MENSUAL';
+                  } else {
+                    nombre = 'Servicio / Membresía';
+                  }
+                }
+                const cantDevuelta = (det.devoluciones || []).reduce((acc: number, d: any) => acc + d.cantidad_devuelta, 0);
+                const cantRestante = Math.max(0, det.cantidad - cantDevuelta);
+                const cantEfectiva = esParcial ? cantRestante : det.cantidad;
+                const unitPrice = Number(det.precio_unitario || 0);
+
+                return {
+                  id: String(det.id),
+                  tipo: isMemb ? 'MEMBRESIA' : 'PRODUCTO',
+                  producto_id: det.producto_id || undefined,
+                  nombre,
+                  precio: unitPrice,
+                  cantidad: cantEfectiva,
+                };
+              }).filter((it: CartItem) => it.cantidad > 0);
+
+              const now = new Date();
+              const paymentMethodName = v.pagos?.[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA';
+
+              setLastVentaTicket({
+                venta: v,
+                cliente: v.cliente?.nombre || 'Consumidor Final',
+                clienteObj: v.cliente ? { ...v.cliente } : null,
+                items: mappedItems,
+                total: totalNeto,
+                pagado: totalNeto,
+                vuelto: 0,
+                metodo: paymentMethodName,
+                fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                hora: now.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+                terminal: v.caja?.id ? `POS-CAJA #0${v.caja.id}` : (cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01'),
+                cajero: v.caja?.usuario?.username || cajaActiva?.usuario?.username || 'ADMIN',
+                esActualizada: esParcial,
+                totalOriginal: v.total_original !== undefined ? Number(v.total_original) : Number(v.total),
+                totalReembolsado: sumReembolsos,
+              });
+
+              setShowTicketModal(true);
+            }
+          } catch (err: any) {
+            console.error('Error al cargar venta actualizada para comprobante POS:', err);
+          }
         }}
       />
     </div>

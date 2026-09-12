@@ -18,7 +18,14 @@ export const getVentaById = catchAsync(async (req: AuthRequest, res: Response) =
     where: { id },
     include: {
       cliente: true,
-      caja: { select: { id: true, usuario_id: true, fecha_cierre: true } },
+      caja: {
+        select: {
+          id: true,
+          usuario_id: true,
+          fecha_cierre: true,
+          usuario: { select: { id: true, username: true } },
+        },
+      },
       membresia: {
         include: {
           plan: {
@@ -366,60 +373,84 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
     ];
   }
 
-  const [data, total] = await Promise.all([
-    prisma.devolucion.findMany({
-      where: whereClause,
-      orderBy: { fecha_creacion: 'desc' },
-      skip,
-      take: limit,
-      include: {
-        venta: {
-          include: {
-            cliente: true,
-            caja: {
-              select: {
-                id: true,
-                usuario: { select: { id: true, username: true } },
-              }
-            },
-            membresia: {
-              include: {
-                plan: {
-                  include: {
-                    servicio: true
-                  }
-                }
-              }
-            },
-            devoluciones: {
-              where: { eliminado: false },
-              include: {
-                metodo_pago: { select: { id: true, nombre: true } },
-                detalle_venta: {
-                  include: {
-                    producto: { select: { id: true, nombre: true } }
-                  }
-                }
-              },
-              orderBy: { fecha_creacion: 'desc' }
+  // Obtenemos todas las devoluciones para consolidar por venta / lote de auditoría
+  const rawDevoluciones = await prisma.devolucion.findMany({
+    where: whereClause,
+    orderBy: { fecha_creacion: 'desc' },
+    include: {
+      venta: {
+        include: {
+          cliente: true,
+          caja: {
+            select: {
+              id: true,
+              usuario: { select: { id: true, username: true } },
             }
+          },
+          membresia: {
+            include: {
+              plan: {
+                include: {
+                  servicio: true
+                }
+              }
+            }
+          },
+          devoluciones: {
+            where: { eliminado: false },
+            include: {
+              metodo_pago: { select: { id: true, nombre: true } },
+              detalle_venta: {
+                include: {
+                  producto: { select: { id: true, nombre: true } }
+                }
+              }
+            },
+            orderBy: { fecha_creacion: 'desc' }
           }
-        },
-        detalle_venta: {
-          include: {
-            producto: { select: { id: true, nombre: true } }
-          }
-        },
-        metodo_pago: {
-          select: { id: true, nombre: true, permite_desembolso: true }
         }
+      },
+      detalle_venta: {
+        include: {
+          producto: { select: { id: true, nombre: true } }
+        }
+      },
+      metodo_pago: {
+        select: { id: true, nombre: true, permite_desembolso: true }
       }
-    }),
-    prisma.devolucion.count({ where: whereClause })
-  ]);
+    }
+  });
+
+  // Agrupar devoluciones por venta_id y ventana de tiempo cercana (mismo lote de reembolso)
+  const groupedMap = new Map<string, any>();
+
+  for (const dev of rawDevoluciones) {
+    // Si se procesaron con menos de 1 minuto de diferencia para la misma venta, pertenecen a la misma auditoría
+    const devDate = new Date(dev.fecha_creacion).getTime();
+    const timeKey = Math.floor(devDate / 60000); // Bloques de 1 minuto
+    const groupKey = `${dev.venta_id}_${timeKey}`;
+
+    if (!groupedMap.has(groupKey)) {
+      groupedMap.set(groupKey, {
+        ...dev,
+        monto_reembolsado: dev.monto_reembolsado,
+        cantidad_devuelta: dev.cantidad_devuelta,
+        items_devueltos: [dev],
+      });
+    } else {
+      const existing = groupedMap.get(groupKey);
+      existing.monto_reembolsado += dev.monto_reembolsado;
+      existing.cantidad_devuelta += dev.cantidad_devuelta;
+      existing.items_devueltos.push(dev);
+    }
+  }
+
+  const groupedList = Array.from(groupedMap.values());
+  const total = groupedList.length;
+  const paginatedData = groupedList.slice(skip, skip + limit);
 
   res.json({
-    data,
+    data: paginatedData,
     meta: {
       total,
       page,

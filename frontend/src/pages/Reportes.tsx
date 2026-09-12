@@ -142,6 +142,7 @@ export interface DevolucionRow {
     } | null;
     devoluciones?: DevolucionItemRel[];
   } | null;
+  items_devueltos?: any[];
   detalle_venta?: {
     id: number;
     precio_unitario: string | number;
@@ -459,8 +460,10 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      // Agrupar todos los ítems devueltos en esta auditoría de la venta
-      const allDevs = (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+      // Agrupar los ítems devueltos en esta auditoría de la venta
+      const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
+        ? dev.items_devueltos
+        : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
         ? dev.venta.devoluciones
         : [dev];
 
@@ -551,7 +554,9 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      const allDevs = (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+      const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
+        ? dev.items_devueltos
+        : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
         ? dev.venta.devoluciones
         : [dev];
 

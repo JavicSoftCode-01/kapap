@@ -80,7 +80,7 @@ interface ItemDevolucionConfig {
 interface DevolucionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onDevolucionExitosa?: () => void;
+  onDevolucionExitosa?: (ventaId: number) => void;
 }
 
 const MEMBRESIA_QUICK_REASONS = [
@@ -273,7 +273,7 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
   // Submit de reembolso con Idempotencia
   const handleSubmitDevolucion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!venta) return;
+    if (!venta || isSubmitting) return;
 
     if (selectedItems.length === 0) {
       showToast('Selecciona al menos un artículo para reembolsar marcando su casilla.', 'warning');
@@ -318,10 +318,8 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
       });
 
       showToast(`Reembolso de $${granTotalReembolso.toFixed(2)} procesado con éxito.`, 'success');
-      if (onDevolucionExitosa) onDevolucionExitosa();
-
-      // Recargar venta para reflejar nuevos saldos
-      handleBuscarTicket();
+      if (onDevolucionExitosa) onDevolucionExitosa(venta.id);
+      onClose();
     } catch (err: any) {
       showToast(err.message || 'Error al procesar la devolución.', 'error');
     } finally {

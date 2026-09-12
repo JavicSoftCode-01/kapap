@@ -80,8 +80,8 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
     const titleH = titleLines.length * 3.2;
 
     const subText = isService
-      ? `Membresía Entr. Ilimitado ($${item.precio.toFixed(2)} c/u)`
-      : `P.Unit: $${item.precio.toFixed(2)}`;
+      ? `Entrenamiento • P.Unit: $${item.precio.toFixed(2)} c/u`
+      : `Equipamiento • P.Unit: $${item.precio.toFixed(2)} c/u`;
     const subLines = measureDoc.splitTextToSize(subText, 46);
     const subH = subLines.length * 2.8;
 
