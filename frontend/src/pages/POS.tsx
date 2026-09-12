@@ -1040,6 +1040,20 @@ export const POS: React.FC = () => {
         const period = now.getHours() >= 12 ? 'p. m.' : 'a. m.';
         const horaFormatted = `${h}:${m}:${s} ${period}`;
 
+        const itemsConsolidados = (lastVentaTicket.items || []).map((it: any) => ({
+          id: it.id,
+          cantidad: it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad,
+          cantidadOriginal: it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad,
+          cantidadDevuelta: it.cantidadDevuelta || 0,
+          cantidadRestante: it.cantidadRestante !== undefined ? it.cantidadRestante : it.cantidad,
+          montoDevuelto: it.montoDevuelto || 0,
+          nombre: it.nombre,
+          categoria: it.tipo === 'MEMBRESIA' || it.esMembresia ? 'Entrenamiento' : 'Equipamiento',
+          esMembresia: it.tipo === 'MEMBRESIA' || it.esMembresia,
+          precioUnitario: it.precio,
+          subtotal: it.precio * (it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad),
+        }));
+
         const receiptData: ReceiptData = {
           id: lastVentaTicket.venta?.id || '---',
           fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
@@ -1053,28 +1067,22 @@ export const POS: React.FC = () => {
             esMiembro: Boolean(lastVentaTicket.clienteObj?.id),
           },
           metodoPago: lastVentaTicket.metodo || 'Efectivo / Caja',
-          items: (lastVentaTicket.items || []).map((it: CartItem) => ({
-            id: it.id,
-            cantidad: it.cantidad,
-            nombre: it.nombre,
-            categoria: it.tipo === 'MEMBRESIA' ? 'Entrenamiento' : 'Equipamiento',
-            esMembresia: it.tipo === 'MEMBRESIA',
-            precioUnitario: it.precio,
-            subtotal: it.precio * it.cantidad,
-          })),
-          subtotal: lastVentaTicket.total,
+          desembolsoMetodo: lastVentaTicket.desembolsoMetodo,
+          items: itemsConsolidados,
+          subtotal: lastVentaTicket.totalOriginal !== undefined ? lastVentaTicket.totalOriginal : lastVentaTicket.total,
           iva: 0,
-          total: lastVentaTicket.total,
+          total: lastVentaTicket.totalNeto !== undefined ? lastVentaTicket.totalNeto : lastVentaTicket.total,
+          totalOriginal: lastVentaTicket.totalOriginal !== undefined ? lastVentaTicket.totalOriginal : lastVentaTicket.total,
+          totalReembolsado: lastVentaTicket.totalReembolsado || 0,
+          totalNeto: lastVentaTicket.totalNeto !== undefined ? lastVentaTicket.totalNeto : lastVentaTicket.total,
           esActualizada: Boolean(lastVentaTicket.esActualizada),
-          totalOriginal: lastVentaTicket.totalOriginal,
-          totalReembolsado: lastVentaTicket.totalReembolsado,
         };
 
         return (
           <Modal
             isOpen={showTicketModal}
             onClose={() => setShowTicketModal(false)}
-            title="Comprobante de Venta"
+            title={receiptData.totalReembolsado && receiptData.totalReembolsado > 0 ? "Comprobante de Devolución" : "Comprobante de Venta"}
             icon={<CheckCircle2 size={20} className="text-success" />}
             maxWidth="640px"
             footer={
@@ -1130,11 +1138,12 @@ export const POS: React.FC = () => {
             if (res && res.data) {
               const v = res.data;
               const sumReembolsos = Number(v.total_reembolsado || 0);
-              const totalNeto = v.total_neto !== undefined ? Number(v.total_neto) : Math.max(0, Number(v.total) - sumReembolsos);
-              const esParcial = v.estado_devolucion === 'PARCIAL' || (sumReembolsos > 0 && totalNeto > 0);
+              const totalOrig = v.total_original !== undefined ? Number(v.total_original) : Number(v.total);
+              const totalNeto = v.total_neto !== undefined ? Number(v.total_neto) : Math.max(0, totalOrig - sumReembolsos);
+              const esParcial = sumReembolsos > 0;
 
-              // Mapear ítems remanentes vigentes para el recibo
-              const mappedItems: CartItem[] = (v.detalles || []).map((det: any) => {
+              // Mapear ítems completos con desglose de cantidades originales y devueltas
+              const mappedItems = (v.detalles || []).map((det: any) => {
                 const isMemb = !det.producto_id || !det.producto;
                 let nombre = det.producto?.nombre;
                 if (!nombre) {
@@ -1151,8 +1160,8 @@ export const POS: React.FC = () => {
                 }
                 const cantDevuelta = (det.devoluciones || []).reduce((acc: number, d: any) => acc + d.cantidad_devuelta, 0);
                 const cantRestante = Math.max(0, det.cantidad - cantDevuelta);
-                const cantEfectiva = esParcial ? cantRestante : det.cantidad;
                 const unitPrice = Number(det.precio_unitario || 0);
+                const montoDevuelto = (det.devoluciones || []).reduce((acc: number, d: any) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
 
                 return {
                   id: String(det.id),
@@ -1160,12 +1169,18 @@ export const POS: React.FC = () => {
                   producto_id: det.producto_id || undefined,
                   nombre,
                   precio: unitPrice,
-                  cantidad: cantEfectiva,
+                  cantidad: det.cantidad,
+                  cantidadOriginal: det.cantidad,
+                  cantidadDevuelta: cantDevuelta,
+                  cantidadRestante: cantRestante,
+                  montoDevuelto: montoDevuelto > 0 ? montoDevuelto : cantDevuelta * unitPrice,
+                  esMembresia: isMemb,
                 };
-              }).filter((it: CartItem) => it.cantidad > 0);
+              });
 
               const now = new Date();
               const paymentMethodName = v.pagos?.[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA';
+              const metodoDesembolso = (v.devoluciones || [])[0]?.metodo_pago?.nombre;
 
               setLastVentaTicket({
                 venta: v,
@@ -1173,6 +1188,10 @@ export const POS: React.FC = () => {
                 clienteObj: v.cliente ? { ...v.cliente } : null,
                 items: mappedItems,
                 total: totalNeto,
+                totalOriginal: totalOrig,
+                totalReembolsado: sumReembolsos,
+                totalNeto: totalNeto,
+                desembolsoMetodo: metodoDesembolso,
                 pagado: totalNeto,
                 vuelto: 0,
                 metodo: paymentMethodName,
@@ -1181,8 +1200,6 @@ export const POS: React.FC = () => {
                 terminal: v.caja?.id ? `POS-CAJA #0${v.caja.id}` : (cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01'),
                 cajero: v.caja?.usuario?.username || cajaActiva?.usuario?.username || 'ADMIN',
                 esActualizada: esParcial,
-                totalOriginal: v.total_original !== undefined ? Number(v.total_original) : Number(v.total),
-                totalReembolsado: sumReembolsos,
               });
 
               setShowTicketModal(true);

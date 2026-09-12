@@ -3,7 +3,7 @@ import { FileText, RotateCcw, Search } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/ToastContext';
-import { generateTicketPdf } from '../utils/generatePdfTicket';
+import { generateTicketPdf, type TicketItem } from '../utils/generatePdfTicket';
 import { ReportesHeaderBar } from '../features/reportes/components/ReportesHeaderBar';
 import { VentasTab } from '../features/reportes/components/VentasTab';
 import { DevolucionesTab } from '../features/reportes/components/DevolucionesTab';
@@ -123,6 +123,10 @@ export interface DevolucionRow {
   created_at?: string;
   venta?: {
     id: number;
+    total?: string | number;
+    total_original?: number;
+    total_reembolsado?: number;
+    total_neto?: number;
     tipo_venta?: string;
     cliente?: Cliente | null;
     caja?: {
@@ -140,6 +144,8 @@ export interface DevolucionRow {
         } | null;
       } | null;
     } | null;
+    detalles?: DetalleVenta[];
+    pagos?: PagoVenta[];
     devoluciones?: DevolucionItemRel[];
   } | null;
   items_devueltos?: any[];
@@ -298,26 +304,34 @@ export const Reportes: React.FC = () => {
 
   const handlePrintTicket = (venta: VentaRow) => {
     try {
-      const esParcial = venta.estado_devolucion === 'PARCIAL';
       const sumDevs = venta.total_reembolsado ?? ((venta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
-      const totalNetoFinal = esParcial ? (venta.total_neto ?? Math.max(0, Number(venta.total) - sumDevs)) : Number(venta.total);
+      const totalOrig = venta.total_original !== undefined ? Number(venta.total_original) : Number(venta.total);
+      const totalNetoFinal = venta.total_neto !== undefined ? Number(venta.total_neto) : Math.max(0, totalOrig - sumDevs);
+      const esDevolucion = sumDevs > 0;
 
-      const items = (venta.detalles || []).map((d) => {
+      const items: TicketItem[] = (venta.detalles || []).map((d) => {
         const cantDev = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
-        const cantRest = Math.max(0, d.cantidad - cantDev);
-        const cantFinal = esParcial ? cantRest : d.cantidad;
+        const uPrice = Number(d.precio_unitario);
+        const mDev = (d.devoluciones || []).reduce((acc, dev) => acc + (Number(dev.monto_reembolsado || 0) / 100), 0);
+
         return {
           id: d.id,
-          nombre: esParcial && cantDev > 0
-            ? `${d.producto?.nombre || 'Membresía / Servicio'} (Activo: ${cantFinal}x)`
-            : (d.producto?.nombre || 'Membresía / Servicio'),
-          precio: Number(d.precio_unitario),
-          cantidad: cantFinal,
+          nombre: d.producto?.nombre || 'Membresía / Servicio',
+          precio: uPrice,
+          cantidad: d.cantidad,
+          cantidadOriginal: d.cantidad,
+          cantidadDevuelta: cantDev,
+          montoDevuelto: mDev > 0 ? mDev : cantDev * uPrice,
+          categoria: d.producto?.tipo || '',
         };
-      }).filter((it) => it.cantidad > 0);
+      });
+
+      const metodoDesembolso = (venta.devoluciones || [])[0]?.metodo_pago?.nombre;
 
       const doc = generateTicketPdf({
         venta: { id: venta.id },
+        tipo: esDevolucion ? 'DEVOLUCION' : 'VENTA',
+        ticketOrigenId: venta.id,
         cliente: venta.cliente?.nombre || 'Consumidor Final',
         clienteObj: venta.cliente
           ? {
@@ -329,6 +343,10 @@ export const Reportes: React.FC = () => {
           : undefined,
         items,
         total: totalNetoFinal,
+        totalOriginal: totalOrig,
+        totalReembolsado: sumDevs,
+        totalNeto: totalNetoFinal,
+        desembolsoMetodo: metodoDesembolso,
         pagado: totalNetoFinal,
         vuelto: 0,
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / POS',
@@ -339,7 +357,7 @@ export const Reportes: React.FC = () => {
         }),
       });
 
-      const filenameSuffix = esParcial ? '_ACTUALIZADA' : '';
+      const filenameSuffix = esDevolucion ? '_DEVOLUCION' : '';
       doc.save(`Ticket_KAPAP_#${venta.id}${filenameSuffix}.pdf`);
       showToast(`Ticket #${venta.id} descargado en PDF`, 'success');
     } catch {
@@ -358,27 +376,34 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      const esParcial = venta.estado_devolucion === 'PARCIAL';
       const sumDevs = venta.total_reembolsado ?? ((venta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
-      const totalNetoFinal = esParcial ? (venta.total_neto ?? Math.max(0, Number(venta.total) - sumDevs)) : Number(venta.total);
+      const totalOrig = venta.total_original !== undefined ? Number(venta.total_original) : Number(venta.total);
+      const totalNetoFinal = venta.total_neto !== undefined ? Number(venta.total_neto) : Math.max(0, totalOrig - sumDevs);
+      const esDevolucion = sumDevs > 0;
 
-      const items = (venta.detalles || []).map((d) => {
+      const items: TicketItem[] = (venta.detalles || []).map((d) => {
         const cantDev = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
-        const cantRest = Math.max(0, d.cantidad - cantDev);
-        const cantFinal = esParcial ? cantRest : d.cantidad;
+        const uPrice = Number(d.precio_unitario);
+        const mDev = (d.devoluciones || []).reduce((acc, dev) => acc + (Number(dev.monto_reembolsado || 0) / 100), 0);
+
         return {
           id: d.id,
-          nombre: esParcial && cantDev > 0
-            ? `${d.producto?.nombre || 'Membresía / Servicio'} (Activo: ${cantFinal}x)`
-            : (d.producto?.nombre || 'Membresía / Servicio'),
-          precio: Number(d.precio_unitario),
-          cantidad: cantFinal,
+          nombre: d.producto?.nombre || 'Membresía / Servicio',
+          precio: uPrice,
+          cantidad: d.cantidad,
+          cantidadOriginal: d.cantidad,
+          cantidadDevuelta: cantDev,
+          montoDevuelto: mDev > 0 ? mDev : cantDev * uPrice,
           categoria: d.producto?.tipo || '',
         };
-      }).filter((it) => it.cantidad > 0);
+      });
+
+      const metodoDesembolso = (venta.devoluciones || [])[0]?.metodo_pago?.nombre;
 
       const doc = generateTicketPdf({
         venta: { id: venta.id },
+        tipo: esDevolucion ? 'DEVOLUCION' : 'VENTA',
+        ticketOrigenId: venta.id,
         cliente: venta.cliente?.nombre || 'Consumidor Final',
         clienteObj: venta.cliente
           ? {
@@ -390,6 +415,10 @@ export const Reportes: React.FC = () => {
           : undefined,
         items,
         total: totalNetoFinal,
+        totalOriginal: totalOrig,
+        totalReembolsado: sumDevs,
+        totalNeto: totalNetoFinal,
+        desembolsoMetodo: metodoDesembolso,
         pagado: totalNetoFinal,
         vuelto: 0,
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'TRANSFERENCIA BANCARIA',
@@ -460,56 +489,68 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      // Agrupar los ítems devueltos en esta auditoría de la venta
-      const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
-        ? dev.items_devueltos
-        : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
-        ? dev.venta.devoluciones
-        : [dev];
-
       const parentVenta = dev.venta;
+      let items: TicketItem[] = [];
 
-      const resolveDevName = (d: typeof dev | (typeof allDevs)[number]) => {
-        if (d.detalle_venta?.producto?.nombre) {
-          return d.detalle_venta.producto.nombre;
-        }
-        const ventaRef = d.venta || parentVenta;
-        const plan = ventaRef?.membresia?.plan;
-        if (plan?.servicio?.nombre) {
-          return `${plan.servicio.nombre} - ${plan.tipo_plan}`;
-        }
-        if (plan?.tipo_plan) {
-          return `Plan ${plan.tipo_plan}`;
-        }
-        if (ventaRef?.tipo_venta === 'MEMBRESIA') {
-          return 'Plan mensual de boxeo - MENSUAL';
-        }
-        return 'Producto / Servicio';
-      };
+      if (parentVenta?.detalles && parentVenta.detalles.length > 0) {
+        items = parentVenta.detalles.map((d) => {
+          const cantDev = (d.devoluciones || []).reduce((acc, x) => acc + x.cantidad_devuelta, 0);
+          const uPrice = Number(d.precio_unitario || 0);
+          const mDev = (d.devoluciones || []).reduce((acc, x) => acc + (Number(x.monto_reembolsado || 0) / 100), 0);
+          return {
+            id: d.id,
+            nombre: d.producto?.nombre || 'Producto / Servicio',
+            precio: uPrice,
+            cantidad: d.cantidad,
+            cantidadOriginal: d.cantidad,
+            cantidadDevuelta: cantDev,
+            montoDevuelto: mDev > 0 ? mDev : cantDev * uPrice,
+            categoria: d.producto?.tipo || '',
+          };
+        });
+      } else {
+        const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
+          ? dev.items_devueltos
+          : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+          ? dev.venta.devoluciones
+          : [dev];
 
-      const items = allDevs.map((d) => {
-        const ventaRef = d.venta || parentVenta;
-        const isMemb = !d.detalle_venta?.producto && (
-          Boolean(ventaRef?.membresia) ||
-          ventaRef?.tipo_venta === 'MEMBRESIA' ||
-          resolveDevName(d).toLowerCase().includes('plan')
-        );
-        const m = Number(d.monto_reembolsado || 0) / 100;
-        const uPrice = d.detalle_venta?.precio_unitario
-          ? Number(d.detalle_venta.precio_unitario)
-          : (m / (d.cantidad_devuelta || 1));
-        return {
-          id: d.detalle_venta_id || d.id,
-          nombre: resolveDevName(d),
-          precio: uPrice,
-          cantidad: d.cantidad_devuelta || 1,
-          esMembresia: isMemb,
-        };
-      });
+        items = allDevs.map((d) => {
+          const mTotal = Number(d.monto_reembolsado || 0) / 100;
+          const cantDev = d.cantidad_devuelta || 1;
+          const cantOrig = (d.detalle_venta as any)?.cantidad || cantDev;
+          const uPrice = d.detalle_venta?.precio_unitario
+            ? Number(d.detalle_venta.precio_unitario)
+            : (mTotal / cantDev);
 
-      const totalMonto = allDevs.reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
-      const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
-      const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : dev.motivo;
+          return {
+            id: d.detalle_venta_id || d.id,
+            nombre: d.detalle_venta?.producto?.nombre || 'Producto / Servicio',
+            precio: uPrice,
+            cantidad: cantOrig,
+            cantidadOriginal: cantOrig,
+            cantidadDevuelta: cantDev,
+            montoDevuelto: mTotal,
+          };
+        });
+      }
+
+      const parentTotalOrig = parentVenta?.total_original !== undefined
+        ? Number(parentVenta.total_original)
+        : parentVenta?.total !== undefined
+        ? Number(parentVenta.total)
+        : items.reduce((acc, it) => acc + (it.cantidadOriginal || it.cantidad) * it.precio, 0);
+
+      const sumTotalReembolsos = parentVenta?.total_reembolsado !== undefined
+        ? Number(parentVenta.total_reembolsado)
+        : (parentVenta?.devoluciones || [dev]).reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+
+      const parentTotalNeto = parentVenta?.total_neto !== undefined
+        ? Number(parentVenta.total_neto)
+        : Math.max(0, parentTotalOrig - sumTotalReembolsos);
+
+      const metodoPagoOriginal = parentVenta?.pagos?.[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA';
+      const metodoDesembolso = dev.metodo_pago?.nombre || 'EFECTIVO';
 
       const doc = generateTicketPdf({
         venta: { id: dev.id },
@@ -525,21 +566,24 @@ export const Reportes: React.FC = () => {
             }
           : undefined,
         items,
-        total: totalMonto,
-        subtotal: totalMonto,
-        metodo: dev.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        total: parentTotalNeto,
+        totalOriginal: parentTotalOrig,
+        totalReembolsado: sumTotalReembolsos,
+        totalNeto: parentTotalNeto,
+        desembolsoMetodo: metodoDesembolso,
+        metodo: metodoPagoOriginal,
         fecha: fechaStr,
         hora: horaStr,
         terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
         cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
         estadoProducto: dev.estado_producto,
-        motivo: motivoConsolidado,
+        motivo: dev.motivo,
       });
 
-      doc.save(`Reembolso_KAPAP_Venta_#${dev.venta_id}.pdf`);
-      showToast(`Comprobante de Reembolso descargado en PDF`, 'success');
+      doc.save(`Comprobante_Devolucion_Ticket_#${dev.venta_id}.pdf`);
+      showToast(`Comprobante de Devolución descargado en PDF`, 'success');
     } catch {
-      showToast('Error al generar el PDF del reembolso', 'error');
+      showToast('Error al generar el PDF de devolución', 'error');
     }
   };
 
@@ -554,55 +598,68 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
-        ? dev.items_devueltos
-        : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
-        ? dev.venta.devoluciones
-        : [dev];
-
       const parentVenta = dev.venta;
+      let items: TicketItem[] = [];
 
-      const resolveDevName = (d: typeof dev | (typeof allDevs)[number]) => {
-        if (d.detalle_venta?.producto?.nombre) {
-          return d.detalle_venta.producto.nombre;
-        }
-        const ventaRef = d.venta || parentVenta;
-        const plan = ventaRef?.membresia?.plan;
-        if (plan?.servicio?.nombre) {
-          return `${plan.servicio.nombre} - ${plan.tipo_plan}`;
-        }
-        if (plan?.tipo_plan) {
-          return `Plan ${plan.tipo_plan}`;
-        }
-        if (ventaRef?.tipo_venta === 'MEMBRESIA') {
-          return 'Plan mensual de boxeo - MENSUAL';
-        }
-        return 'Producto / Servicio';
-      };
+      if (parentVenta?.detalles && parentVenta.detalles.length > 0) {
+        items = parentVenta.detalles.map((d) => {
+          const cantDev = (d.devoluciones || []).reduce((acc, x) => acc + x.cantidad_devuelta, 0);
+          const uPrice = Number(d.precio_unitario || 0);
+          const mDev = (d.devoluciones || []).reduce((acc, x) => acc + (Number(x.monto_reembolsado || 0) / 100), 0);
+          return {
+            id: d.id,
+            nombre: d.producto?.nombre || 'Producto / Servicio',
+            precio: uPrice,
+            cantidad: d.cantidad,
+            cantidadOriginal: d.cantidad,
+            cantidadDevuelta: cantDev,
+            montoDevuelto: mDev > 0 ? mDev : cantDev * uPrice,
+            categoria: d.producto?.tipo || '',
+          };
+        });
+      } else {
+        const allDevs = (dev.items_devueltos && dev.items_devueltos.length > 0)
+          ? dev.items_devueltos
+          : (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+          ? dev.venta.devoluciones
+          : [dev];
 
-      const items = allDevs.map((d) => {
-        const ventaRef = d.venta || parentVenta;
-        const isMemb = !d.detalle_venta?.producto && (
-          Boolean(ventaRef?.membresia) ||
-          ventaRef?.tipo_venta === 'MEMBRESIA' ||
-          resolveDevName(d).toLowerCase().includes('plan')
-        );
-        const m = Number(d.monto_reembolsado || 0) / 100;
-        const uPrice = d.detalle_venta?.precio_unitario
-          ? Number(d.detalle_venta.precio_unitario)
-          : (m / (d.cantidad_devuelta || 1));
-        return {
-          id: d.detalle_venta_id || d.id,
-          nombre: resolveDevName(d),
-          precio: uPrice,
-          cantidad: d.cantidad_devuelta || 1,
-          esMembresia: isMemb,
-        };
-      });
+        items = allDevs.map((d) => {
+          const mTotal = Number(d.monto_reembolsado || 0) / 100;
+          const cantDev = d.cantidad_devuelta || 1;
+          const cantOrig = (d.detalle_venta as any)?.cantidad || cantDev;
+          const uPrice = d.detalle_venta?.precio_unitario
+            ? Number(d.detalle_venta.precio_unitario)
+            : (mTotal / cantDev);
 
-      const totalMonto = allDevs.reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
-      const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
-      const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : dev.motivo;
+          return {
+            id: d.detalle_venta_id || d.id,
+            nombre: d.detalle_venta?.producto?.nombre || 'Producto / Servicio',
+            precio: uPrice,
+            cantidad: cantOrig,
+            cantidadOriginal: cantOrig,
+            cantidadDevuelta: cantDev,
+            montoDevuelto: mTotal,
+          };
+        });
+      }
+
+      const parentTotalOrig = parentVenta?.total_original !== undefined
+        ? Number(parentVenta.total_original)
+        : parentVenta?.total !== undefined
+        ? Number(parentVenta.total)
+        : items.reduce((acc, it) => acc + (it.cantidadOriginal || it.cantidad) * it.precio, 0);
+
+      const sumTotalReembolsos = parentVenta?.total_reembolsado !== undefined
+        ? Number(parentVenta.total_reembolsado)
+        : (parentVenta?.devoluciones || [dev]).reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+
+      const parentTotalNeto = parentVenta?.total_neto !== undefined
+        ? Number(parentVenta.total_neto)
+        : Math.max(0, parentTotalOrig - sumTotalReembolsos);
+
+      const metodoPagoOriginal = parentVenta?.pagos?.[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA';
+      const metodoDesembolso = dev.metodo_pago?.nombre || 'EFECTIVO';
 
       const doc = generateTicketPdf({
         venta: { id: dev.id },
@@ -618,15 +675,18 @@ export const Reportes: React.FC = () => {
             }
           : undefined,
         items,
-        total: totalMonto,
-        subtotal: totalMonto,
-        metodo: dev.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        total: parentTotalNeto,
+        totalOriginal: parentTotalOrig,
+        totalReembolsado: sumTotalReembolsos,
+        totalNeto: parentTotalNeto,
+        desembolsoMetodo: metodoDesembolso,
+        metodo: metodoPagoOriginal,
         fecha: fechaStr,
         hora: horaStr,
         terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
         cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
         estadoProducto: dev.estado_producto,
-        motivo: motivoConsolidado,
+        motivo: dev.motivo,
       });
 
       const blobUrl = doc.output('bloburl');
@@ -634,9 +694,9 @@ export const Reportes: React.FC = () => {
       if (printWindow) {
         printWindow.focus();
       }
-      showToast('Comprobante térmico de reembolso generado', 'success');
+      showToast('Comprobante térmico de devolución generado', 'success');
     } catch {
-      showToast('Error al imprimir ticket térmico de reembolso', 'error');
+      showToast('Error al imprimir ticket térmico de devolución', 'error');
     }
   };
 

@@ -64,7 +64,6 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
-    const esParcial = selectedVenta.estado_devolucion === 'PARCIAL';
     const sumReembolsos = selectedVenta.total_reembolsado !== undefined
       ? selectedVenta.total_reembolsado
       : ((selectedVenta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
@@ -92,30 +91,35 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
       const cantDevuelta = (det.devoluciones || []).reduce((acc, d) => acc + d.cantidad_devuelta, 0);
       const cantRestante = Math.max(0, det.cantidad - cantDevuelta);
-
-      // Si la factura está actualizada (parcialmente devuelta), mostramos la cantidad y subtotal remanentes
-      const cantEfectiva = esParcial ? cantRestante : det.cantidad;
       const unitPrice = Number(det.precio_unitario || 0);
-      const subtotalEfectivo = Number((cantEfectiva * unitPrice).toFixed(2));
+      const subtotalOrig = Number((det.cantidad * unitPrice).toFixed(2));
+      const montoDev = (det.devoluciones || []).reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
 
       return {
         id: det.id,
-        cantidad: cantEfectiva,
+        cantidad: det.cantidad,
         cantidadOriginal: det.cantidad,
         cantidadDevuelta: cantDevuelta,
         cantidadRestante: cantRestante,
+        montoDevuelto: montoDev > 0 ? montoDev : cantDevuelta * unitPrice,
         nombre: resolvedNombre,
         categoria: det.producto?.tipo || (isMembresia ? 'Entrenamiento' : 'Equipamiento'),
         esMembresia: Boolean(isMembresia),
         precioUnitario: unitPrice,
-        subtotal: subtotalEfectivo,
+        subtotal: subtotalOrig,
       };
     });
 
-    const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
-    const totalCalc = esParcial
-      ? (selectedVenta.total_neto !== undefined ? selectedVenta.total_neto : Math.max(0, Number(selectedVenta.total) - sumReembolsos))
-      : Number(selectedVenta.total || subtotalCalc);
+    const totalOriginalCalc = selectedVenta.total_original !== undefined
+      ? Number(selectedVenta.total_original)
+      : items.reduce((acc, it) => acc + (it.cantidadOriginal || it.cantidad) * it.precioUnitario, 0);
+
+    const totalNetoCalc = selectedVenta.total_neto !== undefined
+      ? Number(selectedVenta.total_neto)
+      : Math.max(0, totalOriginalCalc - sumReembolsos);
+
+    // Identificar método de desembolso si hubo devoluciones
+    const metodoDesembolsoDev = (selectedVenta.devoluciones || [])[0]?.metodo_pago?.nombre;
 
     receiptVentaData = {
       id: selectedVenta.id,
@@ -131,17 +135,19 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
         esMiembro: Boolean(selectedVenta.cliente?.id),
       },
       metodoPago: selectedVenta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
+      desembolsoMetodo: metodoDesembolsoDev,
       items,
-      subtotal: subtotalCalc,
+      subtotal: totalOriginalCalc,
       iva: 0,
-      total: totalCalc,
-      esActualizada: esParcial,
-      totalOriginal: selectedVenta.total_original !== undefined ? selectedVenta.total_original : Number(selectedVenta.total),
+      total: totalNetoCalc,
+      totalOriginal: totalOriginalCalc,
       totalReembolsado: sumReembolsos,
+      totalNeto: totalNetoCalc,
+      esActualizada: sumReembolsos > 0,
     };
   }
 
-  // 2. Conversión de datos dinámicos de DevolucionRow para ReceiptInvoice (Modo Reembolso)
+  // 2. Conversión de datos dinámicos de DevolucionRow para ReceiptInvoice (Modo Reembolso / Devolución)
   let receiptDevolucionData: ReceiptData | null = null;
   if (selectedDevolucion) {
     const rawDate = new Date(selectedDevolucion.fecha_creacion || selectedDevolucion.created_at || new Date());
@@ -160,17 +166,10 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
-    // Obtener las devoluciones de este lote/transacción consolidado
-    const allDevs = (selectedDevolucion.items_devueltos && selectedDevolucion.items_devueltos.length > 0)
-      ? selectedDevolucion.items_devueltos
-      : (selectedDevolucion.venta?.devoluciones && selectedDevolucion.venta.devoluciones.length > 0)
-      ? selectedDevolucion.venta.devoluciones
-      : [selectedDevolucion];
-
-    const parentVenta = selectedDevolucion.venta;
+    const parentVenta = selectedDevolucion.venta as any;
 
     // Helper dinámico para resolver el nombre real del ítem devuelto
-    const resolveItemName = (d: typeof selectedDevolucion | (typeof allDevs)[number]) => {
+    const resolveItemName = (d: any) => {
       if (d.detalle_venta?.producto?.nombre) {
         return d.detalle_venta.producto.nombre;
       }
@@ -188,45 +187,82 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
       return 'Producto / Servicio';
     };
 
-    const items = allDevs.map((d) => {
-      const ventaRef = d.venta || parentVenta;
-      const isMemb = !d.detalle_venta?.producto && (
-        Boolean(ventaRef?.membresia) ||
-        ventaRef?.tipo_venta === 'MEMBRESIA' ||
-        resolveItemName(d).toLowerCase().includes('plan') ||
-        resolveItemName(d).toLowerCase().includes('boxeo')
-      );
-      const mTotal = Number(d.monto_reembolsado || 0) / 100;
-      const uPrice = d.detalle_venta?.precio_unitario
-        ? Number(d.detalle_venta.precio_unitario)
-        : (mTotal / (d.cantidad_devuelta || 1));
+    // Si la venta padre tiene sus detalles completos, usamos esa vista consolidada completa
+    let items: any[] = [];
+    if (parentVenta?.detalles && parentVenta.detalles.length > 0) {
+      items = parentVenta.detalles.map((det) => {
+        const cantDev = (det.devoluciones || []).reduce((acc: number, d: any) => acc + d.cantidad_devuelta, 0);
+        const cantRest = Math.max(0, det.cantidad - cantDev);
+        const uPrice = Number(det.precio_unitario || 0);
+        const mDev = (det.devoluciones || []).reduce((acc: number, d: any) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
 
-      // Buscar el detalle en la venta padre si está disponible para saber cantidades exactas
-      const cantDev = d.cantidad_devuelta || 1;
-      const cantOrig = (d.detalle_venta as any)?.cantidad || cantDev;
-      const cantRest = Math.max(0, cantOrig - cantDev);
+        const isMemb = !det.producto_id || !det.producto ||
+          Boolean(det.producto?.nombre?.toLowerCase().includes('membres')) ||
+          Boolean(det.producto?.nombre?.toLowerCase().includes('plan '));
 
-      return {
-        id: d.detalle_venta_id || d.id,
-        cantidad: cantDev,
-        cantidadOriginal: cantOrig,
-        cantidadDevuelta: cantDev,
-        cantidadRestante: cantRest,
-        nombre: resolveItemName(d),
-        categoria: isMemb ? 'Entrenamiento' : 'Equipamiento',
-        esMembresia: isMemb,
-        precioUnitario: uPrice,
-        subtotal: mTotal,
-        motivo: d.motivo,
-      };
-    });
+        return {
+          id: det.id,
+          cantidad: det.cantidad,
+          cantidadOriginal: det.cantidad,
+          cantidadDevuelta: cantDev,
+          cantidadRestante: cantRest,
+          montoDevuelto: mDev > 0 ? mDev : cantDev * uPrice,
+          nombre: det.producto?.nombre || (parentVenta.membresia?.plan?.servicio?.nombre ? `${parentVenta.membresia.plan.servicio.nombre} - ${parentVenta.membresia.plan.tipo_plan}` : 'Producto / Servicio'),
+          categoria: det.producto?.tipo || (isMemb ? 'Entrenamiento' : 'Equipamiento'),
+          esMembresia: isMemb,
+          precioUnitario: uPrice,
+          subtotal: det.cantidad * uPrice,
+        };
+      });
+    } else {
+      // Si solo tenemos los ítems devueltos
+      const allDevs = (selectedDevolucion.items_devueltos && selectedDevolucion.items_devueltos.length > 0)
+        ? selectedDevolucion.items_devueltos
+        : (parentVenta?.devoluciones && parentVenta.devoluciones.length > 0)
+        ? parentVenta.devoluciones
+        : [selectedDevolucion];
 
-    const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
-    const totalCalc = subtotalCalc;
+      items = allDevs.map((d) => {
+        const mTotal = Number(d.monto_reembolsado || 0) / 100;
+        const cantDev = d.cantidad_devuelta || 1;
+        const cantOrig = (d.detalle_venta as any)?.cantidad || cantDev;
+        const uPrice = d.detalle_venta?.precio_unitario
+          ? Number(d.detalle_venta.precio_unitario)
+          : (mTotal / cantDev);
 
-    // Consolidar motivos si son múltiples
-    const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
-    const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : selectedDevolucion.motivo;
+        return {
+          id: d.detalle_venta_id || d.id,
+          cantidad: cantOrig,
+          cantidadOriginal: cantOrig,
+          cantidadDevuelta: cantDev,
+          cantidadRestante: Math.max(0, cantOrig - cantDev),
+          montoDevuelto: mTotal,
+          nombre: resolveItemName(d),
+          categoria: 'Equipamiento',
+          esMembresia: false,
+          precioUnitario: uPrice,
+          subtotal: cantOrig * uPrice,
+          motivo: d.motivo,
+        };
+      });
+    }
+
+    const parentTotalOrig = parentVenta?.total_original !== undefined
+      ? Number(parentVenta.total_original)
+      : parentVenta?.total !== undefined
+      ? Number(parentVenta.total)
+      : items.reduce((acc, it) => acc + (it.cantidadOriginal || it.cantidad) * it.precioUnitario, 0);
+
+    const sumTotalReembolsos = parentVenta?.total_reembolsado !== undefined
+      ? Number(parentVenta.total_reembolsado)
+      : (parentVenta?.devoluciones || [selectedDevolucion]).reduce((acc: number, d: any) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+
+    const parentTotalNeto = parentVenta?.total_neto !== undefined
+      ? Number(parentVenta.total_neto)
+      : Math.max(0, parentTotalOrig - sumTotalReembolsos);
+
+    const metodoDesembolso = selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja';
+    const metodoPagoOriginal = parentVenta?.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / Caja';
 
     receiptDevolucionData = {
       id: selectedDevolucion.id,
@@ -242,13 +278,17 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
         telefono: selectedDevolucion.venta?.cliente?.telefono || null,
         esMiembro: Boolean(selectedDevolucion.venta?.cliente?.id || selectedDevolucion.venta?.membresia),
       },
-      metodoPago: selectedDevolucion.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
+      metodoPago: metodoPagoOriginal,
+      desembolsoMetodo: metodoDesembolso,
       items,
-      subtotal: subtotalCalc,
+      subtotal: parentTotalOrig,
       iva: 0,
-      total: totalCalc,
+      total: parentTotalNeto,
+      totalOriginal: parentTotalOrig,
+      totalReembolsado: sumTotalReembolsos,
+      totalNeto: parentTotalNeto,
       estadoProducto: selectedDevolucion.estado_producto,
-      motivoDevolucion: motivoConsolidado,
+      motivoDevolucion: selectedDevolucion.motivo,
     };
   }
 
