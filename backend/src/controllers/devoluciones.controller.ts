@@ -396,6 +396,26 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
               }
             }
           },
+          pagos: {
+            include: {
+              metodo_pago: {
+                select: { id: true, nombre: true }
+              }
+            }
+          },
+          detalles: {
+            include: {
+              producto: {
+                select: { id: true, nombre: true, stock: true, codigo_barras: true }
+              },
+              devoluciones: {
+                where: { eliminado: false },
+                include: {
+                  metodo_pago: { select: { id: true, nombre: true } }
+                }
+              }
+            }
+          },
           devoluciones: {
             where: { eliminado: false },
             include: {
@@ -445,7 +465,25 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
     }
   }
 
-  const groupedList = Array.from(groupedMap.values());
+  const groupedList = Array.from(groupedMap.values()).map((item: any) => {
+    if (item.venta) {
+      const totalOriginal = Number(item.venta.total);
+      const sumReembolsosCentavos = (item.venta.devoluciones || []).reduce(
+        (acc: number, d: any) => acc + Number(d.monto_reembolsado || 0),
+        0
+      );
+      const totalReembolsado = Number((sumReembolsosCentavos / 100).toFixed(2));
+      const totalNeto = Math.max(0, Number((totalOriginal - totalReembolsado).toFixed(2)));
+
+      item.venta = {
+        ...item.venta,
+        total_original: totalOriginal,
+        total_reembolsado: totalReembolsado,
+        total_neto: totalNeto,
+      };
+    }
+    return item;
+  });
   const total = groupedList.length;
   const paginatedData = groupedList.slice(skip, skip + limit);
 

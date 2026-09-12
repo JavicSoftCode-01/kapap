@@ -38,52 +38,92 @@ export const VentasTab: React.FC<VentasTabProps> = ({
     {
       key: 'id',
       header: 'Ticket #',
-      width: '14%',
+      width: '11%',
+      render: (row) => <span className="ticket-badge">#{row.id}</span>,
+    },
+    {
+      key: 'estado_devolucion',
+      header: 'Estado',
+      width: '15%',
       render: (row) => {
-        const esParcial = row.estado_devolucion === 'PARCIAL';
-        const esTotal = row.estado_devolucion === 'TOTAL';
+        const totalOrig = row.total_original !== undefined
+          ? Number(row.total_original)
+          : Number(row.total);
+
+        const totalReemb = row.total_reembolsado !== undefined
+          ? Number(row.total_reembolsado)
+          : ((row.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
+
+        if (totalReemb === 0) {
+          return (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                padding: '0.2rem 0.55rem',
+                borderRadius: '6px',
+                background: 'rgba(16, 185, 129, 0.15)',
+                color: '#10b981',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              EMITIDA
+            </span>
+          );
+        }
+
+        if (totalReemb > 0 && totalReemb < totalOrig) {
+          return (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                fontSize: '0.72rem',
+                fontWeight: 800,
+                padding: '0.2rem 0.55rem',
+                borderRadius: '6px',
+                background: 'rgba(245, 158, 11, 0.15)',
+                color: '#f59e0b',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                whiteSpace: 'nowrap',
+              }}
+              title={`Reembolso parcial de -$${totalReemb.toFixed(2)}`}
+            >
+              DEV. PARCIAL
+            </span>
+          );
+        }
+
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'flex-start' }}>
-            <span className="ticket-badge">#{row.id}</span>
-            {esParcial && (
-              <span
-                style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  padding: '0.15rem 0.45rem',
-                  borderRadius: '6px',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  color: '#f59e0b',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.03em',
-                  whiteSpace: 'nowrap',
-                }}
-                title="Esta factura sufrió una devolución parcial y sus valores fueron recalculados"
-              >
-                Actualizada (Parcial)
-              </span>
-            )}
-            {esTotal && (
-              <span
-                style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  padding: '0.15rem 0.45rem',
-                  borderRadius: '6px',
-                  background: 'rgba(244, 63, 94, 0.15)',
-                  color: '#f43f5e',
-                  border: '1px solid rgba(244, 63, 94, 0.35)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.03em',
-                  whiteSpace: 'nowrap',
-                }}
-                title="Esta venta fue devuelta en su totalidad"
-              >
-                Devuelta Total
-              </span>
-            )}
-          </div>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              padding: '0.2rem 0.55rem',
+              borderRadius: '6px',
+              background: 'rgba(244, 63, 94, 0.15)',
+              color: '#f43f5e',
+              border: '1px solid rgba(244, 63, 94, 0.35)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              whiteSpace: 'nowrap',
+            }}
+            title="Devolución total del 100% de la venta"
+          >
+            DEV. TOTAL
+          </span>
         );
       },
     },

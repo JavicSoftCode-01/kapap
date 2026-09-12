@@ -69,15 +69,17 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
 
   // Fase 1: Cálculo Interno
   // total_original: Venta total inicial
-  const calcTotalOriginal = data.totalOriginal !== undefined
+  const calcTotalOriginal = (data.totalOriginal !== undefined && !isNaN(Number(data.totalOriginal)) && Number(data.totalOriginal) > 0)
     ? Number(data.totalOriginal)
-    : items.reduce((acc, it) => {
+    : items.length > 0
+    ? items.reduce((acc, it) => {
         const cant = it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad;
         return acc + cant * Number(it.precioUnitario || 0);
-      }, 0);
+      }, 0)
+    : Number(data.subtotal || data.total || 0);
 
   // total_reembolsado: Suma de las devoluciones asociadas
-  const calcTotalReembolsado = data.totalReembolsado !== undefined
+  const calcTotalReembolsado = (data.totalReembolsado !== undefined && !isNaN(Number(data.totalReembolsado)))
     ? Number(data.totalReembolsado)
     : items.reduce((acc, it) => {
         if (it.montoDevuelto !== undefined) return acc + Number(it.montoDevuelto);
@@ -91,7 +93,7 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
   const total_original = Number(calcTotalOriginal.toFixed(2));
   const total_reembolsado = Number(calcTotalReembolsado.toFixed(2));
   const total_neto = Number(
-    (data.totalNeto !== undefined
+    (data.totalNeto !== undefined && !isNaN(Number(data.totalNeto))
       ? Number(data.totalNeto)
       : Math.max(0, total_original - total_reembolsado)
     ).toFixed(2)

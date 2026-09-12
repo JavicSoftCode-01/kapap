@@ -224,7 +224,6 @@ export const Reportes: React.FC = () => {
       const params = new URLSearchParams();
       params.append('page', String(page));
       params.append('limit', String(ITEMS_PER_PAGE));
-      params.append('excluir_con_devolucion', 'true'); // Excluirá solo las ventas 100% devueltas en el backend
       if (search.trim()) params.append('search', search.trim());
 
       const res = await fetchApi<{
@@ -828,7 +827,22 @@ export const Reportes: React.FC = () => {
           setVentasPage={setVentasPage}
           isLoading={ventasLoading}
           itemsPerPage={ITEMS_PER_PAGE}
-          onRowClick={(row) => { setSelectedVenta(row); setShowDetailModal(true); }}
+          onRowClick={async (row) => {
+            if (!row.detalles || row.detalles.length === 0) {
+              try {
+                const res = await fetchApi<any>(`/ventas/${row.id}`);
+                if (res && res.data) {
+                  setSelectedVenta(res.data);
+                  setShowDetailModal(true);
+                  return;
+                }
+              } catch (e) {
+                console.error('Error al cargar detalle completo de venta:', e);
+              }
+            }
+            setSelectedVenta(row);
+            setShowDetailModal(true);
+          }}
           onPrintTicket={handlePrintTicket}
           formatDateTime={formatDateTime}
           renderEmptyState={() => (
@@ -878,9 +892,22 @@ export const Reportes: React.FC = () => {
         showDevolucionModal={showDevolucionModal}
         selectedDevolucion={selectedDevolucion}
         onCloseDevolucion={() => { setShowDevolucionModal(false); setSelectedDevolucion(null); }}
-        onPrintDevolucionTicket={handlePrintDevolucionTicket}
-        onPrintDevolucionThermal={handlePrintDevolucionThermal}
-        onShareDevolucionWhatsApp={handleShareDevolucionWhatsApp}
+        onOpenReceiptVenta={async (venta) => {
+          setSelectedDevolucion(null);
+          setShowDevolucionModal(false);
+          try {
+            const res = await fetchApi<any>(`/ventas/${venta.id}`);
+            if (res && res.data) {
+              setSelectedVenta(res.data);
+              setShowDetailModal(true);
+              return;
+            }
+          } catch (e) {
+            console.error('Error al obtener venta origen para comprobante:', e);
+          }
+          setSelectedVenta(venta);
+          setShowDetailModal(true);
+        }}
         formatDateTime={formatDateTime}
       />
     </div>
