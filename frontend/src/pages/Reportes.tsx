@@ -48,8 +48,20 @@ export interface VentaRow {
   cliente_id?: number | null;
   total: string | number;
   estado: string;
+  tipo_venta?: string;
   fecha_creacion: string;
   cliente?: Cliente | null;
+  membresia?: {
+    id: number;
+    plan?: {
+      id: number;
+      tipo_plan: string;
+      servicio?: {
+        id: number;
+        nombre: string;
+      } | null;
+    } | null;
+  } | null;
   caja?: {
     id: number;
     usuario?: {
@@ -60,6 +72,26 @@ export interface VentaRow {
   } | null;
   detalles: DetalleVenta[];
   pagos: PagoVenta[];
+}
+
+export interface DevolucionItemRel {
+  id: number;
+  venta_id: number;
+  detalle_venta_id: number;
+  cantidad_devuelta: number;
+  monto_reembolsado: number;
+  metodo_pago_id: number;
+  motivo: string;
+  estado_producto: string;
+  fecha_creacion?: string;
+  created_at?: string;
+  venta?: DevolucionRow['venta'];
+  detalle_venta?: {
+    id: number;
+    precio_unitario: string | number;
+    producto?: { id: number; nombre: string } | null;
+  } | null;
+  metodo_pago?: { id: number; nombre: string } | null;
 }
 
 export interface DevolucionRow {
@@ -75,11 +107,24 @@ export interface DevolucionRow {
   created_at?: string;
   venta?: {
     id: number;
+    tipo_venta?: string;
     cliente?: Cliente | null;
     caja?: {
       id: number;
       usuario?: { username: string } | null;
     } | null;
+    membresia?: {
+      id: number;
+      plan?: {
+        id: number;
+        tipo_plan: string;
+        servicio?: {
+          id: number;
+          nombre: string;
+        } | null;
+      } | null;
+    } | null;
+    devoluciones?: DevolucionItemRel[];
   } | null;
   detalle_venta?: {
     id: number;
@@ -366,8 +411,54 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      const monto = Number(dev.monto_reembolsado || 0) / 100;
-      const unitPrice = dev.detalle_venta?.precio_unitario ? Number(dev.detalle_venta.precio_unitario) : (monto / (dev.cantidad_devuelta || 1));
+      // Agrupar todos los ítems devueltos en esta auditoría de la venta
+      const allDevs = (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+        ? dev.venta.devoluciones
+        : [dev];
+
+      const parentVenta = dev.venta;
+
+      const resolveDevName = (d: typeof dev | (typeof allDevs)[number]) => {
+        if (d.detalle_venta?.producto?.nombre) {
+          return d.detalle_venta.producto.nombre;
+        }
+        const ventaRef = d.venta || parentVenta;
+        const plan = ventaRef?.membresia?.plan;
+        if (plan?.servicio?.nombre) {
+          return `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+        }
+        if (plan?.tipo_plan) {
+          return `Plan ${plan.tipo_plan}`;
+        }
+        if (ventaRef?.tipo_venta === 'MEMBRESIA') {
+          return 'Plan mensual de boxeo - MENSUAL';
+        }
+        return 'Producto / Servicio';
+      };
+
+      const items = allDevs.map((d) => {
+        const ventaRef = d.venta || parentVenta;
+        const isMemb = !d.detalle_venta?.producto && (
+          Boolean(ventaRef?.membresia) ||
+          ventaRef?.tipo_venta === 'MEMBRESIA' ||
+          resolveDevName(d).toLowerCase().includes('plan')
+        );
+        const m = Number(d.monto_reembolsado || 0) / 100;
+        const uPrice = d.detalle_venta?.precio_unitario
+          ? Number(d.detalle_venta.precio_unitario)
+          : (m / (d.cantidad_devuelta || 1));
+        return {
+          id: d.detalle_venta_id || d.id,
+          nombre: resolveDevName(d),
+          precio: uPrice,
+          cantidad: d.cantidad_devuelta || 1,
+          esMembresia: isMemb,
+        };
+      });
+
+      const totalMonto = allDevs.reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+      const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
+      const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : dev.motivo;
 
       const doc = generateTicketPdf({
         venta: { id: dev.id },
@@ -382,27 +473,20 @@ export const Reportes: React.FC = () => {
               telefono: dev.venta.cliente.telefono || undefined,
             }
           : undefined,
-        items: [
-          {
-            id: dev.detalle_venta_id,
-            nombre: dev.detalle_venta?.producto?.nombre || 'Producto / Servicio',
-            precio: unitPrice,
-            cantidad: dev.cantidad_devuelta,
-          },
-        ],
-        total: monto,
-        subtotal: monto,
-        metodo: dev.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        items,
+        total: totalMonto,
+        subtotal: totalMonto,
+        metodo: dev.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA',
         fecha: fechaStr,
         hora: horaStr,
         terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
         cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
         estadoProducto: dev.estado_producto,
-        motivo: dev.motivo,
+        motivo: motivoConsolidado,
       });
 
-      doc.save(`Reembolso_KAPAP_#${dev.id}.pdf`);
-      showToast(`Comprobante de Reembolso #${dev.id} descargado en PDF`, 'success');
+      doc.save(`Reembolso_KAPAP_Venta_#${dev.venta_id}.pdf`);
+      showToast(`Comprobante de Reembolso descargado en PDF`, 'success');
     } catch {
       showToast('Error al generar el PDF del reembolso', 'error');
     }
@@ -419,8 +503,53 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
-      const monto = Number(dev.monto_reembolsado || 0) / 100;
-      const unitPrice = dev.detalle_venta?.precio_unitario ? Number(dev.detalle_venta.precio_unitario) : (monto / (dev.cantidad_devuelta || 1));
+      const allDevs = (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+        ? dev.venta.devoluciones
+        : [dev];
+
+      const parentVenta = dev.venta;
+
+      const resolveDevName = (d: typeof dev | (typeof allDevs)[number]) => {
+        if (d.detalle_venta?.producto?.nombre) {
+          return d.detalle_venta.producto.nombre;
+        }
+        const ventaRef = d.venta || parentVenta;
+        const plan = ventaRef?.membresia?.plan;
+        if (plan?.servicio?.nombre) {
+          return `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+        }
+        if (plan?.tipo_plan) {
+          return `Plan ${plan.tipo_plan}`;
+        }
+        if (ventaRef?.tipo_venta === 'MEMBRESIA') {
+          return 'Plan mensual de boxeo - MENSUAL';
+        }
+        return 'Producto / Servicio';
+      };
+
+      const items = allDevs.map((d) => {
+        const ventaRef = d.venta || parentVenta;
+        const isMemb = !d.detalle_venta?.producto && (
+          Boolean(ventaRef?.membresia) ||
+          ventaRef?.tipo_venta === 'MEMBRESIA' ||
+          resolveDevName(d).toLowerCase().includes('plan')
+        );
+        const m = Number(d.monto_reembolsado || 0) / 100;
+        const uPrice = d.detalle_venta?.precio_unitario
+          ? Number(d.detalle_venta.precio_unitario)
+          : (m / (d.cantidad_devuelta || 1));
+        return {
+          id: d.detalle_venta_id || d.id,
+          nombre: resolveDevName(d),
+          precio: uPrice,
+          cantidad: d.cantidad_devuelta || 1,
+          esMembresia: isMemb,
+        };
+      });
+
+      const totalMonto = allDevs.reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+      const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
+      const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : dev.motivo;
 
       const doc = generateTicketPdf({
         venta: { id: dev.id },
@@ -435,23 +564,16 @@ export const Reportes: React.FC = () => {
               telefono: dev.venta.cliente.telefono || undefined,
             }
           : undefined,
-        items: [
-          {
-            id: dev.detalle_venta_id,
-            nombre: dev.detalle_venta?.producto?.nombre || 'Producto / Servicio',
-            precio: unitPrice,
-            cantidad: dev.cantidad_devuelta,
-          },
-        ],
-        total: monto,
-        subtotal: monto,
-        metodo: dev.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        items,
+        total: totalMonto,
+        subtotal: totalMonto,
+        metodo: dev.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA',
         fecha: fechaStr,
         hora: horaStr,
         terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
         cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
         estadoProducto: dev.estado_producto,
-        motivo: dev.motivo,
+        motivo: motivoConsolidado,
       });
 
       const blobUrl = doc.output('bloburl');
@@ -478,14 +600,18 @@ export const Reportes: React.FC = () => {
           cleanPhone = '593' + cleanPhone;
         }
 
-        const monto = (Number(dev.monto_reembolsado || 0) / 100).toFixed(2);
+        const allDevs = (dev.venta?.devoluciones && dev.venta.devoluciones.length > 0)
+          ? dev.venta.devoluciones
+          : [dev];
+        const totalMonto = allDevs.reduce((acc, d) => acc + (Number(d.monto_reembolsado || 0) / 100), 0).toFixed(2);
+
         const msg =
           `*KAPAP POS & ACADEMY*\n` +
-          `*Auditoría y Comprobante de Reembolso #${dev.id}*\n` +
+          `*Auditoría y Comprobante de Reembolso*\n` +
           `Ticket Origen: #${dev.venta_id}\n` +
           `Cliente: ${dev.venta.cliente.nombre}\n` +
-          `Monto Reembolsado: -$${monto} (${dev.metodo_pago?.nombre || 'Efectivo'})\n\n` +
-          `*Se adjunta constancia de auditoría y descargo de devolución en PDF.*\n` +
+          `Monto Consolidado Reembolsado: -$${totalMonto} (${dev.metodo_pago?.nombre || 'Efectivo'})\n\n` +
+          `*Se adjunta constancia de auditoría y descargo de devolución consolidada en PDF.*\n` +
           `_KAPAP - Disciplina • Honor • Resistencia_`;
 
         window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');

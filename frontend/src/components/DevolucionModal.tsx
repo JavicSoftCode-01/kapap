@@ -4,12 +4,14 @@ import {
   RotateCcw,
   ReceiptText,
   AlertCircle,
-  CheckCircle2,
   Package,
+  CheckSquare,
+  Square,
+  Sparkles,
+  Info,
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { FieldHint } from './FieldHint';
 import { fetchApi } from '../services/api';
 import { useToast } from './ToastContext';
 import './styles/DevolucionModal.css';
@@ -64,11 +66,29 @@ interface VentaData {
   }[];
 }
 
+interface ItemDevolucionConfig {
+  detalle_id: number;
+  selected: boolean;
+  cantidad: number;
+  maxDisponible: number;
+  precioUnitario: number;
+  estado_producto: 'BUENO' | 'DANADO';
+  motivo: string;
+  esMembresia: boolean;
+}
+
 interface DevolucionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onDevolucionExitosa?: () => void;
 }
+
+const MEMBRESIA_QUICK_REASONS = [
+  'No entrenará / Cancelación voluntaria',
+  'Cambio de horario no compatible',
+  'Problema de salud / Lesión médica',
+  'Cambio de domicilio / Ciudad',
+];
 
 export const DevolucionModal: React.FC<DevolucionModalProps> = ({
   isOpen,
@@ -82,11 +102,10 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [venta, setVenta] = useState<VentaData | null>(null);
 
-  // Ítem seleccionado para devolución
-  const [selectedDetalleId, setSelectedDetalleId] = useState<number | null>(null);
-  const [cantidadADevolver, setCantidadADevolver] = useState<number>(1);
-  const [estadoProducto, setEstadoProducto] = useState<'BUENO' | 'DANADO'>('BUENO');
-  const [motivo, setMotivo] = useState('');
+  // Estados por ítem (mapa con clave detalle_id)
+  const [itemsConfig, setItemsConfig] = useState<Record<number, ItemDevolucionConfig>>({});
+
+  // Desembolso global
   const [selectedMetodoId, setSelectedMetodoId] = useState<number | null>(null);
   const [metodosAutorizados, setMetodosAutorizados] = useState<MetodoPagoDesembolso[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -105,11 +124,33 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
           }
         }
       } catch {
-        // Silently fail, error will alert on submit if no method available
+        // Silencioso
       }
     };
     loadMetodosDesembolso();
   }, [isOpen]);
+
+  // Inicializar itemsConfig cada vez que se carga una venta
+  const initializeItemsConfig = (ventaData: VentaData) => {
+    const configMap: Record<number, ItemDevolucionConfig> = {};
+    (ventaData.detalles || []).forEach((d) => {
+      const yaDevuelto = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
+      const maxDisponible = Math.max(0, d.cantidad - yaDevuelto);
+      const esMembresia = !d.producto_id;
+
+      configMap[d.id] = {
+        detalle_id: d.id,
+        selected: false,
+        cantidad: maxDisponible > 0 ? 1 : 0,
+        maxDisponible,
+        precioUnitario: Number(d.precio_unitario),
+        estado_producto: 'BUENO',
+        motivo: esMembresia ? 'No entrenará / Cancelación voluntaria' : 'Devolución de ítem por desistimiento de cliente',
+        esMembresia,
+      };
+    });
+    setItemsConfig(configMap);
+  };
 
   // Buscar venta por ID / Ticket
   const handleBuscarTicket = async (e?: React.FormEvent) => {
@@ -122,19 +163,12 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
 
     setIsSearching(true);
     setVenta(null);
-    setSelectedDetalleId(null);
+    setItemsConfig({});
     try {
       const res = await fetchApi(`/ventas/${cleanId}`);
       if (res.data) {
         setVenta(res.data);
-        const firstWithStock = res.data.detalles.find((d: DetalleItem) => {
-          const yaDevuelto = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
-          return d.cantidad - yaDevuelto > 0;
-        });
-        if (firstWithStock) {
-          setSelectedDetalleId(firstWithStock.id);
-          setCantidadADevolver(1);
-        }
+        initializeItemsConfig(res.data);
       }
     } catch (err: any) {
       showToast(err.message || 'No se encontró la venta con el número ingresado.', 'error');
@@ -143,54 +177,151 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
     }
   };
 
-  const selectedDetalle = venta?.detalles.find((d) => d.id === selectedDetalleId);
-  const yaDevueltoTotal = (selectedDetalle?.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
-  const maxDisponible = selectedDetalle ? Math.max(0, selectedDetalle.cantidad - yaDevueltoTotal) : 0;
-  const precioUnitarioNum = selectedDetalle ? Number(selectedDetalle.precio_unitario) : 0;
-  const montoReembolsoTotal = Math.round(precioUnitarioNum * cantidadADevolver * 100);
+  // Checkbox Maestro ("Seleccionar Todos")
+  const itemsDisponibles = Object.values(itemsConfig).filter((it) => it.maxDisponible > 0);
+  const allSelected = itemsDisponibles.length > 0 && itemsDisponibles.every((it) => it.selected);
 
+  const handleToggleSelectAll = () => {
+    const nextState = !allSelected;
+    setItemsConfig((prev) => {
+      const updated = { ...prev };
+      Object.keys(updated).forEach((idKey) => {
+        const id = Number(idKey);
+        if (updated[id].maxDisponible > 0) {
+          updated[id] = {
+            ...updated[id],
+            selected: nextState,
+            cantidad: nextState ? updated[id].maxDisponible : updated[id].cantidad,
+          };
+        }
+      });
+      return updated;
+    });
+  };
+
+  // Toggle individual por ítem
+  const handleToggleItem = (detalleId: number) => {
+    setItemsConfig((prev) => {
+      const current = prev[detalleId];
+      if (!current || current.maxDisponible <= 0) return prev;
+      const nextSelected = !current.selected;
+      return {
+        ...prev,
+        [detalleId]: {
+          ...current,
+          selected: nextSelected,
+          cantidad: nextSelected && current.cantidad === 0 ? 1 : current.cantidad,
+        },
+      };
+    });
+  };
+
+  // Cambio de cantidad dinámica por ítem
+  const handleCantidadChange = (detalleId: number, valStr: string) => {
+    const parsed = parseInt(valStr, 10);
+    setItemsConfig((prev) => {
+      const current = prev[detalleId];
+      if (!current) return prev;
+      const safeVal = isNaN(parsed) ? 1 : Math.max(1, Math.min(parsed, current.maxDisponible));
+      return {
+        ...prev,
+        [detalleId]: {
+          ...current,
+          cantidad: safeVal,
+        },
+      };
+    });
+  };
+
+  // Cambio de estado de producto (BUENO / DANADO)
+  const handleEstadoChange = (detalleId: number, estado: 'BUENO' | 'DANADO') => {
+    setItemsConfig((prev) => {
+      const current = prev[detalleId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [detalleId]: {
+          ...current,
+          estado_producto: estado,
+        },
+      };
+    });
+  };
+
+  // Cambio de motivo por ítem
+  const handleMotivoChange = (detalleId: number, motivoTxt: string) => {
+    setItemsConfig((prev) => {
+      const current = prev[detalleId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [detalleId]: {
+          ...current,
+          motivo: motivoTxt,
+        },
+      };
+    });
+  };
+
+  // Ítems seleccionados y cálculo del gran total reembolsado en tiempo real
+  const selectedItems = Object.values(itemsConfig).filter((it) => it.selected && it.cantidad > 0);
+  const granTotalReembolso = selectedItems.reduce(
+    (acc, it) => acc + it.precioUnitario * it.cantidad,
+    0
+  );
+
+  // Submit de reembolso con Idempotencia
   const handleSubmitDevolucion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!venta || !selectedDetalleId || !selectedDetalle) {
-      showToast('Selecciona un ítem de la venta para devolver.', 'warning');
-      return;
-    }
+    if (!venta) return;
 
-    if (cantidadADevolver <= 0 || cantidadADevolver > maxDisponible) {
-      showToast(`La cantidad debe ser entre 1 y ${maxDisponible}.`, 'warning');
+    if (selectedItems.length === 0) {
+      showToast('Selecciona al menos un artículo para reembolsar marcando su casilla.', 'warning');
       return;
     }
 
     if (!selectedMetodoId) {
-      showToast('Debes seleccionar un método de pago autorizado para desembolso.', 'warning');
+      showToast('Debes seleccionar un método de pago autorizado para el desembolso.', 'warning');
       return;
     }
 
-    if (motivo.trim().length < 3) {
-      showToast('Ingresa un motivo descriptivo para la devolución (mínimo 3 letras).', 'warning');
-      return;
+    // Validar motivos de cada ítem
+    for (const item of selectedItems) {
+      if (item.motivo.trim().length < 3) {
+        showToast('Cada ítem seleccionado debe incluir un motivo descriptivo (mínimo 3 letras).', 'warning');
+        return;
+      }
     }
 
     setIsSubmitting(true);
     try {
+      // Clave única de idempotencia por operación de reembolso
+      const idempotencyKey = `refund_batch_${venta.id}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+      const payload = {
+        metodo_pago_id: selectedMetodoId,
+        items: selectedItems.map((it) => ({
+          detalle_venta_id: it.detalle_id,
+          cantidad_devuelta: it.cantidad,
+          monto_reembolsado: Math.round(it.precioUnitario * it.cantidad * 100),
+          motivo: it.motivo.trim(),
+          estado_producto: it.estado_producto,
+        })),
+      };
+
       await fetchApi(`/ventas/${venta.id}/devolucion`, {
         method: 'POST',
-        body: JSON.stringify({
-          detalle_venta_id: selectedDetalleId,
-          cantidad_devuelta: cantidadADevolver,
-          monto_reembolsado: montoReembolsoTotal,
-          metodo_pago_id: selectedMetodoId,
-          motivo: motivo.trim(),
-          estado_producto: estadoProducto,
-        }),
+        headers: {
+          'x-idempotency-key': idempotencyKey,
+        },
+        body: JSON.stringify(payload),
       });
 
-      showToast('Devolución y reembolso procesados con éxito.', 'success');
+      showToast(`Reembolso de $${granTotalReembolso.toFixed(2)} procesado con éxito.`, 'success');
       if (onDevolucionExitosa) onDevolucionExitosa();
 
-      // Recargar la venta para reflejar los nuevos límites
+      // Recargar venta para reflejar nuevos saldos
       handleBuscarTicket();
-      setMotivo('');
     } catch (err: any) {
       showToast(err.message || 'Error al procesar la devolución.', 'error');
     } finally {
@@ -204,19 +335,21 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
       onClose={onClose}
       title="Gestión de Devoluciones y Reembolsos POS"
       icon={<RotateCcw size={20} />}
-      maxWidth="720px"
+      maxWidth="780px"
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
             Cerrar
           </Button>
-          {venta && selectedDetalle && maxDisponible > 0 && (
+          {venta && selectedItems.length > 0 && (
             <Button
               type="submit"
               form="devolucionForm"
               disabled={isSubmitting || metodosAutorizados.length === 0}
             >
-              {isSubmitting ? 'Procesando Reembolso...' : `Confirmar Reembolso ($${(montoReembolsoTotal / 100).toFixed(2)})`}
+              {isSubmitting
+                ? 'Procesando Reembolso...'
+                : `Confirmar Reembolso (-$${granTotalReembolso.toFixed(2)})`}
             </Button>
           )}
         </>
@@ -265,111 +398,203 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
               <div className="devolucion-meta-item">
                 <span className="devolucion-meta-label">Cliente</span>
                 <span className="devolucion-meta-val">
-                  {venta.cliente ? `${venta.cliente.nombre} (${venta.cliente.cedula})` : 'Consumidor Final'}
+                  {venta.cliente ? `${venta.cliente.nombre}` : 'Consumidor Final'}
                 </span>
               </div>
               <div className="devolucion-meta-item">
-                <span className="devolucion-meta-label">Total Venta</span>
+                <span className="devolucion-meta-label">Total Cobrado</span>
                 <span className="devolucion-meta-val text-success fw-700">
                   ${Number(venta.total).toFixed(2)}
                 </span>
               </div>
               <div className="devolucion-meta-item">
-                <span className="devolucion-meta-label">Método Cobrado</span>
+                <span className="devolucion-meta-label">Método Origen</span>
                 <span className="devolucion-meta-val">
-                  {venta.pagos && venta.pagos[0]?.metodo_pago?.nombre || 'Efectivo / Caja'}
+                  {(venta.pagos && venta.pagos[0]?.metodo_pago?.nombre) || 'Efectivo / Caja'}
                 </span>
               </div>
             </div>
 
-            {/* Listado de Ítems Comprados */}
-            <div className="devolucion-items-list-wrap">
-              <h4 className="devolucion-section-title">
-                <Package size={16} />
-                <span>Artículos del Comprobante (Selecciona para Devolver)</span>
-              </h4>
+            {/* Formulario Principal de Devolución Multilote */}
+            <form id="devolucionForm" onSubmit={handleSubmitDevolucion} className="devolucion-form-wrap">
+              <div className="devolucion-items-list-wrap">
+                <div className="devolucion-items-header-bar">
+                  <h4 className="devolucion-section-title">
+                    <Package size={16} />
+                    <span>Artículos del Comprobante (Selecciona para Devolver)</span>
+                  </h4>
 
-              <div className="devolucion-items-grid">
-                {venta.detalles.map((d) => {
-                  const yaDevuelto = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
-                  const disponible = d.cantidad - yaDevuelto;
-                  const isSelected = selectedDetalleId === d.id;
-                  const isExhausted = disponible <= 0;
-
-                  return (
-                    <div
-                      key={d.id}
-                      className={`devolucion-item-row ${isSelected ? 'devolucion-item-row--selected' : ''} ${isExhausted ? 'devolucion-item-row--exhausted' : ''}`}
-                      onClick={() => {
-                        if (!isExhausted) {
-                          setSelectedDetalleId(d.id);
-                          setCantidadADevolver(1);
-                        }
-                      }}
+                  {itemsDisponibles.length > 0 && (
+                    <button
+                      type="button"
+                      className={`btn-select-all ${allSelected ? 'btn-select-all--active' : ''}`}
+                      onClick={handleToggleSelectAll}
+                      title={allSelected ? 'Desmarcar todos' : 'Seleccionar todos los artículos disponibles'}
                     >
-                      <div className="devolucion-item-info">
-                        <span className="devolucion-item-name">
-                          {d.producto?.nombre || 'Membresía / Servicio de Entrenamiento'}
-                        </span>
-                        <div className="devolucion-item-calc">
-                          <span>Comprado: {d.cantidad} unid.</span>
-                          <span>•</span>
-                          <span>Unitario: ${Number(d.precio_unitario).toFixed(2)}</span>
-                          {yaDevuelto > 0 && (
-                            <span className="text-warning">
-                              • Ya devuelto: {yaDevuelto}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      {allSelected ? <CheckSquare size={16} /> : <Square size={16} />}
+                      <span>{allSelected ? 'Desmarcar Todos' : 'Seleccionar Todos'}</span>
+                    </button>
+                  )}
+                </div>
 
-                      <div className="devolucion-item-actions">
-                        {isExhausted ? (
-                          <span className="badge-exhausted">Totalmente Reembolsado</span>
-                        ) : (
-                          <div className="devolucion-disponible-tag">
-                            Disponible: <strong>{disponible}</strong>
+                <div className="devolucion-items-grid">
+                  {venta.detalles.map((d) => {
+                    const cfg = itemsConfig[d.id];
+                    if (!cfg) return null;
+                    const isExhausted = cfg.maxDisponible <= 0;
+                    const subtotalItem = cfg.precioUnitario * cfg.cantidad;
+
+                    return (
+                      <div
+                        key={d.id}
+                        className={`devolucion-item-card ${
+                          cfg.selected ? 'devolucion-item-card--selected' : ''
+                        } ${isExhausted ? 'devolucion-item-card--exhausted' : ''}`}
+                      >
+                        {/* Fila Principal de Selección y Cantidad */}
+                        <div className="devolucion-item-main-row">
+                          <div className="devolucion-item-left">
+                            <button
+                              type="button"
+                              className={`checkbox-custom ${cfg.selected ? 'checkbox-custom--checked' : ''}`}
+                              onClick={() => handleToggleItem(d.id)}
+                              disabled={isExhausted}
+                              title={isExhausted ? 'Ítem totalmente devuelto' : 'Marcar para devolución'}
+                            >
+                              {cfg.selected ? <CheckSquare size={18} /> : <Square size={18} />}
+                            </button>
+
+                            <div className="devolucion-item-info">
+                              <span className="devolucion-item-name">
+                                {d.producto?.nombre || 'Membresía / Servicio de Entrenamiento'}
+                              </span>
+                              <div className="devolucion-item-calc">
+                                <span>Comprado: {d.cantidad} unid.</span>
+                                <span>•</span>
+                                <span>Unitario: ${cfg.precioUnitario.toFixed(2)}</span>
+                                <span>•</span>
+                                <span className="devolucion-disponible-badge">
+                                  Disponible: <strong>{cfg.maxDisponible}</strong>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="devolucion-item-right">
+                            {isExhausted ? (
+                              <span className="badge-exhausted">Reembolsado</span>
+                            ) : cfg.selected ? (
+                              <div className="devolucion-qty-controller animate-fade-in">
+                                <label className="devolucion-qty-label">Cant. a Devolver:</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={cfg.maxDisponible}
+                                  value={cfg.cantidad}
+                                  onChange={(e) => handleCantidadChange(d.id, e.target.value)}
+                                  className="devolucion-qty-input"
+                                  required
+                                />
+                                <span className="devolucion-subtotal-preview">
+                                  -${subtotalItem.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-dim fs-xs">No seleccionado</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Configuración expandida cuando el ítem está seleccionado */}
+                        {cfg.selected && (
+                          <div className="devolucion-item-details-panel animate-fade-in">
+                            {/* A. Si es Membresía / Servicio */}
+                            {cfg.esMembresia ? (
+                              <div className="devolucion-membresia-panel">
+                                <div className="devolucion-chips-label">
+                                  <Sparkles size={13} className="text-primary" />
+                                  <span>Motivo rápido para Membresía (clic para autocompletar):</span>
+                                </div>
+                                <div className="devolucion-chips-wrap">
+                                  {MEMBRESIA_QUICK_REASONS.map((reason, idx) => (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      className={`chip-reason ${cfg.motivo === reason ? 'chip-reason--active' : ''}`}
+                                      onClick={() => handleMotivoChange(d.id, reason)}
+                                    >
+                                      {reason}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              /* B. Si es Producto Físico: Kardex y Destino Físico */
+                              <div className="devolucion-kardex-panel">
+                                <label className="fs-xs fw-600 text-dim">
+                                  Destino Físico del Producto (Kardex):
+                                </label>
+                                <div className="devolucion-kardex-radios">
+                                  <label
+                                    className={`kardex-radio-pill ${
+                                      cfg.estado_producto === 'BUENO' ? 'kardex-radio-pill--active' : ''
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`estado_${d.id}`}
+                                      value="BUENO"
+                                      checked={cfg.estado_producto === 'BUENO'}
+                                      onChange={() => handleEstadoChange(d.id, 'BUENO')}
+                                    />
+                                    <span>Buen Estado (Reingreso al Stock +)</span>
+                                  </label>
+                                  <label
+                                    className={`kardex-radio-pill ${
+                                      cfg.estado_producto === 'DANADO' ? 'kardex-radio-pill--danado' : ''
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name={`estado_${d.id}`}
+                                      value="DANADO"
+                                      checked={cfg.estado_producto === 'DANADO'}
+                                      onChange={() => handleEstadoChange(d.id, 'DANADO')}
+                                    />
+                                    <span>Mermado / Dañado (Sin variación stock)</span>
+                                  </label>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Campo de Justificación / Motivo Editable */}
+                            <div className="devolucion-motivo-field">
+                              <label className="fs-xs fw-600 text-dim">
+                                Motivo o Justificación del Reembolso *:
+                              </label>
+                              <input
+                                type="text"
+                                className="enterprise-input enterprise-input--sm"
+                                placeholder="Escribe el motivo detallado de la devolución..."
+                                value={cfg.motivo}
+                                onChange={(e) => handleMotivoChange(d.id, e.target.value)}
+                                required
+                              />
+                            </div>
                           </div>
                         )}
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            {/* Formulario de Configuración del Reembolso */}
-            {selectedDetalle && maxDisponible > 0 ? (
-              <form id="devolucionForm" onSubmit={handleSubmitDevolucion} className="devolucion-form-box">
-                <h4 className="devolucion-section-title">
-                  <RotateCcw size={16} />
-                  <span>Configuración del Desembolso y Kardex</span>
-                </h4>
-
-                <div className="devolucion-form-grid">
-                  {/* Cantidad a devolver */}
-                  <div className="form-group">
+              {/* Pie de Configuración de Desembolso Consolidado */}
+              {selectedItems.length > 0 && (
+                <div className="devolucion-checkout-card animate-fade-in">
+                  <div className="devolucion-checkout-left">
                     <label className="input-label">
-                      Cantidad a Devolver * (Máx. {maxDisponible})
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={maxDisponible}
-                      value={cantidadADevolver}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10) || 1;
-                        setCantidadADevolver(Math.max(1, Math.min(val, maxDisponible)));
-                      }}
-                      className="enterprise-input"
-                      required
-                    />
-                  </div>
-
-                  {/* Método de desembolso */}
-                  <div className="form-group">
-                    <label className="input-label">
-                      Método de Pago para Reembolso *
+                      Método de Pago para Desembolso / Salida de Caja *
                     </label>
                     {metodosAutorizados.length > 0 ? (
                       <select
@@ -387,75 +612,26 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
                     ) : (
                       <div className="devolucion-no-metodos-alert">
                         <AlertCircle size={15} />
-                        <span>No hay métodos de pago autorizados para devolución en POS.</span>
+                        <span>No hay métodos autorizados para desembolso en caja.</span>
                       </div>
                     )}
-                  </div>
-
-                  {/* Destino físico / Estado del Producto */}
-                  <div className="form-group form-group--full">
-                    <label className="input-label">
-                      Destino Físico del Producto Devuelto *
-                    </label>
-                    <div className="devolucion-radio-group">
-                      <label className={`devolucion-radio-option ${estadoProducto === 'BUENO' ? 'devolucion-radio-option--active' : ''}`}>
-                        <input
-                          type="radio"
-                          name="estadoProducto"
-                          value="BUENO"
-                          checked={estadoProducto === 'BUENO'}
-                          onChange={() => setEstadoProducto('BUENO')}
-                        />
-                        <div className="devolucion-radio-text">
-                          <span className="fw-700 text-success">Regresar a Inventario (Bueno)</span>
-                          <span className="fs-xs text-dim">
-                            Registra ENTRADA_DEVOLUCION (+). Suma unidades al stock físico para reventa.
-                          </span>
-                        </div>
-                      </label>
-
-                      <label className={`devolucion-radio-option ${estadoProducto === 'DANADO' ? 'devolucion-radio-option--active' : ''}`}>
-                        <input
-                          type="radio"
-                          name="estadoProducto"
-                          value="DANADO"
-                          checked={estadoProducto === 'DANADO'}
-                          onChange={() => setEstadoProducto('DANADO')}
-                        />
-                        <div className="devolucion-radio-text">
-                          <span className="fw-700 text-error">Registrar como Pérdida (Dañado / Caducado)</span>
-                          <span className="fs-xs text-dim">
-                            Registra ENTRADA (+) e inmediatamente AJUSTE_MERMA (-). El stock físico no varía.
-                          </span>
-                        </div>
-                      </label>
+                    <div className="devolucion-idempotency-badge">
+                      <Info size={13} />
+                      <span>Transacción protegida contra duplicados accidentales (Idempotencia).</span>
                     </div>
                   </div>
 
-                  {/* Motivo de la Devolución */}
-                  <div className="form-group form-group--full">
-                    <label className="input-label">Motivo o Justificación *</label>
-                    <input
-                      type="text"
-                      placeholder="Ej: Talla incorrecta, producto defectuoso de fábrica, solicitud de desistimiento..."
-                      value={motivo}
-                      onChange={(e) => setMotivo(e.target.value)}
-                      className="enterprise-input"
-                      required
-                    />
-                    <FieldHint variant="inline">
-                      Se generará una salida de caja registrada en el turno activo por $
-                      {(montoReembolsoTotal / 100).toFixed(2)}.
-                    </FieldHint>
+                  <div className="devolucion-checkout-right">
+                    <span className="devolucion-total-label">
+                      TOTAL A REEMBOLSAR ({selectedItems.length} ítems):
+                    </span>
+                    <span className="devolucion-total-amount">
+                      -${granTotalReembolso.toFixed(2)}
+                    </span>
                   </div>
                 </div>
-              </form>
-            ) : selectedDetalle && maxDisponible === 0 ? (
-              <div className="devolucion-all-returned-card">
-                <CheckCircle2 size={24} className="text-success" />
-                <span>Este ítem ya ha sido reembolsado en su totalidad.</span>
-              </div>
-            ) : null}
+              )}
+            </form>
           </div>
         )}
       </div>

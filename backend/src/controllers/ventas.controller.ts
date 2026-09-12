@@ -122,6 +122,15 @@ export const getVentas = catchAsync(async (req: Request, res: Response) => {
             usuario: { select: { id: true, username: true } },
           }
         },
+        membresia: {
+          include: {
+            plan: {
+              include: {
+                servicio: true
+              }
+            }
+          }
+        },
         pagos: { include: { metodo_pago: true } },
         detalles: {
           include: {

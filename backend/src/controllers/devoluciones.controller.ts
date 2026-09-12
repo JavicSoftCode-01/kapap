@@ -19,6 +19,15 @@ export const getVentaById = catchAsync(async (req: AuthRequest, res: Response) =
     include: {
       cliente: true,
       caja: { select: { id: true, usuario_id: true, fecha_cierre: true } },
+      membresia: {
+        include: {
+          plan: {
+            include: {
+              servicio: true
+            }
+          }
+        }
+      },
       pagos: {
         include: {
           metodo_pago: {
@@ -85,41 +94,47 @@ export const procesarDevolucionVenta = catchAsync(async (req: AuthRequest, res: 
   }
 
   const {
+    metodo_pago_id,
+    items,
     detalle_venta_id,
     cantidad_devuelta,
     monto_reembolsado,
-    metodo_pago_id,
     motivo,
     estado_producto,
   } = req.body;
 
-  // 1. Validaciones de entrada obligatorias
-  if (!detalle_venta_id || !cantidad_devuelta || Number(cantidad_devuelta) <= 0) {
-    return res.status(400).json({ error: 'Debe especificar el ítem y una cantidad a devolver mayor a cero.' });
+  // Normalizar payload a lista de ítems a devolver
+  let itemsADevolver: Array<{
+    detalle_venta_id: number;
+    cantidad_devuelta: number;
+    monto_reembolsado?: number;
+    motivo: string;
+    estado_producto: string;
+  }> = [];
+
+  if (Array.isArray(items) && items.length > 0) {
+    itemsADevolver = items;
+  } else if (detalle_venta_id && cantidad_devuelta) {
+    itemsADevolver = [
+      {
+        detalle_venta_id: Number(detalle_venta_id),
+        cantidad_devuelta: Number(cantidad_devuelta),
+        monto_reembolsado: Number(monto_reembolsado) || 0,
+        motivo: String(motivo || '').trim(),
+        estado_producto: String(estado_producto || 'BUENO').trim().toUpperCase(),
+      },
+    ];
   }
 
-  const cantDevolver = Math.round(Number(cantidad_devuelta));
-  const montoReembolsoInt = Math.round(Number(monto_reembolsado) || 0);
-
-  if (montoReembolsoInt < 0) {
-    return res.status(400).json({ error: 'El monto reembolsado no puede ser negativo.' });
+  if (itemsADevolver.length === 0) {
+    return res.status(400).json({ error: 'Debe especificar al menos un ítem a devolver con cantidad mayor a cero.' });
   }
 
   if (!metodo_pago_id) {
     return res.status(400).json({ error: 'Debe seleccionar un método de pago autorizado para el reembolso.' });
   }
 
-  const estadoProd = String(estado_producto || 'BUENO').trim().toUpperCase();
-  if (estadoProd !== 'BUENO' && estadoProd !== 'DANADO') {
-    return res.status(400).json({ error: 'El estado del producto debe ser "BUENO" o "DANADO".' });
-  }
-
-  const motivoTexto = String(motivo || '').trim();
-  if (motivoTexto.length < 3) {
-    return res.status(400).json({ error: 'Debe ingresar un motivo para la devolución (mínimo 3 caracteres).' });
-  }
-
-  // 2. Verificar que el método de pago esté autorizado para desembolso
+  // 1. Verificar método de pago autorizado
   const metodoPago = await prisma.metodoPago.findUnique({
     where: { id: Number(metodo_pago_id) },
   });
@@ -134,7 +149,7 @@ export const procesarDevolucionVenta = catchAsync(async (req: AuthRequest, res: 
     });
   }
 
-  // 3. Verificar que el cajero tenga una caja abierta activa
+  // 2. Verificar caja abierta activa
   const cajaActiva = await prisma.caja.findFirst({
     where: {
       usuario_id,
@@ -149,114 +164,141 @@ export const procesarDevolucionVenta = catchAsync(async (req: AuthRequest, res: 
     });
   }
 
-  // 4. Ejecutar la Transacción Atómica
+  // 3. Ejecutar transacción atómica para todo el lote
   const resultado = await prisma.$transaction(async (tx) => {
-    // A. Validar la venta
     const venta = await tx.venta.findUnique({
       where: { id: ventaId },
       include: {
         detalles: {
-          where: { id: Number(detalle_venta_id) },
           include: {
             devoluciones: { where: { eliminado: false } },
             producto: true,
-          }
-        }
-      }
+          },
+        },
+        membresia: true,
+      },
     });
 
     if (!venta || venta.eliminado) {
       throw new Error('Venta no encontrada o eliminada.');
     }
 
-    const detalle = venta.detalles[0];
-    if (!detalle) {
-      throw new Error('El detalle de venta especificado no pertenece a esta transacción.');
+    const devolucionesCreadas: any[] = [];
+    let granTotalReembolsadoInt = 0;
+    const detallesDevueltosIds: number[] = [];
+
+    for (const itemInput of itemsADevolver) {
+      const cantDev = Math.round(Number(itemInput.cantidad_devuelta));
+      if (cantDev <= 0) continue;
+
+      const detalle = venta.detalles.find((d) => d.id === Number(itemInput.detalle_venta_id));
+      if (!detalle) {
+        throw new Error(`El detalle de venta #${itemInput.detalle_venta_id} no pertenece a esta transacción.`);
+      }
+
+      const yaDevuelto = detalle.devoluciones.reduce((acc, d) => acc + d.cantidad_devuelta, 0);
+      const maxDisponible = detalle.cantidad - yaDevuelto;
+
+      if (cantDev > maxDisponible) {
+        throw new Error(
+          `Cantidad a devolver excede lo disponible para "${detalle.producto?.nombre || 'Membresía'}". Disponible: ${maxDisponible}.`
+        );
+      }
+
+      // Calcular monto de reembolso para este ítem
+      const unitPrice = Number(detalle.precio_unitario);
+      const montoCalcCentavos = Math.round(unitPrice * cantDev * 100);
+      const itemMontoInt = itemInput.monto_reembolsado && itemInput.monto_reembolsado > 0
+        ? Math.round(itemInput.monto_reembolsado)
+        : montoCalcCentavos;
+
+      granTotalReembolsadoInt += itemMontoInt;
+
+      const estadoProd = String(itemInput.estado_producto || 'BUENO').trim().toUpperCase() === 'DANADO' ? 'DANADO' : 'BUENO';
+      const motivoTxt = String(itemInput.motivo || 'Devolución de ítem en POS').trim() || 'Devolución en POS';
+
+      // Registrar modelo Devolucion
+      const devolucion = await tx.devolucion.create({
+        data: {
+          venta_id: ventaId,
+          detalle_venta_id: detalle.id,
+          cantidad_devuelta: cantDev,
+          monto_reembolsado: itemMontoInt,
+          metodo_pago_id: Number(metodo_pago_id),
+          motivo: motivoTxt,
+          estado_producto: estadoProd,
+          usuario_id,
+        },
+      });
+
+      devolucionesCreadas.push(devolucion);
+      detallesDevueltosIds.push(detalle.id);
+
+      // Kardex si es producto físico
+      if (detalle.producto_id && detalle.producto) {
+        const prodId = detalle.producto_id;
+
+        if (estadoProd === 'BUENO') {
+          await tx.producto.update({
+            where: { id: prodId },
+            data: { stock: { increment: cantDev } },
+          });
+
+          await tx.movimientoInventario.create({
+            data: {
+              producto_id: prodId,
+              tipo: 'ENTRADA_DEVOLUCION',
+              cantidad: cantDev,
+              motivo: `Devolución de cliente (Buen estado) - Venta #${ventaId}: ${motivoTxt}`,
+              usuario_id,
+            },
+          });
+        } else {
+          await tx.movimientoInventario.create({
+            data: {
+              producto_id: prodId,
+              tipo: 'ENTRADA_DEVOLUCION',
+              cantidad: cantDev,
+              motivo: `Devolución de cliente (Recepción física) - Venta #${ventaId}: ${motivoTxt}`,
+              usuario_id,
+            },
+          });
+
+          await tx.movimientoInventario.create({
+            data: {
+              producto_id: prodId,
+              tipo: 'AJUSTE_MERMA',
+              cantidad: cantDev,
+              motivo: `Merma por devolución de producto dañado - Venta #${ventaId}: ${motivoTxt}`,
+              usuario_id,
+            },
+          });
+        }
+      } else if (!detalle.producto_id && venta.membresia_id) {
+        // Es una membresía / servicio: actualizar estado de membresía a CANCELADA
+        await tx.membresia.update({
+          where: { id: venta.membresia_id },
+          data: { estado: 'CANCELADA' },
+        });
+      }
     }
 
-    // B. Validación de Devolución Parcial vs Cantidad Disponible
-    const yaDevuelto = detalle.devoluciones.reduce((acc, d) => acc + d.cantidad_devuelta, 0);
-    const maxDisponible = detalle.cantidad - yaDevuelto;
-
-    if (cantDevolver > maxDisponible) {
-      throw new Error(
-        `Cantidad a devolver excede lo disponible. Original: ${detalle.cantidad}, ya devuelto: ${yaDevuelto}, disponible: ${maxDisponible}.`
-      );
+    if (devolucionesCreadas.length === 0) {
+      throw new Error('No se seleccionaron ítems válidos para devolver.');
     }
 
-    // C. Registrar el modelo Devolucion
-    const devolucion = await tx.devolucion.create({
-      data: {
-        venta_id: ventaId,
-        detalle_venta_id: detalle.id,
-        cantidad_devuelta: cantDevolver,
-        monto_reembolsado: montoReembolsoInt,
-        metodo_pago_id: Number(metodo_pago_id),
-        motivo: motivoTexto,
-        estado_producto: estadoProd,
-        usuario_id,
-      },
-    });
-
-    // D. Registrar MovimientoCaja negativo (SALIDA_DEVOLUCION) en el turno activo del cajero
-    // Convertir centavos a formato decimal para MovimientoCaja (ej: 1000 centavos = 10.00)
-    const montoDecimal = (montoReembolsoInt / 100).toFixed(2);
-
+    // Registrar un único MovimientoCaja consolidado de salida
+    const montoDecimal = (granTotalReembolsadoInt / 100).toFixed(2);
     await tx.movimientoCaja.create({
       data: {
         caja_id: cajaActiva.id,
         tipo: 'SALIDA_DEVOLUCION',
         monto: Number(montoDecimal),
-        motivo: `Devolución Venta #${ventaId} - Ítem #${detalle.id} (${metodoPago.nombre}): ${motivoTexto}`,
-      }
+        motivo: `Reembolso Venta #${ventaId} (${devolucionesCreadas.length} ítems devueltos) vía ${metodoPago.nombre}`,
+      },
     });
 
-    // E. Lógica de Kardex (Doble Vía si es un producto físico)
-    if (detalle.producto_id && detalle.producto) {
-      const prodId = detalle.producto_id;
-
-      if (estadoProd === 'BUENO') {
-        // Opción A: Buen estado -> Regresa al inventario. Stock físico suma (+)
-        await tx.producto.update({
-          where: { id: prodId },
-          data: { stock: { increment: cantDevolver } },
-        });
-
-        await tx.movimientoInventario.create({
-          data: {
-            producto_id: prodId,
-            tipo: 'ENTRADA_DEVOLUCION',
-            cantidad: cantDevolver,
-            motivo: `Devolución de cliente (Buen estado) - Venta #${ventaId}: ${motivoTexto}`,
-            usuario_id,
-          },
-        });
-      } else {
-        // Opción B: Dañado/Caducado -> Registra ENTRADA_DEVOLUCION (+) y luego AJUSTE_MERMA (-)
-        // El stock físico final se mantiene intacto.
-        await tx.movimientoInventario.create({
-          data: {
-            producto_id: prodId,
-            tipo: 'ENTRADA_DEVOLUCION',
-            cantidad: cantDevolver,
-            motivo: `Devolución de cliente (Recepción física) - Venta #${ventaId}: ${motivoTexto}`,
-            usuario_id,
-          },
-        });
-
-        await tx.movimientoInventario.create({
-          data: {
-            producto_id: prodId,
-            tipo: 'AJUSTE_MERMA',
-            cantidad: cantDevolver,
-            motivo: `Merma por devolución de producto dañado - Venta #${ventaId}: ${motivoTexto}`,
-            usuario_id,
-          },
-        });
-      }
-    }
-
-    return devolucion;
+    return devolucionesCreadas;
   });
 
   res.status(201).json({
@@ -305,6 +347,27 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
                 id: true,
                 usuario: { select: { id: true, username: true } },
               }
+            },
+            membresia: {
+              include: {
+                plan: {
+                  include: {
+                    servicio: true
+                  }
+                }
+              }
+            },
+            devoluciones: {
+              where: { eliminado: false },
+              include: {
+                metodo_pago: { select: { id: true, nombre: true } },
+                detalle_venta: {
+                  include: {
+                    producto: { select: { id: true, nombre: true } }
+                  }
+                }
+              },
+              orderBy: { fecha_creacion: 'desc' }
             }
           }
         },

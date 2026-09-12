@@ -17,7 +17,6 @@ import {
   Package,
   Printer,
   X,
-  ArrowRight,
   MessageCircle,
   Upload,
   Camera,
@@ -464,8 +463,13 @@ export const POS: React.FC = () => {
         ],
       };
 
+      const idempotencyKey = `pos_sale_${cajaActiva.id}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
       const res = await fetchApi('/ventas', {
         method: 'POST',
+        headers: {
+          'x-idempotency-key': idempotencyKey,
+        },
         body: JSON.stringify(payload),
       });
 
@@ -1094,11 +1098,6 @@ export const POS: React.FC = () => {
                   <MessageCircle size={16} />
                   <span>Compartir</span>
                 </button>
-
-                <Button onClick={() => setShowTicketModal(false)}>
-                  <span>Nueva Venta</span>
-                  <ArrowRight size={16} />
-                </Button>
               </div>
             }
           >

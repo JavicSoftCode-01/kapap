@@ -65,7 +65,24 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
     const items = (selectedVenta.detalles || []).map((det) => {
+      let resolvedNombre = det.producto?.nombre;
+      if (!resolvedNombre) {
+        const plan = selectedVenta.membresia?.plan;
+        if (plan?.servicio?.nombre) {
+          resolvedNombre = `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+        } else if (plan?.tipo_plan) {
+          resolvedNombre = `Plan ${plan.tipo_plan}`;
+        } else if (selectedVenta.tipo_venta === 'MEMBRESIA') {
+          resolvedNombre = 'Plan mensual de boxeo - MENSUAL';
+        } else {
+          resolvedNombre = 'Servicio / Membresía';
+        }
+      }
+
       const isMembresia =
+        Boolean(selectedVenta.membresia) ||
+        selectedVenta.tipo_venta === 'MEMBRESIA' ||
+        !det.producto ||
         det.producto?.tipo?.toLowerCase().includes('plan') ||
         det.producto?.tipo?.toLowerCase().includes('servicio') ||
         det.producto?.nombre?.toLowerCase().includes('plan') ||
@@ -74,7 +91,7 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
       return {
         id: det.id,
         cantidad: det.cantidad,
-        nombre: det.producto?.nombre || 'Servicio / Membresía',
+        nombre: resolvedNombre,
         categoria: det.producto?.tipo || (isMembresia ? 'Entrenamiento' : 'Equipamiento'),
         esMembresia: Boolean(isMembresia),
         precioUnitario: Number(det.precio_unitario || 0),
@@ -125,10 +142,62 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
-    const montoTotal = Number(selectedDevolucion.monto_reembolsado || 0) / 100;
-    const unitPrice = selectedDevolucion.detalle_venta?.precio_unitario
-      ? Number(selectedDevolucion.detalle_venta.precio_unitario)
-      : (montoTotal / (selectedDevolucion.cantidad_devuelta || 1));
+    // Obtener todas las devoluciones asociadas a esta venta para consolidar la auditoría
+    const allDevs = (selectedDevolucion.venta?.devoluciones && selectedDevolucion.venta.devoluciones.length > 0)
+      ? selectedDevolucion.venta.devoluciones
+      : [selectedDevolucion];
+
+    const parentVenta = selectedDevolucion.venta;
+
+    // Helper dinámico para resolver el nombre real del ítem devuelto
+    const resolveItemName = (d: typeof selectedDevolucion | (typeof allDevs)[number]) => {
+      if (d.detalle_venta?.producto?.nombre) {
+        return d.detalle_venta.producto.nombre;
+      }
+      const ventaRef = d.venta || parentVenta;
+      const plan = ventaRef?.membresia?.plan;
+      if (plan?.servicio?.nombre) {
+        return `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+      }
+      if (plan?.tipo_plan) {
+        return `Plan ${plan.tipo_plan}`;
+      }
+      if (ventaRef?.tipo_venta === 'MEMBRESIA') {
+        return 'Plan mensual de boxeo - MENSUAL';
+      }
+      return 'Producto / Servicio';
+    };
+
+    const items = allDevs.map((d) => {
+      const ventaRef = d.venta || parentVenta;
+      const isMemb = !d.detalle_venta?.producto && (
+        Boolean(ventaRef?.membresia) ||
+        ventaRef?.tipo_venta === 'MEMBRESIA' ||
+        resolveItemName(d).toLowerCase().includes('plan') ||
+        resolveItemName(d).toLowerCase().includes('boxeo')
+      );
+      const mTotal = Number(d.monto_reembolsado || 0) / 100;
+      const uPrice = d.detalle_venta?.precio_unitario
+        ? Number(d.detalle_venta.precio_unitario)
+        : (mTotal / (d.cantidad_devuelta || 1));
+
+      return {
+        id: d.detalle_venta_id || d.id,
+        cantidad: d.cantidad_devuelta || 1,
+        nombre: resolveItemName(d),
+        categoria: isMemb ? 'Entrenamiento' : 'Equipamiento',
+        esMembresia: isMemb,
+        precioUnitario: uPrice,
+        subtotal: mTotal,
+      };
+    });
+
+    const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
+    const totalCalc = subtotalCalc;
+
+    // Consolidar motivos si son múltiples
+    const uniqueMotivos = Array.from(new Set(allDevs.map((d) => d.motivo).filter(Boolean)));
+    const motivoConsolidado = uniqueMotivos.length > 0 ? uniqueMotivos.join(' | ') : selectedDevolucion.motivo;
 
     receiptDevolucionData = {
       id: selectedDevolucion.id,
@@ -142,25 +211,15 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
         nombre: selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final',
         cedula: selectedDevolucion.venta?.cliente?.cedula || null,
         telefono: selectedDevolucion.venta?.cliente?.telefono || null,
-        esMiembro: Boolean(selectedDevolucion.venta?.cliente?.id),
+        esMiembro: Boolean(selectedDevolucion.venta?.cliente?.id || selectedDevolucion.venta?.membresia),
       },
-      metodoPago: selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja',
-      items: [
-        {
-          id: selectedDevolucion.detalle_venta_id,
-          cantidad: selectedDevolucion.cantidad_devuelta,
-          nombre: selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio',
-          categoria: 'Reembolso / Stock',
-          esMembresia: false,
-          precioUnitario: unitPrice,
-          subtotal: montoTotal,
-        },
-      ],
-      subtotal: montoTotal,
+      metodoPago: selectedDevolucion.metodo_pago?.nombre || allDevs[0]?.metodo_pago?.nombre || 'Efectivo / Caja',
+      items,
+      subtotal: subtotalCalc,
       iva: 0,
-      total: montoTotal,
+      total: totalCalc,
       estadoProducto: selectedDevolucion.estado_producto,
-      motivoDevolucion: selectedDevolucion.motivo,
+      motivoDevolucion: motivoConsolidado,
     };
   }
 
