@@ -522,3 +522,85 @@
 .btn-receipt-share:active {
   transform: scale(0.98);
 }
+
+/* ==========================================================================
+   REFUND / DEVOLUCIÓN THEME OVERRIDES
+   Red/Crimson tones for audit vouchers & refunds
+   ========================================================================== */
+.receipt-invoice-card--refund {
+  background: radial-gradient(circle at 50% 0%, rgba(244, 63, 94, 0.07) 0%, rgba(11, 17, 32, 0.95) 75%), #0a0f1d;
+  border-color: rgba(244, 63, 94, 0.2);
+}
+
+.receipt-invoice-card--refund .receipt-logo-badge {
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%);
+  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.45);
+}
+
+.receipt-invoice-card--refund .receipt-brand-subtitle {
+  color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .receipt-client-header-title {
+  color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .receipt-item-row--accent {
+  border-left-color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .receipt-service-tag {
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+.receipt-invoice-card--refund .receipt-grand-total-card {
+  background: rgba(244, 63, 94, 0.08);
+  border-color: rgba(244, 63, 94, 0.3);
+}
+
+.receipt-invoice-card--refund .receipt-grand-total-label {
+  color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .receipt-grand-total-amount {
+  color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .btn-receipt-print svg {
+  color: #f43f5e;
+}
+
+.receipt-invoice-card--refund .btn-receipt-share {
+  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%);
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+}
+
+.receipt-invoice-card--refund .btn-receipt-share:hover {
+  background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.5);
+}
+
+.receipt-refund-reason-card {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed rgba(244, 63, 94, 0.25);
+  border-radius: var(--radius-lg, 10px);
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.receipt-refund-reason-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #f43f5e;
+  letter-spacing: 0.05em;
+}
+
+.receipt-refund-reason-val {
+  font-size: 0.85rem;
+  color: #f1f5f9;
+}

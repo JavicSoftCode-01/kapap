@@ -19,6 +19,8 @@ export interface ClienteObj {
 
 export interface TicketData {
   venta: { id: number | string };
+  tipo?: 'VENTA' | 'DEVOLUCION';
+  ticketOrigenId?: number | string;
   cliente: string;
   clienteObj?: ClienteObj | null;
   items: TicketItem[];
@@ -32,6 +34,8 @@ export interface TicketData {
   hora?: string;
   terminal?: string;
   cajero?: string;
+  estadoProducto?: string;
+  motivo?: string;
 }
 
 /**
@@ -160,29 +164,43 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   doc.setLineWidth(0.35);
   doc.line(5, y, ticketWidth - 5, y);
 
-  // *** COMPROBANTE DE PAGO ***
+  const isRefund = data.tipo === 'DEVOLUCION';
+
+  // *** COMPROBANTE DE PAGO O DEVOLUCIÓN ***
   y += 4;
   doc.setFont('courier', 'bold');
   doc.setFontSize(7.5);
-  doc.text('*** COMPROBANTE DE PAGO ***', ticketWidth / 2, y, { align: 'center' });
+  doc.text(
+    isRefund ? '*** COMPROBANTE DE REEMBOLSO ***' : '*** COMPROBANTE DE PAGO ***',
+    ticketWidth / 2,
+    y,
+    { align: 'center' }
+  );
 
   y += 3.2;
   doc.setFont('courier', 'bold');
   doc.setFontSize(6.5);
-  doc.text('DOCUMENTO INTERNO NO FISCAL', ticketWidth / 2, y, { align: 'center' });
+  doc.text(
+    isRefund ? 'AUDITORÍA Y DEVOLUCIÓN DE PRODUCTO' : 'DOCUMENTO INTERNO NO FISCAL',
+    ticketWidth / 2,
+    y,
+    { align: 'center' }
+  );
 
   y += 2.5;
   doc.line(5, y, ticketWidth - 5, y);
 
   // --- TRANSACCIÓN / METADATOS ---
   y += 4;
-  const numVenta = data.venta?.id ? `#${data.venta.id}` : '#---';
+  const numId = data.venta?.id ? `#${data.venta.id}` : '#---';
+  const refundOriginVenta = data.ticketOrigenId ? `#${data.ticketOrigenId}` : numId;
   doc.setFont('courier', 'bold');
   doc.setFontSize(7);
   doc.text('TRANSACCIÓN:', 5, y);
-  doc.text(`VENTA ${numVenta}`, ticketWidth - 5, y, { align: 'right' });
+  doc.text(isRefund ? `(REEMBOLSO) VENTA ${refundOriginVenta}` : `VENTA ${numId}`, ticketWidth - 5, y, { align: 'right' });
 
   y += 3.6;
+  doc.setFont('courier', 'bold');
   doc.text('FECHA:', 5, y);
   doc.setFont('courier', 'normal');
   doc.text(data.fecha, 18, y);
@@ -202,6 +220,15 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   doc.text('CAJERO:', 48, y);
   doc.setFont('courier', 'normal');
   doc.text((data.cajero || 'ADMIN').toUpperCase(), ticketWidth - 5, y, { align: 'right' });
+
+  if (isRefund && data.estadoProducto) {
+    y += 3.6;
+    doc.setFont('courier', 'bold');
+    doc.text('ESTADO STOCK:', 5, y);
+    doc.setFont('courier', 'normal');
+    const estadoTxt = data.estadoProducto.toUpperCase() === 'BUENO' ? 'REINGRESADO A STOCK' : 'MERMADO / DAÑADO';
+    doc.text(estadoTxt, ticketWidth - 5, y, { align: 'right' });
+  }
 
   // Separador punteado
   y += 3.5;
@@ -303,16 +330,17 @@ export function generateThermal80mmPdf(data: TicketData): jsPDF {
   doc.line(5, y, ticketWidth - 5, y);
   doc.setLineDashPattern([], 0);
 
-  // Recuadro TOTAL A PAGAR
+  // Recuadro TOTAL A PAGAR O TOTAL REEMBOLSADO
   y += 2.5;
   doc.setLineWidth(0.4);
   doc.rect(5, y, ticketWidth - 10, 8.5, 'S');
 
   doc.setFont('courier', 'bold');
   doc.setFontSize(9);
-  doc.text('TOTAL A PAGAR:', 7, y + 5.8);
+  doc.text(isRefund ? 'TOTAL REEMBOLSADO:' : 'TOTAL A PAGAR:', 7, y + 5.8);
   doc.setFontSize(10.5);
-  doc.text(`$${totalVenta.toFixed(2)}`, ticketWidth - 7, y + 5.8, { align: 'right' });
+  const totalDisplay = isRefund ? `-$${totalVenta.toFixed(2)}` : `$${totalVenta.toFixed(2)}`;
+  doc.text(totalDisplay, ticketWidth - 7, y + 5.8, { align: 'right' });
 
   // Separador fino punteado
   y += 12;

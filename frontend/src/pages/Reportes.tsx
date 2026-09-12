@@ -355,6 +355,146 @@ export const Reportes: React.FC = () => {
     }
   };
 
+  const handlePrintDevolucionTicket = (dev: DevolucionRow) => {
+    try {
+      const rawDate = new Date(dev.fecha_creacion || dev.created_at || new Date());
+      const isValidDate = !isNaN(rawDate.getTime());
+      const fechaStr = isValidDate
+        ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : '11/09/2026';
+      const horaStr = isValidDate
+        ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+        : '13:33:22';
+
+      const monto = Number(dev.monto_reembolsado || 0) / 100;
+      const unitPrice = dev.detalle_venta?.precio_unitario ? Number(dev.detalle_venta.precio_unitario) : (monto / (dev.cantidad_devuelta || 1));
+
+      const doc = generateTicketPdf({
+        venta: { id: dev.id },
+        tipo: 'DEVOLUCION',
+        ticketOrigenId: dev.venta_id,
+        cliente: dev.venta?.cliente?.nombre || 'Consumidor Final',
+        clienteObj: dev.venta?.cliente
+          ? {
+              id: dev.venta.cliente.id,
+              nombre: dev.venta.cliente.nombre,
+              cedula: dev.venta.cliente.cedula || undefined,
+              telefono: dev.venta.cliente.telefono || undefined,
+            }
+          : undefined,
+        items: [
+          {
+            id: dev.detalle_venta_id,
+            nombre: dev.detalle_venta?.producto?.nombre || 'Producto / Servicio',
+            precio: unitPrice,
+            cantidad: dev.cantidad_devuelta,
+          },
+        ],
+        total: monto,
+        subtotal: monto,
+        metodo: dev.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        fecha: fechaStr,
+        hora: horaStr,
+        terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
+        cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
+        estadoProducto: dev.estado_producto,
+        motivo: dev.motivo,
+      });
+
+      doc.save(`Reembolso_KAPAP_#${dev.id}.pdf`);
+      showToast(`Comprobante de Reembolso #${dev.id} descargado en PDF`, 'success');
+    } catch {
+      showToast('Error al generar el PDF del reembolso', 'error');
+    }
+  };
+
+  const handlePrintDevolucionThermal = (dev: DevolucionRow) => {
+    try {
+      const rawDate = new Date(dev.fecha_creacion || dev.created_at || new Date());
+      const isValidDate = !isNaN(rawDate.getTime());
+      const fechaStr = isValidDate
+        ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : '11/09/2026';
+      const horaStr = isValidDate
+        ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+        : '13:33:22';
+
+      const monto = Number(dev.monto_reembolsado || 0) / 100;
+      const unitPrice = dev.detalle_venta?.precio_unitario ? Number(dev.detalle_venta.precio_unitario) : (monto / (dev.cantidad_devuelta || 1));
+
+      const doc = generateTicketPdf({
+        venta: { id: dev.id },
+        tipo: 'DEVOLUCION',
+        ticketOrigenId: dev.venta_id,
+        cliente: dev.venta?.cliente?.nombre || 'Consumidor Final',
+        clienteObj: dev.venta?.cliente
+          ? {
+              id: dev.venta.cliente.id,
+              nombre: dev.venta.cliente.nombre,
+              cedula: dev.venta.cliente.cedula || undefined,
+              telefono: dev.venta.cliente.telefono || undefined,
+            }
+          : undefined,
+        items: [
+          {
+            id: dev.detalle_venta_id,
+            nombre: dev.detalle_venta?.producto?.nombre || 'Producto / Servicio',
+            precio: unitPrice,
+            cantidad: dev.cantidad_devuelta,
+          },
+        ],
+        total: monto,
+        subtotal: monto,
+        metodo: dev.metodo_pago?.nombre || 'EFECTIVO / CAJA',
+        fecha: fechaStr,
+        hora: horaStr,
+        terminal: dev.venta?.caja?.id ? `POS-CAJA #0${dev.venta.caja.id}` : 'POS-CAJA #01',
+        cajero: dev.venta?.caja?.usuario?.username || 'ADMIN',
+        estadoProducto: dev.estado_producto,
+        motivo: dev.motivo,
+      });
+
+      const blobUrl = doc.output('bloburl');
+      const printWindow = window.open(blobUrl, '_blank');
+      if (printWindow) {
+        printWindow.focus();
+      }
+      showToast('Comprobante térmico de reembolso generado', 'success');
+    } catch {
+      showToast('Error al imprimir ticket térmico de reembolso', 'error');
+    }
+  };
+
+  const handleShareDevolucionWhatsApp = (dev: DevolucionRow) => {
+    try {
+      handlePrintDevolucionTicket(dev);
+
+      if (dev.venta?.cliente?.telefono) {
+        const rawPhone = String(dev.venta.cliente.telefono).trim();
+        let cleanPhone = rawPhone.replace(/\D/g, '');
+        if (cleanPhone.startsWith('0')) {
+          cleanPhone = '593' + cleanPhone.slice(1);
+        } else if (!cleanPhone.startsWith('593')) {
+          cleanPhone = '593' + cleanPhone;
+        }
+
+        const monto = (Number(dev.monto_reembolsado || 0) / 100).toFixed(2);
+        const msg =
+          `*KAPAP POS & ACADEMY*\n` +
+          `*Auditoría y Comprobante de Reembolso #${dev.id}*\n` +
+          `Ticket Origen: #${dev.venta_id}\n` +
+          `Cliente: ${dev.venta.cliente.nombre}\n` +
+          `Monto Reembolsado: -$${monto} (${dev.metodo_pago?.nombre || 'Efectivo'})\n\n` +
+          `*Se adjunta constancia de auditoría y descargo de devolución en PDF.*\n` +
+          `_KAPAP - Disciplina • Honor • Resistencia_`;
+
+        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+      }
+    } catch {
+      showToast('Error al compartir comprobante de reembolso', 'error');
+    }
+  };
+
   const handleRefresh = () => {
     loadMetricas();
     if (activeTab === 'ventas') {
@@ -499,8 +639,14 @@ export const Reportes: React.FC = () => {
         showDevolucionModal={showDevolucionModal}
         selectedDevolucion={selectedDevolucion}
         onCloseDevolucion={() => { setShowDevolucionModal(false); setSelectedDevolucion(null); }}
+        onPrintDevolucionTicket={handlePrintDevolucionTicket}
+        onPrintDevolucionThermal={handlePrintDevolucionThermal}
+        onShareDevolucionWhatsApp={handleShareDevolucionWhatsApp}
         formatDateTime={formatDateTime}
       />
     </div>
   );
 };
+
+export default Reportes;
+

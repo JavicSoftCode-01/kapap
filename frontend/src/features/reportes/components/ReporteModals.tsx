@@ -2,15 +2,11 @@ import React from 'react';
 import {
   ShoppingBag,
   RotateCcw,
-  Calendar,
-  CreditCard,
-  DollarSign,
   Printer,
   FileText,
   MessageCircle,
 } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
-import { DetailModal } from '../../../components/DetailModal';
 import { Button } from '../../../components/Button';
 import { ReceiptInvoice, type ReceiptData } from '../../../components/ReceiptInvoice';
 import type { VentaRow, DevolucionRow } from '../../../pages/Reportes';
@@ -28,6 +24,9 @@ interface ReporteModalsProps {
   showDevolucionModal: boolean;
   selectedDevolucion: DevolucionRow | null;
   onCloseDevolucion: () => void;
+  onPrintDevolucionTicket?: (dev: DevolucionRow) => void;
+  onPrintDevolucionThermal?: (dev: DevolucionRow) => void;
+  onShareDevolucionWhatsApp?: (dev: DevolucionRow) => void;
 
   formatDateTime: (dateStr?: string | null) => string;
 }
@@ -42,16 +41,19 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
   showDevolucionModal,
   selectedDevolucion,
   onCloseDevolucion,
-  formatDateTime,
+  onPrintDevolucionTicket,
+  onPrintDevolucionThermal,
+  onShareDevolucionWhatsApp,
 }) => {
-  // Conversión de datos dinámicos de VentaRow para ReceiptInvoice
-  let receiptData: ReceiptData | null = null;
+  // 1. Conversión de datos dinámicos de VentaRow para ReceiptInvoice
+  let receiptVentaData: ReceiptData | null = null;
   if (selectedVenta) {
     const rawDate = new Date(selectedVenta.fecha_creacion);
     const isValidDate = !isNaN(rawDate.getTime());
     const fechaFormatted = isValidDate
       ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
       : '-';
+
     const formatHora24WithPeriod = (d: Date): string => {
       const h = String(d.getHours()).padStart(2, '0');
       const m = String(d.getMinutes()).padStart(2, '0');
@@ -83,8 +85,9 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
     const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
     const totalCalc = Number(selectedVenta.total || subtotalCalc);
 
-    receiptData = {
+    receiptVentaData = {
       id: selectedVenta.id,
+      tipo: 'VENTA',
       fecha: fechaFormatted,
       hora: horaFormatted,
       cajaTerminal: selectedVenta.caja?.id ? `POS-CAJA #0${selectedVenta.caja.id}` : 'POS-CAJA #01',
@@ -103,10 +106,68 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
     };
   }
 
+  // 2. Conversión de datos dinámicos de DevolucionRow para ReceiptInvoice (Modo Reembolso)
+  let receiptDevolucionData: ReceiptData | null = null;
+  if (selectedDevolucion) {
+    const rawDate = new Date(selectedDevolucion.fecha_creacion || selectedDevolucion.created_at || new Date());
+    const isValidDate = !isNaN(rawDate.getTime());
+    const fechaFormatted = isValidDate
+      ? rawDate.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })
+      : '-';
+
+    const formatHora24WithPeriod = (d: Date): string => {
+      const h = String(d.getHours()).padStart(2, '0');
+      const m = String(d.getMinutes()).padStart(2, '0');
+      const s = String(d.getSeconds()).padStart(2, '0');
+      const period = d.getHours() >= 12 ? 'p. m.' : 'a. m.';
+      return `${h}:${m}:${s} ${period}`;
+    };
+
+    const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
+
+    const montoTotal = Number(selectedDevolucion.monto_reembolsado || 0) / 100;
+    const unitPrice = selectedDevolucion.detalle_venta?.precio_unitario
+      ? Number(selectedDevolucion.detalle_venta.precio_unitario)
+      : (montoTotal / (selectedDevolucion.cantidad_devuelta || 1));
+
+    receiptDevolucionData = {
+      id: selectedDevolucion.id,
+      tipo: 'DEVOLUCION',
+      ticketOrigenId: selectedDevolucion.venta_id,
+      fecha: fechaFormatted,
+      hora: horaFormatted,
+      cajaTerminal: selectedDevolucion.venta?.caja?.id ? `POS-CAJA #0${selectedDevolucion.venta.caja.id}` : 'POS-CAJA #01',
+      cajero: selectedDevolucion.venta?.caja?.usuario?.username || 'Caja Principal',
+      cliente: {
+        nombre: selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final',
+        cedula: selectedDevolucion.venta?.cliente?.cedula || null,
+        telefono: selectedDevolucion.venta?.cliente?.telefono || null,
+        esMiembro: Boolean(selectedDevolucion.venta?.cliente?.id),
+      },
+      metodoPago: selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja',
+      items: [
+        {
+          id: selectedDevolucion.detalle_venta_id,
+          cantidad: selectedDevolucion.cantidad_devuelta,
+          nombre: selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio',
+          categoria: 'Reembolso / Stock',
+          esMembresia: false,
+          precioUnitario: unitPrice,
+          subtotal: montoTotal,
+        },
+      ],
+      subtotal: montoTotal,
+      iva: 0,
+      total: montoTotal,
+      estadoProducto: selectedDevolucion.estado_producto,
+      motivoDevolucion: selectedDevolucion.motivo,
+    };
+  }
+
   return (
     <>
-      {/* Modal Detalle Venta / Factura Reutilizable */}
-      {showDetailModal && selectedVenta && receiptData && (
+      {/* 1. Modal Detalle Venta / Factura Reutilizable */}
+      {showDetailModal && selectedVenta && receiptVentaData && (
         <Modal
           isOpen={showDetailModal}
           onClose={onCloseVenta}
@@ -152,7 +213,6 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
                   if (onShareWhatsApp) {
                     onShareWhatsApp(selectedVenta);
                   } else {
-                    // Fallback directo compartir / descargar
                     onPrintTicket(selectedVenta);
                   }
                 }}
@@ -165,86 +225,73 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
-            <ReceiptInvoice data={receiptData} />
+            <ReceiptInvoice data={receiptVentaData} />
           </div>
         </Modal>
       )}
 
-      {/* Modal Detalle Devolución */}
-      {showDevolucionModal && selectedDevolucion && (
-        <DetailModal
+      {/* 2. Modal Detalle Auditoría de Reembolso Reutilizable */}
+      {showDevolucionModal && selectedDevolucion && receiptDevolucionData && (
+        <Modal
           isOpen={showDevolucionModal}
           onClose={onCloseDevolucion}
           title="Detalle de Auditoría de Reembolso y Devoluciones"
           icon={<RotateCcw size={20} />}
-          avatarIcon={<RotateCcw size={24} />}
-          heroTitle={`AUDITORÍA DE REEMBOLSO #${selectedDevolucion.id}`}
-          heroSubtitle={`Ticket Origen: #${selectedDevolucion.venta_id} • Cliente: ${selectedDevolucion.venta?.cliente?.nombre || 'Consumidor Final'}`}
-          statusBadge={
-            <span
-              className={`detail-status-pill ${
-                selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
-                  ? 'detail-status-pill--active'
-                  : 'detail-status-pill--inactive'
-              }`}
-            >
-              {selectedDevolucion.estado_producto?.toUpperCase() === 'BUENO'
-                ? 'Reingresado a Stock'
-                : 'Mermado / Dañado'}
-            </span>
-          }
-          fields={[
-            {
-              label: 'Fecha y Hora',
-              value: formatDateTime(selectedDevolucion.fecha_creacion || selectedDevolucion.created_at),
-              icon: <Calendar size={16} />,
-            },
-            {
-              label: 'Método de Desembolso',
-              value: selectedDevolucion.metodo_pago?.nombre || 'Efectivo / Caja',
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Ítem Devuelto',
-              value: `${selectedDevolucion.cantidad_devuelta}x ${
-                selectedDevolucion.detalle_venta?.producto?.nombre || 'Producto / Servicio'
-              }`,
-              icon: <ShoppingBag size={16} />,
-            },
-            {
-              label: 'Monto Reembolsado',
-              value: `-$${(selectedDevolucion.monto_reembolsado / 100).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'error',
-            },
-            {
-              label: 'Motivo del Reembolso',
-              value: selectedDevolucion.motivo || 'Sin motivo especificado',
-              fullWidth: true,
-            },
-          ]}
-          extraContent={
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '0.75rem 1rem',
-                background: 'rgba(244, 63, 94, 0.08)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid rgba(244, 63, 94, 0.2)',
-                marginTop: '0.5rem',
-              }}
-            >
-              <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                TOTAL DESEMBOLSADO
-              </span>
-              <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#F43F5E' }}>
-                ${(selectedDevolucion.monto_reembolsado / 100).toFixed(2)}
-              </span>
+          maxWidth="640px"
+          footer={
+            <div className="receipt-actions-bar">
+              <Button variant="secondary" onClick={onCloseDevolucion}>
+                Cerrar
+              </Button>
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-print"
+                onClick={() => {
+                  if (onPrintDevolucionTicket) {
+                    onPrintDevolucionTicket(selectedDevolucion);
+                  }
+                }}
+                title="Descargar comprobante oficial de reembolso en PDF"
+              >
+                <Printer size={16} />
+                <span>Imprimir Ticket</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-thermal"
+                onClick={() => {
+                  if (onPrintDevolucionThermal) {
+                    onPrintDevolucionThermal(selectedDevolucion);
+                  }
+                }}
+                title="Imprimir ticket térmico de reembolso (80mm)"
+              >
+                <FileText size={16} />
+                <span>Térmica (80mm)</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn-receipt-action btn-receipt-share"
+                onClick={() => {
+                  if (onShareDevolucionWhatsApp) {
+                    onShareDevolucionWhatsApp(selectedDevolucion);
+                  }
+                }}
+                title="Compartir constancia de devolución por WhatsApp"
+              >
+                <MessageCircle size={16} />
+                <span>Compartir</span>
+              </button>
             </div>
           }
-        />
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+            <ReceiptInvoice data={receiptDevolucionData} />
+          </div>
+        </Modal>
       )}
     </>
   );
