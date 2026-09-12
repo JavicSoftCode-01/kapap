@@ -31,6 +31,14 @@ export interface DetalleVenta {
     nombre: string;
     tipo?: string;
   } | null;
+  devoluciones?: {
+    id: number;
+    cantidad_devuelta: number;
+    monto_reembolsado: number;
+    motivo?: string;
+    estado_producto?: string;
+    fecha_creacion?: string;
+  }[];
 }
 
 export interface PagoVenta {
@@ -47,6 +55,13 @@ export interface VentaRow {
   caja_id: number;
   cliente_id?: number | null;
   total: string | number;
+  total_original?: number;
+  total_reembolsado?: number;
+  total_neto?: number;
+  items_vendidos_count?: number;
+  items_devueltos_count?: number;
+  items_restantes_count?: number;
+  estado_devolucion?: 'NINGUNA' | 'PARCIAL' | 'TOTAL';
   estado: string;
   tipo_venta?: string;
   fecha_creacion: string;
@@ -72,6 +87,7 @@ export interface VentaRow {
   } | null;
   detalles: DetalleVenta[];
   pagos: PagoVenta[];
+  devoluciones?: DevolucionItemRel[];
 }
 
 export interface DevolucionItemRel {
@@ -201,7 +217,7 @@ export const Reportes: React.FC = () => {
       const params = new URLSearchParams();
       params.append('page', String(page));
       params.append('limit', String(ITEMS_PER_PAGE));
-      params.append('excluir_con_devolucion', 'true');
+      params.append('excluir_con_devolucion', 'true'); // Excluirá solo las ventas 100% devueltas en el backend
       if (search.trim()) params.append('search', search.trim());
 
       const res = await fetchApi<{
@@ -281,6 +297,24 @@ export const Reportes: React.FC = () => {
 
   const handlePrintTicket = (venta: VentaRow) => {
     try {
+      const esParcial = venta.estado_devolucion === 'PARCIAL';
+      const sumDevs = venta.total_reembolsado ?? ((venta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
+      const totalNetoFinal = esParcial ? (venta.total_neto ?? Math.max(0, Number(venta.total) - sumDevs)) : Number(venta.total);
+
+      const items = (venta.detalles || []).map((d) => {
+        const cantDev = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
+        const cantRest = Math.max(0, d.cantidad - cantDev);
+        const cantFinal = esParcial ? cantRest : d.cantidad;
+        return {
+          id: d.id,
+          nombre: esParcial && cantDev > 0
+            ? `${d.producto?.nombre || 'Membresía / Servicio'} (Activo: ${cantFinal}x)`
+            : (d.producto?.nombre || 'Membresía / Servicio'),
+          precio: Number(d.precio_unitario),
+          cantidad: cantFinal,
+        };
+      }).filter((it) => it.cantidad > 0);
+
       const doc = generateTicketPdf({
         venta: { id: venta.id },
         cliente: venta.cliente?.nombre || 'Consumidor Final',
@@ -292,14 +326,9 @@ export const Reportes: React.FC = () => {
               telefono: venta.cliente.telefono || undefined,
             }
           : undefined,
-        items: (venta.detalles || []).map((d) => ({
-          id: d.id,
-          nombre: d.producto?.nombre || 'Membresía / Servicio',
-          precio: Number(d.precio_unitario),
-          cantidad: d.cantidad,
-        })),
-        total: Number(venta.total),
-        pagado: Number(venta.total),
+        items,
+        total: totalNetoFinal,
+        pagado: totalNetoFinal,
         vuelto: 0,
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo / POS',
         fecha: new Date(venta.fecha_creacion).toLocaleDateString('es-EC', {
@@ -309,7 +338,8 @@ export const Reportes: React.FC = () => {
         }),
       });
 
-      doc.save(`Ticket_KAPAP_#${venta.id}.pdf`);
+      const filenameSuffix = esParcial ? '_ACTUALIZADA' : '';
+      doc.save(`Ticket_KAPAP_#${venta.id}${filenameSuffix}.pdf`);
       showToast(`Ticket #${venta.id} descargado en PDF`, 'success');
     } catch {
       showToast('Error al generar el PDF del ticket', 'error');
@@ -327,6 +357,25 @@ export const Reportes: React.FC = () => {
         ? rawDate.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
         : '13:33:22';
 
+      const esParcial = venta.estado_devolucion === 'PARCIAL';
+      const sumDevs = venta.total_reembolsado ?? ((venta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
+      const totalNetoFinal = esParcial ? (venta.total_neto ?? Math.max(0, Number(venta.total) - sumDevs)) : Number(venta.total);
+
+      const items = (venta.detalles || []).map((d) => {
+        const cantDev = (d.devoluciones || []).reduce((acc, dev) => acc + dev.cantidad_devuelta, 0);
+        const cantRest = Math.max(0, d.cantidad - cantDev);
+        const cantFinal = esParcial ? cantRest : d.cantidad;
+        return {
+          id: d.id,
+          nombre: esParcial && cantDev > 0
+            ? `${d.producto?.nombre || 'Membresía / Servicio'} (Activo: ${cantFinal}x)`
+            : (d.producto?.nombre || 'Membresía / Servicio'),
+          precio: Number(d.precio_unitario),
+          cantidad: cantFinal,
+          categoria: d.producto?.tipo || '',
+        };
+      }).filter((it) => it.cantidad > 0);
+
       const doc = generateTicketPdf({
         venta: { id: venta.id },
         cliente: venta.cliente?.nombre || 'Consumidor Final',
@@ -338,15 +387,9 @@ export const Reportes: React.FC = () => {
               telefono: venta.cliente.telefono || undefined,
             }
           : undefined,
-        items: (venta.detalles || []).map((d) => ({
-          id: d.id,
-          nombre: d.producto?.nombre || 'Membresía / Servicio',
-          precio: Number(d.precio_unitario),
-          cantidad: d.cantidad,
-          categoria: d.producto?.tipo || '',
-        })),
-        total: Number(venta.total),
-        pagado: Number(venta.total),
+        items,
+        total: totalNetoFinal,
+        pagado: totalNetoFinal,
         vuelto: 0,
         metodo: venta.pagos?.[0]?.metodo_pago?.nombre || 'TRANSFERENCIA BANCARIA',
         fecha: fechaStr,
@@ -384,12 +427,17 @@ export const Reportes: React.FC = () => {
 
         const fechaStr = new Date(venta.fecha_creacion).toLocaleString('es-EC');
         const metodoStr = venta.pagos?.[0]?.metodo_pago?.nombre || 'Efectivo';
+        const esParcial = venta.estado_devolucion === 'PARCIAL';
+        const sumDevs = venta.total_reembolsado ?? ((venta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
+        const totalNetoFinal = esParcial ? (venta.total_neto ?? Math.max(0, Number(venta.total) - sumDevs)) : Number(venta.total);
+
         const msg =
           `*KAPAP POS & ACADEMY*\n` +
-          `*Comprobante Oficial de Venta #${venta.id}*\n` +
+          `*Comprobante Oficial de Venta #${venta.id}${esParcial ? ' (ACTUALIZADA)' : ''}*\n` +
           `Fecha: ${fechaStr}\n\n` +
           `Cliente: ${venta.cliente.nombre}\n` +
-          `Total Cobrado: $${Number(venta.total).toFixed(2)} (${metodoStr})\n\n` +
+          `Total Vigente: $${totalNetoFinal.toFixed(2)} (${metodoStr})\n` +
+          (esParcial ? `_(Factura actualizada por devolución parcial de -$${sumDevs.toFixed(2)})_\n\n` : `\n`) +
           `*Te compartimos tu comprobante de pago oficial adjunto en formato PDF.*\n` +
           `_¡Gracias por tu confianza y por entrenar en KAPAP!_`;
 

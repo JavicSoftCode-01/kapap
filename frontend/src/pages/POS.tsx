@@ -411,6 +411,13 @@ export const POS: React.FC = () => {
       return;
     }
 
+    // Regla de Negocio: Membresías requieren cliente registrado (No Consumidor Final)
+    const tieneMembresia = cart.some((c) => c.tipo === 'MEMBRESIA');
+    if (tieneMembresia && (!selectedCliente || !selectedCliente.id)) {
+      showToast('⚠️ Las membresías y planes de entrenamiento solo pueden venderse a personas registradas. Por favor, selecciona o registra al alumno/cliente antes de cobrar.', 'warning');
+      return;
+    }
+
     // Regla de Seguridad Obligatoria: Validación de comprobante fotográfico
     if (requiresImage && !comprobanteFile) {
       showToast(`⚠️ Debes adjuntar la imagen/comprobante para "${currentMetodo?.nombre || 'el método seleccionado'}" antes de cobrar.`, 'warning');

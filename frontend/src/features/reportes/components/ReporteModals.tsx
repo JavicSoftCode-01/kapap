@@ -64,6 +64,11 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
 
     const horaFormatted = isValidDate ? formatHora24WithPeriod(rawDate) : '-';
 
+    const esParcial = selectedVenta.estado_devolucion === 'PARCIAL';
+    const sumReembolsos = selectedVenta.total_reembolsado !== undefined
+      ? selectedVenta.total_reembolsado
+      : ((selectedVenta.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0) / 100);
+
     const items = (selectedVenta.detalles || []).map((det) => {
       let resolvedNombre = det.producto?.nombre;
       if (!resolvedNombre) {
@@ -80,27 +85,37 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
       }
 
       const isMembresia =
-        Boolean(selectedVenta.membresia) ||
-        selectedVenta.tipo_venta === 'MEMBRESIA' ||
+        det.producto_id === null ||
         !det.producto ||
-        det.producto?.tipo?.toLowerCase().includes('plan') ||
-        det.producto?.tipo?.toLowerCase().includes('servicio') ||
-        det.producto?.nombre?.toLowerCase().includes('plan') ||
-        det.producto?.nombre?.toLowerCase().includes('membres');
+        Boolean(det.producto?.nombre?.toLowerCase().includes('membres')) ||
+        Boolean(det.producto?.nombre?.toLowerCase().includes('plan '));
+
+      const cantDevuelta = (det.devoluciones || []).reduce((acc, d) => acc + d.cantidad_devuelta, 0);
+      const cantRestante = Math.max(0, det.cantidad - cantDevuelta);
+
+      // Si la factura está actualizada (parcialmente devuelta), mostramos la cantidad y subtotal remanentes
+      const cantEfectiva = esParcial ? cantRestante : det.cantidad;
+      const unitPrice = Number(det.precio_unitario || 0);
+      const subtotalEfectivo = Number((cantEfectiva * unitPrice).toFixed(2));
 
       return {
         id: det.id,
-        cantidad: det.cantidad,
+        cantidad: cantEfectiva,
+        cantidadOriginal: det.cantidad,
+        cantidadDevuelta: cantDevuelta,
+        cantidadRestante: cantRestante,
         nombre: resolvedNombre,
         categoria: det.producto?.tipo || (isMembresia ? 'Entrenamiento' : 'Equipamiento'),
         esMembresia: Boolean(isMembresia),
-        precioUnitario: Number(det.precio_unitario || 0),
-        subtotal: Number(det.subtotal || 0),
+        precioUnitario: unitPrice,
+        subtotal: subtotalEfectivo,
       };
     });
 
     const subtotalCalc = items.reduce((acc, it) => acc + it.subtotal, 0);
-    const totalCalc = Number(selectedVenta.total || subtotalCalc);
+    const totalCalc = esParcial
+      ? (selectedVenta.total_neto !== undefined ? selectedVenta.total_neto : Math.max(0, Number(selectedVenta.total) - sumReembolsos))
+      : Number(selectedVenta.total || subtotalCalc);
 
     receiptVentaData = {
       id: selectedVenta.id,
@@ -120,6 +135,9 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
       subtotal: subtotalCalc,
       iva: 0,
       total: totalCalc,
+      esActualizada: esParcial,
+      totalOriginal: selectedVenta.total_original !== undefined ? selectedVenta.total_original : Number(selectedVenta.total),
+      totalReembolsado: sumReembolsos,
     };
   }
 
@@ -181,14 +199,23 @@ export const ReporteModals: React.FC<ReporteModalsProps> = ({
         ? Number(d.detalle_venta.precio_unitario)
         : (mTotal / (d.cantidad_devuelta || 1));
 
+      // Buscar el detalle en la venta padre si está disponible para saber cantidades exactas
+      const cantDev = d.cantidad_devuelta || 1;
+      const cantOrig = (d.detalle_venta as any)?.cantidad || cantDev;
+      const cantRest = Math.max(0, cantOrig - cantDev);
+
       return {
         id: d.detalle_venta_id || d.id,
-        cantidad: d.cantidad_devuelta || 1,
+        cantidad: cantDev,
+        cantidadOriginal: cantOrig,
+        cantidadDevuelta: cantDev,
+        cantidadRestante: cantRest,
         nombre: resolveItemName(d),
         categoria: isMemb ? 'Entrenamiento' : 'Equipamiento',
         esMembresia: isMemb,
         precioUnitario: uPrice,
         subtotal: mTotal,
+        motivo: d.motivo,
       };
     });
 

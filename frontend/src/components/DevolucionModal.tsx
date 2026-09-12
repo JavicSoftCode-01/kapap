@@ -622,12 +622,34 @@ export const DevolucionModal: React.FC<DevolucionModalProps> = ({
                   </div>
 
                   <div className="devolucion-checkout-right">
-                    <span className="devolucion-total-label">
-                      TOTAL A REEMBOLSAR ({selectedItems.length} ítems):
-                    </span>
-                    <span className="devolucion-total-amount">
-                      -${granTotalReembolso.toFixed(2)}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', alignItems: 'flex-end' }}>
+                      <span className="devolucion-total-label">
+                        TOTAL A REEMBOLSAR ({selectedItems.length} ítems):
+                      </span>
+                      <span className="devolucion-total-amount">
+                        -${granTotalReembolso.toFixed(2)}
+                      </span>
+                      {venta && (
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem', textAlign: 'right' }}>
+                          <span>Factura Original: <strong>${Number(venta.total).toFixed(2)}</strong></span>
+                          <span style={{ margin: '0 0.3rem' }}>•</span>
+                          <span>Saldo Actualizado: <strong style={{ color: Math.max(0, Number(venta.total) - granTotalReembolso) > 0 ? '#10b981' : '#f43f5e' }}>
+                            ${Math.max(0, Number(venta.total) - granTotalReembolso).toFixed(2)}
+                          </strong></span>
+                          <div style={{ marginTop: '0.15rem' }}>
+                            {Math.max(0, Number(venta.total) - granTotalReembolso) > 0 ? (
+                              <span style={{ color: '#f59e0b', fontWeight: 600 }}>
+                                ℹ️ Se actualizará como Factura Parcial Vigente
+                              </span>
+                            ) : (
+                              <span style={{ color: '#f43f5e', fontWeight: 600 }}>
+                                ⚠️ Quedará registrada como Devolución Total (100%)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

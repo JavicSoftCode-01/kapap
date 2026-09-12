@@ -113,14 +113,27 @@ export const getVentasRecientes = catchAsync(async (_req: Request, res: Response
  * - Total Ventas con Devolución: cantidad de tickets afectados
  */
 export const getMetricas = catchAsync(async (_req: Request, res: Response) => {
-  const [ventasSinDevolucionAgg, devolucionesAgg, ventasConDevolucionCount] = await Promise.all([
-    // Suma de ventas sin devolución activa
-    prisma.venta.aggregate({
-      _sum: { total: true },
-      _count: { id: true },
-      where: {
-        eliminado: false,
-        devoluciones: { none: { eliminado: false } }
+  const [ventasActivas, devolucionesAgg] = await Promise.all([
+    // Obtener todas las ventas activas con sus devoluciones para calcular saldos con exactitud matemática
+    prisma.venta.findMany({
+      where: { eliminado: false },
+      select: {
+        id: true,
+        total: true,
+        detalles: {
+          select: {
+            id: true,
+            cantidad: true,
+            devoluciones: {
+              where: { eliminado: false },
+              select: { cantidad_devuelta: true, monto_reembolsado: true }
+            }
+          }
+        },
+        devoluciones: {
+          where: { eliminado: false },
+          select: { monto_reembolsado: true, cantidad_devuelta: true }
+        }
       }
     }),
     // Suma de reembolsos (monto_reembolsado está en centavos)
@@ -128,28 +141,53 @@ export const getMetricas = catchAsync(async (_req: Request, res: Response) => {
       _sum: { monto_reembolsado: true },
       _count: { id: true },
       where: { eliminado: false }
-    }),
-    // Conteo de ventas que tienen al menos una devolución
-    prisma.venta.count({
-      where: {
-        eliminado: false,
-        devoluciones: { some: { eliminado: false } }
-      }
     })
   ]);
 
-  const gananciaNeta = Number(ventasSinDevolucionAgg._sum.total ?? 0);
-  const totalVentasSinDevolucion = ventasSinDevolucionAgg._count.id;
+  let gananciaNeta = 0;
+  let totalVentasSinDevolucion = 0;
+  let ventasConDevolucionParcialCount = 0;
+  let ventasConDevolucionTotalCount = 0;
+
+  for (const v of ventasActivas) {
+    const totalOriginal = Number(v.total);
+    const sumDevCentavos = (v.devoluciones || []).reduce((acc, d) => acc + Number(d.monto_reembolsado || 0), 0);
+    const totalReembolsado = Number((sumDevCentavos / 100).toFixed(2));
+    const totalNeto = Math.max(0, Number((totalOriginal - totalReembolsado).toFixed(2)));
+
+    const totalItemsVendidos = (v.detalles || []).reduce((acc, det) => acc + det.cantidad, 0);
+    const totalItemsDevueltos = (v.detalles || []).reduce((acc, det) => {
+      const devDet = (det.devoluciones || []).reduce((dAcc, d) => dAcc + d.cantidad_devuelta, 0);
+      return acc + devDet;
+    }, 0);
+
+    const tieneDevolucion = (v.devoluciones || []).length > 0;
+    const esTotal = tieneDevolucion && (totalNeto <= 0 || (totalItemsVendidos > 0 && totalItemsDevueltos >= totalItemsVendidos));
+
+    if (!tieneDevolucion) {
+      totalVentasSinDevolucion++;
+      gananciaNeta += totalOriginal;
+    } else if (esTotal) {
+      ventasConDevolucionTotalCount++;
+      // No suma al neto de ganancias
+    } else {
+      ventasConDevolucionParcialCount++;
+      gananciaNeta += totalNeto; // Suma únicamente el saldo neto remanente
+    }
+  }
+
   const montoDevueltoCentavos = Number(devolucionesAgg._sum.monto_reembolsado ?? 0);
   const totalDevuelto = Number((montoDevueltoCentavos / 100).toFixed(2));
   const totalDevoluciones = devolucionesAgg._count.id;
 
   res.json({
     data: {
-      ganancia_neta: gananciaNeta,
+      ganancia_neta: Number(gananciaNeta.toFixed(2)),
       total_devuelto: totalDevuelto,
       ventas_sin_devolucion_count: totalVentasSinDevolucion,
-      ventas_con_devolucion_count: ventasConDevolucionCount,
+      ventas_con_devolucion_count: ventasConDevolucionParcialCount + ventasConDevolucionTotalCount,
+      ventas_devolucion_parcial_count: ventasConDevolucionParcialCount,
+      ventas_devolucion_total_count: ventasConDevolucionTotalCount,
       devoluciones_count: totalDevoluciones
     }
   });

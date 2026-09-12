@@ -5,11 +5,15 @@ import './styles/ReceiptInvoice.css';
 export interface ReceiptItem {
   id?: number | string;
   cantidad: number;
+  cantidadOriginal?: number;
+  cantidadDevuelta?: number;
+  cantidadRestante?: number;
   nombre: string;
   categoria?: string;
   esMembresia?: boolean;
   precioUnitario: number;
   subtotal: number;
+  motivo?: string;
 }
 
 export interface ReceiptData {
@@ -31,6 +35,10 @@ export interface ReceiptData {
   subtotal: number;
   iva?: number;
   total: number;
+  // Campos para Factura Actualizada / Devolución Parcial
+  esActualizada?: boolean;
+  totalOriginal?: number;
+  totalReembolsado?: number;
   // Específicos para devolución
   estadoProducto?: 'BUENO' | 'DANADO' | string;
   motivoDevolucion?: string;
@@ -54,6 +62,9 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
     subtotal,
     iva = 0,
     total,
+    esActualizada,
+    totalOriginal,
+    totalReembolsado,
     estadoProducto,
     motivoDevolucion,
   } = data;
@@ -76,6 +87,16 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
 
   return (
     <div className={`receipt-invoice-card ${isRefund ? 'receipt-invoice-card--refund' : ''}`}>
+      {/* Banner de Factura Actualizada si aplica */}
+      {!isRefund && esActualizada && (
+        <div className="receipt-updated-banner">
+          <div className="receipt-updated-badge">FACTURA ACTUALIZADA</div>
+          <span className="receipt-updated-text">
+            Devolución parcial procesada • Mostrando saldo e ítems remanentes vigentes
+          </span>
+        </div>
+      )}
+
       {/* 1. Header de Marca Oficial */}
       <div className="receipt-header">
         <div className="receipt-logo-badge">
@@ -84,9 +105,17 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
         <div className="receipt-brand-text">
           <h3 className="receipt-brand-title">KAPAP POS & ACADEMY</h3>
           <div className="receipt-brand-subtitle">
-            <span>{isRefund ? 'AUDITORÍA DE REEMBOLSO' : 'COMBATIVES & ARTES MARCIALES'}</span>
+            <span>
+              {isRefund
+                ? 'AUDITORÍA DE REEMBOLSO'
+                : esActualizada
+                ? 'FACTURA ACTUALIZADA • VIGENTE'
+                : 'COMBATIVES & ARTES MARCIALES'}
+            </span>
             <span className="receipt-dot">•</span>
-            <span className="receipt-muted">{isRefund ? 'GESTIÓN DE DEVOLUCIÓN' : 'GESTIÓN OFICIAL'}</span>
+            <span className="receipt-muted">
+              {isRefund ? 'GESTIÓN DE DEVOLUCIÓN' : 'GESTIÓN OFICIAL'}
+            </span>
           </div>
         </div>
       </div>
@@ -122,19 +151,7 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
             <User size={14} />
             <span>Datos del Alumno / Cliente</span>
           </div>
-          {isRefund ? (
-            <span
-              className={`detail-status-pill ${
-                estadoProducto?.toUpperCase() === 'BUENO'
-                  ? 'detail-status-pill--active'
-                  : 'detail-status-pill--inactive'
-              }`}
-            >
-              {estadoProducto?.toUpperCase() === 'BUENO'
-                ? 'Reingresado a Stock'
-                : 'Mermado / Dañado'}
-            </span>
-          ) : (
+          {!isRefund && (
             <span className="receipt-member-pill">
               {isConsumidorFinal ? 'Consumidor Final' : 'Miembro Activo'}
             </span>
@@ -198,10 +215,42 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
                     {item.esMembresia && (
                       <span className="receipt-service-tag">Membresía</span>
                     )}
+                    {item.cantidadDevuelta !== undefined && item.cantidadDevuelta > 0 && (
+                      <span className="receipt-refund-tag">
+                        {isRefund
+                          ? `${item.cantidadDevuelta} devueltos`
+                          : `-${item.cantidadDevuelta} devuelto(s)`}
+                      </span>
+                    )}
                   </div>
                   <span className="receipt-item-subtitle">
                     {item.categoria ? `${item.categoria} • ` : ''}Precio unitario: ${item.precioUnitario.toFixed(2)} c/u
                   </span>
+                  {/* Desglose explicativo de auditoría */}
+                  {isRefund && item.cantidadOriginal !== undefined && (
+                    <div className="receipt-audit-breakdown">
+                      <span>Original: <strong>{item.cantidadOriginal} comprados</strong></span>
+                      <span>•</span>
+                      <span>Devueltos: <strong className="text-warning">{item.cantidadDevuelta || item.cantidad}</strong></span>
+                      <span>•</span>
+                      <span>Restantes: <strong className="text-success">{item.cantidadRestante ?? (item.cantidadOriginal - (item.cantidadDevuelta || item.cantidad))} activos</strong></span>
+                    </div>
+                  )}
+                  {isRefund && item.motivo && (
+                    <div className="receipt-item-motivo-tag">
+                      <span className="receipt-item-motivo-label">Motivo:</span>
+                      <span className="receipt-item-motivo-text">{item.motivo}</span>
+                    </div>
+                  )}
+                  {!isRefund && item.cantidadOriginal !== undefined && item.cantidadDevuelta !== undefined && item.cantidadDevuelta > 0 && (
+                    <div className="receipt-audit-breakdown">
+                      <span>Comprados: <strong>{item.cantidadOriginal}</strong></span>
+                      <span>•</span>
+                      <span>Devueltos: <strong className="text-danger">-{item.cantidadDevuelta}</strong></span>
+                      <span>•</span>
+                      <span>Vigentes: <strong className="text-success">{item.cantidadRestante ?? item.cantidad}</strong></span>
+                    </div>
+                  )}
                 </div>
               </div>
               <span className="receipt-item-price">
@@ -212,20 +261,36 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
         </div>
       </div>
 
-      {/* Motivo de devolución si aplica */}
-      {isRefund && (
+      {/* Resumen de justificación de devolución si aplica */}
+      {isRefund && motivoDevolucion && (
         <div className="receipt-refund-reason-card">
-          <span className="receipt-refund-reason-label">Motivo de la Devolución / Reembolso</span>
+          <span className="receipt-refund-reason-label">Justificación General de la Auditoría</span>
           <span className="receipt-refund-reason-val">
-            {motivoDevolucion || 'Sin motivo especificado'}
+            {motivoDevolucion}
           </span>
         </div>
       )}
 
       {/* 5. Desglose de Subtotales y Total Cobrado / Reembolsado */}
       <div className="receipt-totals-section">
+        {!isRefund && esActualizada && totalOriginal !== undefined && (
+          <div className="receipt-subtotal-line">
+            <span>Total original facturado</span>
+            <span className="receipt-subtotal-val" style={{ textDecoration: 'line-through', opacity: 0.7 }}>
+              ${Number(totalOriginal).toFixed(2)}
+            </span>
+          </div>
+        )}
+
+        {!isRefund && esActualizada && totalReembolsado !== undefined && totalReembolsado > 0 && (
+          <div className="receipt-subtotal-line" style={{ color: '#f59e0b' }}>
+            <span>Reembolso por devolución parcial</span>
+            <span className="receipt-subtotal-val">-${Number(totalReembolsado).toFixed(2)}</span>
+          </div>
+        )}
+
         <div className="receipt-subtotal-line">
-          <span>{isRefund ? 'Subtotal a reembolsar' : 'Subtotal de productos / servicios'}</span>
+          <span>{isRefund ? 'Subtotal a reembolsar' : 'Subtotal actualizado'}</span>
           <span className="receipt-subtotal-val">${subtotal.toFixed(2)}</span>
         </div>
         <div className="receipt-subtotal-line">
@@ -236,10 +301,18 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
         <div className="receipt-grand-total-card">
           <div className="receipt-grand-total-info">
             <span className="receipt-grand-total-label">
-              {isRefund ? 'TOTAL REEMBOLSADO' : 'TOTAL COBRADO'}
+              {isRefund
+                ? 'TOTAL REEMBOLSADO'
+                : esActualizada
+                ? 'TOTAL NETO ACTUALIZADO'
+                : 'TOTAL COBRADO'}
             </span>
             <span className="receipt-grand-total-sub">
-              {isRefund ? 'Desembolso procesado con éxito' : 'Pago recibido conforme'}
+              {isRefund
+                ? 'Desembolso procesado con éxito'
+                : esActualizada
+                ? 'Saldo final vigente de la factura'
+                : 'Pago recibido conforme'}
             </span>
           </div>
           <span className="receipt-grand-total-amount">

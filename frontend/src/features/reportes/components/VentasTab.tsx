@@ -38,13 +38,59 @@ export const VentasTab: React.FC<VentasTabProps> = ({
     {
       key: 'id',
       header: 'Ticket #',
-      width: '12%',
-      render: (row) => <span className="ticket-badge">#{row.id}</span>,
+      width: '14%',
+      render: (row) => {
+        const esParcial = row.estado_devolucion === 'PARCIAL';
+        const esTotal = row.estado_devolucion === 'TOTAL';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'flex-start' }}>
+            <span className="ticket-badge">#{row.id}</span>
+            {esParcial && (
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  padding: '0.15rem 0.45rem',
+                  borderRadius: '6px',
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  color: '#f59e0b',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Esta factura sufrió una devolución parcial y sus valores fueron recalculados"
+              >
+                Actualizada (Parcial)
+              </span>
+            )}
+            {esTotal && (
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  padding: '0.15rem 0.45rem',
+                  borderRadius: '6px',
+                  background: 'rgba(244, 63, 94, 0.15)',
+                  color: '#f43f5e',
+                  border: '1px solid rgba(244, 63, 94, 0.35)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Esta venta fue devuelta en su totalidad"
+              >
+                Devuelta Total
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'cliente',
       header: 'Cliente',
-      width: '22%',
+      width: '20%',
       render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -81,13 +127,25 @@ export const VentasTab: React.FC<VentasTabProps> = ({
     {
       key: 'total',
       header: 'Total Cobrado',
-      width: '16%',
-      render: (row) => (
-        <span className="amount-pill amount-pill--green">
-          <Banknote size={15} />
-          <span>${Number(row.total).toFixed(2)}</span>
-        </span>
-      ),
+      width: '18%',
+      render: (row) => {
+        const esParcial = row.estado_devolucion === 'PARCIAL';
+        const displayTotal = row.total_neto !== undefined ? row.total_neto : Number(row.total);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', alignItems: 'flex-start' }}>
+            <span className={`amount-pill ${esParcial ? 'amount-pill--orange' : 'amount-pill--green'}`}>
+              <Banknote size={15} />
+              <span>${displayTotal.toFixed(2)}</span>
+            </span>
+            {esParcial && row.total_original !== undefined && (
+              <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                Orig: <span style={{ textDecoration: 'line-through' }}>${Number(row.total_original).toFixed(2)}</span>
+                {row.total_reembolsado ? ` (-$${Number(row.total_reembolsado).toFixed(2)})` : ''}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'cajero',

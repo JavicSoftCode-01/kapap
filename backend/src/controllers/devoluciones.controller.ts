@@ -67,7 +67,41 @@ export const getVentaById = catchAsync(async (req: AuthRequest, res: Response) =
     return res.status(404).json({ error: 'Venta no encontrada.' });
   }
 
-  res.json({ data: venta });
+  const totalOriginal = Number(venta.total);
+  const sumReembolsosCentavos = (venta.devoluciones || []).reduce(
+    (acc, d) => acc + Number(d.monto_reembolsado || 0),
+    0
+  );
+  const totalReembolsado = Number((sumReembolsosCentavos / 100).toFixed(2));
+  const totalNeto = Math.max(0, Number((totalOriginal - totalReembolsado).toFixed(2)));
+
+  const totalItemsVendidos = (venta.detalles || []).reduce((acc, det) => acc + det.cantidad, 0);
+  const totalItemsDevueltos = (venta.detalles || []).reduce((acc, det) => {
+    const devDet = (det.devoluciones || []).reduce((dAcc, d) => dAcc + d.cantidad_devuelta, 0);
+    return acc + devDet;
+  }, 0);
+
+  let estado_devolucion: 'NINGUNA' | 'PARCIAL' | 'TOTAL' = 'NINGUNA';
+  if ((venta.devoluciones || []).length > 0) {
+    if (totalNeto <= 0 || (totalItemsVendidos > 0 && totalItemsDevueltos >= totalItemsVendidos)) {
+      estado_devolucion = 'TOTAL';
+    } else {
+      estado_devolucion = 'PARCIAL';
+    }
+  }
+
+  const enrichedVenta = {
+    ...venta,
+    total_original: totalOriginal,
+    total_reembolsado: totalReembolsado,
+    total_neto: totalNeto,
+    items_vendidos_count: totalItemsVendidos,
+    items_devueltos_count: totalItemsDevueltos,
+    items_restantes_count: Math.max(0, totalItemsVendidos - totalItemsDevueltos),
+    estado_devolucion
+  };
+
+  res.json({ data: enrichedVenta });
 });
 
 /**
