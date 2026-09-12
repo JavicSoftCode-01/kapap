@@ -54,17 +54,17 @@ export const NAV_GROUPS: NavGroup[] = [
         desc: 'Directorio, planes y asistencias',
         icon: Users,
       },
+    ],
+  },
+  {
+    category: 'CATÁLOGO & LOGÍSTICA',
+    items: [
       {
         path: SEC_ROUTES.SERVICIOS,
         label: 'Servicios & Planes',
         desc: 'Disciplinas, cupos y horarios',
         icon: Dumbbell,
       },
-    ],
-  },
-  {
-    category: 'CATÁLOGO & LOGÍSTICA',
-    items: [
       {
         path: SEC_ROUTES.PRODUCTOS,
         label: 'Inventario (Kardex)',

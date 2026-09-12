@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 import { crudFactory } from '../utils/crudFactory';
-import { validateCedulaEcuador } from '../utils/validators';
+import { validateRucCedulaEcuador } from '../utils/validators';
 
 const proveedorCrud = crudFactory(prisma.proveedor);
 
@@ -24,8 +24,8 @@ export const getProveedorById = proveedorCrud.getById;
 
 export const createProveedor = catchAsync(async (req: Request, res: Response) => {
   const { ruc_cedula } = req.body;
-  if (ruc_cedula && ruc_cedula.length === 10 && !validateCedulaEcuador(ruc_cedula)) {
-    return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
+  if (ruc_cedula && !validateRucCedulaEcuador(ruc_cedula)) {
+    return res.status(400).json({ error: 'RUC o Cédula inválida. Debe ser una cédula ecuatoriana de 10 dígitos o un RUC de 13 dígitos terminado en 001.' });
   }
   
   const data = await prisma.proveedor.create({ data: req.body });
@@ -34,8 +34,8 @@ export const createProveedor = catchAsync(async (req: Request, res: Response) =>
 
 export const updateProveedor = catchAsync(async (req: Request, res: Response) => {
   const { ruc_cedula } = req.body;
-  if (ruc_cedula && ruc_cedula.length === 10 && !validateCedulaEcuador(ruc_cedula)) {
-    return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
+  if (ruc_cedula && !validateRucCedulaEcuador(ruc_cedula)) {
+    return res.status(400).json({ error: 'RUC o Cédula inválida. Debe ser una cédula ecuatoriana de 10 dígitos o un RUC de 13 dígitos terminado en 001.' });
   }
   const data = await prisma.proveedor.update({
     where: { id: Number(req.params.id) },

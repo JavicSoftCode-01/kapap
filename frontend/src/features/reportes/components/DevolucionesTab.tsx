@@ -32,7 +32,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     {
       key: 'fecha_creacion',
       header: 'Fecha del Reembolso',
-      width: '16%',
+      width: '18%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
           {formatDateTime(row.fecha_creacion || row.created_at)}
@@ -42,7 +42,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     {
       key: 'venta_id',
       header: 'Ticket Origen',
-      width: '12%',
+      width: '11%',
       render: (row) => <span className="ticket-badge">#{row.venta_id}</span>,
     },
     {
@@ -65,7 +65,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     {
       key: 'item',
       header: 'Cantidad / Ítem',
-      width: '18%',
+      width: '17%',
       render: (row) => {
         const cant = row.cantidad_devuelta || 1;
         const nombre =
@@ -120,7 +120,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     {
       key: 'metodo_pago',
       header: 'Método de Desembolso',
-      width: '14%',
+      width: '12%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
           {row.metodo_pago?.nombre || 'Efectivo / Caja'}
@@ -130,7 +130,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     {
       key: 'cajero',
       header: 'Cajero',
-      width: '12%',
+      width: '10%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
           {row.venta?.caja?.usuario?.username || 'Caja Principal'}
@@ -140,26 +140,18 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
   ];
 
   return (
-    <div className="kardex-table-card animate-fade-in">
-      <div className="catalogos-card-header mb-sm">
-        <div className="catalogos-card-title-group">
-          <div className="cargo-title-icon-box">
+    <div className="reportes-table-card animate-fade-in">
+      <div className="reportes-card-header mb-sm">
+        <div className="reportes-card-title-group">
+          <div className="reportes-title-icon-box">
             <RotateCcw size={18} />
           </div>
-          <h2 className="catalogos-card-title">Auditoría de Reembolsos y Devoluciones</h2>
+          <h2 className="reportes-card-title">Auditoría de Reembolsos y Devoluciones</h2>
         </div>
-        <div
-          className="table-filter-btn"
-          style={{
-            cursor: 'default',
-            background: 'rgba(244, 63, 94, 0.1)',
-            borderColor: 'rgba(244, 63, 94, 0.35)',
-            color: '#F43F5E',
-          }}
-        >
+        <div className="reportes-filter-pill reportes-filter-pill--rose">
           <Layers size={14} />
           <span>Total</span>
-          <span className="table-filter-badge" style={{ background: 'rgba(244, 63, 94, 0.2)', color: '#F43F5E' }}>
+          <span className="reportes-filter-pill-badge">
             {devTotal}
           </span>
         </div>
@@ -174,7 +166,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
             data={devoluciones}
             onRowClick={onRowClick}
             isLoading={isLoading}
-            className="empleados-table"
+            className="reportes-table"
           />
           <Pagination
             currentPage={devPage}

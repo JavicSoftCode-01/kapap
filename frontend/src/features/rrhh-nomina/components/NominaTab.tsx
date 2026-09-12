@@ -223,44 +223,46 @@ export const NominaTab: React.FC<NominaTabProps> = ({
           <h2 className="catalogos-card-title">Historial de Pagos de Nómina</h2>
         </div>
 
-        <div className="table-segmented-filters">
-          <button
-            type="button"
-            className={`table-filter-btn ${nominaFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setNominaFilter(nominaFilter === 'pendiente' ? 'all' : 'pendiente')}
-          >
-            <Clock size={15} />
-            <span>Pendientes</span>
-            <span className="table-filter-badge">{nominaStats.pendiente}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${nominaFilter === 'parcial' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setNominaFilter(nominaFilter === 'parcial' ? 'all' : 'parcial')}
-          >
-            <AlertCircle size={15} />
-            <span>Parciales</span>
-            <span className="table-filter-badge">{nominaStats.parcial}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${nominaFilter === 'pagado' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setNominaFilter(nominaFilter === 'pagado' ? 'all' : 'pagado')}
-          >
-            <CheckCircle2 size={15} />
-            <span>Pagadas</span>
-            <span className="table-filter-badge">{nominaStats.pagado}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${nominaFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setNominaFilter('all')}
-          >
-            <Layers size={15} />
-            <span>Total</span>
-            <span className="table-filter-badge">{nominaStats.total}</span>
-          </button>
-        </div>
+        {(nominaStats.total > 0 || nominaFilter !== 'all') && (
+          <div className="table-segmented-filters">
+            <button
+              type="button"
+              className={`table-filter-btn ${nominaFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setNominaFilter(nominaFilter === 'pendiente' ? 'all' : 'pendiente')}
+            >
+              <Clock size={15} />
+              <span>Pendientes</span>
+              <span className="table-filter-badge">{nominaStats.pendiente}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${nominaFilter === 'parcial' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setNominaFilter(nominaFilter === 'parcial' ? 'all' : 'parcial')}
+            >
+              <AlertCircle size={15} />
+              <span>Parciales</span>
+              <span className="table-filter-badge">{nominaStats.parcial}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${nominaFilter === 'pagado' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setNominaFilter(nominaFilter === 'pagado' ? 'all' : 'pagado')}
+            >
+              <CheckCircle2 size={15} />
+              <span>Pagadas</span>
+              <span className="table-filter-badge">{nominaStats.pagado}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${nominaFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setNominaFilter('all')}
+            >
+              <Layers size={15} />
+              <span>Total</span>
+              <span className="table-filter-badge">{nominaStats.total}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {isLoading ? (

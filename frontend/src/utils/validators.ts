@@ -157,6 +157,18 @@ export const validateEmail = (email: string): boolean => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 };
 
+export const validateEmailStrict = (email: string): boolean => {
+  if (!email) return false;
+  const trimmed = email.trim();
+  if (trimmed.length > 100) return false;
+  // username@domain.extensión reconocida (mínimo 2 letras en TLD)
+  const strictEmailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!strictEmailRegex.test(trimmed)) return false;
+  // Evitar dobles puntos en dominio o arrobas múltiples
+  if (trimmed.includes('..') || trimmed.split('@').length !== 2) return false;
+  return true;
+};
+
 export const validateNombreCompleto = (nombre: string): boolean => {
   if (!nombre) return false;
   const trimmed = nombre.trim();
@@ -167,3 +179,41 @@ export const validateNombreCompleto = (nombre: string): boolean => {
   const regex = /^[a-zA-ZáéíóúÁÉÍÓÚñÑ]+(?: [a-zA-ZáéíóúÁÉÍÓÚñÑ]+){0,3}$/;
   return regex.test(trimmed);
 };
+
+// Polimorfismo RUC / Cédula Ecuatoriana:
+// - Si tiene 10 dígitos: valida cédula base 10 ecuatoriana.
+// - Si tiene 13 dígitos: valida primero que los 10 primeros correspondan a cédula base 10 válida y que los 3 últimos sean '001'.
+export const validateRucCedulaEcuador = (doc: string): boolean => {
+  if (!doc) return false;
+  const clean = doc.trim();
+  if (!/^\d{10}$|^\d{13}$/.test(clean)) return false;
+
+  const cedulaPart = clean.substring(0, 10);
+  if (!validateCedulaEcuador(cedulaPart)) return false;
+
+  if (clean.length === 13) {
+    const sucursal = clean.substring(10);
+    if (sucursal !== '001') return false;
+  }
+
+  return true;
+};
+
+// Razón Social / Nombre de Empresa:
+// Mínimo 3 caracteres y máximo 80 caracteres.
+// Permite letras, números, espacios y los símbolos: . , ; - _ + / " &
+export const validateRazonSocial = (nombre: string): boolean => {
+  if (!nombre) return false;
+  const trimmed = nombre.trim();
+  if (trimmed.length < 3 || trimmed.length > 80) return false;
+  const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ\s.,;\-_+\/"'&]+$/;
+  return regex.test(trimmed);
+};
+
+// Validación estándar para Textarea / Descripción: hasta 150 caracteres
+export const validateDescripcionTextarea = (desc?: string | null, max = 150): boolean => {
+  if (!desc) return true;
+  return desc.trim().length <= max;
+};
+
+

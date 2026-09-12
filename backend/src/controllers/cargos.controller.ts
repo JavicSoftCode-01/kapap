@@ -184,8 +184,8 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
   }
 
-  if (descripcion && descripcion.trim().length > 100) {
-    return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
+  if (descripcion && descripcion.trim().length > 150) {
+    return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
   const cleanNombre = nombre.trim().toLowerCase();
@@ -246,8 +246,8 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
   }
 
-  if (descripcion && descripcion.trim().length > 100) {
-    return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
+  if (descripcion && descripcion.trim().length > 150) {
+    return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
   const cleanNombre = nombre.trim().toLowerCase();

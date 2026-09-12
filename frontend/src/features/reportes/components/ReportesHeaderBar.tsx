@@ -26,7 +26,7 @@ export const ReportesHeaderBar: React.FC<ReportesHeaderBarProps> = ({
   const isVentas = activeTab === 'ventas';
 
   return (
-    <div className="empleados-header-bar">
+    <div className="reportes-header-bar">
       <StatsScrollContainer>
         {isVentas ? (
           <>

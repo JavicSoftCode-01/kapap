@@ -31,6 +31,7 @@ model Proveedor {
   telefono_empresa    String   @unique
   correo_empresa      String?  @unique
   ubicacion_empresa   String   @unique
+  estado              Boolean  @default(true) // true: activo/disponible, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -43,6 +44,7 @@ model Cliente {
   nombre              String
   telefono            String
   cedula              String   @unique
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -54,6 +56,8 @@ model Cliente {
 model Marca {
   id                  Int      @id @default(autoincrement())
   nombre              String   @unique
+  descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -65,6 +69,7 @@ model Categoria {
   id                  Int      @id @default(autoincrement())
   nombre              String   @unique
   descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -76,6 +81,7 @@ model Presentacion {
   id                  Int      @id @default(autoincrement())
   nombre              String   @unique
   descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -123,6 +129,7 @@ model Producto {
   stock_minimo        Int       @default(5)
   es_perecedero       Boolean   @default(false)
   fecha_vencimiento   DateTime?
+  estado              Boolean   @default(true) // true: activo, false: inactivo
   eliminado           Boolean   @default(false)
   fecha_creacion      DateTime  @default(now())
   fecha_actualizacion DateTime  @updatedAt
@@ -154,6 +161,7 @@ model Servicio {
   id                  Int      @id @default(autoincrement())
   nombre              String
   descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -168,6 +176,7 @@ model Plan {
   tipo_plan           String
   precio              Decimal
   matricula           Decimal?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -183,6 +192,7 @@ model Horario {
   hora_inicio         String
   hora_fin            String
   cupo_maximo         Int
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt

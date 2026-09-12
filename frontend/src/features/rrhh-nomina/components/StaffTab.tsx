@@ -219,44 +219,46 @@ export const StaffTab: React.FC<StaffTabProps> = ({
           <h2 className="catalogos-card-title">Catálogo - Personal</h2>
         </div>
 
-        <div className="table-segmented-filters">
-          <button
-            type="button"
-            className={`table-filter-btn ${staffStatusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => {
-              setStaffStatusFilter(staffStatusFilter === 'inactive' ? 'all' : 'inactive');
-              setStaffPage(1);
-            }}
-          >
-            <XCircle size={16} />
-            <span>Inactivos</span>
-            <span className="table-filter-badge">{staffTabStats.inactive}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${staffStatusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => {
-              setStaffStatusFilter(staffStatusFilter === 'active' ? 'all' : 'active');
-              setStaffPage(1);
-            }}
-          >
-            <CheckCircle2 size={16} />
-            <span>Activos</span>
-            <span className="table-filter-badge">{staffTabStats.active}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${staffStatusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => {
-              setStaffStatusFilter('all');
-              setStaffPage(1);
-            }}
-          >
-            <Layers size={16} />
-            <span>Total</span>
-            <span className="table-filter-badge">{staffTabStats.total}</span>
-          </button>
-        </div>
+        {(staffTabStats.total > 0 || staffStatusFilter !== 'all') && (
+          <div className="table-segmented-filters">
+            <button
+              type="button"
+              className={`table-filter-btn ${staffStatusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => {
+                setStaffStatusFilter(staffStatusFilter === 'inactive' ? 'all' : 'inactive');
+                setStaffPage(1);
+              }}
+            >
+              <XCircle size={16} />
+              <span>Inactivos</span>
+              <span className="table-filter-badge">{staffTabStats.inactive}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${staffStatusFilter === 'active' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => {
+                setStaffStatusFilter(staffStatusFilter === 'active' ? 'all' : 'active');
+                setStaffPage(1);
+              }}
+            >
+              <CheckCircle2 size={16} />
+              <span>Activos</span>
+              <span className="table-filter-badge">{staffTabStats.active}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${staffStatusFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => {
+                setStaffStatusFilter('all');
+                setStaffPage(1);
+              }}
+            >
+              <Layers size={16} />
+              <span>Total</span>
+              <span className="table-filter-badge">{staffTabStats.total}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {isLoading ? (

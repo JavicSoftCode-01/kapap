@@ -25,6 +25,7 @@ import { Toggle } from '../components/Toggle';
 import { FieldHint } from '../components/FieldHint';
 import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
 import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import './styles/Productos.css';
 
 interface Marca {
@@ -64,6 +65,7 @@ interface Producto {
   stock_minimo: number;
   es_perecedero: boolean;
   fecha_vencimiento?: string | null;
+  estado?: boolean;
   alerta_stock?: boolean;
   alerta_caducidad?: boolean;
   dias_para_caducar?: number | null;
@@ -101,7 +103,15 @@ export const Productos: React.FC = () => {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS'>('ALL');
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
 
   // Modals state
   const [showProductoModal, setShowProductoModal] = useState(false);
@@ -225,7 +235,7 @@ export const Productos: React.FC = () => {
 
   // 3. Filtrar catálogo
   const filteredProductos = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const term = debouncedSearchTerm.toLowerCase().trim();
     return productos.filter((p) => {
       const matchesText =
         !term ||
@@ -243,7 +253,7 @@ export const Productos: React.FC = () => {
 
       return matchesText && matchesStock;
     });
-  }, [productos, searchTerm, stockFilter]);
+  }, [productos, debouncedSearchTerm, stockFilter]);
 
   // Helper para cálculo reactivo de utilidad y margen
   const calculateMargin = (priceStr: string, costStr: string) => {
@@ -439,6 +449,20 @@ export const Productos: React.FC = () => {
     setShowProductoModal(true);
   };
 
+  const handleToggleEstado = async (p: Producto) => {
+    const nuevoEstado = p.estado === false ? true : false;
+    try {
+      await fetchApi(`/productos/${p.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Producto ${nuevoEstado ? 'activado' : 'inactivado'} con éxito`, 'success');
+      setProductos((prev) => prev.map((item) => (item.id === p.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado del producto', 'error');
+    }
+  };
+
   const columns: Column<Producto>[] = [
     {
       key: 'id',
@@ -541,6 +565,20 @@ export const Productos: React.FC = () => {
           </div>
         );
       },
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (p) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={p.estado !== false}
+            onChange={() => handleToggleEstado(p)}
+            title={p.estado !== false ? 'Producto Activo / Disponible' : 'Producto Inactivo'}
+          />
+        </div>
+      ),
     },
     {
       key: 'acciones',
@@ -750,39 +788,66 @@ export const Productos: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa de Inventario */}
-      {isLoading ? (
-        <div className="kardex-table-card animate-fade-in kardex-loading-box">
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Package size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Inventario y Kardex de Productos</h2>
+          </div>
+          {(totalArticulos > 0 || Boolean(debouncedSearchTerm) || stockFilter !== 'ALL') && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Boxes size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredProductos.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredProductos.length === 0 ? (
-        <EmptyState
-          icon={<Package size={32} />}
-          title={
-            productos.length === 0
-              ? 'No hay productos registrados'
-              : 'No se encontraron resultados'
-          }
-          description={
-            productos.length === 0
-              ? 'Empieza registrando el primer artículo con Kardex híbrido y precios múltiples.'
-              : 'Prueba con otros términos de búsqueda o filtros.'
-          }
-          action={
-            productos.length === 0 ? (
-              <Button onClick={() => setShowProductoModal(true)}>
-                <Plus size={16} />
-                <span>Registrar Primer Producto</span>
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <Table<Producto>
-          columns={columns}
-          data={filteredProductos}
-          onRowClick={(p) => setSelectedProductoForDetail(p)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando catálogo e inventario..." />
+        ) : filteredProductos.length === 0 ? (
+          <EmptyState
+            icon={<Package size={32} />}
+            title={
+              productos.length === 0
+                ? 'No hay productos registrados'
+                : 'No se encontraron resultados'
+            }
+            description={
+              productos.length === 0
+                ? 'Empieza registrando el primer artículo con Kardex híbrido y precios múltiples.'
+                : 'Prueba con otros términos de búsqueda o filtros.'
+            }
+            action={
+              productos.length === 0 ? (
+                <Button onClick={() => setShowProductoModal(true)}>
+                  <Plus size={16} />
+                  <span>Registrar Primer Producto</span>
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStockFilter('ALL');
+                  }}
+                >
+                  Restablecer Filtros
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Producto>
+            columns={columns}
+            data={filteredProductos}
+            onRowClick={(p) => setSelectedProductoForDetail(p)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* Modal Detalle de Producto (Lectura) */}
       {selectedProductoForDetail && (

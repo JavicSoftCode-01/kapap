@@ -19,6 +19,8 @@ import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Toggle } from '../components/Toggle';
 import './styles/Servicios.css';
 
 interface Plan {
@@ -27,6 +29,7 @@ interface Plan {
   tipo_plan: string;
   precio: number | string;
   matricula?: number | string | null;
+  estado?: boolean;
 }
 
 interface Horario {
@@ -36,12 +39,16 @@ interface Horario {
   hora_inicio: string;
   hora_fin: string;
   cupo_maximo: number;
+  estado?: boolean;
 }
 
 interface Servicio {
   id: number;
   nombre: string;
   descripcion?: string | null;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   planes: Plan[];
   horarios: Horario[];
 }
@@ -71,6 +78,15 @@ export const Servicios: React.FC = () => {
   const [horarioFin, setHorarioFin] = useState('19:30');
   const [horarioCupo, setHorarioCupo] = useState('20');
 
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
+
   // 1. Cargar servicios del backend
   const loadData = async () => {
     setIsLoading(true);
@@ -95,7 +111,7 @@ export const Servicios: React.FC = () => {
 
   // 3. Filtrar servicios
   const filteredServicios = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const term = debouncedSearchTerm.toLowerCase().trim();
     if (!term) return data;
     return data.filter(
       (s) =>
@@ -103,7 +119,7 @@ export const Servicios: React.FC = () => {
         (s.descripcion && s.descripcion.toLowerCase().includes(term)) ||
         s.planes.some((p) => p.tipo_plan.toLowerCase().includes(term))
     );
-  }, [data, searchTerm]);
+  }, [data, debouncedSearchTerm]);
 
   // 4. Crear / Editar Servicio
   const handleSaveServicio = async (e: React.FormEvent) => {
@@ -229,6 +245,20 @@ export const Servicios: React.FC = () => {
     setServicioNombre(s.nombre);
     setServicioDesc(s.descripcion || '');
     setShowServicioModal(true);
+  };
+
+  const handleToggleEstado = async (s: Servicio) => {
+    const nuevoEstado = s.estado === false ? true : false;
+    try {
+      await fetchApi(`/servicios/${s.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Disciplina ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === s.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado de la disciplina', 'error');
+    }
   };
 
   const columns: Column<Servicio>[] = [
@@ -359,6 +389,20 @@ export const Servicios: React.FC = () => {
       ),
     },
     {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (s) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={s.estado !== false}
+            onChange={() => handleToggleEstado(s)}
+            title={s.estado !== false ? 'Disciplina Activa' : 'Disciplina Inactiva'}
+          />
+        </div>
+      ),
+    },
+    {
       key: 'acciones',
       header: 'Acciones',
       align: 'right',
@@ -457,46 +501,63 @@ export const Servicios: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa de Disciplinas, Planes y Horarios */}
-      {isLoading ? (
-        <div className="kardex-table-card animate-fade-in servicios-loading-box">
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Dumbbell size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Catálogo - Disciplinas y Servicios</h2>
+          </div>
+          {(totalDisciplinas > 0 || Boolean(debouncedSearchTerm)) && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Layers size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredServicios.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredServicios.length === 0 ? (
-        <EmptyState
-          icon={<Dumbbell size={36} />}
-          title={searchTerm ? 'No se encontraron resultados' : 'No hay disciplinas registradas'}
-          description={
-            searchTerm
-              ? `No se encontró información que coincida con "${searchTerm}".`
-              : 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
-          }
-          action={
-            searchTerm ? (
-              <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                Limpiar Filtro
-              </Button>
-            ) : (
-              <Button
-                onClick={() => {
-                  setEditingServicio(null);
-                  setServicioNombre('');
-                  setServicioDesc('');
-                  setShowServicioModal(true);
-                }}
-              >
-                <Plus size={16} />
-                <span>Registrar Primera Disciplina</span>
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Table<Servicio>
-          columns={columns}
-          data={filteredServicios}
-          onRowClick={(s) => setSelectedServicioForDetail(s)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando disciplinas y planes..." />
+        ) : filteredServicios.length === 0 ? (
+          <EmptyState
+            icon={<Dumbbell size={36} />}
+            title={debouncedSearchTerm ? 'No se encontraron resultados' : 'No hay disciplinas registradas'}
+            description={
+              debouncedSearchTerm
+                ? `No se encontró información que coincida con "${debouncedSearchTerm}".`
+                : 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
+            }
+            action={
+              debouncedSearchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Filtro
+                </Button>
+              ) : (
+                <Button
+                  onClick={() => {
+                    setEditingServicio(null);
+                    setServicioNombre('');
+                    setServicioDesc('');
+                    setShowServicioModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Registrar Primera Disciplina</span>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Servicio>
+            columns={columns}
+            data={filteredServicios}
+            onRowClick={(s) => setSelectedServicioForDetail(s)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* Modal Detalle de Disciplina (Lectura) */}
       {selectedServicioForDetail && (

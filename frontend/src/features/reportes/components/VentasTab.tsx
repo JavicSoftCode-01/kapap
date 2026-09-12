@@ -190,7 +190,7 @@ export const VentasTab: React.FC<VentasTabProps> = ({
     {
       key: 'cajero',
       header: 'Cajero',
-      width: '14%',
+      width: '12%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
           {row.caja?.usuario?.username || 'Caja Principal'}
@@ -200,7 +200,7 @@ export const VentasTab: React.FC<VentasTabProps> = ({
     {
       key: 'fecha_creacion',
       header: 'Fecha y Hora',
-      width: '18%',
+      width: '16%',
       render: (row) => (
         <span style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem' }}>
           {formatDateTime(row.fecha_creacion)}
@@ -210,18 +210,18 @@ export const VentasTab: React.FC<VentasTabProps> = ({
   ];
 
   return (
-    <div className="kardex-table-card animate-fade-in">
-      <div className="catalogos-card-header mb-sm">
-        <div className="catalogos-card-title-group">
-          <div className="cargo-title-icon-box">
+    <div className="reportes-table-card animate-fade-in">
+      <div className="reportes-card-header mb-sm">
+        <div className="reportes-card-title-group">
+          <div className="reportes-title-icon-box">
             <ShoppingBag size={18} />
           </div>
-          <h2 className="catalogos-card-title">Historial de Facturación (Ventas POS)</h2>
+          <h2 className="reportes-card-title">Historial de Facturación (Ventas POS)</h2>
         </div>
-        <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+        <div className="reportes-filter-pill reportes-filter-pill--primary">
           <Layers size={14} />
           <span>Total</span>
-          <span className="table-filter-badge">{ventasTotal}</span>
+          <span className="reportes-filter-pill-badge">{ventasTotal}</span>
         </div>
       </div>
 
@@ -234,7 +234,7 @@ export const VentasTab: React.FC<VentasTabProps> = ({
             data={ventas}
             onRowClick={onRowClick}
             isLoading={isLoading}
-            className="empleados-table"
+            className="reportes-table"
           />
           <Pagination
             currentPage={ventasPage}

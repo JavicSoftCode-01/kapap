@@ -17,6 +17,7 @@ import {
   Dumbbell,
   CheckCircle2,
   XCircle,
+  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
@@ -26,6 +27,8 @@ import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Toggle } from '../components/Toggle';
 import './styles/Clientes.css';
 
 interface Horario {
@@ -59,6 +62,9 @@ interface Cliente {
   nombre: string;
   cedula: string;
   telefono: string;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   membresias?: Membresia[];
 }
 
@@ -79,7 +85,15 @@ export const Clientes: React.FC = () => {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
 
   // Modal 1: Nuevo / Editar Cliente
   const [showClienteModal, setShowClienteModal] = useState(false);
@@ -143,7 +157,7 @@ export const Clientes: React.FC = () => {
   const filteredClientes = useMemo(() => {
     return data.filter((c) => {
       // Filtro de texto
-      const term = searchTerm.toLowerCase().trim();
+      const term = debouncedSearchTerm.toLowerCase().trim();
       const matchSearch =
         !term ||
         c.nombre.toLowerCase().includes(term) ||
@@ -158,7 +172,7 @@ export const Clientes: React.FC = () => {
 
       return matchSearch && matchStatus;
     });
-  }, [data, searchTerm, statusFilter]);
+  }, [data, debouncedSearchTerm, statusFilter]);
 
   // 4. Crear / Editar Cliente
   const handleSaveCliente = async (e: React.FormEvent) => {
@@ -251,6 +265,20 @@ export const Clientes: React.FC = () => {
     setShowClienteModal(true);
   };
 
+  const handleToggleEstado = async (c: Cliente) => {
+    const nuevoEstado = c.estado === false ? true : false;
+    try {
+      await fetchApi(`/clientes/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Alumno ${nuevoEstado ? 'activado' : 'inactivado'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === c.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado del alumno', 'error');
+    }
+  };
+
   const columns: Column<Cliente>[] = [
     {
       key: 'nombre',
@@ -329,6 +357,20 @@ export const Clientes: React.FC = () => {
           </span>
         );
       },
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (c) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={c.estado !== false}
+            onChange={() => handleToggleEstado(c)}
+            title={c.estado !== false ? 'Alumno Activo' : 'Alumno Inactivo'}
+          />
+        </div>
+      ),
     },
     {
       key: 'acciones',
@@ -460,39 +502,64 @@ export const Clientes: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa */}
-      {isLoading ? (
-        <div className="kardex-table-card animate-fade-in clientes-loading-box">
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Users size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Directorio de Alumnos / Clientes</h2>
+          </div>
+          {(totalAlumnos > 0 || Boolean(debouncedSearchTerm) || statusFilter !== 'ALL') && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Layers size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredClientes.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredClientes.length === 0 ? (
-        <EmptyState
-          icon={<Users size={40} />}
-          title={searchTerm ? 'No se encontraron alumnos' : 'No hay alumnos registrados'}
-          description={
-            searchTerm
-              ? `No hay coincidencias para "${searchTerm}".`
-              : 'Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia.'
-          }
-          action={
-            searchTerm ? (
-              <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                Limpiar Búsqueda
-              </Button>
-            ) : (
-              <Button onClick={() => setShowClienteModal(true)}>
-                <Plus size={16} />
-                <span>Registrar Primer Alumno</span>
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Table<Cliente>
-          columns={columns}
-          data={filteredClientes}
-          onRowClick={(c) => setSelectedClienteForDetail(c)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando directorio de alumnos..." />
+        ) : filteredClientes.length === 0 ? (
+          <EmptyState
+            icon={<Users size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron alumnos' : statusFilter !== 'ALL' ? 'No hay alumnos con este filtro' : 'No hay alumnos registrados'}
+            description={
+              debouncedSearchTerm
+                ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'ALL'
+                ? 'Intenta restablecer el filtro para visualizar todos los alumnos de la academia.'
+                : 'Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia.'
+            }
+            action={
+              debouncedSearchTerm || statusFilter !== 'ALL' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('ALL');
+                  }}
+                >
+                  Restablecer Filtros
+                </Button>
+              ) : (
+                <Button onClick={() => setShowClienteModal(true)}>
+                  <Plus size={16} />
+                  <span>Registrar Primer Alumno</span>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Cliente>
+            columns={columns}
+            data={filteredClientes}
+            onRowClick={(c) => setSelectedClienteForDetail(c)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* Modal Detalle de Alumno (Lectura) */}
       {selectedClienteForDetail && (() => {

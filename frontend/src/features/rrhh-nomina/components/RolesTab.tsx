@@ -154,35 +154,37 @@ export const RolesTab: React.FC<RolesTabProps> = ({
           <h2 className="catalogos-card-title">Gestión de Permisos & Cuentas</h2>
         </div>
 
-        <div className="table-segmented-filters">
-          <button
-            type="button"
-            className={`table-filter-btn ${rolesFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setRolesFilter(rolesFilter === 'pendiente' ? 'all' : 'pendiente')}
-          >
-            <Clock size={15} />
-            <span>Pendientes</span>
-            <span className="table-filter-badge">{rolesStats.pendiente}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${rolesFilter === 'activo' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setRolesFilter(rolesFilter === 'activo' ? 'all' : 'activo')}
-          >
-            <ShieldCheck size={15} />
-            <span>Con Acceso</span>
-            <span className="table-filter-badge">{rolesStats.activo}</span>
-          </button>
-          <button
-            type="button"
-            className={`table-filter-btn ${rolesFilter === 'all' ? 'table-filter-btn--active' : ''}`}
-            onClick={() => setRolesFilter('all')}
-          >
-            <Layers size={15} />
-            <span>Total</span>
-            <span className="table-filter-badge">{rolesStats.total}</span>
-          </button>
-        </div>
+        {(rolesStats.total > 0 || rolesFilter !== 'all') && (
+          <div className="table-segmented-filters">
+            <button
+              type="button"
+              className={`table-filter-btn ${rolesFilter === 'pendiente' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setRolesFilter(rolesFilter === 'pendiente' ? 'all' : 'pendiente')}
+            >
+              <Clock size={15} />
+              <span>Pendientes</span>
+              <span className="table-filter-badge">{rolesStats.pendiente}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${rolesFilter === 'activo' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setRolesFilter(rolesFilter === 'activo' ? 'all' : 'activo')}
+            >
+              <ShieldCheck size={15} />
+              <span>Con Acceso</span>
+              <span className="table-filter-badge">{rolesStats.activo}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${rolesFilter === 'all' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => setRolesFilter('all')}
+            >
+              <Layers size={15} />
+              <span>Total</span>
+              <span className="table-filter-badge">{rolesStats.total}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {isLoading ? (

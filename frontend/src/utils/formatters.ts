@@ -165,3 +165,39 @@ export const formatUsernameInput = (val: string, maxLength = 20): string => {
   // Solo permite letras, números, punto y guion bajo
   return val.replace(/[^a-zA-Z0-9._]/g, '').slice(0, maxLength);
 };
+
+export const formatRazonSocialInput = (val: string, maxLength = 80): string => {
+  // Normalizar acentos graves a estándar
+  let normalized = val
+    .replace(/à/g, 'á')
+    .replace(/è/g, 'é')
+    .replace(/ì/g, 'í')
+    .replace(/ò/g, 'ó')
+    .replace(/ù/g, 'ú')
+    .replace(/À/g, 'Á')
+    .replace(/È/g, 'É')
+    .replace(/Ì/g, 'Í')
+    .replace(/Ò/g, 'Ó')
+    .replace(/Ù/g, 'Ú');
+
+  // Permitir letras, números, espacios y los símbolos: . , ; - _ + / " ' &
+  let formatted = normalized
+    .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ\s.,;\-_+\/"'&]/g, '')
+    .replace(/^\s+/, '')
+    .replace(/\s{2,}/g, ' ');
+
+  if (formatted.length > maxLength) {
+    formatted = formatted.substring(0, maxLength);
+  }
+  return formatted;
+};
+
+export const formatEmailInput = (val: string, maxLength = 100): string => {
+  // Sin espacios, minúsculas, hasta maxLength
+  return val.replace(/\s+/g, '').slice(0, maxLength);
+};
+
+export const formatDescripcionInput = (val: string, maxLength = 150): string => {
+  // Elimina caracteres de control y recorta a maxLength
+  return val.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, maxLength);
+};

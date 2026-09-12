@@ -9,6 +9,7 @@ import {
   Edit2,
   Trash2,
   ArrowRight,
+  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -16,7 +17,9 @@ import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
-import './styles/Marcas.css';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Toggle } from '../components/Toggle';
+import './styles/Presentaciones.css';
 
 interface ProductoMini {
   id: number;
@@ -28,6 +31,9 @@ interface ProductoMini {
 interface Presentacion {
   id: number;
   nombre: string;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   _count?: {
     productos: number;
   };
@@ -41,6 +47,14 @@ export const Presentaciones: React.FC = () => {
   const [data, setData] = useState<Presentacion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -73,14 +87,14 @@ export const Presentaciones: React.FC = () => {
 
   // Filtrar
   const filteredPresentaciones = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const term = debouncedSearchTerm.toLowerCase().trim();
     if (!term) return data;
     return data.filter((p) => {
       const matchName = p.nombre.toLowerCase().includes(term);
       const matchProd = p.productos?.some((pr) => pr.nombre.toLowerCase().includes(term));
       return matchName || matchProd;
     });
-  }, [data, searchTerm]);
+  }, [data, debouncedSearchTerm]);
 
   // 3. Handlers CRUD
   const handleSavePresentacion = async (e: React.FormEvent) => {
@@ -126,12 +140,26 @@ export const Presentaciones: React.FC = () => {
     }
   };
 
+  const handleToggleEstado = async (pr: Presentacion) => {
+    const nuevoEstado = pr.estado === false ? true : false;
+    try {
+      await fetchApi(`/presentaciones/${pr.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Presentación ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === pr.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado de la presentación', 'error');
+    }
+  };
+
   const columns: Column<Presentacion>[] = [
     {
       key: 'id',
       header: 'ID',
       width: '100px',
-      render: (pr) => <span className="marcas-table-td--id">#{pr.id}</span>,
+      render: (pr) => <span className="table-td--id">#{pr.id}</span>,
     },
     {
       key: 'nombre',
@@ -148,9 +176,23 @@ export const Presentaciones: React.FC = () => {
       header: 'Productos Vinculados',
       width: '220px',
       render: (pr) => (
-        <span className="marcas-table-td--products">
+        <span className="table-td--counter">
           {pr._count?.productos || pr.productos?.length || 0} artículos
         </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (pr) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={pr.estado !== false}
+            onChange={() => handleToggleEstado(pr)}
+            title={pr.estado !== false ? 'Presentación Activa' : 'Presentación Inactiva'}
+          />
+        </div>
       ),
     },
     {
@@ -159,7 +201,7 @@ export const Presentaciones: React.FC = () => {
       align: 'right',
       width: '120px',
       render: (pr) => (
-        <div className="marcas-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
           <button
             className="btn-card-action"
             onClick={(e) => {
@@ -188,9 +230,9 @@ export const Presentaciones: React.FC = () => {
   ];
 
   return (
-    <div className="marcas-page">
+    <div className="presentaciones-page">
       {/* 1. Header & KPIs */}
-      <div className="marcas-header-bar">
+      <div className="presentaciones-header-bar">
         <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
@@ -241,45 +283,63 @@ export const Presentaciones: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa */}
-      {isLoading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}>
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Boxes size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Catálogo - Presentaciones y Medidas</h2>
+          </div>
+          {(totalPresentaciones > 0 || Boolean(debouncedSearchTerm)) && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Layers size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredPresentaciones.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredPresentaciones.length === 0 ? (
-        <EmptyState
-          icon={<Boxes size={40} />}
-          title={searchTerm ? 'No se encontraron presentaciones' : 'No hay presentaciones registradas'}
-          description={
-            searchTerm
-              ? `No hay coincidencias para "${searchTerm}".`
-              : 'Configura formatos de empaque o volumen: Unidad, Frasco 500g, Botella 750ml, Pack x3, etc.'
-          }
-          action={
-            searchTerm ? (
-              <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                Limpiar Filtro
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditingPresentacion(null);
-                  setPresentacionNombre('');
-                  setShowModal(true);
-                }}
-              >
-                Crear Primera Presentación
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Table<Presentacion>
-          columns={columns}
-          data={filteredPresentaciones}
-          onRowClick={(pr) => setSelectedPresentacionForDetail(pr)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando presentaciones y medidas..." />
+        ) : filteredPresentaciones.length === 0 ? (
+          <EmptyState
+            icon={<Boxes size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron presentaciones' : 'No hay presentaciones registradas'}
+            description={
+              debouncedSearchTerm
+                ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : 'Configura formatos de empaque o volumen: Unidad, Frasco 500g, Botella 750ml, Pack x3, etc.'
+            }
+            action={
+              debouncedSearchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Filtro
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingPresentacion(null);
+                    setPresentacionNombre('');
+                    setShowModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Crear Primera Presentación</span>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Presentacion>
+            columns={columns}
+            data={filteredPresentaciones}
+            onRowClick={(pr) => setSelectedPresentacionForDetail(pr)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* 4. Modal: Detalle de Presentación (Lectura) */}
       {selectedPresentacionForDetail && (

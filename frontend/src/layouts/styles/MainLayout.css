@@ -183,6 +183,8 @@
   transition: all var(--duration-fast) var(--ease-out);
   border: 1px solid transparent;
   position: relative;
+  min-height: 42px;
+  box-sizing: border-box;
 }
 
 .main-sidebar:hover .sidebar-nav-link {
@@ -207,7 +209,14 @@
 }
 
 .sidebar-nav-icon {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: transform var(--duration-fast) var(--ease-out);
 }
 

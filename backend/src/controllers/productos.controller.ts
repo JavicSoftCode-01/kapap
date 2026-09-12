@@ -218,6 +218,7 @@ export const updateProducto = catchAsync(async (req: Request, res: Response) => 
       ...(stock_minimo !== undefined ? { stock_minimo: Number(stock_minimo) } : {}),
       ...(es_perecedero !== undefined ? { es_perecedero: Boolean(es_perecedero) } : {}),
       ...(fecha_vencimiento !== undefined ? { fecha_vencimiento: parseCalendarDate(fecha_vencimiento) } : {}),
+      ...(req.body.estado !== undefined ? { estado: Boolean(req.body.estado) } : {}),
     },
     include: {
       marca: true,

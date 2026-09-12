@@ -276,6 +276,12 @@ export const createMetodoPago = catchAsync(async (req: Request, res: Response) =
     });
   }
 
+  if (descripcion && typeof descripcion === 'string' && descripcion.trim().length > 150) {
+    return res.status(400).json({
+      error: 'La descripción no puede superar los 150 caracteres.',
+    });
+  }
+
   // Verificar duplicados case-insensitive
   const existente = await prisma.metodoPago.findFirst({
     where: {
@@ -365,6 +371,11 @@ export const updateMetodoPago = catchAsync(async (req: Request, res: Response) =
   }
 
   if (descripcion !== undefined) {
+    if (descripcion && typeof descripcion === 'string' && descripcion.trim().length > 150) {
+      return res.status(400).json({
+        error: 'La descripción no puede superar los 150 caracteres.',
+      });
+    }
     dataToUpdate.descripcion = typeof descripcion === 'string' ? descripcion.trim() : null;
   }
 

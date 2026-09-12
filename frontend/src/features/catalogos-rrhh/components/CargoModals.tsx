@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { Textarea } from '../../../components/Textarea';
 import { FieldHint } from '../../../components/FieldHint';
-import { formatNombreInput, formatDateTime } from '../../../utils/formatters';
+import { formatNombreInput, formatDateTime, formatDescripcionInput } from '../../../utils/formatters';
 import type { CargoItem } from '../../../components/CargoSelector';
 
 interface CargoModalsProps {
@@ -116,14 +116,14 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
               optional={true}
               icon={<AlignLeft size={18} />}
               value={cargoDescripcion}
-              onChange={(e) => setCargoDescripcion(e.target.value)}
+              onChange={(e) => setCargoDescripcion(formatDescripcionInput(e.target.value, 150))}
               placeholder="Funciones y responsabilidades principales del cargo..."
               rows={3}
-              maxLength={200}
+              maxLength={150}
               showCount={true}
             />
             <FieldHint variant="inline">
-              Breve descripción opcional sobre las responsabilidades u horarios de este cargo.
+              Breve descripción opcional sobre las responsabilidades u horarios de este cargo (máx 150 caracteres).
             </FieldHint>
           </div>
         </form>

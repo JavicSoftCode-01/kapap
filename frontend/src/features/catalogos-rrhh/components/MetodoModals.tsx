@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { Textarea } from '../../../components/Textarea';
 import { FieldHint } from '../../../components/FieldHint';
-import { formatNombreInput, formatDateTime } from '../../../utils/formatters';
+import { formatNombreInput, formatDateTime, formatDescripcionInput } from '../../../utils/formatters';
 import { Toggle as ToggleComponent } from '../../../components/Toggle';
 import type { MetodoPagoItem } from '../../../pages/CatalogosRRHH';
 import { getMetodoIcon } from './MetodosPagoTab';
@@ -112,14 +112,14 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
               optional={true}
               icon={<AlignLeft size={18} />}
               value={metodoDescripcion}
-              onChange={(e) => setMetodoDescripcion(e.target.value)}
+              onChange={(e) => setMetodoDescripcion(formatDescripcionInput(e.target.value, 150))}
               placeholder="Breve descripción o detalle operativo del método..."
               rows={3}
-              maxLength={120}
+              maxLength={150}
               showCount={true}
             />
             <FieldHint variant="inline">
-              Información de referencia (ej. datos de cuenta, billetera o condiciones del medio de pago).
+              Información de referencia (ej. datos de cuenta, billetera o condiciones del medio de pago, máx 150 caracteres).
             </FieldHint>
           </div>
 

@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Users, Plus, Search, KeyRound, ReceiptText } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+import { EmptyState } from '../components/EmptyState';
+import { Button } from '../components/Button';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { StaffTab, type Empleado } from '../features/rrhh-nomina/components/StaffTab';
@@ -304,7 +306,66 @@ export const Empleados: React.FC = () => {
             setShowEmpleadoModal(true);
           }}
           onDelete={(emp) => { setEmpToDelete(emp); setShowDeleteEmpModal(true); }}
-          renderEmptyState={() => <div className="text-center py-xl text-dim">No se encontró personal.</div>}
+          renderEmptyState={() => {
+            const isFiltered = Boolean(searchTerm.trim()) || staffStatusFilter !== 'all';
+            let title = 'No hay personal registrado';
+            let description = 'Registra los empleados, entrenadores y personal administrativo para gestionar sus asistencias, sueldos y nómina.';
+            let buttonText = 'Registrar Primer Personal';
+
+            if (isFiltered) {
+              if (searchTerm.trim()) {
+                title = `No se encontraron resultados para "${searchTerm}"`;
+                description = 'Intenta ajustar los términos de búsqueda o limpiar los filtros.';
+                buttonText = 'Restablecer Búsqueda';
+              } else if (staffStatusFilter === 'active') {
+                title = 'No hay personal activo';
+                description = 'Actualmente no existen empleados en estado activo en el sistema.';
+                buttonText = 'Ver Todo el Personal';
+              } else if (staffStatusFilter === 'inactive') {
+                title = 'No hay personal inactivo';
+                description = 'Todos los empleados se encuentran actualmente activos.';
+                buttonText = 'Ver Todo el Personal';
+              }
+            }
+
+            return (
+              <EmptyState
+                icon={<Users size={40} />}
+                title={title}
+                description={description}
+                action={
+                  isFiltered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStaffStatusFilter('all');
+                        setStaffPage(1);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setEditingEmpleado(null);
+                        setEmpNombre('');
+                        setEmpCedula('');
+                        setEmpTelefono('');
+                        setEmpCargo('');
+                        setEmpSalarioBase('0.00');
+                        setShowEmpleadoModal(true);
+                      }}
+                    >
+                      <Plus size={16} />
+                      <span>{buttonText}</span>
+                    </Button>
+                  )
+                }
+              />
+            );
+          }}
         />
       ) : activeTab === 'roles' ? (
         <RolesTab
@@ -322,7 +383,48 @@ export const Empleados: React.FC = () => {
           }}
           onEditUser={(u) => { setEditingUser(u); setUserUsername(u.username); setUserTelefono(u.telefono || ''); setShowUserModal(true); }}
           onDeleteUser={(u) => { setUserToDelete(u); setShowDeleteUserModal(true); }}
-          renderEmptyState={() => <div className="text-center py-xl text-dim">No se encontraron cuentas.</div>}
+          renderEmptyState={() => {
+            const isFiltered = Boolean(searchTerm.trim()) || rolesFilter !== 'all';
+            let title = 'No hay cuentas de usuario';
+            let description = 'Las cuentas de usuario y permisos del sistema aparecerán aquí.';
+            let buttonText = 'Ver Todas las Cuentas';
+
+            if (isFiltered) {
+              if (searchTerm.trim()) {
+                title = `No se encontraron cuentas para "${searchTerm}"`;
+                description = 'Intenta ajustar los términos de búsqueda o limpiar los filtros.';
+                buttonText = 'Restablecer Búsqueda';
+              } else if (rolesFilter === 'pendiente') {
+                title = 'No hay cuentas pendientes';
+                description = 'No existen usuarios en espera de asignación de roles o permisos.';
+              } else if (rolesFilter === 'activo') {
+                title = 'No hay cuentas con acceso activo';
+                description = 'No se encontraron usuarios con permisos habilitados.';
+              }
+            }
+
+            return (
+              <EmptyState
+                icon={<KeyRound size={40} />}
+                title={title}
+                description={description}
+                action={
+                  isFiltered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setRolesFilter('all');
+                        setRolesPage(1);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            );
+          }}
         />
       ) : (
         <NominaTab
@@ -336,7 +438,54 @@ export const Empleados: React.FC = () => {
           itemsPerPage={ITEMS_PER_PAGE}
           onOpenAbono={(p) => { setTargetPagoAbono(p); setAbonoMonto(String(p.saldo_pendiente || '0.00')); setShowAbonoModal(true); }}
           onOpenComprobante={(p) => { setSelectedPagoComprobante(p); setShowComprobanteModal(true); }}
-          renderEmptyState={() => <div className="text-center py-xl text-dim">No se encontraron pagos de nómina.</div>}
+          renderEmptyState={() => {
+            const isFiltered = Boolean(searchTerm.trim()) || nominaFilter !== 'all';
+            let title = 'No hay pagos de nómina registrados';
+            let description = 'Genera los pagos periódicos, anticipos o liquidaciones de nómina para tus colaboradores desde la pestaña de Personal.';
+            let buttonText = 'Restablecer Filtros';
+
+            if (isFiltered) {
+              if (searchTerm.trim()) {
+                title = `No se encontraron pagos para "${searchTerm}"`;
+                description = 'Intenta ajustar los términos de búsqueda o limpiar los filtros de nómina.';
+                buttonText = 'Restablecer Búsqueda';
+              } else if (nominaFilter === 'pendiente') {
+                title = 'No hay pagos pendientes';
+                description = 'Todos los pagos programados se encuentran al día o liquidados.';
+                buttonText = 'Ver Todo el Historial';
+              } else if (nominaFilter === 'parcial') {
+                title = 'No hay pagos parciales';
+                description = 'No existen registros de nómina con saldos pendientes por abonar.';
+                buttonText = 'Ver Todo el Historial';
+              } else if (nominaFilter === 'pagado') {
+                title = 'No hay nóminas pagadas';
+                description = 'Aún no se han completado liquidaciones de nómina al 100%.';
+                buttonText = 'Ver Todo el Historial';
+              }
+            }
+
+            return (
+              <EmptyState
+                icon={<ReceiptText size={40} />}
+                title={title}
+                description={description}
+                action={
+                  isFiltered ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setNominaFilter('all');
+                        setNominaPage(1);
+                      }}
+                    >
+                      {buttonText}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            );
+          }}
         />
       )}
 

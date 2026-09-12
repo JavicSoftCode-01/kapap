@@ -16,7 +16,9 @@ import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
-import './styles/Marcas.css';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Toggle } from '../components/Toggle';
+import './styles/Categorias.css';
 
 interface ProductoMini {
   id: number;
@@ -29,6 +31,9 @@ interface Categoria {
   id: number;
   nombre: string;
   descripcion?: string | null;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   _count?: {
     productos: number;
   };
@@ -42,6 +47,14 @@ export const Categorias: React.FC = () => {
   const [data, setData] = useState<Categoria[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -75,7 +88,7 @@ export const Categorias: React.FC = () => {
 
   // Filtrar
   const filteredCategorias = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const term = debouncedSearchTerm.toLowerCase().trim();
     if (!term) return data;
     return data.filter((c) => {
       const matchName = c.nombre.toLowerCase().includes(term);
@@ -83,7 +96,7 @@ export const Categorias: React.FC = () => {
       const matchProd = c.productos?.some((p) => p.nombre.toLowerCase().includes(term));
       return matchName || matchDesc || matchProd;
     });
-  }, [data, searchTerm]);
+  }, [data, debouncedSearchTerm]);
 
   // 3. Handlers CRUD
   const handleSaveCategoria = async (e: React.FormEvent) => {
@@ -136,12 +149,26 @@ export const Categorias: React.FC = () => {
     }
   };
 
+  const handleToggleEstado = async (c: Categoria) => {
+    const nuevoEstado = c.estado === false ? true : false;
+    try {
+      await fetchApi(`/categorias/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Categoría ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === c.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado de la categoría', 'error');
+    }
+  };
+
   const columns: Column<Categoria>[] = [
     {
       key: 'id',
       header: 'ID',
       width: '100px',
-      render: (c) => <span className="marcas-table-td--id">#{c.id}</span>,
+      render: (c) => <span className="table-td--id">#{c.id}</span>,
     },
     {
       key: 'nombre',
@@ -167,9 +194,23 @@ export const Categorias: React.FC = () => {
       header: 'Productos Vinculados',
       width: '200px',
       render: (c) => (
-        <span className="marcas-table-td--products">
+        <span className="table-td--counter">
           {c._count?.productos || c.productos?.length || 0} artículos
         </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (c) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={c.estado !== false}
+            onChange={() => handleToggleEstado(c)}
+            title={c.estado !== false ? 'Categoría Activa' : 'Categoría Inactiva'}
+          />
+        </div>
       ),
     },
     {
@@ -178,7 +219,7 @@ export const Categorias: React.FC = () => {
       align: 'right',
       width: '120px',
       render: (c) => (
-        <div className="marcas-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
           <button
             className="btn-card-action"
             onClick={(e) => {
@@ -208,9 +249,9 @@ export const Categorias: React.FC = () => {
   ];
 
   return (
-    <div className="marcas-page">
+    <div className="categorias-page">
       {/* 1. Header & KPIs */}
-      <div className="marcas-header-bar">
+      <div className="categorias-header-bar">
         <StatsScrollContainer>
           <div className="stat-pill">
             <div className="stat-pill-icon stat-pill-icon--primary">
@@ -262,46 +303,64 @@ export const Categorias: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa */}
-      {isLoading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}>
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Layers size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Catálogo - Categorías de Productos</h2>
+          </div>
+          {(totalCategorias > 0 || Boolean(debouncedSearchTerm)) && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Layers size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredCategorias.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredCategorias.length === 0 ? (
-        <EmptyState
-          icon={<Layers size={40} />}
-          title={searchTerm ? 'No se encontraron categorías' : 'No hay categorías creadas'}
-          description={
-            searchTerm
-              ? `No hay registros que coincidan con "${searchTerm}".`
-              : 'Organiza tu catálogo de inventario clasificando los artículos en categorías.'
-          }
-          action={
-            searchTerm ? (
-              <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                Limpiar Filtro
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditingCategoria(null);
-                  setCategoriaNombre('');
-                  setCategoriaDescripcion('');
-                  setShowModal(true);
-                }}
-              >
-                Crear Primera Categoría
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Table<Categoria>
-          columns={columns}
-          data={filteredCategorias}
-          onRowClick={(c) => setSelectedCategoriaForDetail(c)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando categorías de inventario..." />
+        ) : filteredCategorias.length === 0 ? (
+          <EmptyState
+            icon={<Layers size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron categorías' : 'No hay categorías creadas'}
+            description={
+              debouncedSearchTerm
+                ? `No hay registros que coincidan con "${debouncedSearchTerm}".`
+                : 'Organiza tu catálogo de inventario clasificando los artículos en categorías.'
+            }
+            action={
+              debouncedSearchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Filtro
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingCategoria(null);
+                    setCategoriaNombre('');
+                    setCategoriaDescripcion('');
+                    setShowModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Crear Primera Categoría</span>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Categoria>
+            columns={columns}
+            data={filteredCategorias}
+            onRowClick={(c) => setSelectedCategoriaForDetail(c)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* 4. Modal: Detalle de Categoría (Lectura) */}
       {selectedCategoriaForDetail && (

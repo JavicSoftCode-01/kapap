@@ -9,6 +9,7 @@ import {
   Edit2,
   Trash2,
   ArrowRight,
+  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -16,6 +17,13 @@ import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Toggle } from '../components/Toggle';
+import { Textarea } from '../components/Textarea';
+import { FieldHint } from '../components/FieldHint';
+import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
+import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
+import { AlignLeft } from 'lucide-react';
 import './styles/Marcas.css';
 
 interface ProductoMini {
@@ -28,6 +36,10 @@ interface ProductoMini {
 interface Marca {
   id: number;
   nombre: string;
+  descripcion?: string | null;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   _count?: {
     productos: number;
   };
@@ -41,11 +53,20 @@ export const Marcas: React.FC = () => {
   const [data, setData] = useState<Marca[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingMarca, setEditingMarca] = useState<Marca | null>(null);
   const [marcaNombre, setMarcaNombre] = useState('');
+  const [marcaDescripcion, setMarcaDescripcion] = useState('');
   const [selectedMarcaForDetail, setSelectedMarcaForDetail] = useState<Marca | null>(null);
 
   // 1. Cargar datos
@@ -73,40 +94,53 @@ export const Marcas: React.FC = () => {
 
   // Filtrar marcas
   const filteredMarcas = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const term = debouncedSearchTerm.toLowerCase().trim();
     if (!term) return data;
     return data.filter((m) => {
       const matchBrand = m.nombre.toLowerCase().includes(term);
+      const matchDesc = m.descripcion && m.descripcion.toLowerCase().includes(term);
       const matchProduct = m.productos?.some((p) => p.nombre.toLowerCase().includes(term));
-      return matchBrand || matchProduct;
+      return matchBrand || matchDesc || matchProduct;
     });
-  }, [data, searchTerm]);
+  }, [data, debouncedSearchTerm]);
 
   // 3. Crear / Editar Marca
   const handleSaveMarca = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!marcaNombre.trim()) {
-      showToast('Ingresa el nombre de la marca', 'warning');
+
+    if (!validateNombreCompleto(marcaNombre)) {
+      showToast('El nombre de la marca debe tener entre 3 y 40 caracteres (solo letras).', 'warning');
+      return;
+    }
+
+    if (!validateDescripcionTextarea(marcaDescripcion, 150)) {
+      showToast('La descripción no puede superar los 150 caracteres.', 'warning');
       return;
     }
 
     try {
+      const payload = {
+        nombre: marcaNombre.trim(),
+        descripcion: marcaDescripcion.trim() || undefined,
+      };
+
       if (editingMarca) {
         await fetchApi(`/marcas/${editingMarca.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ nombre: marcaNombre.trim() }),
+          body: JSON.stringify(payload),
         });
         showToast('Marca actualizada con éxito', 'success');
       } else {
         await fetchApi('/marcas', {
           method: 'POST',
-          body: JSON.stringify({ nombre: marcaNombre.trim() }),
+          body: JSON.stringify(payload),
         });
         showToast('Marca creada exitosamente', 'success');
       }
       setShowModal(false);
       setEditingMarca(null);
       setMarcaNombre('');
+      setMarcaDescripcion('');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -127,12 +161,26 @@ export const Marcas: React.FC = () => {
     }
   };
 
+  const handleToggleEstado = async (m: Marca) => {
+    const nuevoEstado = m.estado === false ? true : false;
+    try {
+      await fetchApi(`/marcas/${m.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Marca ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === m.id ? { ...item, estado: nuevoEstado } : item)));
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado de la marca', 'error');
+    }
+  };
+
   const columns: Column<Marca>[] = [
     {
       key: 'id',
       header: 'ID',
       width: '100px',
-      render: (m) => <span className="marcas-table-td--id">#{m.id}</span>,
+      render: (m) => <span className="table-td--id">#{m.id}</span>,
     },
     {
       key: 'nombre',
@@ -149,9 +197,23 @@ export const Marcas: React.FC = () => {
       header: 'Productos Vinculados',
       width: '220px',
       render: (m) => (
-        <span className="marcas-table-td--products">
+        <span className="table-td--counter">
           {m._count?.productos || m.productos?.length || 0} artículos
         </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (m) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={m.estado !== false}
+            onChange={() => handleToggleEstado(m)}
+            title={m.estado !== false ? 'Marca Activa' : 'Marca Inactiva'}
+          />
+        </div>
       ),
     },
     {
@@ -160,13 +222,14 @@ export const Marcas: React.FC = () => {
       align: 'right',
       width: '120px',
       render: (m) => (
-        <div className="marcas-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
           <button
             className="btn-card-action"
             onClick={(e) => {
               e.stopPropagation();
               setEditingMarca(m);
               setMarcaNombre(m.nombre);
+              setMarcaDescripcion(m.descripcion || '');
               setShowModal(true);
             }}
             title="Editar marca"
@@ -242,45 +305,63 @@ export const Marcas: React.FC = () => {
       </div>
 
       {/* 3. Vista Principal: Tabla Directa */}
-      {isLoading ? (
-        <div className="kardex-table-card animate-fade-in marcas-loading-box">
-          <span className="loader" />
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Tag size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Catálogo - Marcas Comerciales</h2>
+          </div>
+          {(totalMarcas > 0 || Boolean(debouncedSearchTerm)) && (
+            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
+              <Layers size={14} />
+              <span>Total</span>
+              <span className="table-filter-badge">{filteredMarcas.length}</span>
+            </div>
+          )}
         </div>
-      ) : filteredMarcas.length === 0 ? (
-        <EmptyState
-          icon={<Tag size={40} />}
-          title={searchTerm ? 'No se encontraron marcas' : 'No hay marcas registradas'}
-          description={
-            searchTerm
-              ? `No hay coincidencias para "${searchTerm}".`
-              : 'Empieza registrando las firmas comerciales de tus productos para organizarlos en el catálogo.'
-          }
-          action={
-            searchTerm ? (
-              <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                Limpiar Filtro
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditingMarca(null);
-                  setMarcaNombre('');
-                  setShowModal(true);
-                }}
-              >
-                Crear Primera Marca
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <Table<Marca>
-          columns={columns}
-          data={filteredMarcas}
-          onRowClick={(m) => setSelectedMarcaForDetail(m)}
-        />
-      )}
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando marcas comerciales..." />
+        ) : filteredMarcas.length === 0 ? (
+          <EmptyState
+            icon={<Tag size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron marcas' : 'No hay marcas registradas'}
+            description={
+              debouncedSearchTerm
+                ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : 'Empieza registrando las firmas comerciales de tus productos para organizarlos en el catálogo.'
+            }
+            action={
+              debouncedSearchTerm ? (
+                <Button variant="secondary" onClick={() => setSearchTerm('')}>
+                  Limpiar Filtro
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingMarca(null);
+                    setMarcaNombre('');
+                    setShowModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Crear Primera Marca</span>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Table<Marca>
+            columns={columns}
+            data={filteredMarcas}
+            onRowClick={(m) => setSelectedMarcaForDetail(m)}
+            className="empleados-table"
+          />
+        )}
+      </div>
 
       {/* 4. Modal: Detalle de Marca (Lectura) */}
       {selectedMarcaForDetail && (
@@ -360,6 +441,7 @@ export const Marcas: React.FC = () => {
         onClose={() => setShowModal(false)}
         title={editingMarca ? 'Editar Marca' : 'Nueva Marca Comercial'}
         icon={<Tag size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
@@ -373,16 +455,46 @@ export const Marcas: React.FC = () => {
         }
       >
         <form id="marcaForm" onSubmit={handleSaveMarca} className="flex-col gap-xl">
+          {/* Nombre de la Marca */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Marca:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
-              value={marcaNombre}
-              onChange={(e) => setMarcaNombre(e.target.value)}
-              required
+            <label className="fs-xl fw-700">
+              Nombre de la Marca: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Tag size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
+                value={marcaNombre}
+                onChange={(e) => setMarcaNombre(formatNombreInput(e.target.value))}
+                required
+                minLength={3}
+                maxLength={40}
+                autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Nombre comercial oficial o línea de la marca (de 3 a 40 caracteres).
+            </FieldHint>
+          </div>
+
+          {/* Descripción */}
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={marcaDescripcion}
+              onChange={(e) => setMarcaDescripcion(formatDescripcionInput(e.target.value, 150))}
+              placeholder="Breve reseña sobre el fabricante, procedencia o especialidad de la marca..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
             />
+            <FieldHint variant="inline">
+              Información de referencia sobre la marca o catálogo asociado (opcional, máx 150 caracteres).
+            </FieldHint>
           </div>
         </form>
       </Modal>
