@@ -617,10 +617,19 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
       - **Flujo Secuencial de Inclusión**: Botón dinámico contextual que avanza progresivamente (`+ Incluir Viernes` → `+ Incluir Sábado` → `+ Incluir Domingo`).
       - **Control de Retroceso en Círculo (`RotateCcw`)**: Al añadir viernes, sábado o domingo, se despliega un botón circular a la izquierda que revierte el último día agregado y purga las franjas horarias seleccionadas de dicho día.
       - **Ancho Adaptativo del Modal**: El contenedor modal ajusta su dimensión horizontal en tiempo real con animación fluida (`1020px` para 4 días hasta `1540px` para 7 días), evitando scrolls horizontales y espacios en blanco.
-      - **Franjas Horarias en Formato Único 12h**: Bloques de selección completa con visualización homogénea `HH:00 AM/PM - HH:00 AM/PM` y barras de scroll vertical estilizadas con tokens oscuros y acento naranja.
-* **Planes de Membresía**:
+  - **Limpieza de Tabla y Edición Masiva de Horarios**:
+    - **Visualización Limpia**: En lugar de saturar la tabla con píldoras de horas, la columna "Horarios y Cupos" muestra un resumen compacto (`{N} franjas horarias asignadas`) junto al botón interactivo `[ 🗓️ Ver / Editar Horario ]`.
+    - **Edición Masiva y Precarga Transaccional**: Al abrir el modal, el configurador de horarios se inicializa con los horarios y el cupo actual de la disciplina. Al guardar, el backend reemplaza atómicamente la configuración en una sola transacción (`prisma.$transaction` con `deleteMany` + `createMany`).
+* **Planes de Membresía & Regla de Unicidad**:
+  - **Unicidad Compuesta (`servicio_id` + `tipo_plan`)**: Cada disciplina puede tener como máximo un solo plan de cada tipo (ej. un solo "Plan Mensual"). La base de datos y el controlador garantizan esta restricción arrojando un error `409 Conflict`: *"Esta disciplina ya cuenta con un plan de este tipo configurado."*
   - **Tipo de Plan**: Selector corporativo `<EnterpriseSelect />` con búsqueda reactiva (`MENSUAL`, `BIMESTRAL`, `TRIMESTRAL`, `SEMESTRAL`, `ANUAL`, `CLASE_SUELTA`).
   - **Precio y Matrícula**: Inputs con icono monetario naranja (`DollarSign`), validación decimal estricta (`inputMode="decimal"`) que restringe caracteres a números y dos decimales, con guía contextual de matrícula opcional (0 si no aplica).
+* **Punto de Venta (POS) - Reglas de Venta de Clases & Membresías**:
+  - **Excepción de Consumidor Final para Clase Suelta**: Se permite la venta de "Clase Individual / Suelta" sin exigir la selección de un cliente registrado (pase anónimo). Al vender a Consumidor Final, el sistema registra el cobro en `DetalleVenta` sin crear registro en la tabla `Membresia`.
+  - **Planes Recurrentes Protegidos**: Los planes Mensuales, Bimestrales, Trimestrales, Semestrales o Anuales siguen bloqueados para Consumidor Final mediante notificación visual explicativa (`toast.error`), exigiendo un cliente registrado.
+  - **Venta de Clase Suelta a Cliente Registrado**: Si el comprador es un alumno registrado, se genera su membresía con `fecha_inicio` en timestamp actual (Ecuador UTC-5) y `fecha_fin` a las 23:59:59 del día. Si la cantidad comprada es mayor a 1 (ej. 3 clases), se suman `(cantidad - 1)` días a la fecha fin para vencer a las 23:59:59 del último día adquirido.
+  - **Renovación Anticipada (Stacking de Fechas)**: Para planes recurrentes adquiridos por clientes que ya cuentan con una membresía activa en el mismo servicio, la nueva vigencia arranca automáticamente a partir de la `fecha_fin` del periodo en curso.
+  - **Validación Contextual de Choque de Horarios**: El solapamiento de horarios solo impide la venta si los horarios coinciden dentro del mismo rango temporal. Las compras apiladas para el futuro no generan falso positivo de colisión con el mes actual.
 * **Catálogo Unificado de Métodos de Pago**:
   - Define qué métodos están autorizados para ventas en POS (`aplica_pos`) y cuáles para pagos de nómina y desembolsos (`aplica_nomina` / `permite_desembolso`).
   - Configuración granular de requisitos obligatorios por método: `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto`.

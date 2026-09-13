@@ -24,7 +24,6 @@ import {
   RotateCcw,
   Calendar,
   Clock,
-  AlertTriangle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -78,6 +77,13 @@ const doHoursOverlap = (
   const e2 = timeToMinutes(end2);
   // Fórmula: HoraInicioNueva < HoraFinActiva && HoraFinNueva > HoraInicioActiva
   return s1 < e2 && e1 > s2;
+};
+
+// Helper para detectar planes tipo Clase Individual / Suelta
+const isClaseSueltaPlan = (tipoPlan?: string | null): boolean => {
+  if (!tipoPlan) return false;
+  const t = tipoPlan.toUpperCase().trim();
+  return t.includes('CLASE') || t.includes('SUELTA') || t.includes('INDIVIDUAL') || t.includes('DIARIO') || t.includes('DIA');
 };
 
 interface Producto {
@@ -158,6 +164,7 @@ interface CartItem {
   tipo: 'PRODUCTO' | 'MEMBRESIA';
   producto_id?: number;
   plan_id?: number;
+  tipo_plan?: string;
   horario_id?: number;
   horario_info?: string;
   nombre: string;
@@ -217,6 +224,7 @@ export const POS: React.FC = () => {
     key: string;
     id: number;
     servicio_id?: number;
+    tipo_plan?: string;
     nombre: string;
     precio: number;
     matricula?: number;
@@ -340,6 +348,7 @@ export const POS: React.FC = () => {
       tipo: 'PRODUCTO' | 'MEMBRESIA';
       id: number;
       servicio_id?: number;
+      tipo_plan?: string;
       nombre: string;
       precio: number;
       matricula?: number;
@@ -378,6 +387,7 @@ export const POS: React.FC = () => {
             tipo: 'MEMBRESIA',
             id: s.id,
             servicio_id: s.servicio_id,
+            tipo_plan: s.tipo_plan,
             nombre: s.nombre,
             precio: Number(s.precio || 0),
             matricula: s.matricula,
@@ -397,6 +407,7 @@ export const POS: React.FC = () => {
     tipo: 'PRODUCTO' | 'MEMBRESIA';
     id: number;
     plan_id?: number;
+    tipo_plan?: string;
     horario_id?: number;
     horario_info?: string;
     nombre: string;
@@ -423,6 +434,7 @@ export const POS: React.FC = () => {
           tipo: item.tipo,
           producto_id: item.tipo === 'PRODUCTO' ? item.id : undefined,
           plan_id: item.tipo === 'MEMBRESIA' ? item.id : undefined,
+          tipo_plan: item.tipo_plan,
           horario_id: item.horario_id,
           horario_info: item.horario_info,
           nombre: item.nombre,
@@ -443,15 +455,15 @@ export const POS: React.FC = () => {
       key: string;
       id: number;
       servicio_id?: number;
+      tipo_plan?: string;
       nombre: string;
       precio: number;
       matricula?: number;
     },
     horarioSeleccionado?: HorarioServicio | null
   ) => {
-    if (!selectedCliente) return;
-
-    const contador = Number(selectedCliente.contador_membresias || 0);
+    const isClaseSuelta = isClaseSueltaPlan(planItem.tipo_plan);
+    const contador = selectedCliente ? Number(selectedCliente.contador_membresias || 0) : 0;
     const matriculaVal = Number(planItem.matricula || 0);
     const horarioId = horarioSeleccionado?.id;
     const horarioInfo = horarioSeleccionado
@@ -460,13 +472,41 @@ export const POS: React.FC = () => {
 
     const baseKey = horarioId ? `${planItem.key}-h${horarioId}` : planItem.key;
 
-    // Cliente Nuevo (contador === 0): Se cobra Matrícula + Mensualidad
+    // Caso 1: Clase Suelta / Individual (Pase por sesión)
+    // No aplica matrícula y se permite tanto para Consumidor Final como para Cliente Registrado
+    if (isClaseSuelta) {
+      addItemToCart({
+        key: `${baseKey}-clase-suelta`,
+        tipo: 'MEMBRESIA',
+        id: planItem.id,
+        plan_id: planItem.id,
+        tipo_plan: planItem.tipo_plan,
+        horario_id: horarioId,
+        horario_info: horarioInfo,
+        nombre: planItem.nombre,
+        precio: planItem.precio,
+        precioBase: planItem.precio,
+        montoMatricula: 0,
+        incluyeMatricula: false,
+      });
+
+      if (!selectedCliente || !selectedCliente.id) {
+        showToast('Pase individual (Clase Suelta) agregado para Consumidor Final.', 'info');
+      } else {
+        showToast('Pase individual (Clase Suelta) asignado al cliente.', 'info');
+      }
+      return;
+    }
+
+    // Caso 2: Plan Recurrente para Cliente Nuevo (contador === 0): Se cobra Matrícula + Mensualidad
     if (contador === 0) {
       if (matriculaVal > 0) {
         addItemToCart({
           key: `${baseKey}-nuevo-con-mat`,
           tipo: 'MEMBRESIA',
           id: planItem.id,
+          plan_id: planItem.id,
+          tipo_plan: planItem.tipo_plan,
           horario_id: horarioId,
           horario_info: horarioInfo,
           nombre: `${planItem.nombre} (+ Matrícula)`,
@@ -480,6 +520,8 @@ export const POS: React.FC = () => {
           key: `${baseKey}-nuevo-sin-mat`,
           tipo: 'MEMBRESIA',
           id: planItem.id,
+          plan_id: planItem.id,
+          tipo_plan: planItem.tipo_plan,
           horario_id: horarioId,
           horario_info: horarioInfo,
           nombre: planItem.nombre,
@@ -496,11 +538,13 @@ export const POS: React.FC = () => {
       return;
     }
 
-    // Renovación (contador > 0): Solo mensualidad sin matrícula
+    // Caso 3: Plan Recurrente para Renovación (contador > 0): Solo mensualidad sin matrícula
     addItemToCart({
       key: `${baseKey}-renovacion`,
       tipo: 'MEMBRESIA',
       id: planItem.id,
+      plan_id: planItem.id,
+      tipo_plan: planItem.tipo_plan,
       horario_id: horarioId,
       horario_info: horarioInfo,
       nombre: planItem.nombre,
@@ -516,6 +560,7 @@ export const POS: React.FC = () => {
     tipo: 'PRODUCTO' | 'MEMBRESIA';
     id: number;
     servicio_id?: number;
+    tipo_plan?: string;
     nombre: string;
     precio: number;
     matricula?: number;
@@ -531,44 +576,55 @@ export const POS: React.FC = () => {
       return;
     }
 
-    // Es membresía / plan: Validación Inicial de Cliente Registrado
+    // Es membresía / plan: Evaluar si es Clase Suelta o Plan Recurrente
+    const isClaseSuelta = isClaseSueltaPlan(item.tipo_plan);
+
+    // Fase 1: Excepción de Consumidor Final para Clases Sueltas
+    // Si no hay cliente seleccionado y NO es clase suelta, bloquear con toast.error
     if (!selectedCliente || !selectedCliente.id) {
-      showToast(`Para escoger el servicio ${item.nombre}, debe tener un cliente seleccionado.`, 'error');
-      return;
-    }
-
-    // Fase 2: Regla 1 (Renovación Anticipada / Apilamiento de Fechas)
-    // Evalúa si en el array de membresías activas del cliente ya existe una con el mismo servicio_id
-    const targetServicioId = item.servicio_id;
-    const membresiasActivas = (selectedCliente.membresias || []).filter(
-      (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
-    );
-
-    if (targetServicioId) {
-      const membresiaMismoServicio = membresiasActivas.find(
-        (m) => m.plan && m.plan.servicio_id === targetServicioId
-      );
-
-      if (membresiaMismoServicio) {
-        let fechaFinStr = 'la fecha de vencimiento actual';
-        if (membresiaMismoServicio.fecha_fin) {
-          const dFin = new Date(membresiaMismoServicio.fecha_fin);
-          if (!isNaN(dFin.getTime())) {
-            fechaFinStr = dFin.toLocaleDateString('es-EC', {
-              day: '2-digit',
-              month: '2-digit',
-              year: 'numeric',
-            });
-          }
-        }
+      if (!isClaseSuelta) {
         showToast(
-          `El cliente posee un mes activo hasta el ${fechaFinStr}. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha.`,
-          'info'
+          `Para adquirir el plan recurrente ${item.nombre}, debe tener un cliente registrado seleccionado. Los planes mensuales, trimestrales, semestrales o anuales no están permitidos para Consumidor Final.`,
+          'error'
         );
+        return;
       }
     }
 
-    // Fase 3: Regla 2 (Selección de Horario y Validación de Choque de Horarios)
+    // Fase 2: Regla 1 (Renovación Anticipada / Apilamiento de Fechas)
+    // Solo aplica a clientes registrados y para planes recurrentes
+    if (selectedCliente && selectedCliente.id && !isClaseSuelta) {
+      const targetServicioId = item.servicio_id;
+      const membresiasActivas = (selectedCliente.membresias || []).filter(
+        (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+      );
+
+      if (targetServicioId) {
+        const membresiaMismoServicio = membresiasActivas.find(
+          (m) => m.plan && m.plan.servicio_id === targetServicioId
+        );
+
+        if (membresiaMismoServicio) {
+          let fechaFinStr = 'la fecha de vencimiento actual';
+          if (membresiaMismoServicio.fecha_fin) {
+            const dFin = new Date(membresiaMismoServicio.fecha_fin);
+            if (!isNaN(dFin.getTime())) {
+              fechaFinStr = dFin.toLocaleDateString('es-EC', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+              });
+            }
+          }
+          showToast(
+            `El cliente posee un mes activo hasta el ${fechaFinStr}. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha.`,
+            'info'
+          );
+        }
+      }
+    }
+
+    // Fase 3: Selección de Horario
     // Si el servicio cuenta con horarios configurados, abrir modal interactivo para seleccionarlo
     if (item.horarios && item.horarios.length > 0) {
       setPendingPlanItem(item);
@@ -582,57 +638,59 @@ export const POS: React.FC = () => {
 
   // Confirmar selección de horario con validación estricta de solapamiento
   const handleConfirmHorarioSeleccionado = (horario: HorarioServicio) => {
-    if (!pendingPlanItem || !selectedCliente) return;
+    if (!pendingPlanItem) return;
 
-    // Compara el nuevo horario seleccionado contra las membresías activas del cliente que coincidan en el mismo periodo
-    const membresiasActivas = (selectedCliente.membresias || []).filter(
-      (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
-    );
+    // Si hay un cliente registrado, verificar que no colisionen sus horarios activos vigentes
+    if (selectedCliente && selectedCliente.id) {
+      const membresiasActivas = (selectedCliente.membresias || []).filter(
+        (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+      );
 
-    const targetServicioId = pendingPlanItem.servicio_id;
-    const membresiaMismoServicio = targetServicioId
-      ? membresiasActivas.find((m) => m.plan && m.plan.servicio_id === targetServicioId)
-      : null;
+      const targetServicioId = pendingPlanItem.servicio_id;
+      const membresiaMismoServicio = targetServicioId
+        ? membresiasActivas.find((m) => m.plan && m.plan.servicio_id === targetServicioId)
+        : null;
 
-    // Si el cliente ya tiene una membresía activa vigente en el futuro para este mismo servicio,
-    // la nueva se encolará a partir de fecha_fin, por lo que no colisiona con el horario de su periodo actual.
-    const esRenovacionEncolada = Boolean(
-      membresiaMismoServicio &&
-        membresiaMismoServicio.fecha_fin &&
-        new Date(membresiaMismoServicio.fecha_fin) > new Date()
-    );
+      // Si el cliente ya tiene una membresía activa vigente en el futuro para este mismo servicio,
+      // la nueva se encolará a partir de fecha_fin, por lo que no colisiona con el horario de su periodo actual.
+      const esRenovacionEncolada = Boolean(
+        membresiaMismoServicio &&
+          membresiaMismoServicio.fecha_fin &&
+          new Date(membresiaMismoServicio.fecha_fin) > new Date()
+      );
 
-    for (const mActiva of membresiasActivas) {
-      if (!mActiva.horario) continue;
+      for (const mActiva of membresiasActivas) {
+        if (!mActiva.horario) continue;
 
-      // Si es la membresía activa del mismo servicio y la nueva se encola para el mes siguiente, no es choque
-      if (
-        esRenovacionEncolada &&
-        mActiva.plan &&
-        targetServicioId &&
-        mActiva.plan.servicio_id === targetServicioId
-      ) {
-        continue;
-      }
+        // Si es la membresía activa del mismo servicio y la nueva se encola para el futuro, no es choque
+        if (
+          esRenovacionEncolada &&
+          mActiva.plan &&
+          targetServicioId &&
+          mActiva.plan.servicio_id === targetServicioId
+        ) {
+          continue;
+        }
 
-      const hActivo = mActiva.horario;
+        const hActivo = mActiva.horario;
 
-      // Dos horarios chocan si comparten al menos un día de entrenamiento Y si (HoraInicioNueva < HoraFinActiva && HoraFinNueva > HoraInicioActiva)
-      const compartenDia = doDaysOverlap(horario.dias, hActivo.dias);
-      if (compartenDia) {
-        const horasChocan = doHoursOverlap(
-          horario.hora_inicio,
-          horario.hora_fin,
-          hActivo.hora_inicio,
-          hActivo.hora_fin
-        );
-
-        if (horasChocan) {
-          showToast(
-            'Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria.',
-            'error'
+        // Dos horarios chocan si comparten al menos un día de entrenamiento Y si las horas se solapan
+        const compartenDia = doDaysOverlap(horario.dias, hActivo.dias);
+        if (compartenDia) {
+          const horasChocan = doHoursOverlap(
+            horario.hora_inicio,
+            horario.hora_fin,
+            hActivo.hora_inicio,
+            hActivo.hora_fin
           );
-          return;
+
+          if (horasChocan) {
+            showToast(
+              'Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria.',
+              'error'
+            );
+            return;
+          }
         }
       }
     }
@@ -741,10 +799,16 @@ export const POS: React.FC = () => {
       return;
     }
 
-    // Regla de Negocio: Membresías requieren cliente registrado (No Consumidor Final)
-    const tieneMembresia = cart.some((c) => c.tipo === 'MEMBRESIA');
-    if (tieneMembresia && (!selectedCliente || !selectedCliente.id)) {
-      showToast('⚠️ Las membresías y planes de entrenamiento solo pueden venderse a personas registradas. Por favor, selecciona o registra al alumno/cliente antes de cobrar.', 'warning');
+    // Regla de Negocio: Planes recurrentes requieren cliente registrado (No Consumidor Final)
+    // Excepción: Clases Sueltas / Individuales sí se permiten a Consumidor Final
+    const tienePlanRecurrente = cart.some(
+      (c) => c.tipo === 'MEMBRESIA' && !isClaseSueltaPlan(c.tipo_plan)
+    );
+    if (tienePlanRecurrente && (!selectedCliente || !selectedCliente.id)) {
+      showToast(
+        '⚠️ Los planes recurrentes (Mensuales, Trimestrales, Semestrales o Anuales) solo pueden venderse a personas registradas. Por favor, selecciona o registra al alumno/cliente antes de cobrar.',
+        'warning'
+      );
       return;
     }
 
@@ -1437,7 +1501,7 @@ export const POS: React.FC = () => {
                         </div>
                       </div>
 
-                      <Button size="sm" variant="primary" style={{ pointerEvents: 'none' }}>
+                      <Button variant="primary" style={{ pointerEvents: 'none' }}>
                         Seleccionar
                       </Button>
                     </div>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, Clock, Check, Layers, RotateCcw, Plus } from 'lucide-react';
 import './styles/HorarioConfigurator.css';
 import './styles/AsistenciaGrid.css';
@@ -64,9 +64,31 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   onChange,
   onDiasCountChange,
 }) => {
-  // Inicializa en 4 días (Lunes a Jueves) según la jornada habitual del local
-  const [numDias, setNumDias] = useState<number>(4);
+  // Inicializa en 4 días (Lunes a Jueves) o en el día máximo presente en value
+  const calculateInitialDias = (val: BloqueHorarioClase[]) => {
+    let maxDayIdx = 4;
+    val.forEach((b) => {
+      const idx = DIAS_CLASE.findIndex((d) => d.nombre.toLowerCase() === b.dia.toLowerCase());
+      if (idx >= 0 && idx + 1 > maxDayIdx) {
+        maxDayIdx = idx + 1;
+      }
+    });
+    return maxDayIdx;
+  };
+
+  const [numDias, setNumDias] = useState<number>(() => calculateInitialDias(value));
   const [rangoHorario, setRangoHorario] = useState<'TODO' | 'MANANA' | 'TARDE_NOCHE'>('TODO');
+
+  // Ajustar numDias si ingresan valores con días posteriores (ej. Viernes, Sábado o Domingo)
+  useEffect(() => {
+    const needed = calculateInitialDias(value);
+    if (needed > numDias) {
+      setNumDias(needed);
+      if (onDiasCountChange) {
+        onDiasCountChange(needed);
+      }
+    }
+  }, [value, numDias, onDiasCountChange]);
 
   // Notificar al contenedor del modal el cambio de días para ajustar maxWidth
   const updateNumDias = useCallback(

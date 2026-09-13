@@ -80,7 +80,12 @@ export function calculateFechaFinPlan(fechaInicio: Date, tipoPlan: string, canti
   const tipoUpper = (tipoPlan || '').toUpperCase().trim();
   const qty = Math.max(1, Number(cantidad) || 1);
 
-  if (tipoUpper.includes('MENSUAL') && !tipoUpper.includes('BIMESTRAL') && !tipoUpper.includes('TRIMESTRAL') && !tipoUpper.includes('SEMESTRAL')) {
+  if (tipoUpper.includes('CLASE') || tipoUpper.includes('SUELTA') || tipoUpper.includes('INDIVIDUAL') || tipoUpper.includes('DIARIO') || tipoUpper.includes('DIA')) {
+    // Para Clase Suelta / Individual: Expira al final del día (23:59:59.999).
+    // Si compró cantidad > 1 (ej. 3 clases), suma (cantidad - 1) días a la fecha_fin.
+    fin.setDate(fin.getDate() + (qty - 1));
+    fin.setHours(23, 59, 59, 999);
+  } else if (tipoUpper.includes('MENSUAL') && !tipoUpper.includes('BIMESTRAL') && !tipoUpper.includes('TRIMESTRAL') && !tipoUpper.includes('SEMESTRAL')) {
     fin.setMonth(fin.getMonth() + (1 * qty));
   } else if (tipoUpper.includes('BIMESTRAL')) {
     fin.setMonth(fin.getMonth() + (2 * qty));
@@ -90,8 +95,6 @@ export function calculateFechaFinPlan(fechaInicio: Date, tipoPlan: string, canti
     fin.setMonth(fin.getMonth() + (6 * qty));
   } else if (tipoUpper.includes('ANUAL') || tipoUpper.includes('ANO') || tipoUpper.includes('AÑO')) {
     fin.setFullYear(fin.getFullYear() + (1 * qty));
-  } else if (tipoUpper.includes('CLASE') || tipoUpper.includes('SUELTA') || tipoUpper.includes('DIARIO') || tipoUpper.includes('DIA')) {
-    fin.setDate(fin.getDate() + (1 * qty));
   } else {
     // Por defecto 1 mes estándar por cada unidad
     fin.setMonth(fin.getMonth() + (1 * qty));

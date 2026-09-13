@@ -113,6 +113,8 @@ export const deleteServicio = servicioCrud.remove;
 // Endpoints for nested entities (Planes & Horarios)
 export const createPlan = catchAsync(async (req: Request, res: Response) => {
   const { tipo_plan, precio, matricula } = req.body;
+  const servicioId = Number(req.params.id);
+
   if (!tipo_plan || precio === undefined || precio === null || precio === '') {
     return res.status(400).json({ error: 'El tipo de plan y el precio son obligatorios.' });
   }
@@ -121,21 +123,45 @@ export const createPlan = catchAsync(async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'El campo matrícula es obligatorio (ingresa 0 si no aplica).' });
   }
 
-  const data = await prisma.plan.create({
-    data: {
-      tipo_plan,
-      precio: Number(precio),
-      matricula: Number(matricula),
-      servicio_id: Number(req.params.id)
-    }
+  // Validación previa de existencia para este servicio
+  const existingPlan = await prisma.plan.findFirst({
+    where: {
+      servicio_id: servicioId,
+      tipo_plan: String(tipo_plan).trim(),
+      eliminado: false,
+    },
   });
-  res.status(201).json({ data });
+
+  if (existingPlan) {
+    return res.status(409).json({
+      error: 'Esta disciplina ya cuenta con un plan de este tipo configurado.',
+    });
+  }
+
+  try {
+    const data = await prisma.plan.create({
+      data: {
+        tipo_plan: String(tipo_plan).trim(),
+        precio: Number(precio),
+        matricula: Number(matricula),
+        servicio_id: servicioId,
+      },
+    });
+    return res.status(201).json({ data });
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      return res.status(409).json({
+        error: 'Esta disciplina ya cuenta con un plan de este tipo configurado.',
+      });
+    }
+    throw error;
+  }
 });
 
 export const deletePlan = catchAsync(async (req: Request, res: Response) => {
   await prisma.plan.update({
     where: { id: Number(req.params.planId) },
-    data: { eliminado: true }
+    data: { eliminado: true },
   });
   res.json({ message: 'Plan eliminado correctamente' });
 });
@@ -189,10 +215,53 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
   res.status(201).json({ data, message: 'Horario asignado correctamente.' });
 });
 
+export const updateHorarios = catchAsync(async (req: Request, res: Response) => {
+  const servicioId = Number(req.params.id);
+  const { franjas, cupo_maximo } = req.body;
+
+  if (!cupo_maximo || isNaN(Number(cupo_maximo)) || Number(cupo_maximo) <= 0) {
+    return res.status(400).json({ error: 'El cupo máximo de alumnos es obligatorio y debe ser mayor a 0.' });
+  }
+
+  const cupoNum = Number(cupo_maximo);
+  const franjasArray = Array.isArray(franjas) ? franjas : [];
+
+  // Edición Masiva Atómica: Eliminar todos los anteriores y registrar los nuevos
+  await prisma.$transaction(async (tx) => {
+    // 1. Eliminar todos los horarios previos de este servicio
+    await tx.horario.deleteMany({
+      where: { servicio_id: servicioId },
+    });
+
+    // 2. Crear las nuevas franjas si fueron enviadas
+    if (franjasArray.length > 0) {
+      await tx.horario.createMany({
+        data: franjasArray.map((f: { dia: string; hora_inicio: string; hora_fin: string }) => ({
+          servicio_id: servicioId,
+          dias: f.dia,
+          hora_inicio: f.hora_inicio,
+          hora_fin: f.hora_fin,
+          cupo_maximo: cupoNum,
+        })),
+      });
+    }
+  });
+
+  const updatedHorarios = await prisma.horario.findMany({
+    where: { servicio_id: servicioId, eliminado: false },
+    orderBy: [{ dias: 'asc' }, { hora_inicio: 'asc' }],
+  });
+
+  res.json({
+    data: updatedHorarios,
+    message: `${updatedHorarios.length} franja(s) horaria(s) actualizada(s) correctamente.`,
+  });
+});
+
 export const deleteHorario = catchAsync(async (req: Request, res: Response) => {
   await prisma.horario.update({
     where: { id: Number(req.params.horarioId) },
-    data: { eliminado: true }
+    data: { eliminado: true },
   });
   res.json({ message: 'Horario eliminado correctamente' });
 });

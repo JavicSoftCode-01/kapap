@@ -186,6 +186,8 @@ model Plan {
 
   servicio   Servicio    @relation(fields: [servicio_id], references: [id])
   membresias Membresia[]
+
+  @@unique([servicio_id, tipo_plan])
 }
 
 model Horario {

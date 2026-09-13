@@ -246,15 +246,29 @@ export const Servicios: React.FC = () => {
     }
   };
 
-  // 6. Gestión de Horarios
-  const handleAddHorario = async (e: React.FormEvent) => {
+  // 6. Gestión Masiva de Horarios con Calendario Interactivo
+  const handleOpenEditHorarios = (s: Servicio) => {
+    setTargetServicioId(s.id);
+
+    // Precargar las franjas existentes de la disciplina
+    const franjasExistentes: BloqueHorarioClase[] = (s.horarios || []).map((h) => ({
+      dia: h.dias,
+      hora_inicio: h.hora_inicio,
+      hora_fin: h.hora_fin,
+    }));
+
+    setBloquesHorario(franjasExistentes);
+
+    // Precargar el cupo máximo (si ya tiene, usar el del primer horario; si no, default vacío)
+    const primerCupo = s.horarios && s.horarios.length > 0 ? String(s.horarios[0].cupo_maximo) : '';
+    setHorarioCupo(primerCupo);
+
+    setShowHorarioModal(true);
+  };
+
+  const handleSaveHorariosMasivo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetServicioId) return;
-
-    if (bloquesHorario.length === 0) {
-      showToast('Selecciona al menos una franja horaria en el calendario', 'warning');
-      return;
-    }
 
     if (!horarioCupo || isNaN(Number(horarioCupo)) || Number(horarioCupo) <= 0) {
       showToast('Ingresa un cupo máximo de alumnos válido (mayor a 0)', 'warning');
@@ -263,20 +277,20 @@ export const Servicios: React.FC = () => {
 
     try {
       const res = await fetchApi(`/servicios/${targetServicioId}/horarios`, {
-        method: 'POST',
+        method: 'PUT',
         body: JSON.stringify({
           franjas: bloquesHorario,
           cupo_maximo: Number(horarioCupo),
         }),
       });
 
-      showToast(res.message || `${bloquesHorario.length} clase(s) asignada(s) correctamente`, 'success');
+      showToast(res.message || 'Horarios semanales actualizados exitosamente', 'success');
       setShowHorarioModal(false);
       setBloquesHorario([]);
       setHorarioCupo('');
       loadData();
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Error al guardar los horarios', 'error');
     }
   };
 
@@ -304,14 +318,6 @@ export const Servicios: React.FC = () => {
     setPlanPrecio('');
     setPlanMatricula('');
     setShowPlanModal(true);
-  };
-
-  const handleOpenAddHorario = (servicioId: number) => {
-    setTargetServicioId(servicioId);
-    setBloquesHorario([]);
-    setHorarioCupo('');
-    setDiasHorarioCount(4);
-    setShowHorarioModal(true);
   };
 
   const handleToggleEstado = async (s: Servicio) => {
@@ -405,53 +411,30 @@ export const Servicios: React.FC = () => {
     {
       key: 'horarios',
       header: 'Horarios y Cupos',
-      render: (s) => (
-        <div className="servicios-subitems-block">
-          <div className="servicios-subitems-header">
-            <span className="subitems-badge">
-              <Clock size={11} />
-              <span>{s.horarios?.length || 0} Horarios</span>
+      render: (s) => {
+        const count = s.horarios?.length || 0;
+        return (
+          <div className="servicios-horario-summary-box">
+            <span className="servicios-horario-count-text">
+              <strong>{count}</strong> franja{count === 1 ? '' : 's'} horaria{count === 1 ? '' : 's'} asignada{count === 1 ? '' : 's'}
             </span>
-            <button
-              className="btn-add-table-mini"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenAddHorario(s.id);
-              }}
-              title="Asignar horario y cupo"
-            >
-              <Plus size={12} />
-              <span>Asignar</span>
-            </button>
-          </div>
-
-          {s.horarios && s.horarios.length > 0 ? (
-            <div className="servicios-chips-wrap">
-              {s.horarios.map((h) => (
-                <div key={h.id} className="subitem-chip subitem-chip--schedule">
-                  <span className="chip-days">{h.dias}</span>
-                  <span className="chip-time">
-                    {h.hora_inicio} - {h.hora_fin}
-                  </span>
-                  <span className="chip-capacity">{h.cupo_maximo} cupos</span>
-                  <button
-                    className="chip-delete-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteHorario(h.id);
-                    }}
-                    title="Eliminar este horario"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              ))}
+            <div>
+              <button
+                type="button"
+                className="btn-horario-table-outline"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenEditHorarios(s);
+                }}
+                title="Configurar y editar las franjas horarias en el calendario"
+              >
+                <span>🗓️</span>
+                <span>Ver / Editar Horario</span>
+              </button>
             </div>
-          ) : (
-            <span className="subitems-empty-text">Sin horarios definidos</span>
-          )}
-        </div>
-      ),
+          </div>
+        );
+      },
     },
     {
       key: 'estado',
@@ -922,11 +905,11 @@ export const Servicios: React.FC = () => {
         </form>
       </Modal>
 
-      {/* 6. Modal: Asignar Horario de Clase con Calendario Dinámico Adaptativo */}
+      {/* 6. Modal: Configurar Horarios de Clase con Calendario Dinámico Adaptativo */}
       <Modal
         isOpen={showHorarioModal}
         onClose={() => setShowHorarioModal(false)}
-        title="Asignar Horario de Clase"
+        title="Configurar Horarios de Clase"
         icon={<Clock size={20} />}
         maxWidth={horarioModalMaxWidth}
         footer={
@@ -935,12 +918,12 @@ export const Servicios: React.FC = () => {
               Cancelar
             </Button>
             <Button type="submit" form="horarioForm">
-              <span>Asignar {bloquesHorario.length > 0 ? `(${bloquesHorario.length}) Horario(s)` : 'Horario'}</span>
+              <span>Guardar {bloquesHorario.length > 0 ? `(${bloquesHorario.length}) Horario(s)` : 'Horarios'}</span>
             </Button>
           </>
         }
       >
-        <form id="horarioForm" onSubmit={handleAddHorario} className="flex-col gap-lg">
+        <form id="horarioForm" onSubmit={handleSaveHorariosMasivo} className="flex-col gap-lg">
           {/* Fila superior: Cupo Máximo estilizado con icono naranja, validación de dígitos y texto de información con icon info */}
           <div
             style={{

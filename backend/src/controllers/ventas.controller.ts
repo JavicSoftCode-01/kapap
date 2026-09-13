@@ -41,6 +41,13 @@ const doHoursOverlap = (
   return sA < eB && eA > sB;
 };
 
+// Helper para identificar si un plan es de tipo Clase Individual / Suelta
+const isClaseSueltaPlan = (tipoPlan?: string | null): boolean => {
+  if (!tipoPlan) return false;
+  const t = tipoPlan.toUpperCase().trim();
+  return t.includes('CLASE') || t.includes('SUELTA') || t.includes('INDIVIDUAL') || t.includes('DIARIO') || t.includes('DIA');
+};
+
 export const createVenta = catchAsync(async (req: AuthRequest, res: Response) => {
   const data = req.body;
 
@@ -52,13 +59,38 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
     return res.status(400).json({ error: 'Debe especificar al menos un método de pago.' });
   }
 
-  // Validación de Regla de Negocio: Membresía requiere cliente registrado
-  const tieneItemMembresia = data.detalles.some((d: any) => !d.producto_id) || data.tipo_venta === 'MEMBRESIA' || Boolean(data.membresia_id);
-  if (tieneItemMembresia && !data.cliente_id) {
+  // Identificar planes incluidos en los detalles
+  const detallesConPlan = data.detalles.filter((d: any) => Boolean(d.plan_id));
+  const planIdsList: number[] = detallesConPlan.map((d: any) => Number(d.plan_id));
+
+  // Cargar información de los planes para validar sus tipos
+  const planesDB = planIdsList.length > 0
+    ? await prisma.plan.findMany({
+        where: { id: { in: planIdsList } },
+        include: { servicio: true }
+      })
+    : [];
+
+  const planesDBMap = new Map<number, any>();
+  planesDB.forEach((p) => planesDBMap.set(p.id, p));
+
+  // Verificar si hay planes recurrentes que requieran obligatoriamente cliente registrado
+  const tienePlanRecurrente = data.detalles.some((d: any) => {
+    if (!d.plan_id) return false;
+    const p = planesDBMap.get(Number(d.plan_id));
+    return p && !isClaseSueltaPlan(p.tipo_plan);
+  }) || (data.tipo_venta === 'MEMBRESIA' && !data.cliente_id && data.detalles.some((d: any) => {
+    const p = planesDBMap.get(Number(d.plan_id));
+    return !p || !isClaseSueltaPlan(p.tipo_plan);
+  }));
+
+  if (tienePlanRecurrente && !data.cliente_id) {
     return res.status(400).json({
-      error: 'Las membresías y planes de entrenamiento requieren obligatoriamente un cliente registrado (no permitido para Consumidor Final).'
+      error: 'Los planes recurrentes (Mensuales, Trimestrales, Semestrales o Anuales) requieren obligatoriamente un cliente registrado (no permitido para Consumidor Final).'
     });
   }
+
+  const tieneItemMembresia = data.detalles.some((d: any) => Boolean(d.plan_id)) || data.tipo_venta === 'MEMBRESIA' || Boolean(data.membresia_id);
 
   // Identificar qué planes y horarios se intentan adquirir en esta venta
   const incomingPlanIds: number[] = [];
