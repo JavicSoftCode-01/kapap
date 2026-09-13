@@ -1,48 +1,90 @@
 # 🥋 KAPAP — Guía Maestra y Manual Operativo del Sistema (GUIDE_USER.md)
 
-Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este manual describe a detalle todos los flujos operativos, desde la autenticación inicial y el control de turnos de caja, hasta la facturación rápida en el POS, la gestión automatizada de reembolsos parciales o totales, el historial analítico de facturación en Reportes, la administración de inventario con Kardex, la gestión de personal con asistencias semanales y la liquidación de nóminas.
+Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este manual describe a detalle todos los flujos operativos, desde la autenticación inicial y el control de turnos de caja, hasta la facturación rápida en el POS, la gestión automatizada de reembolsos parciales o totales, el historial analítico de facturación en Reportes, la administración de inventario con Kardex, validaciones empresariales de productos con reglas de margen financiero, catálogos estandarizados con unicidad inteligente, gestión de personal con asistencias semanales y liquidación de nóminas.
 
-> **Última Actualización:** Versión Enterprise v1.5.0-enterprise  
+> **Última Actualización:** Versión Enterprise v1.6.0-enterprise  
 > **Organización:** JSC JavicSoftCode
 
 ---
 
 ## 📋 Índice del Manual
 
-1. [Flujo de Autenticación y Seguridad](#1-flujo-de-autenticación-y-seguridad)
+1. [Modelo de Negocio y Visión General](#1-modelo-de-negocio-y-visión-general)
+2. [Flujo de Autenticación y Seguridad](#2-flujo-de-autenticación-y-seguridad)
    - [Paso 1: Registro de un Nuevo Usuario](#paso-1-registro-de-un-nuevo-usuario)
    - [Paso 2: Aprobación y Asignación de Roles](#paso-2-aprobación-y-asignación-de-roles)
    - [Paso 3: Inicio de Sesión Seguro](#paso-3-inicio-de-sesión-seguro)
    - [Paso 4: Cierre de Sesión Seguro](#paso-4-cierre-de-sesión-seguro)
    - [Sincronización de Sesión en Tiempo Real](#sincronización-de-sesión-en-tiempo-real)
-2. [Estructura de Roles y Matriz de Permisos](#2-estructura-de-roles-y-matriz-de-permisos)
-3. [Punto de Venta (POS), Facturación & Devoluciones](#3-punto-de-venta-pos-facturación--devoluciones)
+3. [Estructura de Roles y Matriz de Permisos](#3-estructura-de-roles-y-matriz-de-permisos)
+4. [Orden Obligatorio de Registros (Prerrequisitos del Sistema)](#4-orden-obligatorio-de-registros-prerrequisitos-del-sistema)
+5. [Catálogos Base: Marcas, Categorías y Presentaciones](#5-catálogos-base-marcas-categorías-y-presentaciones)
+   - [Gestión de Marcas Comerciales](#gestión-de-marcas-comerciales)
+   - [Gestión de Categorías de Inventario](#gestión-de-categorías-de-inventario)
+   - [Gestión de Presentaciones (Dinámicas)](#gestión-de-presentaciones-dinámicas)
+   - [Gestión de Proveedores](#gestión-de-proveedores)
+6. [Registro y Gestión de Productos (Inventario)](#6-registro-y-gestión-de-productos-inventario)
+   - [Formulario de Nuevo Producto — Estructura Paso a Paso](#formulario-de-nuevo-producto--estructura-paso-a-paso)
+   - [Reglas de Validación Detalladas por Campo](#reglas-de-validación-detalladas-por-campo)
+   - [Precios Multinivel (P1 - P4) y Reglas de Margen](#precios-multinivel-p1---p4-y-reglas-de-margen)
+   - [Alertas Automáticas (Stock y Caducidad)](#alertas-automáticas-stock-y-caducidad)
+   - [Movimientos de Kardex y Control de Pérdidas](#movimientos-de-kardex-y-control-de-pérdidas)
+7. [Punto de Venta (POS), Facturación & Devoluciones](#7-punto-de-venta-pos-facturación--devoluciones)
    - [Apertura y Control de Turnos de Caja](#apertura-y-control-de-turnos-de-caja)
    - [Cobro Rápido y Reglas de Venta](#cobro-rápido-y-reglas-de-venta)
    - [Impresión de Comprobantes Térmicos (80mm) y Digitales](#impresión-de-comprobantes-térmicos-80mm-y-digitales)
    - [Gestión de Devoluciones y Reembolsos en el POS](#gestión-de-devoluciones-y-reembolsos-en-el-pos)
    - [Automatización del Ticket Actualizado](#automatización-del-ticket-actualizado)
-4. [Módulo de Reportes & Auditoría Contable](#4-módulo-de-reportes--auditoría-contable)
+8. [Módulo de Reportes & Auditoría Contable](#8-módulo-de-reportes--auditoría-contable)
    - [Pestaña: Historial de Facturación](#pestaña-historial-de-facturación)
    - [Pestaña: Auditoría de Reembolsos y Devoluciones](#pestaña-auditoría-de-reembolsos-y-devoluciones)
    - [Consolidación Contable de Reembolsos por Lote](#consolidación-contable-de-reembolsos-por-lote)
-5. [Gestión de Clientes, Membresías & Servicios](#5-gestión-de-clientes-membresías--servicios)
+9. [Gestión de Clientes, Membresías & Servicios](#9-gestión-de-clientes-membresías--servicios)
    - [Clientes & Validación de Identidad](#clientes--validación-de-identidad)
    - [Servicios, Planes & Control de Aforo](#servicios-planes--control-de-aforo)
-6. [Inventario, Kardex Híbrido & Mermas](#6-inventario-kardex-híbrido--mermas)
-   - [Catálogos de Categorías y Presentaciones](#catálogos-de-categorías-y-presentaciones)
-   - [Precios Multinivel (P1 - P4) en Centavos](#precios-multinivel-p1---p4-en-centavos)
-   - [Movimientos de Kardex y Control de Pérdidas](#movimientos-de-kardex-y-control-de-pérdidas)
-7. [RR.HH., Personal, Asistencias & Nómina](#7-rrhh-personal-asistencias--nómina)
-   - [Ficha de Empleado y Configuración de Horario](#ficha-de-empleado-y-configuración-de-horario)
-   - [Control de Asistencia Semanal por Franjas](#control-de-asistencia-semanal-por-franjas)
-   - [Liquidaciones de Nómina con Abonos Parciales](#liquidaciones-de-nómina-con-abonos-parciales)
-8. [Parámetros de RR.HH. & Métodos de Pago](#8-parámetros-de-rrhh--métodos-de-pago)
-9. [Estándares de Interfaz y Buenas Prácticas](#9-estándares-de-interfaz-y-buenas-prácticas)
+10. [RR.HH., Personal, Asistencias & Nómina](#10-rrhh-personal-asistencias--nómina)
+    - [Ficha de Empleado y Configuración de Horario](#ficha-de-empleado-y-configuración-de-horario)
+    - [Control de Asistencia Semanal por Franjas](#control-de-asistencia-semanal-por-franjas)
+    - [Liquidaciones de Nómina con Abonos Parciales](#liquidaciones-de-nómina-con-abonos-parciales)
+11. [Parámetros de RR.HH. & Métodos de Pago](#11-parámetros-de-rrhh--métodos-de-pago)
+12. [Estándares de Interfaz y Buenas Prácticas](#12-estándares-de-interfaz-y-buenas-prácticas)
 
 ---
 
-## 1. Flujo de Autenticación y Seguridad
+## 1. Modelo de Negocio y Visión General
+
+**KAPAP (POS & ACADEMY)** es un sistema empresarial integral diseñado para academias de artes marciales, centros de combate táctico y clubes de fitness. El sistema gestiona dos ejes principales de negocio:
+
+### Eje 1: Venta de Productos Físicos (Tienda / Mostrador)
+- Equipamiento deportivo (guantes, protectores, sacos, cuerdas).
+- Suplementos nutricionales (proteínas, creatina, aminoácidos).
+- Indumentaria deportiva (uniformes, camisetas, shorts).
+- Hidratación y snacks (agua, bebidas energéticas, barras proteicas).
+
+### Eje 2: Venta de Servicios (Membresías y Planes de Entrenamiento)
+- Disciplinas de combate: Kapap, Krav Maga, Boxeo, BJJ, Kickboxing, MMA.
+- Disciplinas de fitness: Crossfit, Funcional, Calistenia.
+- Planes de suscripción: Mensual, Trimestral, Semestral, Anual.
+- Matrículas opcionales por inscripción.
+
+### Flujo Operativo General
+
+```mermaid
+flowchart LR
+    A[Registrar Catálogos] --> B[Registrar Productos]
+    B --> C[Abrir Caja]
+    C --> D[Vender en POS]
+    D --> E[Emitir Comprobante]
+    E --> F[Devolución si aplica]
+    F --> G[Cerrar Caja / Arqueo]
+    G --> H[Consultar Reportes]
+```
+
+**Regla fundamental**: Antes de vender cualquier producto en el POS, **todos los catálogos base** (Marcas, Categorías, Presentaciones, Proveedores) deben estar configurados y el producto registrado con stock disponible.
+
+---
+
+## 2. Flujo de Autenticación y Seguridad
 
 El sistema KAPAP opera bajo un protocolo estricto de **Aprobación Administrativa Obligatoria**, garantizando que ninguna cuenta recién registrada pueda operar el punto de venta, consultar nóminas o alterar registros sin autorización previa del Administrador.
 
@@ -69,9 +111,16 @@ sequenceDiagram
 
 ### Paso 1: Registro de un Nuevo Usuario
 1. En la pantalla de bienvenida, selecciona la pestaña **"Registrarse"**.
-2. **Nombre de Usuario**: Debe tener entre **3 y 20 caracteres** alfanuméricos (`a-z`, `A-Z`, `0-9`, `.`, `_`). El sistema filtra espacios y caracteres extraños en tiempo real.
-3. **Contraseña**: Longitud de **8 a 20 caracteres**, requiriendo al menos una letra mayúscula, una minúscula y un número. La barra interactiva indica la fortaleza de la clave.
+2. **Nombre de Usuario**: Debe tener entre **3 y 20 caracteres** alfanuméricos (`a-z`, `A-Z`, `0-9`, `.`, `_`). El sistema filtra espacios y caracteres extraños en tiempo real. No puede iniciar ni terminar con `.` o `_`, ni tenerlos consecutivos.
+3. **Contraseña**: Longitud de **8 a 20 caracteres**, requiriendo al menos una letra mayúscula, una minúscula y un número. La barra interactiva indica la fortaleza de la clave con 4 niveles: Muy débil → Aceptable → Buena → Excelente.
 4. Al pulsar **"Crear Cuenta & Acceder"**, el usuario queda registrado con el rol inicial **`PENDIENTE`** y una notificación toast le informa que su solicitud requiere aprobación del Administrador.
+
+**Validaciones de seguridad aplicadas:**
+| Campo | Regla | Ejemplo Válido |
+|---|---|---|
+| Usuario | 3-20 chars, alfanumérico + `.` + `_` | `carlos.admin`, `juan_01` |
+| Contraseña | 8-20 chars, ≥1 mayúscula, ≥1 minúscula, ≥1 número | `MiClave123` |
+| Anti-inyección | 10 patrones regex avanzados bloquean SQL injection | Rechaza: `' OR 1=1--` |
 
 ### Paso 2: Aprobación y Asignación de Roles
 1. El Administrador en sesión activa recibe una notificación en el **Centro de Notificaciones** superior.
@@ -96,7 +145,7 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 
 ---
 
-## 2. Estructura de Roles y Matriz de Permisos
+## 3. Estructura de Roles y Matriz de Permisos
 
 | Módulo / Función | ADMIN / Superadmin | INSTRUCTOR | CAJERO | RECEPCION | PENDIENTE |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -107,7 +156,8 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 | **Clientes & Membresías** | ✅ Total | 👁️ Consulta | 👁️ Consulta | ✅ Total | 🚫 Bloqueado |
 | **Servicios, Planes & Aforos** | ✅ Total | 👁️ Consulta | 👁️ Consulta | 👁️ Consulta | 🚫 Bloqueado |
 | **Inventario & Kardex** | ✅ Total | 👁️ Stock | 👁️ Stock | 👁️ Stock | 🚫 Bloqueado |
-| **Proveedores & Marcas** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
+| **Catálogos (Marcas, Categorías, Presentaciones)** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
+| **Proveedores** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
 | **Personal & Asistencias** | ✅ Total | ⏱️ Asistencias | ❌ | ❌ | 🚫 Bloqueado |
 | **Nómina & Liquidaciones** | ✅ Total | ❌ | ❌ | ❌ | 🚫 Bloqueado |
 | **Parámetros & Métodos de Pago** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
@@ -115,19 +165,349 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 
 ---
 
-## 3. Punto de Venta (POS), Facturación & Devoluciones
+## 4. Orden Obligatorio de Registros (Prerrequisitos del Sistema)
+
+> ⚠️ **IMPORTANTE**: El sistema tiene dependencias entre módulos. Los registros deben realizarse en el siguiente orden estricto para evitar que los selectores aparezcan vacíos o que falten datos obligatorios.
+
+```mermaid
+flowchart TD
+    subgraph "FASE 1 — Catálogos Base (Sin dependencias)"
+        M[🏷️ Marcas Comerciales]
+        C[📂 Categorías de Inventario]
+        PR[📦 Presentaciones]
+        PV[🚚 Proveedores]
+        MP[💳 Métodos de Pago]
+        DC[🎯 Disciplinas / Cargos RRHH]
+    end
+
+    subgraph "FASE 2 — Registros con Dependencias"
+        P[📋 Productos / Inventario]
+        S[🥋 Servicios y Planes]
+        E[👤 Empleados]
+    end
+
+    subgraph "FASE 3 — Operación Comercial"
+        CL[👥 Clientes / Alumnos]
+        CA[💰 Apertura de Caja]
+        POS[🛒 Punto de Venta]
+    end
+
+    M --> P
+    C --> P
+    PR --> P
+    PV --> P
+    DC --> E
+    S --> POS
+    P --> POS
+    CL --> POS
+    CA --> POS
+    MP --> POS
+```
+
+### Detalle del Orden de Registro
+
+| Fase | Módulo | Prerrequisitos | ¿Cuándo registrar? |
+|---|---|---|---|
+| **1** | Marcas Comerciales | Ninguno | Primer paso al configurar el sistema |
+| **1** | Categorías de Inventario | Ninguno | Primer paso al configurar el sistema |
+| **1** | Presentaciones | Ninguno | Primer paso al configurar el sistema |
+| **1** | Proveedores | Ninguno | Primer paso al configurar el sistema |
+| **1** | Métodos de Pago | Ninguno | Antes de cualquier venta o nómina |
+| **1** | Disciplinas / Cargos (RR.HH.) | Ninguno | Antes de contratar empleados |
+| **2** | Productos | Requiere: Marca ✅, Proveedor ✅, (Categoría y Presentación opcionales) | Después de tener al menos 1 marca y 1 proveedor |
+| **2** | Servicios y Planes | Ninguno (pero necesita Clientes para membresías) | En cualquier momento |
+| **2** | Empleados | Requiere: Disciplina/Cargo ✅ | Después de crear cargos en RR.HH. |
+| **3** | Clientes | Ninguno | Antes de vender membresías |
+| **3** | Apertura de Caja | Requiere: Usuario con rol Cajero/Admin ✅ | Al inicio de cada turno laboral |
+| **3** | Punto de Venta (POS) | Requiere: Caja abierta ✅, Productos con stock ✅ | Cuando el turno esté activo |
+
+---
+
+## 5. Catálogos Base: Marcas, Categorías y Presentaciones
+
+Los catálogos base son registros fundamentales que alimentan los selectores del formulario de productos. Cada uno implementa un patrón consistente de **unicidad case-insensitive** y **validaciones comunes**.
+
+### Gestión de Marcas Comerciales
+
+**Ruta**: Sidebar → Catálogo & Logística → Marcas
+
+Las marcas representan las firmas o fabricantes de los productos del inventario.
+
+**Validaciones del formulario**:
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|---|---|
+| Nombre | Texto | ✅ Sí | 3-40 caracteres. Unicidad case-insensitive (ej. "Everlast" = "everlast" = "EVERLAST") |
+| Descripción | Textarea | ❌ No | Máximo 150 caracteres |
+| Estado | Toggle | Auto | Activo por defecto. Si se desactiva, sus productos no aparecen en el POS |
+
+**Flujo de operación**:
+1. Pulsar el botón **"+ Nueva Marca"** en la cabecera.
+2. Completar el **Nombre** de la marca (mínimo 3 caracteres).
+3. Opcionalmente agregar una **Descripción**.
+4. Pulsar **"Guardar"**. Si el nombre ya existe (ignorando mayúsculas), el sistema muestra un error `409 Conflict`.
+
+**Tabla de listado**: Muestra el nombre, descripción, cantidad de productos asociados, estado (toggle) y acciones (editar/eliminar). Eliminar una marca con productos vinculados lanza una advertencia de integridad.
+
+---
+
+### Gestión de Categorías de Inventario
+
+**Ruta**: Sidebar → Catálogo & Logística → Categorías
+
+Las categorías clasifican el inventario por tipo de artículo.
+
+**Ejemplos comunes**: Equipamiento, Suplementación, Indumentaria, Hidratación, Accesorios.
+
+**Validaciones del formulario**:
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|---|---|
+| Nombre | Texto | ✅ Sí | 3-40 caracteres. Unicidad case-insensitive |
+| Descripción | Textarea | ❌ No | Máximo 150 caracteres |
+| Estado | Toggle | Auto | Activo por defecto |
+
+**Comportamiento idéntico a Marcas**: El mismo patrón de modal, unicidad, toggle y tabla con contador de productos asociados.
+
+---
+
+### Gestión de Presentaciones (Dinámicas)
+
+**Ruta**: Sidebar → Catálogo & Logística → Presentaciones
+
+Las presentaciones definen el formato comercial o empaque de un producto. El sistema utiliza un formulario dinámico que **concatena automáticamente** un valor numérico con una unidad de medida para generar el nombre de la presentación.
+
+**Mecanismo de creación**: El formulario NO usa un campo de texto libre. En su lugar, presenta:
+
+1. **Select de Unidad** (componente `EnterpriseSelect` con búsqueda):
+   - `-- Seleccionar --` (valor por defecto)
+   - **Medibles**: Mililitro (ml), Litro (L), Gramo (g), Kilogramo (kg), Onza (oz), Libra (lb)
+   - **Fijos/Empaques**: Unidad, Par, Caja, Pack
+
+2. **Input de Valor** (Number): Solo se habilita para unidades medibles. Se oculta para unidades fijas (Unidad, Par, etc.).
+   - Ejemplo: si selecciona "ml" y escribe "500", el nombre generado será `"500 ml"`.
+   - Si selecciona "Unidad", el nombre generado será `"Unidad"` directamente.
+
+3. **Textarea de Descripción**: Opcional, máximo 150 caracteres.
+
+**Validaciones del formulario**:
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|---|---|
+| Unidad | Select Enterprise | ✅ Sí | Debe seleccionar una unidad del catálogo |
+| Valor | Number | Condicional | Obligatorio para medibles (ml, L, g, kg, oz, lb). No aplica para Unidad/Par/Caja/Pack |
+| Descripción | Textarea | ❌ No | Máximo 150 caracteres |
+| Nombre (auto) | Concatenado | Auto | `"{valor} {unidad}"` para medibles o `"{unidad}"` para fijos. Unicidad case-insensitive |
+
+**Ejemplos de nombres generados**:
+| Unidad seleccionada | Valor ingresado | Nombre generado |
+|---|---|---|
+| Mililitro (ml) | 500 | `500 ml` |
+| Litro (L) | 1.5 | `1.5 L` |
+| Kilogramo (kg) | 2 | `2 kg` |
+| Unidad | — | `Unidad` |
+| Par | — | `Par` |
+| Caja | — | `Caja` |
+
+---
+
+### Gestión de Proveedores
+
+**Ruta**: Sidebar → Catálogo & Logística → Proveedores
+
+Los proveedores representan las empresas o distribuidores de mercadería.
+
+**Validaciones del formulario**:
+| Campo | Tipo | Obligatorio | Regla |
+|---|---|---|---|
+| Nombre del Contacto | Texto | ✅ Sí | 3-40 caracteres, solo letras y espacios |
+| Razón Social / Empresa | Texto | ✅ Sí | 3-80 caracteres. Unicidad (unique en BD) |
+| RUC / Cédula | Numérico | ❌ No | 10 dígitos (cédula con módulo 10) o 13 dígitos (RUC con terminación `001`) |
+| Teléfono Empresa | Teléfono | ✅ Sí | Formato ecuatoriano +593. Único en BD |
+| Correo Empresa | Email | ❌ No | Validación estricta de email. Único en BD |
+| Ubicación / Dirección | Texto | ✅ Sí | Única en BD |
+| Estado | Toggle | Auto | Activo por defecto |
+
+---
+
+## 6. Registro y Gestión de Productos (Inventario)
+
+**Ruta**: Sidebar → Catálogo & Logística → Inventario (Kardex)
+
+El módulo de productos es el núcleo del inventario. Cada producto se registra con información comercial, logística y financiera completa. **Requiere tener al menos 1 marca y 1 proveedor registrados previamente**.
+
+### Formulario de Nuevo Producto — Estructura Paso a Paso
+
+El formulario de creación de producto está organizado en **secciones visuales** con diseño de doble columna:
+
+```
+┌─────────────────────────────────────────────────────┐
+│       📋 IDENTIFICACIÓN DEL PRODUCTO                │
+│  ┌───────────────────┐  ┌───────────────────┐       │
+│  │ Nombre Producto *  │  │ Código Barras/SKU │       │
+│  └───────────────────┘  └───────────────────┘       │
+│                                                      │
+│       🏷️ CLASIFICACIÓN COMERCIAL                    │
+│  ┌───────────────────┐  ┌───────────────────┐       │
+│  │ Marca Comercial *  │  │ Categoría         │       │
+│  └───────────────────┘  └───────────────────┘       │
+│  ┌───────────────────┐  ┌───────────────────┐       │
+│  │ Proveedor *        │  │ Presentación      │       │
+│  └───────────────────┘  └───────────────────┘       │
+│                                                      │
+│       📊 CONTROL DE EXISTENCIAS                     │
+│  ┌───────────────────┐  ┌───────────────────┐       │
+│  │ Stock Inicial *    │  │ Stock Mínimo *    │       │
+│  └───────────────────┘  └───────────────────┘       │
+│                                                      │
+│       📅 PERECIBILIDAD Y TRAZABILIDAD               │
+│  ┌────────────────────────────────────────┐          │
+│  │ [Toggle] ¿Es producto perecedero?      │          │
+│  └────────────────────────────────────────┘          │
+│  ┌───────────────────┐  ┌───────────────────┐       │
+│  │ Fecha Caducidad    │  │ Lote/Ubicación    │       │
+│  └───────────────────┘  └───────────────────┘       │
+│                                                      │
+│       💰 ESTRUCTURA FINANCIERA                      │
+│  ┌────────────────────────────────────────┐          │
+│  │ Precio Costo de Compra ($) *           │          │
+│  └────────────────────────────────────────┘          │
+│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
+│  │ P1: PVP Mostrador *│                    │         │
+│  └───────────────────┘                     │         │
+│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
+│  │ P2: Mayorista      │                    │         │
+│  └───────────────────┘                     │         │
+│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
+│  │ P3: Alumnos        │                    │         │
+│  └───────────────────┘                     │         │
+│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
+│  │ P4: Instructores   │                    │         │
+│  └───────────────────┘                     │         │
+└─────────────────────────────────────────────────────┘
+```
+
+### Reglas de Validación Detalladas por Campo
+
+| # | Campo | Tipo Input | Obligatorio | Validación Frontend | Validación Backend | Ejemplo Válido |
+|---|---|---|---|---|---|---|
+| 1 | **Nombre del Producto** | Texto (formateado) | ✅ Sí | 3-40 chars. Regex: letras, números, acentos, espacios, `.,-;_+/\"'&`. Formatter: `formatProductoNombreInput()` | Mismo regex en `validateProductoData()` | `Guantes de Boxeo Pro` |
+| 2 | **Código de Barras / SKU** | Texto (mayúsculas) | ❌ No | **Numérico puro**: 8-13 dígitos. **Alfanumérico (SKU)**: 3-30 chars, `A-Z`, `0-9`, `-`, `_`. Formatter: `formatCodigoBarrasSkuInput()` fuerza mayúsculas | Misma validación dual | `7861234567890`, `SKU-001-EC` |
+| 3 | **Marca Comercial** | `EnterpriseSelect` | ✅ Sí | Debe seleccionar una marca activa del catálogo. Texto "-- Seleccionar --" por defecto | Valida que `marca_id` exista | `Everlast` |
+| 4 | **Categoría** | `EnterpriseSelect` | ❌ No | Seleccionar de catálogo activo. Placeholder "-- Seleccionar --" | Valida `categoria_id` si presente | `Equipamiento` |
+| 5 | **Proveedor** | `EnterpriseSelect` | ✅ Sí | Debe seleccionar un proveedor activo | Valida que `proveedor_id` exista | `Distribuidora MMA` |
+| 6 | **Presentación** | `EnterpriseSelect` | ❌ No | Seleccionar de catálogo activo | Valida `presentacion_id` si presente | `500 ml` |
+| 7 | **Stock Inicial** | Numérico (entero) | ✅ Sí | Número entero ≥ 0, máximo 100,000. Sin decimales. **No viene precargado** | `Number.isInteger()`, rango 0-100,000 | `50` |
+| 8 | **Stock Mínimo** | Numérico (entero) | ✅ Sí | Número entero ≥ 1, máximo 50,000. **No viene precargado** | `Number.isInteger()`, rango 1-50,000 | `5` |
+| 9 | **¿Perecedero?** | Toggle | Auto | Activa la sección de Fecha de Caducidad y Lote | — | `true` / `false` |
+| 10 | **Fecha de Caducidad** | `EnterpriseDatePicker` | Condicional | Obligatoria si `es_perecedero = true`. **No puede ser anterior a hoy**. `validateFechaNoPasada()` | Compara con `new Date().toISOString().split('T')[0]` | `2027-03-15` |
+| 11 | **Lote / Ubicación** | Texto (mayúsculas) | ❌ No | 3-30 chars. Formato estructurado con guiones: `[PREFIJO]-[SEGMENTO]-[SUFIJO]`. Formatter: `formatLoteInput()`. `validateLoteEstructurado()` | Regex: `/^[A-Z0-9]{2,15}(?:[-_][A-Z0-9]{1,15}){1,4}$/` | `LOTE-2026-A`, `PERCHA-1-FILA-2` |
+
+### Precios Multinivel (P1 - P4) y Reglas de Margen
+
+Los precios se **almacenan en centavos enteros** en la base de datos para eliminar errores de redondeo financiero. El formulario muestra los valores en dólares y el sistema convierte automáticamente.
+
+| Campo | Obligatorio | Regla Principal | Margen Mínimo | Margen Máximo |
+|---|---|---|---|---|
+| **Precio Costo de Compra** | ✅ Sí | Debe ser > $0.00 | — | — |
+| **Precio 1 (PVP Mostrador)** | ✅ Sí | Debe ser estrictamente > Costo | **15%** sobre costo | **125%** sobre costo |
+| **Precio 2 (Mayorista)** | ❌ No | Debe ser > Costo **Y** ≤ Precio 1 | **5%** sobre costo | **125%** sobre costo |
+| **Precio 3 (Alumnos)** | ❌ No | Debe ser > Costo **Y** ≤ Precio 1 | **5%** sobre costo | **125%** sobre costo |
+| **Precio 4 (Instructores)** | ❌ No | Debe ser > Costo **Y** ≤ Precio 1 | **5%** sobre costo | **125%** sobre costo |
+
+**Cálculo reactivo de ganancia**: Al ingresar un precio, el sistema calcula en tiempo real:
+- **Ganancia en dólares**: `Precio - Costo`
+- **Porcentaje de margen**: `((Precio - Costo) / Costo) * 100`
+
+**Ejemplo práctico**:
+| Campo | Valor | Ganancia | Margen | ¿Válido? |
+|---|---|---|---|---|
+| Costo | $10.00 | — | — | ✅ |
+| Precio 1 (PVP) | $18.00 | $8.00 | 80.0% | ✅ (15% ≤ 80% ≤ 125%) |
+| Precio 2 (Mayorista) | $16.00 | $6.00 | 60.0% | ✅ (5% ≤ 60% ≤ 125%, ≤ P1) |
+| Precio 3 (Alumnos) | $15.00 | $5.00 | 50.0% | ✅ |
+| Precio 4 (Instructores) | $14.00 | $4.00 | 40.0% | ✅ |
+
+**Errores comunes que el sistema rechaza**:
+- ❌ Precio 1 = $10.50 con Costo = $10.00 → Margen 5% < mínimo 15%.
+- ❌ Precio 2 = $19.00 con Precio 1 = $18.00 → P2 > P1 no permitido.
+- ❌ Precio 3 = $10.00 con Costo = $10.00 → P3 ≤ Costo no permitido.
+
+### Unicidad de Productos
+
+El sistema implementa un **constraint compuesto** `@@unique([nombre, presentacion_id])` en la base de datos. Esto significa:
+- **Sí permite**: "Proteína Whey" con presentación "500 g" **Y** "Proteína Whey" con presentación "1 kg" (productos distintos por presentación).
+- **No permite**: Dos productos con el mismo nombre y la misma presentación.
+
+### Alertas Automáticas (Stock y Caducidad)
+
+El sistema genera alertas automáticas en la tabla de productos:
+
+| Tipo de Alerta | Condición | Indicador Visual |
+|---|---|---|
+| **Stock Bajo** | `stock_actual ≤ stock_minimo` | 🟡 Badge amarillo con ícono de advertencia |
+| **Próximo a Caducar** | Producto perecedero con ≤ 5 días para vencer | 🔴 Badge rojo con contador de días |
+| **Caducado** | Producto perecedero con fecha pasada | 🔴 Badge rojo "Caducado" |
+
+### Movimientos de Kardex y Control de Pérdidas
+Trazabilidad inmutable de inventario:
+* `+ ENTRADA`: Compras a proveedores o ingreso inicial. Genera un movimiento en el Kardex con el lote y fecha de caducidad asociados.
+* `- SALIDA_VENTA`: Descuento automático generado por facturación en POS. El cajero no interviene; el stock se actualiza en la transacción atómica de venta.
+* `+ ENTRADA_DEVOLUCION`: Reintegro de existencias tras una devolución en estado bueno (`BUENO`). El Kardex registra el motivo del reingreso.
+* `- AJUSTE_MERMA`: Salida justificada por productos rotos, vencidos o devueltos dañados (`DANADO`). Descuenta el stock físico reflejando la pérdida contable sin generar ingresos.
+
+---
+
+## 7. Punto de Venta (POS), Facturación & Devoluciones
 
 El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplementos, indumentaria deportiva e inscripciones a planes de combate.
 
-### Apertura y Control de Turnos de Caja
+### Apertura y Control de Turnos de Caja (Arqueo Avanzado con Auditoría Bancaria Dual)
 * **Apertura de Caja**: Antes de efectuar transacciones, el cajero debe aperturar el turno ingresando el fondo de caja inicial (ej. `$100.00`). La insignia `CajaStatusBadge` indicará visualmente el estado abierto.
-* **Cierre de Caja**: Al culminar el turno, se registra el arqueo comparando el saldo registrado por ventas versus el dinero físico en gaveta.
+* **Cierre de Caja y Arqueo Dual (`ControlCajaModal`)**: Al culminar el turno, se despliega el modal de arqueo integral que realiza un cuadre dual:
+  1. **Auditoría de Medios Digitales (Bancos)**:
+     - El sistema agrupa los pagos no-efectivo por entidad/método (ej. Transferencia Pichincha, Depósito Guayaquil), mostrando el volumen de transacciones y el monto esperado.
+     - Cada método digital incluye un selector `Toggle` *"¿Ajustar saldo real según app bancaria?"*. Al encenderlo, permite ingresar el saldo real verificado en la app y calcula reactivamente el descuadre (sobrante o faltante).
+  2. **Conteo Físico por Denominaciones (Gaveta)**:
+     - Muestra el total de efectivo esperado (Fondo inicial + Ventas en efectivo).
+     - Desglose manual por cuadrícula en tiempo real:
+       - **Monedas**: 1¢, 5¢, 10¢, 25¢, 50¢, $1.
+       - **Billetes**: $1, $2, $5, $10, $20, $50, $100.
+     - Multiplica instantáneamente las cantidades por su valor facial y calcula el descuadre de gaveta.
+  3. **Panel de Consolidación Global**:
+     - Consolida el Gran Total Esperado vs. Recontado, desglosando faltantes o sobrantes tanto en efectivo como en cuentas bancarias.
+     - Al presionar **"Guardar Arqueo & Cerrar Turno"**, la auditoría completa se persiste de forma inmutable como respaldo para control administrativo.
 
 ### Cobro Rápido y Reglas de Venta
-1. **Catálogo Unificado de Artículos**: Barra de búsqueda predictiva y filtros de categoría (`TODOS`, `PRODUCTOS`, `PLANES`).
-2. **Regla de Negocio de Membresías**:
+1. **Catálogo Unificado de Artículos**: Barra de búsqueda predictiva y filtros segmentados (`TODOS`, `PRODUCTOS`, `PLANES`).
+2. **Regla de Negocio de Membresías y Validación de Cliente Registrado**:
    - Para productos físicos se permite la venta a **Consumidor Final**.
    - Para membresías y planes de entrenamiento es **estrictamente obligatorio** asociar a un cliente registrado (seleccionable con `ClientSelector`). El sistema bloquea automáticamente la venta de membresías a Consumidor Final.
+   - **Regla 1 — Renovaciones Anticipadas, Apilamiento de Fechas y Venta de Múltiples Meses**:
+     - En lugar de bloquear la compra, si el cliente ya cuenta con una membresía activa vigente para el mismo servicio, el sistema permite la **Renovación Anticipada**.
+     - En el frontend, el POS muestra un aviso informativo (`toast.info`):  
+       `"El cliente posee un mes activo hasta el [Fecha]. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha."`
+     - En el carrito de cobro, los controles de cantidad (`+` / `-`) están completamente habilitados para planes de membresía, permitiendo cobrar 2, 3 o más meses por adelantado.
+     - **Apilamiento de Fechas en Backend**:
+       - Si no tiene membresía activa o ya venció: `fecha_inicio = fecha_actual_Ecuador_UTC_5`.
+       - Si sí tiene una membresía activa: `fecha_inicio = membresia_activa.fecha_fin` (la nueva membresía se encola para iniciar cuando la actual termine).
+       - Cálculo de `fecha_fin` con Multiplicador: `fecha_fin = fecha_inicio + (tiempo_del_plan * cantidad)`.
+       - Se guarda un solo registro en la tabla `Membresia` que cubre todo el nuevo periodo acumulado para no saturar la base de datos.
+   - **Regla 2 — Selector de Horario y Prevención de Choques en el Mismo Periodo**:
+     - Al elegir un plan cuyo servicio tiene horarios asignados, el POS despliega una ventana interactiva para escoger la franja de entrenamiento.
+     - La validación solo compara contra los horarios de membresías que van a estar activas **en el mismo periodo de tiempo**. Si la nueva membresía se encola para un mes posterior tras vencer la actual, no se considera un choque con el mes en curso ya que se trata de una renovación natural de cupo.
+     - Si dos membresías coinciden en el mismo rango de fechas y comparten día/franja horaria:
+       $$\text{Choque} \iff \text{Mismo periodo} \land \text{Mismo día} \land (\text{HoraInicioNueva} < \text{HoraFinActiva} \land \text{HoraFinNueva} > \text{HoraInicioActiva})$$
+       El sistema bloquea la selección y notifica:  
+       `"Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria."`
+   - **Regla 3 — Motor de Tiempo de Membresías (Cronómetro UTC-5 Ecuador)**:
+     - Al concretar la venta de un plan, el backend calcula la `fecha_inicio` con el timestamp exacto actual de Ecuador (`UTC-5`) y proyecta la `fecha_fin` sumando matemáticamente el lapso según el tipo de plan (Mensual, Bimestral, Trimestral, Semestral, Anual o Clase suelta).
+     - Persiste ambos timestamps en la tabla `Membresia` con estado inicial `ACTIVA`.
+   - **Regla 4 — Evaluación Dinámica Perezosa (Lazy Evaluation en Consultas)**:
+     - En cada consulta de clientes o membresías (`GET /clientes`, `GET /clientes/:id`), el backend compara `fecha_fin` contra la hora actual de Ecuador (`UTC-5`).
+     - Si `fecha_actual > fecha_fin`, actualiza silenciosamente el registro en base de datos a `estado: 'VENCIDA'` sin necesidad de Cron Jobs en segundo plano.
+   - **Regla 5 — Notificaciones y Alertas Proactivas de Vencimiento**:
+     - El endpoint `GET /api/v1/notificaciones/alertas-membresias` identifica membresías activas cuya vigencia vence en $\le 2$ días ($\le 48$ horas).
+     - Se inyecta automáticamente en el Centro de Notificaciones superior (`NotificationCenter`) con insignias visuales de advertencia y mensaje:  
+       `"La membresía [Tipo] de [Nombre Cliente] caduca el [Fecha]"`.
+   - **Blindaje Backend (HTTP 409)**: Tanto `POST /api/v1/ventas` como la asignación de membresías re-verifican ambas reglas antes de la transacción. Si una petición evade el frontend, el servidor responde con código `409 Conflict`.
 3. **Múltiples Métodos de Pago**: Efectivo, Transferencias, Tarjetas o Cheques.
    - En pagos en efectivo, el sistema calcula en tiempo real el **vuelto exacto**.
    - En transferencias bancarias, permite subir el archivo de comprobante digital y digitar el número de referencia.
@@ -162,7 +542,7 @@ El modal interactivo de devoluciones (`DevolucionModal`) permite reembolsar de f
 
 ---
 
-## 4. Módulo de Reportes & Auditoría Contable
+## 8. Módulo de Reportes & Auditoría Contable
 
 Ubicado en la ruta segura `/app/portal_e4b19c8f03a27/reportes`, este módulo proporciona transparencia contable y trazabilidad absoluta sobre todas las ventas y desembolsos del negocio.
 
@@ -191,12 +571,13 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 
 ---
 
-## 5. Gestión de Clientes, Membresías & Servicios
+## 9. Gestión de Clientes, Membresías & Servicios
 
 ### Clientes & Validación de Identidad
-* Formulario de registro con validación obligatoria de cédula ecuatoriana (algoritmo módulo 10).
+* Formulario de registro con validación obligatoria de **cédula ecuatoriana** (algoritmo módulo 10, 10 dígitos, con validación de provincia y dígito verificador).
 * Teléfono formateado automáticamente con estándar nacional `+593 9X XXX XXXX`.
 * Historial de membresías activas, vencidas o en mora.
+* **Formateo en tiempo real**: El input de cédula solo acepta dígitos, trunca a 10 caracteres. El input de nombre filtra caracteres especiales y normaliza acentos.
 
 ### Servicios, Planes & Control de Aforo
 * Creación de disciplinas de combate (Kapap, Krav Maga, Boxeo, BJJ, Kickboxing) o fitness.
@@ -205,33 +586,10 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 
 ---
 
-## 6. Inventario, Kardex Híbrido & Mermas
-
-### Catálogos de Categorías y Presentaciones
-* Clasificación de inventario mediante catálogos independientes de **Categorías** (Equipamiento, Suplementación, Indumentaria) y **Presentaciones** (Unidad, Frasco 500g, Par de Guantes).
-
-### Precios Multinivel (P1 - P4) en Centavos
-* Los precios se almacenan en centavos enteros para eliminar errores de redondeo financiero.
-* Soporte para 4 escalas de precio:
-  - `P1: Mostrador / PVP Estándar`
-  - `P2: Mayorista / Promoción`
-  - `P3: Alumnos y Afiliados`
-  - `P4: Instructores y Personal`
-* En el formulario de producto, el sistema calcula de forma reactiva el margen de ganancia en dólares y el porcentaje de rentabilidad sobre el costo de adquisición.
-
-### Movimientos de Kardex y Control de Pérdidas
-Trazabilidad inmutable de inventario:
-* `+ ENTRADA`: Compras a proveedores o ingreso inicial.
-* `- SALIDA_VENTA`: Descuento automático generado por facturación en POS.
-* `+ ENTRADA_DEVOLUCION`: Reintegro de existencias tras una devolución en estado bueno.
-* `- AJUSTE_MERMA`: Salida justificada por productos rotos, vencidos o devueltos dañados. Descuenta el stock físico reflejando la pérdida contable sin generar ingresos.
-
----
-
-## 7. RR.HH., Personal, Asistencias & Nómina
+## 10. RR.HH., Personal, Asistencias & Nómina
 
 ### Ficha de Empleado y Configuración de Horario
-* Ficha de colaborador con cédula, cargo/disciplina, fecha de inicio de labores y modalidad de pago (`POR_HORA`, `SEMANAL`, `QUINCENAL`, `MENSUAL`).
+* Ficha de colaborador con cédula (validación módulo 10), cargo/disciplina (seleccionable del catálogo), fecha de inicio de labores y modalidad de pago (`POR_HORA`, `SEMANAL`, `QUINCENAL`, `MENSUAL`).
 * **`HorarioConfigurator`**: Calendario interactivo de 7 días (Lunes a Domingo) para programar las franjas horarias laborales con soporte para jornadas continuas o partidas.
 
 ### Control de Asistencia Semanal por Franjas
@@ -246,23 +604,45 @@ Trazabilidad inmutable de inventario:
 
 ---
 
-## 8. Parámetros de RR.HH. & Métodos de Pago
+## 11. Parámetros de RR.HH., Disciplinas & Métodos de Pago
 
-* **Catálogo de Disciplinas y Cargos**: Registro de roles operativos con sueldo base de referencia y conteo dinámico de personal asignado (`PersonalAsignadoBadge`).
+* **Gestión de Disciplinas y Servicios**:
+  - **Formulario Nueva Disciplina**:
+    - **Nombre de la Disciplina**: Validación estricta de 3 a 40 caracteres (solo letras y espacios), sanitización en tiempo real (`formatNombreInput`), verificación de unicidad *case-insensitive* contra registros existentes, e icono temático naranja (`Dumbbell`).
+    - **Descripción**: Campo opcional reutilizando el componente `<Textarea />` con contador dinámico (máx. 150 caracteres), formateo en tiempo real (`formatDescripcionInput`) y guía interactiva (`FieldHint`).
+  - **Asignación de Horarios de Clase Dinámicos**:
+    - **Cupo Máximo**: Input estilizado con icono temático naranja (`Users`), validación estricta de dígitos numéricos y texto descriptivo contextual con icono celeste `Info`.
+    - **Calendario Interactivo Multidía Adaptativo**:
+      - **Jornada Base por Defecto (4 Días)**: Carga inicialmente las columnas de lunes a jueves sin columnas vacías ni espacios sobrantes.
+      - **Flujo Secuencial de Inclusión**: Botón dinámico contextual que avanza progresivamente (`+ Incluir Viernes` → `+ Incluir Sábado` → `+ Incluir Domingo`).
+      - **Control de Retroceso en Círculo (`RotateCcw`)**: Al añadir viernes, sábado o domingo, se despliega un botón circular a la izquierda que revierte el último día agregado y purga las franjas horarias seleccionadas de dicho día.
+      - **Ancho Adaptativo del Modal**: El contenedor modal ajusta su dimensión horizontal en tiempo real con animación fluida (`1020px` para 4 días hasta `1540px` para 7 días), evitando scrolls horizontales y espacios en blanco.
+      - **Franjas Horarias en Formato Único 12h**: Bloques de selección completa con visualización homogénea `HH:00 AM/PM - HH:00 AM/PM` y barras de scroll vertical estilizadas con tokens oscuros y acento naranja.
+* **Planes de Membresía**:
+  - **Tipo de Plan**: Selector corporativo `<EnterpriseSelect />` con búsqueda reactiva (`MENSUAL`, `BIMESTRAL`, `TRIMESTRAL`, `SEMESTRAL`, `ANUAL`, `CLASE_SUELTA`).
+  - **Precio y Matrícula**: Inputs con icono monetario naranja (`DollarSign`), validación decimal estricta (`inputMode="decimal"`) que restringe caracteres a números y dos decimales, con guía contextual de matrícula opcional (0 si no aplica).
 * **Catálogo Unificado de Métodos de Pago**:
   - Define qué métodos están autorizados para ventas en POS (`aplica_pos`) y cuáles para pagos de nómina y desembolsos (`aplica_nomina` / `permite_desembolso`).
-  - Configuración de requisitos obligatorios: comprobante, imagen de depósito, número de referencia o cálculo de vuelto.
+  - Configuración granular de requisitos obligatorios por método: `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto`.
 
 ---
 
-## 9. Estándares de Interfaz y Buenas Prácticas
+## 12. Estándares de Interfaz y Buenas Prácticas
 
-1. **Zero Page Scroll**: Todas las pantallas administrativas y tablas se encuentran autocontenidas dentro del viewport vertical sin barras de desplazamiento de página completa.
-2. **Paginación Uniforme**: Listados organizados en bloques exactos de 10 filas por página con selector numérico dinámico.
-3. **Búsqueda Predictiva**: Búsqueda instantánea en servidor sin distorsión por campos secundarios.
-4. **Protección Anti Cierre Accidental**: Los modales de formulario y confirmación no se cierran al hacer clic en el fondo oscuro, salvaguardando la información que el usuario está digitando.
-5. **Formateo Telefónico Oficial**: Presentación homogénea de números de teléfono celular y fijos: `+593 9X XXX XXXX`.
-6. **No Duplicidad de Pagos ni Devoluciones**: Siempre esperar la confirmación de la pantalla. Gracias al protocolo de idempotencia, el sistema protege las operaciones financieras contra doble cobro o desajuste de caja.
+| # | Estándar | Descripción |
+|---|---|---|
+| 1 | **Zero Page Scroll** | Todas las pantallas administrativas y tablas se encuentran autocontenidas dentro del viewport vertical sin barras de desplazamiento de página completa |
+| 2 | **Paginación Uniforme** | Listados organizados en bloques exactos de 10 filas por página con selector numérico dinámico |
+| 3 | **Búsqueda Predictiva** | Búsqueda instantánea en servidor sin distorsión por campos secundarios |
+| 4 | **Protección Anti Cierre Accidental** | Los modales de formulario y confirmación no se cierran al hacer clic en el fondo oscuro, salvaguardando la información que el usuario está digitando |
+| 5 | **Formateo Telefónico Oficial** | Presentación homogénea de números: `+593 9X XXX XXXX` |
+| 6 | **Idempotencia Financiera** | Siempre esperar la confirmación de la pantalla. El protocolo de idempotencia protege contra doble cobro o desajuste de caja |
+| 7 | **Selectores Enterprise** | Todos los selectores de catálogo utilizan `EnterpriseSelect` con filtro de búsqueda integrado y placeholder "-- Seleccionar --" |
+| 8 | **Validación Dual** | Cada campo validado en frontend (UX inmediata con `FieldHint`) y en backend (seguridad e integridad) |
+| 9 | **Formateo en Tiempo Real** | Los inputs aplican formatters mientras el usuario escribe: nombres normalizan acentos, códigos fuerzan mayúsculas, cédulas solo aceptan dígitos |
+| 10 | **Campos No Precargados** | Los formularios de creación NO vienen con valores precargados. Stock, precios y cantidades inician vacíos para forzar entrada consciente del operador |
+| 11 | **Asteriscos Obligatorios** | Los campos marcados con `*` son obligatorios. El sistema impide el submit si alguno está vacío o no cumple las validaciones |
+| 12 | **Dark Theme Enterprise** | Interfaz oscura premium con tokens CSS personalizados, resplandores glow cyan y verde esmeralda, sin dependencias externas de frameworks CSS |
 
 ---
 

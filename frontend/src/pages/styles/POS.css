@@ -414,11 +414,98 @@
   border-top: 1px solid var(--color-border);
 }
 
+.pos-item-price-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
 .pos-item-price {
   font-size: 1.25rem;
   font-weight: 800;
   color: var(--color-text-main);
   letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.pos-item-matricula-subtle {
+  display: inline-block;
+  font-size: 0.735rem;
+  font-weight: 600;
+  color: #F59E0B;
+  opacity: 0.9;
+  letter-spacing: 0.01em;
+  margin-top: 0.1rem;
+}
+
+.pos-item-matricula-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #F59E0B;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem 0.35rem;
+  width: fit-content;
+}
+
+.cart-matricula-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #F59E0B;
+  background: rgba(245, 158, 11, 0.12);
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  margin-top: 0.15rem;
+  width: fit-content;
+}
+
+.matricula-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding: 0.5rem 0;
+}
+
+.matricula-modal-plan-info {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.matricula-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.matricula-info-label {
+  color: var(--color-text-muted);
+}
+
+.matricula-info-val {
+  font-weight: 700;
+  color: var(--color-text-main);
+}
+
+.matricula-info-val--highlight {
+  color: #F59E0B;
+}
+
+.matricula-info-val--total {
+  font-size: 1.05rem;
+  color: var(--color-success);
 }
 
 .pos-item-add-btn {

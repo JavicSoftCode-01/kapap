@@ -45,6 +45,7 @@ import modalidadesPagoRoutes from './routes/modalidadesPago.routes';
 import categoriasRoutes from './routes/categorias.routes';
 import presentacionesRoutes from './routes/presentaciones.routes';
 import devolucionesRoutes from './routes/devoluciones.routes';
+import notificacionesRoutes from './routes/notificaciones.routes';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -118,6 +119,7 @@ app.use('/api/v1/modalidades-pago', modalidadesPagoRoutes);
 app.use('/api/v1/categorias',  categoriasRoutes);
 app.use('/api/v1/presentaciones', presentacionesRoutes);
 app.use('/api/v1/devoluciones', devolucionesRoutes);
+app.use('/api/v1/notificaciones', notificacionesRoutes);
 
 // Health Check
 app.get('/api/v1/health', (_req, res) => {

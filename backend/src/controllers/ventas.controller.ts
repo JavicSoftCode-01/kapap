@@ -2,6 +2,44 @@ import { Request, Response } from 'express';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
+import { getNowEcuador, calculateFechaFinPlan } from '../utils/dateUtils';
+
+// Helpers de validación de horarios y membresías
+const normalizeDay = (day: string) =>
+  day.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+const parseDaysList = (daysStr: string): string[] => {
+  return daysStr
+    .split(/[,/-]+/)
+    .map((d) => normalizeDay(d))
+    .filter(Boolean);
+};
+
+const doDaysOverlap = (daysAStr: string, daysBStr: string): boolean => {
+  const daysA = parseDaysList(daysAStr);
+  const daysB = parseDaysList(daysBStr);
+  return daysA.some((da) => daysB.some((db) => da.includes(db) || db.includes(da)));
+};
+
+const timeToMinutes = (timeStr: string): number => {
+  const parts = timeStr.trim().split(':');
+  const h = parseInt(parts[0], 10) || 0;
+  const m = parseInt(parts[1], 10) || 0;
+  return h * 60 + m;
+};
+
+const doHoursOverlap = (
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string
+): boolean => {
+  const sA = timeToMinutes(startA);
+  const eA = timeToMinutes(endA);
+  const sB = timeToMinutes(startB);
+  const eB = timeToMinutes(endB);
+  return sA < eB && eA > sB;
+};
 
 export const createVenta = catchAsync(async (req: AuthRequest, res: Response) => {
   const data = req.body;
@@ -20,6 +58,147 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
     return res.status(400).json({
       error: 'Las membresías y planes de entrenamiento requieren obligatoriamente un cliente registrado (no permitido para Consumidor Final).'
     });
+  }
+
+  // Identificar qué planes y horarios se intentan adquirir en esta venta
+  const incomingPlanIds: number[] = [];
+  const incomingHorarioIds: number[] = [];
+
+  if (data.horario_id) {
+    incomingHorarioIds.push(Number(data.horario_id));
+  }
+
+  for (const d of data.detalles) {
+    if (d.plan_id) {
+      incomingPlanIds.push(Number(d.plan_id));
+    }
+    if (d.horario_id) {
+      incomingHorarioIds.push(Number(d.horario_id));
+    }
+  }
+
+  // Si no vinieron plan_id explícitos en detalles pero hay membresia_id
+  if (incomingPlanIds.length === 0 && data.membresia_id) {
+    const memObj = await prisma.membresia.findUnique({
+      where: { id: Number(data.membresia_id) },
+      select: { plan_id: true, horario_id: true }
+    });
+    if (memObj?.plan_id) incomingPlanIds.push(memObj.plan_id);
+    if (memObj?.horario_id) incomingHorarioIds.push(memObj.horario_id);
+  }
+
+  // Fase 4: Validaciones Estrictas de Seguridad en POS para Planes de Membresía
+  if (tieneItemMembresia && data.cliente_id) {
+    // 1. Obtener todas las membresías activas actuales del cliente
+    const membresiasActivas = await prisma.membresia.findMany({
+      where: {
+        cliente_id: Number(data.cliente_id),
+        estado: { in: ['ACTIVO', 'ACTIVA'] },
+        eliminado: false,
+      },
+      include: {
+        plan: {
+          include: { servicio: true }
+        },
+        horario: true
+      }
+    });
+
+    // 2. Comprobar membresías para cada plan entrante y calcular rangos de fechas
+    // Si el cliente ya tiene una membresía ACTIVA para este servicio, se apilan las fechas (Renovación Anticipada)
+    const planCantidadesMap = new Map<number, number>();
+    for (const d of data.detalles) {
+      if (d.plan_id) {
+        const pId = Number(d.plan_id);
+        const prev = planCantidadesMap.get(pId) || 0;
+        planCantidadesMap.set(pId, prev + (Number(d.cantidad) || 1));
+      }
+    }
+
+    // Mapa de rango proyectado para cada plan [inicioProyectado, finProyectado]
+    const planRangosProyectados = new Map<number, { inicio: Date; fin: Date; plan: any }>();
+
+    if (incomingPlanIds.length > 0) {
+      const incomingPlanes = await prisma.plan.findMany({
+        where: { id: { in: incomingPlanIds } },
+        include: { servicio: true }
+      });
+
+      const nowEc = getNowEcuador();
+
+      for (const targetPlan of incomingPlanes) {
+        const cantidad = planCantidadesMap.get(targetPlan.id) || 1;
+
+        // Buscar membresía activa más reciente de ese cliente para este mismo servicio
+        const membresiasMismoServicio = membresiasActivas
+          .filter((m) => m.plan && m.plan.servicio_id === targetPlan.servicio_id && m.fecha_fin)
+          .sort((a, b) => new Date(b.fecha_fin!).getTime() - new Date(a.fecha_fin!).getTime());
+
+        const membresiaActivaReciente = membresiasMismoServicio[0] || null;
+
+        let inicioProyectado: Date;
+        if (membresiaActivaReciente && membresiaActivaReciente.fecha_fin && new Date(membresiaActivaReciente.fecha_fin) > nowEc) {
+          // Si SÍ tiene una membresía ACTIVA: fecha_inicio = membresia_activa.fecha_fin
+          inicioProyectado = new Date(membresiaActivaReciente.fecha_fin);
+        } else {
+          // Si NO tiene membresía activa o ya venció: fecha_inicio = fecha_actual_Ecuador_UTC_5
+          inicioProyectado = nowEc;
+        }
+
+        const finProyectado = calculateFechaFinPlan(inicioProyectado, targetPlan.tipo_plan, cantidad);
+        planRangosProyectados.set(targetPlan.id, { inicio: inicioProyectado, fin: finProyectado, plan: targetPlan });
+      }
+    }
+
+    // Regla 2: Prevención de Choques en la misma franja de entrenamiento Y en el mismo periodo temporal
+    // Solo compara contra horarios de membresías que van a estar activas en el mismo periodo de tiempo
+    if (incomingHorarioIds.length > 0) {
+      const incomingHorarios = await prisma.horario.findMany({
+        where: { id: { in: incomingHorarioIds } }
+      });
+
+      for (const d of data.detalles) {
+        if (!d.horario_id || !d.plan_id) continue;
+        const targetHorario = incomingHorarios.find((h) => h.id === Number(d.horario_id));
+        const rangoProyectado = planRangosProyectados.get(Number(d.plan_id));
+        if (!targetHorario || !rangoProyectado) continue;
+
+        for (const mActiva of membresiasActivas) {
+          if (!mActiva.horario || !mActiva.fecha_inicio || !mActiva.fecha_fin) continue;
+
+          // Si es del mismo servicio y la nueva membresía se encola para después de que termine la actual, no hay colisión
+          if (mActiva.plan && rangoProyectado.plan && mActiva.plan.servicio_id === rangoProyectado.plan.servicio_id) {
+            if (rangoProyectado.inicio >= new Date(mActiva.fecha_fin)) {
+              continue;
+            }
+          }
+
+          // Verificar si coinciden en el periodo de tiempo (solapamiento de vigencia de fechas de membresía)
+          const inicioMActiva = new Date(mActiva.fecha_inicio);
+          const finMActiva = new Date(mActiva.fecha_fin);
+          const periodosSolapan = rangoProyectado.inicio < finMActiva && rangoProyectado.fin > inicioMActiva;
+
+          if (periodosSolapan) {
+            const hActivo = mActiva.horario;
+            const compartenDia = doDaysOverlap(targetHorario.dias, hActivo.dias);
+            if (compartenDia) {
+              const horasChocan = doHoursOverlap(
+                targetHorario.hora_inicio,
+                targetHorario.hora_fin,
+                hActivo.hora_inicio,
+                hActivo.hora_fin
+              );
+
+              if (horasChocan) {
+                return res.status(409).json({
+                  error: 'Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria.'
+                });
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   const result = await prisma.$transaction(async (tx) => {
@@ -87,7 +266,80 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
       });
     }
 
-    return venta;
+    // 5. Incrementar automáticamente el contador_membresias y registrar la Membresia con Cronómetro UTC-5
+    let createdMembresiaId: number | null = null;
+    if (tieneItemMembresia && data.cliente_id) {
+      await tx.cliente.update({
+        where: { id: Number(data.cliente_id) },
+        data: { contador_membresias: { increment: 1 } }
+      });
+
+      // Si se adquirió un plan de membresía, generar el registro en la tabla Membresia
+      if (incomingPlanIds.length > 0) {
+        const targetPlanId = incomingPlanIds[0];
+        const targetHorarioId = incomingHorarioIds[0] || null;
+        const planRecord = await tx.plan.findUnique({
+          where: { id: targetPlanId },
+          include: { servicio: true }
+        });
+
+        if (planRecord) {
+          const nowEc = getNowEcuador();
+          const targetDetalle = data.detalles.find((d: any) => Number(d.plan_id) === targetPlanId);
+          const cantidad = Math.max(1, Number(targetDetalle?.cantidad) || 1);
+
+          // Buscar la membresía más reciente de ese cliente para ese mismo servicio_id
+          const membresiaActivaReciente = await tx.membresia.findFirst({
+            where: {
+              cliente_id: Number(data.cliente_id),
+              estado: { in: ['ACTIVO', 'ACTIVA'] },
+              eliminado: false,
+              plan: { servicio_id: planRecord.servicio_id },
+              fecha_fin: { not: null }
+            },
+            orderBy: { fecha_fin: 'desc' }
+          });
+
+          // Cálculo de fecha_inicio:
+          // Si NO tiene membresía activa o ya venció: fecha_inicio = fecha_actual_Ecuador_UTC_5
+          // Si SÍ tiene una membresía ACTIVA: fecha_inicio = membresia_activa.fecha_fin (encolada)
+          let fechaInicio: Date;
+          if (membresiaActivaReciente && membresiaActivaReciente.fecha_fin && new Date(membresiaActivaReciente.fecha_fin) > nowEc) {
+            fechaInicio = new Date(membresiaActivaReciente.fecha_fin);
+          } else {
+            fechaInicio = nowEc;
+          }
+
+          // Cálculo de fecha_fin con Multiplicador:
+          // fecha_fin = fecha_inicio + (tiempo_del_plan * cantidad)
+          // Guarda un solo registro en la tabla Membresia que cubre todo este nuevo periodo
+          const fechaFin = calculateFechaFinPlan(fechaInicio, planRecord.tipo_plan, cantidad);
+
+          const nuevaMembresia = await tx.membresia.create({
+            data: {
+              cliente_id: Number(data.cliente_id),
+              plan_id: targetPlanId,
+              horario_id: targetHorarioId,
+              fecha_inicio: fechaInicio,
+              fecha_fin: fechaFin,
+              estado: 'ACTIVA',
+            }
+          });
+          createdMembresiaId = nuevaMembresia.id;
+
+          // Vincular la venta con la membresía recién creada
+          await tx.venta.update({
+            where: { id: venta.id },
+            data: { membresia_id: createdMembresiaId }
+          });
+        }
+      }
+    }
+
+    return {
+      ...venta,
+      membresia_id: createdMembresiaId || venta.membresia_id
+    };
   });
 
   res.status(201).json({ data: result });

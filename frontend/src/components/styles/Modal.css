@@ -30,6 +30,7 @@
   animation: modalSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   overflow: hidden;
   position: relative;
+  transition: max-width 0.28s cubic-bezier(0.16, 1, 0.3, 1), width 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .pos-modal-header {

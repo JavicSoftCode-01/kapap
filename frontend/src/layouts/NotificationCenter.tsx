@@ -1,6 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, UserPlus, Shield, ChevronRight, CheckCheck, Sparkles, DollarSign, Clock, AlertTriangle, Calendar } from 'lucide-react';
+import {
+  Bell,
+  UserPlus,
+  Shield,
+  ChevronRight,
+  CheckCheck,
+  Sparkles,
+  DollarSign,
+  Clock,
+  AlertTriangle,
+  Calendar,
+  Award,
+} from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useClickOutside, useLocalStorage } from '../hooks';
@@ -42,9 +54,23 @@ interface ProductoNotif {
   fecha_proxima_caducidad?: string | null;
 }
 
+interface AlertaMembresiaNotif {
+  id: number;
+  membresia_id: number;
+  cliente_id: number;
+  cliente_nombre: string;
+  tipo_plan: string;
+  servicio_nombre: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  horas_restantes: number;
+  dias_restantes: number;
+  mensaje: string;
+}
+
 interface UnifiedNotification {
   id: string;
-  type: 'USUARIO' | 'NOMINA' | 'STOCK' | 'CADUCIDAD';
+  type: 'USUARIO' | 'NOMINA' | 'STOCK' | 'CADUCIDAD' | 'MEMBRESIA';
   title: string;
   subtitle: string;
   badgeText?: string;
@@ -64,6 +90,7 @@ export const NotificationCenter: React.FC = () => {
   const [usuarios, setUsuarios] = useState<UsuarioNotif[]>([]);
   const [alertasNomina, setAlertasNomina] = useState<AlertaNominaNotif[]>([]);
   const [productosAlerta, setProductosAlerta] = useState<ProductoNotif[]>([]);
+  const [alertasMembresias, setAlertasMembresias] = useState<AlertaMembresiaNotif[]>([]);
   const [readIds, setReadIds] = useLocalStorage<string[]>('kapack_read_notifs', DEFAULT_READ_NOTIFS);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -73,10 +100,11 @@ export const NotificationCenter: React.FC = () => {
   const loadNotifications = async () => {
     setIsLoading(true);
     try {
-      const [resUsers, resNomina, resProd] = await Promise.allSettled([
+      const [resUsers, resNomina, resProd, resMemb] = await Promise.allSettled([
         fetchApi('/auth/usuarios'),
         fetchApi('/nomina/alertas-pendientes'),
         fetchApi('/productos'),
+        fetchApi('/notificaciones/alertas-membresias'),
       ]);
 
       if (resUsers.status === 'fulfilled' && resUsers.value?.data) {
@@ -90,6 +118,9 @@ export const NotificationCenter: React.FC = () => {
           (p) => p.alerta_stock || p.alerta_caducidad
         );
         setProductosAlerta(prods);
+      }
+      if (resMemb.status === 'fulfilled' && resMemb.value?.data) {
+        setAlertasMembresias(resMemb.value.data);
       }
     } catch (err) {
       console.error('Error cargando notificaciones:', err);
@@ -108,6 +139,35 @@ export const NotificationCenter: React.FC = () => {
 
   // Unificar notificaciones para presentación coherente
   const unifiedNotifications: UnifiedNotification[] = [
+    // Fase 4: Alertas Proactivas de Membresías por Vencer (caducan en <= 2 días)
+    ...alertasMembresias.map((m) => {
+      const notifId = `membresia-${m.id}`;
+      const badgeTxt = m.horas_restantes <= 24 ? 'VENCE HOY' : `${m.dias_restantes} DÍAS`;
+      return {
+        id: notifId,
+        type: 'MEMBRESIA' as const,
+        title: `Membresía por vencer: ${m.cliente_nombre}`,
+        subtitle: m.mensaje,
+        badgeText: badgeTxt,
+        badgeClass: m.horas_restantes <= 24 ? 'badge-danger' : 'badge-warning',
+        timestamp: m.horas_restantes <= 24 ? 'Renovación inmediata (<24h)' : `Caduca en ~${m.horas_restantes}h`,
+        rawDate: new Date(m.fecha_fin || Date.now()),
+        ctaText: 'Gestionar en Clientes',
+        ctaClass: 'notification-cta--warning',
+        onClick: () => {
+          if (!readIds.includes(notifId)) {
+            setReadIds((prev) => [...prev, notifId]);
+          }
+          setIsOpen(false);
+          navigate(SEC_ROUTES.CLIENTES, {
+            state: {
+              clienteId: m.cliente_id,
+              focusMembresiaId: m.id
+            }
+          });
+        },
+      };
+    }),
     // Alertas de Caducidad de Inventario
     ...productosAlerta
       .filter((p) => p.alerta_caducidad)
@@ -300,6 +360,8 @@ export const NotificationCenter: React.FC = () => {
                     >
                       {item.type === 'NOMINA' ? (
                         <DollarSign size={16} />
+                      ) : item.type === 'MEMBRESIA' ? (
+                        <Award size={16} color="#F59E0B" />
                       ) : item.type === 'STOCK' ? (
                         <AlertTriangle size={16} color="#F59E0B" />
                       ) : item.type === 'CADUCIDAD' ? (

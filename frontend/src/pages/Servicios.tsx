@@ -12,6 +12,8 @@ import {
   Search,
   ArrowRight,
   DollarSign,
+  Users,
+  Info,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -21,6 +23,13 @@ import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Toggle } from '../components/Toggle';
+import { Textarea } from '../components/Textarea';
+import { FieldHint } from '../components/FieldHint';
+import { EnterpriseSelect } from '../components/EnterpriseSelect';
+import { ClaseHorarioConfigurator, type BloqueHorarioClase } from '../components/ClaseHorarioConfigurator';
+import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
+import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
+import { AlignLeft } from 'lucide-react';
 import './styles/Servicios.css';
 
 interface Plan {
@@ -69,14 +78,28 @@ export const Servicios: React.FC = () => {
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [targetServicioId, setTargetServicioId] = useState<number | null>(null);
   const [planTipo, setPlanTipo] = useState('MENSUAL');
-  const [planPrecio, setPlanPrecio] = useState('45.00');
-  const [planMatricula, setPlanMatricula] = useState('15.00');
+  const [planPrecio, setPlanPrecio] = useState('');
+  const [planMatricula, setPlanMatricula] = useState('');
 
   const [showHorarioModal, setShowHorarioModal] = useState(false);
-  const [horarioDias, setHorarioDias] = useState('Lunes, Miércoles, Viernes');
-  const [horarioInicio, setHorarioInicio] = useState('18:00');
-  const [horarioFin, setHorarioFin] = useState('19:30');
-  const [horarioCupo, setHorarioCupo] = useState('20');
+  const [bloquesHorario, setBloquesHorario] = useState<BloqueHorarioClase[]>([]);
+  const [horarioCupo, setHorarioCupo] = useState('');
+  const [diasHorarioCount, setDiasHorarioCount] = useState<number>(4);
+
+  const horarioModalMaxWidth = useMemo(() => {
+    switch (diasHorarioCount) {
+      case 4:
+        return '1020px';
+      case 5:
+        return '1190px';
+      case 6:
+        return '1370px';
+      case 7:
+        return '1540px';
+      default:
+        return '1020px';
+    }
+  }, [diasHorarioCount]);
 
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
@@ -124,8 +147,13 @@ export const Servicios: React.FC = () => {
   // 4. Crear / Editar Servicio
   const handleSaveServicio = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!servicioNombre.trim()) {
-      showToast('Ingresa el nombre de la disciplina', 'warning');
+    if (!validateNombreCompleto(servicioNombre)) {
+      showToast('El nombre de la disciplina debe tener entre 3 y 40 caracteres (solo letras).', 'warning');
+      return;
+    }
+
+    if (!validateDescripcionTextarea(servicioDesc, 150)) {
+      showToast('La descripción no puede superar los 150 caracteres.', 'warning');
       return;
     }
 
@@ -133,22 +161,20 @@ export const Servicios: React.FC = () => {
       if (editingServicio) {
         await fetchApi(`/servicios/${editingServicio.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ nombre: servicioNombre.trim(), descripcion: servicioDesc.trim() }),
+          body: JSON.stringify({
+            nombre: servicioNombre.trim(),
+            descripcion: servicioDesc.trim() || undefined,
+          }),
         });
         showToast('Disciplina actualizada correctamente', 'success');
       } else {
-        const nuevo = await fetchApi('/servicios', {
+        await fetchApi('/servicios', {
           method: 'POST',
-          body: JSON.stringify({ nombre: servicioNombre.trim(), descripcion: servicioDesc.trim() }),
+          body: JSON.stringify({
+            nombre: servicioNombre.trim(),
+            descripcion: servicioDesc.trim() || undefined,
+          }),
         });
-
-        // Opcional: pre-crear un plan mensual por defecto
-        if (nuevo.data?.id) {
-          await fetchApi(`/servicios/${nuevo.data.id}/planes`, {
-            method: 'POST',
-            body: JSON.stringify({ tipo_plan: 'MENSUAL', precio: 45.0, matricula: 15.0 }),
-          }).catch(() => {});
-        }
         showToast('Disciplina registrada exitosamente', 'success');
       }
 
@@ -178,17 +204,31 @@ export const Servicios: React.FC = () => {
     e.preventDefault();
     if (!targetServicioId) return;
 
+    const numPrecio = parseFloat(planPrecio);
+    if (planPrecio.trim() === '' || isNaN(numPrecio) || numPrecio < 0) {
+      showToast('Ingresa un precio válido mayor o igual a $0.00', 'warning');
+      return;
+    }
+
+    const numMatricula = parseFloat(planMatricula);
+    if (planMatricula.trim() === '' || isNaN(numMatricula) || numMatricula < 0) {
+      showToast('La matrícula es obligatoria (ingresa 0 si no aplica)', 'warning');
+      return;
+    }
+
     try {
       await fetchApi(`/servicios/${targetServicioId}/planes`, {
         method: 'POST',
         body: JSON.stringify({
           tipo_plan: planTipo,
-          precio: Number(planPrecio),
-          matricula: planMatricula ? Number(planMatricula) : 0,
+          precio: numPrecio,
+          matricula: numMatricula,
         }),
       });
       showToast('Plan de precio añadido', 'success');
       setShowPlanModal(false);
+      setPlanPrecio('');
+      setPlanMatricula('');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -211,18 +251,29 @@ export const Servicios: React.FC = () => {
     e.preventDefault();
     if (!targetServicioId) return;
 
+    if (bloquesHorario.length === 0) {
+      showToast('Selecciona al menos una franja horaria en el calendario', 'warning');
+      return;
+    }
+
+    if (!horarioCupo || isNaN(Number(horarioCupo)) || Number(horarioCupo) <= 0) {
+      showToast('Ingresa un cupo máximo de alumnos válido (mayor a 0)', 'warning');
+      return;
+    }
+
     try {
-      await fetchApi(`/servicios/${targetServicioId}/horarios`, {
+      const res = await fetchApi(`/servicios/${targetServicioId}/horarios`, {
         method: 'POST',
         body: JSON.stringify({
-          dias: horarioDias,
-          hora_inicio: horarioInicio,
-          hora_fin: horarioFin,
+          franjas: bloquesHorario,
           cupo_maximo: Number(horarioCupo),
         }),
       });
-      showToast('Horario y cupo asignado', 'success');
+
+      showToast(res.message || `${bloquesHorario.length} clase(s) asignada(s) correctamente`, 'success');
       setShowHorarioModal(false);
+      setBloquesHorario([]);
+      setHorarioCupo('');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -245,6 +296,22 @@ export const Servicios: React.FC = () => {
     setServicioNombre(s.nombre);
     setServicioDesc(s.descripcion || '');
     setShowServicioModal(true);
+  };
+
+  const handleOpenAddPlan = (servicioId: number) => {
+    setTargetServicioId(servicioId);
+    setPlanTipo('MENSUAL');
+    setPlanPrecio('');
+    setPlanMatricula('');
+    setShowPlanModal(true);
+  };
+
+  const handleOpenAddHorario = (servicioId: number) => {
+    setTargetServicioId(servicioId);
+    setBloquesHorario([]);
+    setHorarioCupo('');
+    setDiasHorarioCount(4);
+    setShowHorarioModal(true);
   };
 
   const handleToggleEstado = async (s: Servicio) => {
@@ -298,8 +365,7 @@ export const Servicios: React.FC = () => {
               className="btn-add-table-mini"
               onClick={(e) => {
                 e.stopPropagation();
-                setTargetServicioId(s.id);
-                setShowPlanModal(true);
+                handleOpenAddPlan(s.id);
               }}
               title="Añadir nuevo plan a esta disciplina"
             >
@@ -350,8 +416,7 @@ export const Servicios: React.FC = () => {
               className="btn-add-table-mini"
               onClick={(e) => {
                 e.stopPropagation();
-                setTargetServicioId(s.id);
-                setShowHorarioModal(true);
+                handleOpenAddHorario(s.id);
               }}
               title="Asignar horario y cupo"
             >
@@ -695,6 +760,7 @@ export const Servicios: React.FC = () => {
         onClose={() => setShowServicioModal(false)}
         title={editingServicio ? 'Editar Disciplina' : 'Nueva Disciplina / Servicio'}
         icon={<Dumbbell size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowServicioModal(false)}>
@@ -708,26 +774,46 @@ export const Servicios: React.FC = () => {
         }
       >
         <form id="servicioForm" onSubmit={handleSaveServicio} className="flex-col gap-xl">
+          {/* Nombre de la Disciplina */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Disciplina:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Krav Maga Táctico, Boxeo, BJJ..."
-              value={servicioNombre}
-              onChange={(e) => setServicioNombre(e.target.value)}
-              required
-            />
+            <label className="fs-xl fw-700">
+              Nombre de la Disciplina: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Dumbbell size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Krav Maga Táctico, Boxeo, BJJ..."
+                value={servicioNombre}
+                onChange={(e) => setServicioNombre(formatNombreInput(e.target.value))}
+                required
+                minLength={3}
+                maxLength={40}
+                autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Nombre oficial de la disciplina marcial o servicio de combate (de 3 a 40 caracteres, solo letras).
+            </FieldHint>
           </div>
+
+          {/* Descripción */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Descripción / Enfoque:</label>
-            <textarea
-              className="enterprise-input"
-              rows={3}
-              placeholder="ej. Entrenamiento enfocado en defensa personal y acondicionamiento..."
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
               value={servicioDesc}
-              onChange={(e) => setServicioDesc(e.target.value)}
+              onChange={(e) => setServicioDesc(formatDescripcionInput(e.target.value, 150))}
+              placeholder="ej. Entrenamiento enfocado en defensa personal y acondicionamiento..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
             />
+            <FieldHint variant="inline">
+              Información de referencia sobre la disciplina, objetivos o enfoque (opcional, máx 150 caracteres).
+            </FieldHint>
           </div>
         </form>
       </Modal>
@@ -738,6 +824,7 @@ export const Servicios: React.FC = () => {
         onClose={() => setShowPlanModal(false)}
         title="Añadir Plan de Membresía"
         icon={<Layers size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowPlanModal(false)}>
@@ -750,111 +837,161 @@ export const Servicios: React.FC = () => {
         }
       >
         <form id="planForm" onSubmit={handleAddPlan} className="flex-col gap-xl">
+          {/* Tipo de Plan con EnterpriseSelect */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Tipo de Plan:</label>
-            <select
-              className="enterprise-input"
+            <label className="fs-xl fw-700">
+              Tipo de Plan: <span className="text-error">*</span>
+            </label>
+            <EnterpriseSelect
+              options={[
+                { value: 'MENSUAL', label: 'Plan Mensual', subtitle: 'Cobro recurrente cada 30 días' },
+                { value: 'BIMESTRAL', label: 'Plan Bimestral', subtitle: 'Suscripción por 2 meses' },
+                { value: 'TRIMESTRAL', label: 'Plan Trimestral', subtitle: 'Suscripción por 3 meses' },
+                { value: 'SEMESTRAL', label: 'Plan Semestral', subtitle: 'Suscripción por 6 meses' },
+                { value: 'ANUAL', label: 'Plan Anual', subtitle: 'Suscripción completa por 1 año' },
+                { value: 'CLASE_SUELTA', label: 'Clase Individual / Suelta', subtitle: 'Pase por sesión única de entrenamiento' },
+              ]}
               value={planTipo}
-              onChange={(e) => setPlanTipo(e.target.value)}
-            >
-              <option value="MENSUAL">Plan Mensual</option>
-              <option value="BIMESTRAL">Plan Bimestral</option>
-              <option value="TRIMESTRAL">Plan Trimestral</option>
-              <option value="SEMESTRAL">Plan Semestral</option>
-              <option value="ANUAL">Plan Anual</option>
-              <option value="CLASE_SUELTA">Clase Individual / Suelta</option>
-            </select>
+              onChange={(val) => setPlanTipo(String(val))}
+              placeholder="Seleccionar tipo de plan..."
+              searchPlaceholder="Buscar tipo de plan..."
+              defaultIcon={<Layers size={18} />}
+            />
+            <FieldHint variant="inline">
+              Periodicidad de suscripción y cálculo automático de vigencia en POS.
+            </FieldHint>
           </div>
+
           <div className="grid-2-cols gap-xl">
+            {/* Precio */}
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Precio ($ USD):</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className="enterprise-input"
-                value={planPrecio}
-                onChange={(e) => setPlanPrecio(e.target.value)}
-                required
-              />
+              <label className="fs-xl fw-700">
+                Precio ($ USD): <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><DollarSign size={18} /></div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="enterprise-input input-with-icon"
+                  placeholder="0.00"
+                  value={planPrecio}
+                  onChange={(e) => {
+                    let v = e.target.value.replace(/[^0-9.]/g, '');
+                    const parts = v.split('.');
+                    if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+                    if (parts[1] && parts[1].length > 2) v = parts[0] + '.' + parts[1].substring(0, 2);
+                    setPlanPrecio(v);
+                  }}
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">
+                Valor monetario mensual o por ciclo.
+              </FieldHint>
             </div>
+
+            {/* Matrícula */}
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Matrícula ($):</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className="enterprise-input"
-                value={planMatricula}
-                onChange={(e) => setPlanMatricula(e.target.value)}
-              />
+              <label className="fs-xl fw-700">
+                Matrícula ($): <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><DollarSign size={18} /></div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="enterprise-input input-with-icon"
+                  placeholder="0.00 (0 si no aplica)"
+                  value={planMatricula}
+                  onChange={(e) => {
+                    let v = e.target.value.replace(/[^0-9.]/g, '');
+                    const parts = v.split('.');
+                    if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+                    if (parts[1] && parts[1].length > 2) v = parts[0] + '.' + parts[1].substring(0, 2);
+                    setPlanMatricula(v);
+                  }}
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">
+                Inscripción inicial (0 si no aplica).
+              </FieldHint>
             </div>
           </div>
         </form>
       </Modal>
 
-      {/* 6. Modal: Asignar Horario */}
+      {/* 6. Modal: Asignar Horario de Clase con Calendario Dinámico Adaptativo */}
       <Modal
         isOpen={showHorarioModal}
         onClose={() => setShowHorarioModal(false)}
         title="Asignar Horario de Clase"
         icon={<Clock size={20} />}
+        maxWidth={horarioModalMaxWidth}
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowHorarioModal(false)}>
               Cancelar
             </Button>
             <Button type="submit" form="horarioForm">
-              <span>Asignar Horario</span>
+              <span>Asignar {bloquesHorario.length > 0 ? `(${bloquesHorario.length}) Horario(s)` : 'Horario'}</span>
             </Button>
           </>
         }
       >
-        <form id="horarioForm" onSubmit={handleAddHorario} className="flex-col gap-xl">
-          <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Días de Entrenamiento:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Lunes, Miércoles, Viernes o Martes y Jueves"
-              value={horarioDias}
-              onChange={(e) => setHorarioDias(e.target.value)}
-              required
-            />
-          </div>
-          <div className="grid-2-cols gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Hora Inicio:</label>
-              <input
-                type="time"
-                className="enterprise-input"
-                value={horarioInicio}
-                onChange={(e) => setHorarioInicio(e.target.value)}
-                required
-              />
+        <form id="horarioForm" onSubmit={handleAddHorario} className="flex-col gap-lg">
+          {/* Fila superior: Cupo Máximo estilizado con icono naranja, validación de dígitos y texto de información con icon info */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              background: 'rgba(255, 255, 255, 0.025)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-xl)',
+              padding: '1rem 1.25rem',
+              gap: '1.25rem',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', flex: 1, minWidth: '280px' }}>
+              <label className="fs-md fw-700" style={{ color: 'var(--color-text-main)' }}>
+                Cupo Máximo de Alumnos por Clase: <span style={{ color: 'var(--color-primary)' }}>*</span>
+              </label>
+              <FieldHint variant="inline" icon={<Info size={15} />}>
+                Capacidad máxima permitida para reservar o entrenar en cada franja seleccionada.
+              </FieldHint>
             </div>
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Hora Fin:</label>
-              <input
-                type="time"
-                className="enterprise-input"
-                value={horarioFin}
-                onChange={(e) => setHorarioFin(e.target.value)}
-                required
-              />
+
+            <div style={{ width: '180px', flexShrink: 0 }}>
+              <div className="input-icon-wrapper">
+                <div className="input-icon">
+                  <Users size={18} />
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="enterprise-input input-with-icon"
+                  placeholder="Ej. 15"
+                  value={horarioCupo}
+                  onChange={(e) => {
+                    const cleanDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                    setHorarioCupo(cleanDigits);
+                  }}
+                  required
+                  style={{ fontWeight: 700, fontSize: '0.95rem' }}
+                />
+              </div>
             </div>
           </div>
-          <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Cupo Máximo de Alumnos:</label>
-            <input
-              type="number"
-              min="1"
-              className="enterprise-input"
-              value={horarioCupo}
-              onChange={(e) => setHorarioCupo(e.target.value)}
-              required
-            />
-          </div>
+
+          {/* Calendario Dinámico Interactivo (Por defecto Lunes a Jueves, expansión a Viernes, Sábado y Domingo) */}
+          <ClaseHorarioConfigurator
+            value={bloquesHorario}
+            onChange={setBloquesHorario}
+            onDiasCountChange={setDiasHorarioCount}
+          />
         </form>
       </Modal>
     </div>

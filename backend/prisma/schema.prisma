@@ -44,6 +44,7 @@ model Cliente {
   nombre              String
   telefono            String
   cedula              String   @unique
+  contador_membresias Int      @default(0)
   estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())

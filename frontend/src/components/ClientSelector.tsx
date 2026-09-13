@@ -7,6 +7,7 @@ interface Cliente {
   nombre: string;
   cedula: string;
   telefono: string;
+  contador_membresias?: number;
 }
 
 interface ClientSelectorProps {

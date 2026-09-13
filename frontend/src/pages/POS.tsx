@@ -22,6 +22,9 @@ import {
   Camera,
   FileText,
   RotateCcw,
+  Calendar,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -29,7 +32,53 @@ import { ReceiptInvoice, type ReceiptData } from '../components/ReceiptInvoice';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
 import { DevolucionModal } from '../components/DevolucionModal';
+import { ControlCajaModal } from '../components/ControlCajaModal';
 import './styles/POS.css';
+
+// Funciones Auxiliares de Validación de Choque de Horarios (Frontend POS)
+const normalizeDay = (d: string): string => {
+  return d
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+};
+
+const parseDaysList = (diasStr: string): string[] => {
+  if (!diasStr) return [];
+  return diasStr
+    .split(/[,/-]+/)
+    .map(normalizeDay)
+    .filter(Boolean);
+};
+
+const doDaysOverlap = (dias1: string, dias2: string): boolean => {
+  const set1 = new Set(parseDaysList(dias1));
+  const list2 = parseDaysList(dias2);
+  return list2.some((d) => set1.has(d));
+};
+
+const timeToMinutes = (timeStr: string): number => {
+  if (!timeStr) return 0;
+  const [hStr, mStr] = timeStr.trim().split(':');
+  const h = parseInt(hStr, 10) || 0;
+  const m = parseInt(mStr, 10) || 0;
+  return h * 60 + m;
+};
+
+const doHoursOverlap = (
+  start1: string,
+  end1: string,
+  start2: string,
+  end2: string
+): boolean => {
+  const s1 = timeToMinutes(start1);
+  const e1 = timeToMinutes(end1);
+  const s2 = timeToMinutes(start2);
+  const e2 = timeToMinutes(end2);
+  // Fórmula: HoraInicioNueva < HoraFinActiva && HoraFinNueva > HoraInicioActiva
+  return s1 < e2 && e1 > s2;
+};
 
 interface Producto {
   id: number;
@@ -45,12 +94,45 @@ interface Producto {
   presentacion?: { id: number; nombre: string } | null;
 }
 
+interface HorarioServicio {
+  id: number;
+  dias: string;
+  hora_inicio: string;
+  hora_fin: string;
+  cupo_maximo?: number;
+}
+
 interface PlanServicio {
   id: number;
+  servicio_id: number;
   nombre: string;
   tipo_plan: string;
   precio: number | string;
+  matricula: number;
   servicio_nombre: string;
+  horarios?: HorarioServicio[];
+}
+
+interface MembresiaActivaCliente {
+  id: number;
+  estado: string;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  plan?: {
+    id: number;
+    servicio_id: number;
+    tipo_plan: string;
+    servicio?: {
+      id: number;
+      nombre: string;
+    };
+  };
+  horario?: {
+    id: number;
+    dias: string;
+    hora_inicio: string;
+    hora_fin: string;
+  } | null;
 }
 
 interface Cliente {
@@ -58,6 +140,8 @@ interface Cliente {
   nombre: string;
   cedula: string;
   telefono: string;
+  contador_membresias?: number;
+  membresias?: MembresiaActivaCliente[];
 }
 
 interface MetodoPago {
@@ -70,12 +154,17 @@ interface MetodoPago {
 }
 
 interface CartItem {
-  id: string; // unique cart key (prod-1, plan-2)
+  id: string; // unique cart key (prod-1, plan-2-with-mat, plan-2-no-mat)
   tipo: 'PRODUCTO' | 'MEMBRESIA';
   producto_id?: number;
   plan_id?: number;
+  horario_id?: number;
+  horario_info?: string;
   nombre: string;
   precio: number;
+  precioBase?: number;
+  montoMatricula?: number;
+  incluyeMatricula?: boolean;
   cantidad: number;
   maxStock?: number;
 }
@@ -121,6 +210,18 @@ export const POS: React.FC = () => {
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [lastVentaTicket, setLastVentaTicket] = useState<any>(null);
   const [montoAperturaInput, setMontoAperturaInput] = useState('100.00');
+
+  // Schedule Selector Modal State
+  const [showHorarioModal, setShowHorarioModal] = useState(false);
+  const [pendingPlanItem, setPendingPlanItem] = useState<{
+    key: string;
+    id: number;
+    servicio_id?: number;
+    nombre: string;
+    precio: number;
+    matricula?: number;
+    horarios?: HorarioServicio[];
+  } | null>(null);
 
   // Manejo de archivo de comprobante de transferencia
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -176,10 +277,13 @@ export const POS: React.FC = () => {
             s.planes.forEach((p: any) => {
               planesList.push({
                 id: p.id,
+                servicio_id: s.id,
                 nombre: `${s.nombre} - ${p.tipo_plan}`,
                 tipo_plan: p.tipo_plan,
                 precio: p.precio,
+                matricula: Number(p.matricula || 0),
                 servicio_nombre: s.nombre,
+                horarios: s.horarios || [],
               });
             });
           }
@@ -235,10 +339,13 @@ export const POS: React.FC = () => {
       key: string;
       tipo: 'PRODUCTO' | 'MEMBRESIA';
       id: number;
+      servicio_id?: number;
       nombre: string;
       precio: number;
+      matricula?: number;
       stock?: number;
       sub: string;
+      horarios?: HorarioServicio[];
     }> = [];
 
     if (selectedCategory === 'ALL' || selectedCategory === 'PRODUCTOS') {
@@ -270,9 +377,12 @@ export const POS: React.FC = () => {
             key: `plan-${s.id}`,
             tipo: 'MEMBRESIA',
             id: s.id,
+            servicio_id: s.servicio_id,
             nombre: s.nombre,
             precio: Number(s.precio || 0),
+            matricula: s.matricula,
             sub: 'Disciplina / Membresía',
+            horarios: s.horarios || [],
           });
         }
       });
@@ -282,19 +392,20 @@ export const POS: React.FC = () => {
   }, [productos, serviciosPlanes, searchTerm, selectedCategory]);
 
   // 3. Carrito: Agregar / Modificar
-  const addToCart = (item: {
+  const addItemToCart = (item: {
     key: string;
     tipo: 'PRODUCTO' | 'MEMBRESIA';
     id: number;
+    plan_id?: number;
+    horario_id?: number;
+    horario_info?: string;
     nombre: string;
     precio: number;
+    precioBase?: number;
+    montoMatricula?: number;
+    incluyeMatricula?: boolean;
     stock?: number;
   }) => {
-    if (item.tipo === 'PRODUCTO' && item.stock !== undefined && item.stock <= 0) {
-      showToast(`El producto "${item.nombre}" no tiene stock disponible`, 'warning');
-      return;
-    }
-
     setCart((prev) => {
       const existing = prev.find((i) => i.id === item.key);
       if (existing) {
@@ -312,13 +423,224 @@ export const POS: React.FC = () => {
           tipo: item.tipo,
           producto_id: item.tipo === 'PRODUCTO' ? item.id : undefined,
           plan_id: item.tipo === 'MEMBRESIA' ? item.id : undefined,
+          horario_id: item.horario_id,
+          horario_info: item.horario_info,
           nombre: item.nombre,
           precio: item.precio,
+          precioBase: item.precioBase ?? item.precio,
+          montoMatricula: item.montoMatricula ?? 0,
+          incluyeMatricula: Boolean(item.incluyeMatricula),
           cantidad: 1,
           maxStock: item.stock,
         },
       ];
     });
+  };
+
+  // Función interna para materializar la membresía en el carrito tras validar horario
+  const processAddPlanToCart = (
+    planItem: {
+      key: string;
+      id: number;
+      servicio_id?: number;
+      nombre: string;
+      precio: number;
+      matricula?: number;
+    },
+    horarioSeleccionado?: HorarioServicio | null
+  ) => {
+    if (!selectedCliente) return;
+
+    const contador = Number(selectedCliente.contador_membresias || 0);
+    const matriculaVal = Number(planItem.matricula || 0);
+    const horarioId = horarioSeleccionado?.id;
+    const horarioInfo = horarioSeleccionado
+      ? `${horarioSeleccionado.dias} (${horarioSeleccionado.hora_inicio} - ${horarioSeleccionado.hora_fin})`
+      : undefined;
+
+    const baseKey = horarioId ? `${planItem.key}-h${horarioId}` : planItem.key;
+
+    // Cliente Nuevo (contador === 0): Se cobra Matrícula + Mensualidad
+    if (contador === 0) {
+      if (matriculaVal > 0) {
+        addItemToCart({
+          key: `${baseKey}-nuevo-con-mat`,
+          tipo: 'MEMBRESIA',
+          id: planItem.id,
+          horario_id: horarioId,
+          horario_info: horarioInfo,
+          nombre: `${planItem.nombre} (+ Matrícula)`,
+          precio: planItem.precio + matriculaVal,
+          precioBase: planItem.precio,
+          montoMatricula: matriculaVal,
+          incluyeMatricula: true,
+        });
+      } else {
+        addItemToCart({
+          key: `${baseKey}-nuevo-sin-mat`,
+          tipo: 'MEMBRESIA',
+          id: planItem.id,
+          horario_id: horarioId,
+          horario_info: horarioInfo,
+          nombre: planItem.nombre,
+          precio: planItem.precio,
+          precioBase: planItem.precio,
+          montoMatricula: 0,
+          incluyeMatricula: false,
+        });
+      }
+      showToast(
+        'El usuario se convertirá en miembro activo. Por ser su primera vez, se cobra matrícula + mensualidad.',
+        'info'
+      );
+      return;
+    }
+
+    // Renovación (contador > 0): Solo mensualidad sin matrícula
+    addItemToCart({
+      key: `${baseKey}-renovacion`,
+      tipo: 'MEMBRESIA',
+      id: planItem.id,
+      horario_id: horarioId,
+      horario_info: horarioInfo,
+      nombre: planItem.nombre,
+      precio: planItem.precio,
+      precioBase: planItem.precio,
+      montoMatricula: 0,
+      incluyeMatricula: false,
+    });
+  };
+
+  const handleCardClick = (item: {
+    key: string;
+    tipo: 'PRODUCTO' | 'MEMBRESIA';
+    id: number;
+    servicio_id?: number;
+    nombre: string;
+    precio: number;
+    matricula?: number;
+    stock?: number;
+    horarios?: HorarioServicio[];
+  }) => {
+    if (item.tipo === 'PRODUCTO') {
+      if (item.stock !== undefined && item.stock <= 0) {
+        showToast(`El producto "${item.nombre}" no tiene stock disponible`, 'warning');
+        return;
+      }
+      addItemToCart(item);
+      return;
+    }
+
+    // Es membresía / plan: Validación Inicial de Cliente Registrado
+    if (!selectedCliente || !selectedCliente.id) {
+      showToast(`Para escoger el servicio ${item.nombre}, debe tener un cliente seleccionado.`, 'error');
+      return;
+    }
+
+    // Fase 2: Regla 1 (Renovación Anticipada / Apilamiento de Fechas)
+    // Evalúa si en el array de membresías activas del cliente ya existe una con el mismo servicio_id
+    const targetServicioId = item.servicio_id;
+    const membresiasActivas = (selectedCliente.membresias || []).filter(
+      (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+    );
+
+    if (targetServicioId) {
+      const membresiaMismoServicio = membresiasActivas.find(
+        (m) => m.plan && m.plan.servicio_id === targetServicioId
+      );
+
+      if (membresiaMismoServicio) {
+        let fechaFinStr = 'la fecha de vencimiento actual';
+        if (membresiaMismoServicio.fecha_fin) {
+          const dFin = new Date(membresiaMismoServicio.fecha_fin);
+          if (!isNaN(dFin.getTime())) {
+            fechaFinStr = dFin.toLocaleDateString('es-EC', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+            });
+          }
+        }
+        showToast(
+          `El cliente posee un mes activo hasta el ${fechaFinStr}. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha.`,
+          'info'
+        );
+      }
+    }
+
+    // Fase 3: Regla 2 (Selección de Horario y Validación de Choque de Horarios)
+    // Si el servicio cuenta con horarios configurados, abrir modal interactivo para seleccionarlo
+    if (item.horarios && item.horarios.length > 0) {
+      setPendingPlanItem(item);
+      setShowHorarioModal(true);
+      return;
+    }
+
+    // Si el servicio no tiene horarios específicos cargados, añadir directamente
+    processAddPlanToCart(item, null);
+  };
+
+  // Confirmar selección de horario con validación estricta de solapamiento
+  const handleConfirmHorarioSeleccionado = (horario: HorarioServicio) => {
+    if (!pendingPlanItem || !selectedCliente) return;
+
+    // Compara el nuevo horario seleccionado contra las membresías activas del cliente que coincidan en el mismo periodo
+    const membresiasActivas = (selectedCliente.membresias || []).filter(
+      (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+    );
+
+    const targetServicioId = pendingPlanItem.servicio_id;
+    const membresiaMismoServicio = targetServicioId
+      ? membresiasActivas.find((m) => m.plan && m.plan.servicio_id === targetServicioId)
+      : null;
+
+    // Si el cliente ya tiene una membresía activa vigente en el futuro para este mismo servicio,
+    // la nueva se encolará a partir de fecha_fin, por lo que no colisiona con el horario de su periodo actual.
+    const esRenovacionEncolada = Boolean(
+      membresiaMismoServicio &&
+        membresiaMismoServicio.fecha_fin &&
+        new Date(membresiaMismoServicio.fecha_fin) > new Date()
+    );
+
+    for (const mActiva of membresiasActivas) {
+      if (!mActiva.horario) continue;
+
+      // Si es la membresía activa del mismo servicio y la nueva se encola para el mes siguiente, no es choque
+      if (
+        esRenovacionEncolada &&
+        mActiva.plan &&
+        targetServicioId &&
+        mActiva.plan.servicio_id === targetServicioId
+      ) {
+        continue;
+      }
+
+      const hActivo = mActiva.horario;
+
+      // Dos horarios chocan si comparten al menos un día de entrenamiento Y si (HoraInicioNueva < HoraFinActiva && HoraFinNueva > HoraInicioActiva)
+      const compartenDia = doDaysOverlap(horario.dias, hActivo.dias);
+      if (compartenDia) {
+        const horasChocan = doHoursOverlap(
+          horario.hora_inicio,
+          horario.hora_fin,
+          hActivo.hora_inicio,
+          hActivo.hora_fin
+        );
+
+        if (horasChocan) {
+          showToast(
+            'Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria.',
+            'error'
+          );
+          return;
+        }
+      }
+    }
+
+    // Sin choque: agregar al carrito y cerrar modal
+    processAddPlanToCart(pendingPlanItem, horario);
+    setShowHorarioModal(false);
+    setPendingPlanItem(null);
   };
 
   const updateQuantity = (key: string, delta: number) => {
@@ -373,18 +695,22 @@ export const POS: React.FC = () => {
     }
   };
 
-  const handleCerrarCaja = async () => {
+  const handleCerrarCaja = async (payloadAuditoria?: any) => {
     if (!cajaActiva) return;
     try {
       await fetchApi(`/cajas/${cajaActiva.id}/cierre`, {
         method: 'POST',
+        body: JSON.stringify({
+          auditoria_arqueo: payloadAuditoria || null,
+        }),
       });
       setCajaActiva(null);
       setShowCerrarCajaModal(false);
-      showToast('Caja cerrada y arqueo finalizado correctamente', 'info');
+      showToast('Caja cerrada y arqueo consolidado finalizado correctamente', 'success');
       window.dispatchEvent(new Event('caja-status-changed'));
     } catch (err: any) {
       showToast(err.message, 'error');
+      throw err;
     }
   };
 
@@ -460,6 +786,8 @@ export const POS: React.FC = () => {
         tipo_venta: cart.some((c) => c.tipo === 'MEMBRESIA') ? 'MEMBRESIA' : 'PRODUCTO',
         detalles: cart.map((c) => ({
           producto_id: c.producto_id || null,
+          plan_id: c.plan_id || null,
+          horario_id: c.horario_id || null,
           cantidad: c.cantidad,
           precio_unitario: c.precio,
         })),
@@ -675,11 +1003,12 @@ export const POS: React.FC = () => {
             <div className="pos-products-grid">
               {filteredCatalog.map((item) => {
                 const isOut = item.tipo === 'PRODUCTO' && item.stock !== undefined && item.stock <= 0;
+                const tieneMatricula = item.tipo === 'MEMBRESIA' && item.matricula !== undefined && item.matricula > 0;
                 return (
                   <div
                     key={item.key}
                     className={`pos-item-card ${isOut ? 'pos-item-card--out-stock' : ''}`}
-                    onClick={() => !isOut && addToCart(item)}
+                    onClick={() => !isOut && handleCardClick(item)}
                     title={isOut ? 'Sin stock' : 'Clic para agregar al carrito'}
                   >
                     <div className="pos-item-badge-row">
@@ -702,7 +1031,14 @@ export const POS: React.FC = () => {
                     <h4 className="pos-item-name">{item.nombre}</h4>
 
                     <div className="pos-item-bottom-row">
-                      <span className="pos-item-price">${item.precio.toFixed(2)}</span>
+                      <div className="pos-item-price-col">
+                        <span className="pos-item-price">${item.precio.toFixed(2)}</span>
+                        {tieneMatricula && (
+                          <span className="pos-item-matricula-subtle">
+                            Matrícula: +${Number(item.matricula).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
                       <button className="pos-item-add-btn" aria-label="Agregar">
                         <Plus size={16} />
                       </button>
@@ -749,7 +1085,35 @@ export const POS: React.FC = () => {
                 <div key={item.id} className="cart-item-row">
                   <div className="cart-item-info">
                     <span className="cart-item-name">{item.nombre}</span>
-                    <span className="cart-item-unit-price">${item.precio.toFixed(2)} c/u</span>
+                    {item.horario_info && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          fontSize: '0.72rem',
+                          color: 'var(--primary, #3b82f6)',
+                          background: 'rgba(59, 130, 246, 0.08)',
+                          padding: '0.1rem 0.4rem',
+                          borderRadius: '4px',
+                          width: 'fit-content',
+                          marginTop: '0.1rem',
+                        }}
+                      >
+                        <Clock size={11} />
+                        {item.horario_info}
+                      </span>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                      <span className="cart-item-unit-price">
+                        ${item.precio.toFixed(2)} c/u
+                      </span>
+                      {item.incluyeMatricula && Boolean(item.montoMatricula && item.montoMatricula > 0) && (
+                        <span className="cart-matricula-tag">
+                          Mensualidad: ${Number(item.precioBase || 0).toFixed(2)} + Matrícula: ${Number(item.montoMatricula || 0).toFixed(2)}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="cart-item-controls">
@@ -994,45 +1358,110 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* 4. Modal Cierre de Caja / Arqueo */}
-      {showCerrarCajaModal && cajaActiva && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>Arqueo & Cierre de Caja</h3>
-              <button
-                className="pos-modal-close-btn"
-                onClick={() => setShowCerrarCajaModal(false)}
+      {/* Modal Interactivo de Selección y Validación de Horario de Clase */}
+      {showHorarioModal && pendingPlanItem && (
+        <Modal
+          isOpen={showHorarioModal}
+          onClose={() => {
+            setShowHorarioModal(false);
+            setPendingPlanItem(null);
+          }}
+          title={`Seleccionar Horario de Clase · ${pendingPlanItem.nombre}`}
+          icon={<Calendar size={20} className="text-primary" />}
+          maxWidth="560px"
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', gap: '0.75rem' }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setShowHorarioModal(false);
+                  setPendingPlanItem(null);
+                }}
               >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="pos-modal-body">
-              <p className="pos-modal-hint-text">
-                ¿Estás seguro de que deseas cerrar el turno de la <strong>Caja #{cajaActiva.id}</strong>?
-              </p>
-              <div className="caja-close-details">
-                <div className="flex-justify-between mb-xs">
-                  <span>Fondo Inicial:</span>
-                  <strong>${Number(cajaActiva.monto_inicial).toFixed(2)}</strong>
-                </div>
-                <div className="flex-justify-between">
-                  <span>Cajero Responsable:</span>
-                  <strong>@{cajaActiva.usuario?.username || 'Usuario'}</strong>
-                </div>
-              </div>
-            </div>
-            <div className="pos-modal-footer">
-              <Button variant="secondary" onClick={() => setShowCerrarCajaModal(false)}>
                 Cancelar
               </Button>
-              <Button variant="danger" onClick={handleCerrarCaja}>
-                <Lock size={16} />
-                <span>Confirmar Cierre de Caja</span>
-              </Button>
+            </div>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary, #64748b)' }}>
+              Selecciona la franja horaria en la que entrenará el cliente{' '}
+              <strong style={{ color: 'var(--text-primary, #1e293b)' }}>{selectedCliente?.nombre}</strong>.
+              El sistema verificará automáticamente que no exista colisión de horarios con sus otras membresías activas.
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {pendingPlanItem.horarios && pendingPlanItem.horarios.length > 0 ? (
+                pendingPlanItem.horarios.map((h) => {
+                  return (
+                    <div
+                      key={h.id}
+                      onClick={() => handleConfirmHorarioSeleccionado(h)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.85rem 1rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color, #e2e8f0)',
+                        background: 'var(--bg-card, #ffffff)',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = 'var(--primary, #3b82f6)';
+                        e.currentTarget.style.backgroundColor = 'rgba(59, 130, 246, 0.04)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = 'var(--border-color, #e2e8f0)';
+                        e.currentTarget.style.backgroundColor = 'var(--bg-card, #ffffff)';
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <Calendar size={15} style={{ color: 'var(--primary, #3b82f6)' }} />
+                          <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-primary, #0f172a)' }}>
+                            {h.dias}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', color: 'var(--text-secondary, #64748b)' }}>
+                          <Clock size={13} />
+                          <span>
+                            {h.hora_inicio} - {h.hora_fin}
+                          </span>
+                          {h.cupo_maximo !== undefined && (
+                            <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted, #94a3b8)' }}>
+                              · Cupo: {h.cupo_maximo}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <Button size="sm" variant="primary" style={{ pointerEvents: 'none' }}>
+                        Seleccionar
+                      </Button>
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted, #94a3b8)' }}>
+                  No hay horarios registrados para este servicio.
+                </div>
+              )}
             </div>
           </div>
-        </div>
+        </Modal>
+      )}
+
+      {/* 4. Modal Avanzado de Arqueo & Control de Caja */}
+      {showCerrarCajaModal && cajaActiva && (
+        <ControlCajaModal
+          isOpen={showCerrarCajaModal}
+          onClose={() => setShowCerrarCajaModal(false)}
+          cajaId={cajaActiva.id}
+          onConfirmCierre={handleCerrarCaja}
+          showToast={showToast}
+        />
       )}
 
       {/* 5. Modal Ticket / Recibo de Venta Exitosa Reutilizable */}
