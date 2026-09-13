@@ -42,6 +42,7 @@ interface Producto {
   pvp?: number | string;
   stock: number;
   marca?: { nombre: string };
+  presentacion?: { id: number; nombre: string } | null;
 }
 
 interface PlanServicio {
@@ -246,11 +247,14 @@ export const POS: React.FC = () => {
           const precioFinal = p.precio_1 !== undefined 
             ? Number(p.precio_1) / 100 
             : Number(p.pvp || 0);
+          const displayName = p.presentacion?.nombre
+            ? `${p.nombre} - ${p.presentacion.nombre}`
+            : p.nombre;
           items.push({
             key: `prod-${p.id}`,
             tipo: 'PRODUCTO',
             id: p.id,
-            nombre: p.nombre,
+            nombre: displayName,
             precio: precioFinal,
             stock: p.stock,
             sub: p.marca?.nombre ? `Marca: ${p.marca.nombre}` : 'Equipamiento',
@@ -1146,7 +1150,10 @@ export const POS: React.FC = () => {
               const mappedItems = (v.detalles || []).map((det: any) => {
                 const isMemb = !det.producto_id || !det.producto;
                 let nombre = det.producto?.nombre;
-                if (!nombre) {
+                if (det.producto) {
+                  const presNombre = det.producto.presentacion?.nombre;
+                  nombre = presNombre ? `${det.producto.nombre} - ${presNombre}` : det.producto.nombre;
+                } else if (!nombre) {
                   const plan = v.membresia?.plan;
                   if (plan?.servicio?.nombre) {
                     nombre = `${plan.servicio.nombre} - ${plan.tipo_plan}`;

@@ -19,7 +19,35 @@ import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Toggle } from '../components/Toggle';
+import { EnterpriseSelect, type SelectOption } from '../components/EnterpriseSelect';
+import { Textarea } from '../components/Textarea';
+import { FieldHint } from '../components/FieldHint';
+import { formatDescripcionInput } from '../utils/formatters';
+import { validateDescripcionTextarea } from '../utils/validators';
+import { AlignLeft, Hash } from 'lucide-react';
 import './styles/Presentaciones.css';
+
+// Unidades medibles que exigen obligatoriamente un valor numérico
+const MEDIBLES = ['ml', 'L', 'g', 'kg', 'oz', 'lb'] as const;
+
+// Unidades fijas / empaques que deshabilitan y vacían el campo valor
+const FIJOS = ['Unidad', 'Par', 'Caja', 'Pack'] as const;
+
+const UNIDADES_OPTIONS: SelectOption[] = [
+  { label: '-- Seleccionar --', value: '' },
+  // Medibles
+  { label: 'Mililitro (ml)', value: 'ml', subtitle: 'Medida de volumen líquido' },
+  { label: 'Litro (L)', value: 'L', subtitle: 'Medida de volumen líquido' },
+  { label: 'Gramo (g)', value: 'g', subtitle: 'Medida de masa/peso' },
+  { label: 'Kilogramo (kg)', value: 'kg', subtitle: 'Medida de masa/peso' },
+  { label: 'Onza (oz)', value: 'oz', subtitle: 'Medida de peso/volumen' },
+  { label: 'Libra (lb)', value: 'lb', subtitle: 'Medida de masa/peso' },
+  // Fijos/Empaques
+  { label: 'Unidad (Ud)', value: 'Unidad', subtitle: 'Presentación individual' },
+  { label: 'Par', value: 'Par', subtitle: 'Conjunto de dos unidades' },
+  { label: 'Caja', value: 'Caja', subtitle: 'Empaque contenedor' },
+  { label: 'Pack', value: 'Pack', subtitle: 'Paquete agrupado' },
+];
 
 interface ProductoMini {
   id: number;
@@ -31,6 +59,7 @@ interface ProductoMini {
 interface Presentacion {
   id: number;
   nombre: string;
+  descripcion?: string | null;
   estado?: boolean;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
@@ -56,11 +85,68 @@ export const Presentaciones: React.FC = () => {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  // Modal states
+  // Modal states: Valor (numérico reactivo), Unidad (select con filtro), Descripción (opcional)
   const [showModal, setShowModal] = useState(false);
   const [editingPresentacion, setEditingPresentacion] = useState<Presentacion | null>(null);
-  const [presentacionNombre, setPresentacionNombre] = useState('');
+  const [valorNum, setValorNum] = useState('');
+  const [unidad, setUnidad] = useState<string>('');
+  const [descripcion, setDescripcion] = useState('');
   const [selectedPresentacionForDetail, setSelectedPresentacionForDetail] = useState<Presentacion | null>(null);
+
+  // Determinar reactivamente si la unidad seleccionada es medible o fija
+  const isMedible = useMemo(() => MEDIBLES.includes(unidad as any), [unidad]);
+  const isFijo = useMemo(() => FIJOS.includes(unidad as any), [unidad]);
+
+  // Manejador reactivo para el cambio de unidad
+  const handleUnidadChange = (selectedVal: string | number) => {
+    const valStr = String(selectedVal);
+    setUnidad(valStr);
+
+    // Si es un fijo (Unidad, Par, Caja, Pack), se vacía automáticamente
+    if (FIJOS.includes(valStr as any)) {
+      setValorNum('');
+    }
+  };
+
+  // Helper para pre-rellenar formulario al editar
+  const populateFormForEdit = (pr: Presentacion) => {
+    setEditingPresentacion(pr);
+    setDescripcion(pr.descripcion || '');
+
+    const trimmedName = pr.nombre.trim();
+    let matched = false;
+
+    // 1. Probar primero si es un fijo exacto (Unidad, Par, Caja, Pack)
+    for (const f of FIJOS) {
+      if (trimmedName.toLowerCase() === f.toLowerCase()) {
+        setValorNum('');
+        setUnidad(f);
+        matched = true;
+        break;
+      }
+    }
+
+    // 2. Si no, probar si es un medible con valor: "{valor} {medible}"
+    if (!matched) {
+      for (const m of MEDIBLES) {
+        const suffix = ` ${m}`;
+        if (trimmedName.toLowerCase().endsWith(suffix.toLowerCase())) {
+          const valPart = trimmedName.slice(0, trimmedName.length - suffix.length).trim();
+          if (!isNaN(Number(valPart))) {
+            setValorNum(valPart);
+            setUnidad(m);
+            matched = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!matched) {
+      setValorNum('');
+      setUnidad('');
+    }
+  };
 
   // 1. Cargar datos
   const loadData = async () => {
@@ -91,39 +177,74 @@ export const Presentaciones: React.FC = () => {
     if (!term) return data;
     return data.filter((p) => {
       const matchName = p.nombre.toLowerCase().includes(term);
+      const matchDesc = p.descripcion && p.descripcion.toLowerCase().includes(term);
       const matchProd = p.productos?.some((pr) => pr.nombre.toLowerCase().includes(term));
-      return matchName || matchProd;
+      return matchName || matchDesc || matchProd;
     });
   }, [data, debouncedSearchTerm]);
 
   // 3. Handlers CRUD
   const handleSavePresentacion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!presentacionNombre.trim()) {
-      showToast('El nombre de la presentación es obligatorio', 'warning');
+
+    if (!unidad) {
+      showToast('Selecciona una unidad de medida para la presentación.', 'warning');
+      return;
+    }
+
+    const cleanValor = valorNum.trim();
+
+    // Si es medible (ml, L, g, kg, oz, lb), el campo valor es OBLIGATORIO
+    if (isMedible) {
+      if (!cleanValor) {
+        showToast(`Para la unidad "${unidad}", el campo "Valor" es obligatorio (ej. 500 ${unidad}).`, 'warning');
+        return;
+      }
+      if (isNaN(Number(cleanValor)) || Number(cleanValor) <= 0) {
+        showToast('Ingresa un valor numérico válido mayor a 0.', 'warning');
+        return;
+      }
+    }
+
+    // Concatenación según especificación:
+    // Si es medible: `${valor} ${selectValue}` (ej: "500 ml")
+    // Si es fijo: `${selectValue}` (ej: "Caja" o "Unidad")
+    const nombreFinal = isMedible ? `${cleanValor} ${unidad}` : unidad;
+
+    if (!validateDescripcionTextarea(descripcion, 150)) {
+      showToast('La descripción no puede superar los 150 caracteres.', 'warning');
       return;
     }
 
     try {
+      const payload = {
+        nombre: nombreFinal,
+        descripcion: descripcion.trim() || undefined,
+      };
+
       if (editingPresentacion) {
         await fetchApi(`/presentaciones/${editingPresentacion.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ nombre: presentacionNombre.trim() }),
+          body: JSON.stringify(payload),
         });
         showToast('Presentación actualizada con éxito', 'success');
       } else {
         await fetchApi('/presentaciones', {
           method: 'POST',
-          body: JSON.stringify({ nombre: presentacionNombre.trim() }),
+          body: JSON.stringify(payload),
         });
         showToast('Presentación creada exitosamente', 'success');
       }
+
       setShowModal(false);
       setEditingPresentacion(null);
-      setPresentacionNombre('');
+      setValorNum('');
+      setUnidad('');
+      setDescripcion('');
       loadData();
     } catch (err: any) {
-      showToast(err.message || 'Error al procesar la solicitud', 'error');
+      // Capturar HTTP 409 y mostrar alerta sin cerrar el modal
+      showToast(err.message || 'Esta presentación ya se encuentra registrada.', 'error');
     }
   };
 
@@ -206,8 +327,7 @@ export const Presentaciones: React.FC = () => {
             className="btn-card-action"
             onClick={(e) => {
               e.stopPropagation();
-              setEditingPresentacion(pr);
-              setPresentacionNombre(pr.nombre);
+              populateFormForEdit(pr);
               setShowModal(true);
             }}
             title="Editar presentación"
@@ -259,7 +379,9 @@ export const Presentaciones: React.FC = () => {
           className="btn-primary-action"
           onClick={() => {
             setEditingPresentacion(null);
-            setPresentacionNombre('');
+            setValorNum('');
+            setUnidad('');
+            setDescripcion('');
             setShowModal(true);
           }}
         >
@@ -321,7 +443,9 @@ export const Presentaciones: React.FC = () => {
                   variant="primary"
                   onClick={() => {
                     setEditingPresentacion(null);
-                    setPresentacionNombre('');
+                    setValorNum('');
+                    setUnidad('');
+                    setDescripcion('');
                     setShowModal(true);
                   }}
                 >
@@ -419,6 +543,7 @@ export const Presentaciones: React.FC = () => {
         onClose={() => setShowModal(false)}
         title={editingPresentacion ? 'Editar Presentación' : 'Nueva Presentación de Producto'}
         icon={<Boxes size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
@@ -432,16 +557,100 @@ export const Presentaciones: React.FC = () => {
         }
       >
         <form id="presentacionForm" onSubmit={handleSavePresentacion} className="flex-col gap-xl">
+          {/* Fila: Unidad de Medida (EnterpriseSelect con filtro) y Valor Numérico Reactivo */}
+          <div className="grid-2-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Unidad de Medida: <span className="text-error">*</span>
+              </label>
+              <EnterpriseSelect
+                options={UNIDADES_OPTIONS}
+                value={unidad}
+                onChange={handleUnidadChange}
+                placeholder="-- Seleccionar unidad --"
+                searchPlaceholder="Buscar unidad o empaque..."
+                defaultIcon={<Boxes size={18} />}
+                minDropdownWidth={340}
+              />
+              <FieldHint variant="inline">
+                {isMedible
+                  ? `Medida cuantificable: Requiere ingresar un valor numérico.`
+                  : isFijo
+                  ? `Empaque fijo: No requiere valor numérico.`
+                  : `Selecciona una unidad medible o un empaque estándar.`}
+              </FieldHint>
+            </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Contenido Neto {isMedible ? <span className="text-error">*</span> : <span className="text-dim" style={{ fontSize: '0.85rem', fontWeight: 500 }}>(Bloqueado)</span>}
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><Hash size={18} /></div>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  className="enterprise-input input-with-icon"
+                  placeholder={
+                    isFijo
+                      ? 'No aplica'
+                      : isMedible
+                      ? `ej. 500, 1.5, 250 (${unidad})`
+                      : 'Selecciona'
+                  }
+                  value={valorNum}
+                  onChange={(e) => setValorNum(e.target.value)}
+                  disabled={isFijo || !unidad}
+                  required={isMedible}
+                  style={isFijo ? { opacity: 0.55, cursor: 'not-allowed', background: 'rgba(255,255,255,0.02)' } : {}}
+                />
+              </div>
+              <FieldHint variant="inline">
+                {isMedible
+                  ? `Obligatorio: Cantidad numérica asociada a ${unidad} (ej. 500, 1.5, 250).`
+                  : isFijo
+                  ? `Deshabilitado automáticamente para la unidad fija "${unidad}".`
+                  : `Habilitado automáticamente para unidades medibles.`}
+              </FieldHint>
+            </div>
+          </div>
+
+          {/* Vista previa en tiempo real de resultado concatenado */}
+          <div
+            style={{
+              padding: '0.75rem 1rem',
+              borderRadius: 'var(--radius-md)',
+              background: 'rgba(255, 255, 255, 0.03)',
+              border: '1px dashed var(--color-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.85rem',
+            }}
+          >
+            <span style={{ color: 'var(--color-text-muted)' }}>Formato concatenado a registrar:</span>
+            <strong style={{ color: 'var(--color-primary)', fontSize: '0.95rem' }}>
+              {unidad ? (isMedible ? (valorNum.trim() ? `${valorNum.trim()} ${unidad}` : `[Pendiente valor] ${unidad}`) : unidad) : '-- Sin seleccionar --'}
+            </strong>
+          </div>
+
+          {/* Descripción (Opcional) */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Presentación *</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Frasco 500g, Botella 1L, Unidad, Caja x12, Pack..."
-              value={presentacionNombre}
-              onChange={(e) => setPresentacionNombre(e.target.value)}
-              required
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={descripcion}
+              onChange={(e) => setDescripcion(formatDescripcionInput(e.target.value, 150))}
+              placeholder="Información adicional sobre el envase, especificación o embalaje..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
             />
+            <FieldHint variant="inline">
+              Detalles sobre la presentación o empaque (opcional, máx 150 caracteres).
+            </FieldHint>
           </div>
         </form>
       </Modal>

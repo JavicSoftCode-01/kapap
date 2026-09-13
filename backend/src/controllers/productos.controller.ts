@@ -104,7 +104,136 @@ export const getProductoById = catchAsync(async (req: Request, res: Response) =>
   res.json({ data: p });
 });
 
+function validateProductoData(body: any, isUpdate = false): string | null {
+  const {
+    nombre,
+    codigo_barras,
+    marca_id,
+    proveedor_id,
+    precio_costo,
+    precio_1,
+    precio_2,
+    precio_3,
+    precio_4,
+    stock,
+    stock_minimo,
+    es_perecedero,
+    fecha_vencimiento,
+    lote,
+  } = body;
+
+  if (!isUpdate) {
+    if (!nombre || !marca_id || !proveedor_id) {
+      return 'Nombre, marca comercial y proveedor son obligatorios.';
+    }
+  }
+
+  if (nombre !== undefined) {
+    const trimmed = String(nombre).trim();
+    if (trimmed.length < 3 || trimmed.length > 40) {
+      return 'El nombre del producto debe tener entre 3 y 40 caracteres.';
+    }
+  }
+
+  if (codigo_barras !== undefined && codigo_barras !== null && String(codigo_barras).trim() !== '') {
+    const trimmedCode = String(codigo_barras).trim().toUpperCase();
+    if (/^\d+$/.test(trimmedCode)) {
+      if (trimmedCode.length < 8 || trimmedCode.length > 13) {
+        return 'El código de barras numérico debe tener entre 8 y 13 dígitos.';
+      }
+    } else if (!/^[A-Z0-9\-_]{3,30}$/.test(trimmedCode)) {
+      return 'El código/SKU debe tener entre 3 y 30 caracteres válidos (letras, números y símbolos - o _).';
+    }
+  }
+
+  if (lote !== undefined && lote !== null && String(lote).trim() !== '') {
+    const trimmedLote = String(lote).trim().toUpperCase();
+    if (trimmedLote.length < 3 || trimmedLote.length > 30) {
+      return 'El identificador de lote debe tener entre 3 y 30 caracteres.';
+    }
+    const pattern = /^[A-Z0-9]{2,15}(?:[-_][A-Z0-9]{1,15}){1,4}$/;
+    if (!pattern.test(trimmedLote)) {
+      return 'El lote debe tener una estructura válida separada por guiones (ej. LOTE-2026-A, PERCHA-1-A).';
+    }
+  }
+
+  if (es_perecedero) {
+    if (!fecha_vencimiento) {
+      return 'La fecha de caducidad es obligatoria para productos perecederos.';
+    }
+    const hoyStr = new Date().toISOString().split('T')[0];
+    const fechaStr = String(fecha_vencimiento).split('T')[0];
+    if (fechaStr < hoyStr) {
+      return 'La fecha de caducidad no puede ser anterior a la fecha actual.';
+    }
+  }
+
+  if (!isUpdate && stock !== undefined) {
+    const s = Number(stock);
+    if (isNaN(s) || s < 0 || !Number.isInteger(s) || s > 100000) {
+      return 'El stock inicial debe ser un número entero entre 0 y 100,000.';
+    }
+  }
+
+  if (stock_minimo !== undefined) {
+    const sm = Number(stock_minimo);
+    if (isNaN(sm) || sm < 1 || !Number.isInteger(sm) || sm > 50000) {
+      return 'El stock mínimo de alerta debe ser un número entero mayor o igual a 1.';
+    }
+  }
+
+  if (precio_costo !== undefined && precio_1 !== undefined) {
+    const costo = Number(precio_costo);
+    const p1 = Number(precio_1);
+    if (isNaN(costo) || costo <= 0) {
+      return 'El precio de costo de compra debe ser mayor a 0.';
+    }
+    if (isNaN(p1) || p1 <= costo) {
+      return 'El Precio 1 (PVP Mostrador) debe ser estrictamente mayor al costo de compra.';
+    }
+    const margenP1 = ((p1 - costo) / costo) * 100;
+    if (margenP1 < 15) {
+      return `El margen de ganancia de Precio 1 (${margenP1.toFixed(1)}%) debe ser de al menos el 15%.`;
+    }
+    if (margenP1 > 125) {
+      return `El margen de ganancia de Precio 1 (${margenP1.toFixed(1)}%) no puede superar el 125%.`;
+    }
+
+    const tiers = [
+      { name: 'Precio 2 (Mayorista)', val: precio_2 },
+      { name: 'Precio 3 (Alumnos)', val: precio_3 },
+      { name: 'Precio 4 (Instructores)', val: precio_4 },
+    ];
+
+    for (const tier of tiers) {
+      if (tier.val !== undefined && tier.val !== null && Number(tier.val) > 0) {
+        const val = Number(tier.val);
+        if (val <= costo) {
+          return `${tier.name} debe ser mayor al costo de compra.`;
+        }
+        if (val > p1) {
+          return `${tier.name} no puede superar el Precio 1 (PVP Mostrador).`;
+        }
+        const m = ((val - costo) / costo) * 100;
+        if (m < 5) {
+          return `El margen de ${tier.name} (${m.toFixed(1)}%) debe ser de al menos el 5%.`;
+        }
+        if (m > 125) {
+          return `El margen de ${tier.name} (${m.toFixed(1)}%) no puede superar el 125%.`;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 export const createProducto = catchAsync(async (req: AuthRequest, res: Response) => {
+  const validationError = validateProductoData(req.body, false);
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
   const {
     nombre,
     codigo_barras,
@@ -124,8 +253,24 @@ export const createProducto = catchAsync(async (req: AuthRequest, res: Response)
     lote
   } = req.body;
   
-  if (!nombre || !marca_id || !proveedor_id) {
-    return res.status(400).json({ error: 'Nombre, marca y proveedor son obligatorios.' });
+  const cleanNombre = String(nombre).trim();
+  const finalPresentacionId = presentacion_id ? Number(presentacion_id) : null;
+
+  // Validación case-insensitive de unicidad compuesta: nombre + presentacion_id
+  const targetLower = cleanNombre.toLowerCase();
+  const existingProducts = await prisma.producto.findMany({
+    where: {
+      presentacion_id: finalPresentacionId,
+      eliminado: false,
+    },
+    select: { id: true, nombre: true },
+  });
+
+  const duplicate = existingProducts.find((p) => p.nombre.trim().toLowerCase() === targetLower);
+  if (duplicate) {
+    return res.status(409).json({
+      error: 'Ya existe un producto registrado con este nombre y esta misma presentación.',
+    });
   }
 
   const usuario_id = req.user?.id || 1;
@@ -200,15 +345,56 @@ export const updateProducto = catchAsync(async (req: Request, res: Response) => 
     fecha_vencimiento
   } = req.body;
 
+  const id = Number(req.params.id);
+  const currentProd = await prisma.producto.findUnique({ where: { id } });
+  if (!currentProd || currentProd.eliminado) {
+    return res.status(404).json({ error: 'Producto no encontrado.' });
+  }
+
+  const validationError = validateProductoData(
+    {
+      precio_costo: precio_costo !== undefined ? precio_costo : currentProd.precio_costo,
+      precio_1: precio_1 !== undefined ? precio_1 : currentProd.precio_1,
+      ...req.body,
+    },
+    true
+  );
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
+  const cleanNombre = nombre !== undefined ? String(nombre).trim() : currentProd.nombre;
+  const finalPresentacionId = presentacion_id !== undefined
+    ? (presentacion_id ? Number(presentacion_id) : null)
+    : currentProd.presentacion_id;
+
+  // Validación case-insensitive de unicidad compuesta excluyendo el registro actual
+  const targetLower = cleanNombre.toLowerCase();
+  const otherProducts = await prisma.producto.findMany({
+    where: {
+      id: { not: id },
+      presentacion_id: finalPresentacionId,
+      eliminado: false,
+    },
+    select: { id: true, nombre: true },
+  });
+
+  const duplicate = otherProducts.find((p) => p.nombre.trim().toLowerCase() === targetLower);
+  if (duplicate) {
+    return res.status(409).json({
+      error: 'Ya existe un producto registrado con este nombre y esta misma presentación.',
+    });
+  }
+
   const data = await prisma.producto.update({
-    where: { id: Number(req.params.id) },
+    where: { id },
     data: {
-      ...(nombre ? { nombre: String(nombre).trim() } : {}),
+      ...(nombre ? { nombre: cleanNombre } : {}),
       ...(codigo_barras !== undefined ? { codigo_barras: codigo_barras ? String(codigo_barras).trim() : null } : {}),
       ...(marca_id ? { marca_id: Number(marca_id) } : {}),
       ...(proveedor_id ? { proveedor_id: Number(proveedor_id) } : {}),
       ...(categoria_id !== undefined ? { categoria_id: categoria_id ? Number(categoria_id) : null } : {}),
-      ...(presentacion_id !== undefined ? { presentacion_id: presentacion_id ? Number(presentacion_id) : null } : {}),
+      ...(presentacion_id !== undefined ? { presentacion_id: finalPresentacionId } : {}),
       ...(precio_costo !== undefined ? { precio_costo: Math.round(Number(precio_costo)) } : {}),
       ...(precio_1 !== undefined ? { precio_1: Math.round(Number(precio_1)) } : {}),
       ...(precio_2 !== undefined ? { precio_2: Math.round(Number(precio_2)) } : {}),

@@ -51,11 +51,9 @@ export const formatPhone = (phone: string | null | undefined): string => {
   const clean = phone.trim();
   const digits = clean.replace(/\D/g, '');
 
-  // Si tiene prefijo 593 (ej: 593990009001 o 59390009001)
   if (digits.startsWith('593')) {
     const rest = digits.substring(3);
     if (rest.length === 9) {
-      // +593 99 999 9999
       return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
     }
     if (rest.length === 8) {
@@ -63,18 +61,15 @@ export const formatPhone = (phone: string | null | undefined): string => {
     }
   }
 
-  // Formato local de 10 dígitos (ej: 0990009001) -> +593 99 000 9001
   if (digits.length === 10 && digits.startsWith('0')) {
     const rest = digits.substring(1);
     return `+593 ${rest.slice(0, 2)} ${rest.slice(2, 5)} ${rest.slice(5)}`;
   }
 
-  // Si tiene 9 dígitos (sin el 0 inicial, ej: 990009001)
   if (digits.length === 9) {
     return `+593 ${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
   }
 
-  // Si tiene 8 dígitos (ej: 90009001)
   if (digits.length === 8) {
     return `+593 9${digits.slice(0, 1)} ${digits.slice(1, 4)} ${digits.slice(4)}`;
   }
@@ -105,7 +100,6 @@ export const formatPhoneInput = (val: string): string => {
 };
 
 export const formatNombreInput = (val: string): string => {
-  // Convertir tildes graves accidentales a agudas estándar (ej. dìa -> día)
   let normalized = val
     .replace(/à/g, 'á')
     .replace(/è/g, 'é')
@@ -118,7 +112,6 @@ export const formatNombreInput = (val: string): string => {
     .replace(/Ò/g, 'Ó')
     .replace(/Ù/g, 'Ú');
 
-  // Combinar teclas muertas o acentos independientes con vocales contiguas (ej. ´ + i -> í)
   normalized = normalized
     .replace(/[´`]\s*([aeiouAEIOU])/g, (_, v) => {
       const map: Record<string, string> = { a: 'á', e: 'é', i: 'í', o: 'ó', u: 'ú', A: 'Á', E: 'É', I: 'Í', O: 'Ó', U: 'Ú' };
@@ -129,7 +122,6 @@ export const formatNombreInput = (val: string): string => {
       return map[v] || v;
     });
 
-  // Permitir letras, vocales con tildes, diéresis, ñ y espacios
   let formatted = normalized
     .replace(/[^a-zA-ZáéíóúÁÉÍÓÚüÜñÑ\s´`\u0300-\u036f]/g, '')
     .normalize('NFC')
@@ -144,7 +136,6 @@ export const formatNombreInput = (val: string): string => {
 };
 
 export const formatCedulaInput = (val: string): string => {
-  // Allow only digits
   let formatted = val.replace(/\D/g, '');
   if (formatted.length > 10) {
     formatted = formatted.substring(0, 10);
@@ -153,7 +144,6 @@ export const formatCedulaInput = (val: string): string => {
 };
 
 export const formatRucCedulaInput = (val: string): string => {
-  // Allow only digits up to 13 for RUC
   let formatted = val.replace(/\D/g, '');
   if (formatted.length > 13) {
     formatted = formatted.substring(0, 13);
@@ -162,12 +152,10 @@ export const formatRucCedulaInput = (val: string): string => {
 };
 
 export const formatUsernameInput = (val: string, maxLength = 20): string => {
-  // Solo permite letras, números, punto y guion bajo
   return val.replace(/[^a-zA-Z0-9._]/g, '').slice(0, maxLength);
 };
 
 export const formatRazonSocialInput = (val: string, maxLength = 80): string => {
-  // Normalizar acentos graves a estándar
   let normalized = val
     .replace(/à/g, 'á')
     .replace(/è/g, 'é')
@@ -180,7 +168,6 @@ export const formatRazonSocialInput = (val: string, maxLength = 80): string => {
     .replace(/Ò/g, 'Ó')
     .replace(/Ù/g, 'Ú');
 
-  // Permitir letras, números, espacios y los símbolos: . , ; - _ + / " ' &
   let formatted = normalized
     .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ\s.,;\-_+\/"'&]/g, '')
     .replace(/^\s+/, '')
@@ -193,11 +180,24 @@ export const formatRazonSocialInput = (val: string, maxLength = 80): string => {
 };
 
 export const formatEmailInput = (val: string, maxLength = 100): string => {
-  // Sin espacios, minúsculas, hasta maxLength
   return val.replace(/\s+/g, '').slice(0, maxLength);
 };
 
 export const formatDescripcionInput = (val: string, maxLength = 150): string => {
-  // Elimina caracteres de control y recorta a maxLength
   return val.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, maxLength);
+};
+
+export const formatProductoNombreInput = (val: string): string => {
+  // Restricción estricta a máximo 40 caracteres
+  return formatRazonSocialInput(val, 40);
+};
+
+export const formatCodigoBarrasSkuInput = (val: string): string => {
+  // Solo letras mayúsculas, dígitos y símbolos - o _ (hasta 30 caracteres)
+  return val.toUpperCase().replace(/[^A-Z0-9\-_]/g, '').slice(0, 30);
+};
+
+export const formatLoteInput = (val: string): string => {
+  // Solo letras mayúsculas, dígitos y símbolos - o _ (hasta 30 caracteres)
+  return val.toUpperCase().replace(/[^A-Z0-9\-_]/g, '').slice(0, 30);
 };

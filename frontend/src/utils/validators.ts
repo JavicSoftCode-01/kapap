@@ -216,4 +216,143 @@ export const validateDescripcionTextarea = (desc?: string | null, max = 150): bo
   return desc.trim().length <= max;
 };
 
+// ==========================================
+// VALIDACIONES PARA CATÁLOGO DE PRODUCTOS
+// ==========================================
+
+export const validateProductoNombre = (nombre: string): { isValid: boolean; error: string | null } => {
+  if (!nombre) return { isValid: false, error: 'El nombre del producto es obligatorio.' };
+  const trimmed = nombre.trim();
+  if (trimmed.length < 3) {
+    return { isValid: false, error: 'El nombre del producto debe tener al menos 3 caracteres.' };
+  }
+  if (trimmed.length > 40) {
+    return { isValid: false, error: 'El nombre del producto no puede exceder los 40 caracteres.' };
+  }
+  const regex = /^[a-zA-Z0-9áéíóúÁÉÍÓÚüÜñÑ\s.,;\-_+\/"'&]+$/;
+  if (!regex.test(trimmed)) {
+    return { isValid: false, error: 'El nombre contiene caracteres especiales no admitidos.' };
+  }
+  return { isValid: true, error: null };
+};
+
+export const validateCodigoBarrasSku = (code?: string | null): { isValid: boolean; error: string | null } => {
+  if (!code || !code.trim()) return { isValid: true, error: null }; // Opcional
+  const trimmed = code.trim().toUpperCase();
+
+  // Si son solo dígitos: estándar numérico (8 a 13 dígitos)
+  if (/^\d+$/.test(trimmed)) {
+    if (trimmed.length < 8 || trimmed.length > 13) {
+      return { isValid: false, error: 'El código de barras numérico debe tener entre 8 y 13 dígitos.' };
+    }
+    return { isValid: true, error: null };
+  }
+
+  // Si es un SKU alfanumérico con letras, números, guiones y subguiones
+  if (!/^[A-Z0-9\-_]{3,30}$/.test(trimmed)) {
+    return {
+      isValid: false,
+      error: 'El código/SKU debe tener entre 3 y 30 caracteres válidos (números, letras y símbolos - o _).',
+    };
+  }
+  return { isValid: true, error: null };
+};
+
+export const validateLoteEstructurado = (lote?: string | null): { isValid: boolean; error: string | null } => {
+  if (!lote || !lote.trim()) return { isValid: true, error: null }; // Opcional
+  const trimmed = lote.trim().toUpperCase();
+  if (trimmed.length < 3 || trimmed.length > 30) {
+    return { isValid: false, error: 'El identificador de lote debe tener entre 3 y 30 caracteres.' };
+  }
+  // Formato estructurado tipo LOTE-2026-A, PERCHA-1-A, CONT-2026-B
+  const pattern = /^[A-Z0-9]{2,15}(?:[-_][A-Z0-9]{1,15}){1,4}$/;
+  if (!pattern.test(trimmed)) {
+    return {
+      isValid: false,
+      error: 'Formato de lote no válido. Usa una estructura separada por guiones (ej. LOTE-2026-A, PERCHA-1-FILA-2).',
+    };
+  }
+  return { isValid: true, error: null };
+};
+
+export const validateFechaNoPasada = (fechaStr?: string | null): { isValid: boolean; error: string | null } => {
+  if (!fechaStr) return { isValid: false, error: 'La fecha de caducidad es obligatoria para productos perecederos.' };
+  const hoyStr = new Date().toISOString().split('T')[0];
+  if (fechaStr < hoyStr) {
+    return { isValid: false, error: 'La fecha de caducidad no puede ser anterior a la fecha actual.' };
+  }
+  return { isValid: true, error: null };
+};
+
+export const validatePreciosYMargen = (
+  costoStr: string,
+  p1Str: string,
+  p2Str?: string,
+  p3Str?: string,
+  p4Str?: string
+): { isValid: boolean; error: string | null } => {
+  const costo = parseFloat(costoStr);
+  if (isNaN(costo) || costo <= 0) {
+    return { isValid: false, error: 'El precio de costo de compra debe ser un valor mayor a $0.00.' };
+  }
+
+  const p1 = parseFloat(p1Str);
+  if (isNaN(p1) || p1 <= 0) {
+    return { isValid: false, error: 'El Precio 1 (PVP Mostrador) es obligatorio y debe ser mayor a $0.00.' };
+  }
+
+  if (p1 <= costo) {
+    return { isValid: false, error: `El Precio 1 ($${p1.toFixed(2)}) no puede ser menor o igual al costo de compra ($${costo.toFixed(2)}).` };
+  }
+
+  // Margen P1: Mínimo 15%, máximo 125%
+  const margenP1 = ((p1 - costo) / costo) * 100;
+  if (margenP1 < 15) {
+    const minP1 = (costo * 1.15).toFixed(2);
+    return {
+      isValid: false,
+      error: `El margen de ganancia de Precio 1 (${margenP1.toFixed(1)}%) es inferior al mínimo permitido (15%). El precio debe ser al menos $${minP1}.`,
+    };
+  }
+  if (margenP1 > 125) {
+    const maxP1 = (costo * 2.25).toFixed(2);
+    return {
+      isValid: false,
+      error: `El margen de ganancia de Precio 1 (${margenP1.toFixed(1)}%) supera el tope máximo permitido (125%). El precio máximo permitido es $${maxP1}.`,
+    };
+  }
+
+  // Validaciones para precios complementarios (P2, P3, P4)
+  const complementarios = [
+    { label: 'Precio 2 (Mayorista)', val: p2Str },
+    { label: 'Precio 3 (Alumnos)', val: p3Str },
+    { label: 'Precio 4 (Instructores)', val: p4Str },
+  ];
+
+  for (const item of complementarios) {
+    if (item.val && item.val.trim() !== '') {
+      const p = parseFloat(item.val);
+      if (isNaN(p) || p <= 0) {
+        return { isValid: false, error: `El ${item.label} debe ser un valor numérico válido mayor a $0.00.` };
+      }
+      if (p <= costo) {
+        return { isValid: false, error: `El ${item.label} ($${p.toFixed(2)}) debe ser mayor al costo de compra ($${costo.toFixed(2)}).` };
+      }
+      if (p > p1) {
+        return { isValid: false, error: `El ${item.label} ($${p.toFixed(2)}) no puede superar el PVP Mostrador Precio 1 ($${p1.toFixed(2)}).` };
+      }
+      const margen = ((p - costo) / costo) * 100;
+      if (margen < 5) {
+        return { isValid: false, error: `El margen del ${item.label} (${margen.toFixed(1)}%) debe dejar al menos el 5% de utilidad.` };
+      }
+      if (margen > 125) {
+        return { isValid: false, error: `El margen del ${item.label} (${margen.toFixed(1)}%) supera el tope máximo del 125%.` };
+      }
+    }
+  }
+
+  return { isValid: true, error: null };
+};
+
+
 

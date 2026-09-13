@@ -138,7 +138,13 @@ export const getVentas = catchAsync(async (req: Request, res: Response) => {
         pagos: { include: { metodo_pago: true } },
         detalles: {
           include: {
-            producto: { select: { id: true, nombre: true } },
+            producto: {
+              select: {
+                id: true,
+                nombre: true,
+                presentacion: { select: { id: true, nombre: true } }
+              }
+            },
             devoluciones: {
               where: { eliminado: false },
               select: {

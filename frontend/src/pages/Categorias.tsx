@@ -18,6 +18,11 @@ import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Toggle } from '../components/Toggle';
+import { Textarea } from '../components/Textarea';
+import { FieldHint } from '../components/FieldHint';
+import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
+import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
+import { AlignLeft } from 'lucide-react';
 import './styles/Categorias.css';
 
 interface ProductoMini {
@@ -101,28 +106,33 @@ export const Categorias: React.FC = () => {
   // 3. Handlers CRUD
   const handleSaveCategoria = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!categoriaNombre.trim()) {
-      showToast('El nombre de la categoría es obligatorio', 'warning');
+
+    if (!validateNombreCompleto(categoriaNombre)) {
+      showToast('El nombre de la categoría debe tener entre 3 y 40 caracteres (solo letras).', 'warning');
+      return;
+    }
+
+    if (!validateDescripcionTextarea(categoriaDescripcion, 150)) {
+      showToast('La descripción no puede superar los 150 caracteres.', 'warning');
       return;
     }
 
     try {
+      const payload = {
+        nombre: categoriaNombre.trim(),
+        descripcion: categoriaDescripcion.trim() || undefined,
+      };
+
       if (editingCategoria) {
         await fetchApi(`/categorias/${editingCategoria.id}`, {
           method: 'PUT',
-          body: JSON.stringify({
-            nombre: categoriaNombre.trim(),
-            descripcion: categoriaDescripcion.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         });
         showToast('Categoría actualizada con éxito', 'success');
       } else {
         await fetchApi('/categorias', {
           method: 'POST',
-          body: JSON.stringify({
-            nombre: categoriaNombre.trim(),
-            descripcion: categoriaDescripcion.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         });
         showToast('Categoría creada exitosamente', 'success');
       }
@@ -440,6 +450,7 @@ export const Categorias: React.FC = () => {
         onClose={() => setShowModal(false)}
         title={editingCategoria ? 'Editar Categoría' : 'Nueva Categoría de Inventario'}
         icon={<Layers size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
@@ -453,27 +464,46 @@ export const Categorias: React.FC = () => {
         }
       >
         <form id="categoriaForm" onSubmit={handleSaveCategoria} className="flex-col gap-xl">
+          {/* Nombre de la Categoría */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Categoría *</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Suplementación, Uniformes, Protectores, Bebidas..."
-              value={categoriaNombre}
-              onChange={(e) => setCategoriaNombre(e.target.value)}
-              required
-            />
+            <label className="fs-xl fw-700">
+              Nombre de la Categoría: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Layers size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Suplementación, Uniformes, Protectores, Bebidas..."
+                value={categoriaNombre}
+                onChange={(e) => setCategoriaNombre(formatNombreInput(e.target.value))}
+                required
+                minLength={3}
+                maxLength={40}
+                autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Nombre descriptivo de la categoría (de 3 a 40 caracteres).
+            </FieldHint>
           </div>
 
+          {/* Descripción */}
           <div className="flex-col gap-sm">
-            <label className="fs-md fw-600">Descripción (Opcional)</label>
-            <textarea
-              className="enterprise-input"
-              style={{ minHeight: '80px', resize: 'vertical' }}
-              placeholder="Detalle sobre el tipo de artículos agrupados..."
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
               value={categoriaDescripcion}
-              onChange={(e) => setCategoriaDescripcion(e.target.value)}
+              onChange={(e) => setCategoriaDescripcion(formatDescripcionInput(e.target.value, 150))}
+              placeholder="Detalle sobre el tipo de artículos agrupados o especificación de catálogo..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
             />
+            <FieldHint variant="inline">
+              Información de referencia sobre la categoría o catálogo asociado (opcional, máx 150 caracteres).
+            </FieldHint>
           </div>
         </form>
       </Modal>

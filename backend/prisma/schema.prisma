@@ -140,6 +140,8 @@ model Producto {
   presentacion   Presentacion?          @relation(fields: [presentacion_id], references: [id])
   movimientos    MovimientoInventario[]
   detalles_venta DetalleVenta[]
+
+  @@unique([nombre, presentacion_id])
 }
 
 model MovimientoInventario {

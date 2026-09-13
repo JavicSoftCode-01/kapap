@@ -45,7 +45,13 @@ export const getVentaById = catchAsync(async (req: AuthRequest, res: Response) =
       detalles: {
         include: {
           producto: {
-            select: { id: true, nombre: true, stock: true, codigo_barras: true }
+            select: {
+              id: true,
+              nombre: true,
+              stock: true,
+              codigo_barras: true,
+              presentacion: { select: { id: true, nombre: true } }
+            }
           },
           devoluciones: {
             where: { eliminado: false },

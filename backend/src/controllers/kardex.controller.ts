@@ -94,7 +94,13 @@ export const createMovimiento = catchAsync(async (req: AuthRequest, res: Respons
 export const getMovimientos = catchAsync(async (req: Request, res: Response) => {
   const data = await prisma.movimientoInventario.findMany({
     include: {
-      producto: { select: { id: true, nombre: true } },
+      producto: {
+        select: {
+          id: true,
+          nombre: true,
+          presentacion: { select: { id: true, nombre: true } }
+        }
+      },
       usuario: { select: { id: true, username: true } },
     },
     orderBy: { fecha_creacion: 'desc' },
@@ -108,7 +114,13 @@ export const getMovimientosByProducto = catchAsync(async (req: Request, res: Res
   const data = await prisma.movimientoInventario.findMany({
     where: { producto_id: Number(req.params.producto_id) },
     include: {
-      producto: { select: { id: true, nombre: true } },
+      producto: {
+        select: {
+          id: true,
+          nombre: true,
+          presentacion: { select: { id: true, nombre: true } }
+        }
+      },
       usuario: { select: { username: true } }
     },
     orderBy: { fecha_creacion: 'desc' }
