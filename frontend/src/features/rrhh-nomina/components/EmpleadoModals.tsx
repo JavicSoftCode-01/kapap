@@ -27,6 +27,7 @@ interface EmpleadoModalsProps {
   empTipoPago: string;
   setEmpTipoPago: (val: string) => void;
   empSalarioBase: string;
+  setEmpSalarioBase: (val: string) => void;
   empFechaInicioLabores: string;
   setEmpFechaInicioLabores: (val: string) => void;
   empHorarios: HorarioDia[];
@@ -58,6 +59,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   empTipoPago,
   setEmpTipoPago,
   empSalarioBase,
+  setEmpSalarioBase,
   empFechaInicioLabores,
   setEmpFechaInicioLabores,
   empHorarios,
@@ -73,6 +75,29 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   selectedDetail,
   setSelectedDetail,
 }) => {
+  const computeSalario = (cargoNombre: string, frecuencia: string) => {
+    if (!cargoNombre) return;
+    const matched = cargos.find(
+      (c) => c.nombre.trim().toLowerCase() === cargoNombre.trim().toLowerCase()
+    );
+    if (!matched || matched.sueldo_base === undefined) return;
+    const monthlyBase = Number(matched.sueldo_base) / 100;
+    const freq = frecuencia.toUpperCase().trim();
+    let calculated = monthlyBase;
+    if (freq === 'QUINCENAL') calculated = monthlyBase / 2;
+    else if (freq === 'SEMANAL') calculated = monthlyBase / 4;
+    else if (freq === 'POR_HORA') calculated = monthlyBase / 160;
+    else calculated = monthlyBase;
+    setEmpSalarioBase(calculated.toFixed(2));
+  };
+
+  React.useEffect(() => {
+    if (showEmpleadoModal && empCargo && cargos.length > 0) {
+      if (!empSalarioBase || Number(empSalarioBase) === 0) {
+        computeSalario(empCargo, empTipoPago);
+      }
+    }
+  }, [showEmpleadoModal, empCargo, empTipoPago, cargos]);
   return (
     <>
       <Modal
@@ -163,7 +188,14 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                   <strong>+ Gestionar</strong>
                 </button>
               </div>
-              <CargoSelector cargos={cargos} selectedCargo={empCargo} onSelectCargo={(val) => setEmpCargo(val)} />
+              <CargoSelector
+                cargos={cargos}
+                selectedCargo={empCargo}
+                onSelectCargo={(val) => {
+                  setEmpCargo(val);
+                  computeSalario(val, empTipoPago);
+                }}
+              />
             </div>
 
             <div className="form-field-z-mid flex-col gap-sm">
@@ -181,7 +213,10 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                     key={frec.id}
                     type="button"
                     className={`frecuencia-pago-btn ${empTipoPago === frec.id ? 'frecuencia-pago-btn--active' : ''}`}
-                    onClick={() => setEmpTipoPago(frec.id)}
+                    onClick={() => {
+                      setEmpTipoPago(frec.id);
+                      computeSalario(empCargo, frec.id);
+                    }}
                   >
                     {frec.label}
                   </button>
@@ -270,7 +305,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             },
             {
               label: 'Modalidad de Pago',
-              value: getPagoBadgeLabel(selectedDetail.tipo_pago),
+              value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
               icon: <CreditCard size={16} />,
             },
             {

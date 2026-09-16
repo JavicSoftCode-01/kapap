@@ -62,7 +62,12 @@ export function EnterpriseSelect<T = any>({
   // Buscar la opción actualmente seleccionada
   const selectedOption = useMemo(() => {
     if (value === null || value === undefined || value === '') return null;
-    return options.find((opt) => String(opt.value) === String(value)) || null;
+    const strVal = String(value).trim().toLowerCase();
+    return (
+      options.find((opt) => String(opt.value) === String(value)) ||
+      options.find((opt) => String(opt.value).trim().toLowerCase() === strVal) ||
+      null
+    );
   }, [options, value]);
 
   // Manejador de click fuera del portal y del trigger

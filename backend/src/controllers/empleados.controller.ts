@@ -88,14 +88,19 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     orderedCategories[label] = (orderedCategories[label] || 0) + count;
   });
 
+  const mappedData = data.map((emp) => ({
+    ...emp,
+    tipo_pago: emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL',
+  }));
+
   res.json({
-    data,
+    data: mappedData,
     total,
     page,
     limit: limit > 0 ? limit : total,
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
     meta: {
-      total: totalCurrentFilter,
+      total,
       tabStats: {
         total: totalCurrentFilter,
         active: activeCount,
@@ -135,7 +140,12 @@ export const getEmpleadoById = catchAsync(async (req: Request, res: Response) =>
     include: { horarios: true }
   });
   if (!data || data.eliminado) return res.status(404).json({ error: 'Registro no encontrado' });
-  res.json({ data });
+  res.json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
 });
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
@@ -192,7 +202,12 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       } : undefined,
     }
   });
-  res.status(201).json({ data });
+  res.status(201).json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
 });
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
@@ -321,7 +336,12 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       } : {}),
     }
   });
-  res.json({ data });
+  res.json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
 });
 
 export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => {

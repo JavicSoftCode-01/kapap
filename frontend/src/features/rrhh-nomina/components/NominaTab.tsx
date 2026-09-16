@@ -1,5 +1,5 @@
 import React from 'react';
-import { ReceiptText, Clock, AlertCircle, CheckCircle2, Layers, DollarSign } from 'lucide-react';
+import { ReceiptText, Clock, AlertCircle, CheckCircle2, Layers } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
@@ -58,8 +58,9 @@ interface NominaTabProps {
   setNominaFilter: (filter: 'all' | 'pendiente' | 'parcial' | 'pagado') => void;
   nominaStats: { total: number; pendiente: number; parcial: number; pagado: number };
   itemsPerPage: number;
-  onOpenAbono: (pago: PagoEmpleado) => void;
+  onOpenAbono?: (pago: PagoEmpleado) => void;
   onOpenComprobante: (pago: PagoEmpleado) => void;
+  onRowClick?: (pago: PagoEmpleado) => void;
   renderEmptyState: () => React.ReactNode;
 }
 
@@ -72,15 +73,15 @@ export const NominaTab: React.FC<NominaTabProps> = ({
   setNominaFilter,
   nominaStats,
   itemsPerPage,
-  onOpenAbono,
   onOpenComprobante,
+  onRowClick,
   renderEmptyState,
 }) => {
   const nominaColumns: Column<PagoEmpleado>[] = [
     {
       key: 'periodo',
       header: 'Período & Esquema',
-      width: '18%',
+      width: '16%',
       render: (p) => (
         <div className="flex-col gap-xs">
           <span className="cargo-name-text">{p.periodo}</span>
@@ -93,7 +94,7 @@ export const NominaTab: React.FC<NominaTabProps> = ({
     {
       key: 'empleado_id',
       header: 'Personal',
-      width: '18%',
+      width: '19%',
       render: (p) => (
         <div className="flex-col gap-xs">
           <span className="cargo-name-text text-uppercase">
@@ -104,35 +105,32 @@ export const NominaTab: React.FC<NominaTabProps> = ({
       ),
     },
     {
-      key: 'monto_base',
-      header: 'Base',
-      width: '10%',
-      render: (p) => <span className="cargo-desc-text">${Number(p.monto_base).toFixed(2)}</span>,
-    },
-    {
-      key: 'bonos',
-      header: 'Ajustes',
-      width: '12%',
+      key: 'metodo_pago',
+      header: 'Método de Pago',
+      width: '15%',
       render: (p) => {
-        const b = Number(p.bonos || 0);
-        const d = Number(p.deducciones || 0);
-        const a = Number(p.saldo_anterior || 0);
-        return (
-          <div className="flex-col gap-xs fs-xs">
-            {b > 0 && <span className="text-success fw-600">+{`$${b.toFixed(2)}`} (Bono)</span>}
-            {d > 0 && <span className="text-error fw-600">-{`$${d.toFixed(2)}`} (Deduc)</span>}
-            {a > 0 && <span className="text-warning fw-600">+{`$${a.toFixed(2)}`} (Deuda prev.)</span>}
-            {b === 0 && d === 0 && a === 0 && <span className="text-dim">Sin ajustes</span>}
-          </div>
+        const metodo = p.metodo_pago || (p.abonos && p.abonos.length > 0 ? p.abonos[0].metodo_pago : null);
+        return metodo ? (
+          <span className="pay-method-badge" title={`Método: ${metodo}`}>
+            <span>{metodo}</span>
+          </span>
+        ) : (
+          <span className="text-dim fs-xs">No especificado</span>
         );
       },
     },
     {
+      key: 'monto_base',
+      header: 'Base',
+      width: '10%',
+      render: (p) => <span className="cargo-desc-text text-mono">${Number(p.monto_base).toFixed(2)}</span>,
+    },
+    {
       key: 'total',
       header: 'Total Neto',
-      width: '11%',
+      width: '12%',
       render: (p) => (
-        <span className="fw-700 text-main fs-md">
+        <span className="fw-700 text-main fs-md text-mono">
           ${Number(p.total).toFixed(2)}
         </span>
       ),
@@ -140,9 +138,9 @@ export const NominaTab: React.FC<NominaTabProps> = ({
     {
       key: 'monto_pagado',
       header: 'Pagado',
-      width: '11%',
+      width: '12%',
       render: (p) => (
-        <span className="fw-700 text-success fs-md">
+        <span className="fw-700 text-success fs-md text-mono">
           ${Number(p.monto_pagado !== undefined && p.monto_pagado !== null ? p.monto_pagado : (p.estado === 'PAGADO' ? p.total : 0)).toFixed(2)}
         </span>
       ),
@@ -150,61 +148,56 @@ export const NominaTab: React.FC<NominaTabProps> = ({
     {
       key: 'saldo_pendiente',
       header: 'Saldo Pendiente',
-      width: '11%',
+      width: '12%',
       render: (p) => {
         const sp = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
         return sp > 0 ? (
-          <span className="fw-700 text-error fs-md">
+          <span className="fw-700 text-error fs-md text-mono">
             ${sp.toFixed(2)}
           </span>
         ) : (
-          <span className="text-dim fs-sm">$0.00</span>
+          <span className="text-dim fs-sm text-mono">$0.00</span>
         );
       },
     },
     {
       key: 'estado',
       header: 'Estado',
-      width: '10%',
+      width: '11%',
       render: (p) => {
-        let badgeClass = 'pay-type-badge--pendiente';
-        if (p.estado === 'PAGADO') badgeClass = 'pay-type-badge--pagado';
-        else if (p.estado === 'PARCIAL') badgeClass = 'pay-type-badge--parcial';
+        const totalNum = Number(p.total) || 0;
+        const pagadoNum = Number(p.monto_pagado !== undefined && p.monto_pagado !== null ? p.monto_pagado : (p.estado === 'PAGADO' ? p.total : 0));
+        const saldoPendNum = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : Math.max(0, totalNum - pagadoNum));
+        const freq = String(p.empleado?.tipo_pago || (p.empleado as any)?.frecuencia_pago || p.tipo_periodo || '').toUpperCase();
+
+        let label = p.estado;
+        let colorClass = 'pay-status-text--pendiente';
+
+        if (saldoPendNum <= 0 && pagadoNum > 0) {
+          colorClass = 'pay-status-text--pagado';
+          label = 'Pagado';
+        } else if (pagadoNum > 0) {
+          colorClass = 'pay-status-text--parcial';
+          if (freq.includes('SEMAN')) {
+            const cuotaSemanal = totalNum > 0 ? totalNum / 4 : 0;
+            const cuotasPagadas = cuotaSemanal > 0 ? Math.round(pagadoNum / cuotaSemanal) : 1;
+            label = `${Math.min(4, Math.max(1, cuotasPagadas))}/4 Pagado`;
+          } else if (freq.includes('QUINCEN')) {
+            const cuotaQuincenal = totalNum > 0 ? totalNum / 2 : 0;
+            const cuotasPagadas = cuotaQuincenal > 0 ? Math.round(pagadoNum / cuotaQuincenal) : 1;
+            label = `${Math.min(2, Math.max(1, cuotasPagadas))}/2 Pagado`;
+          } else {
+            label = 'Pago Parcial';
+          }
+        } else {
+          colorClass = 'pay-status-text--pendiente';
+          label = 'Pendiente';
+        }
 
         return (
-          <span className={`pay-type-badge ${badgeClass}`}>
-            {p.estado}
+          <span className={`pay-status-text ${colorClass}`}>
+            {label}
           </span>
-        );
-      },
-    },
-    {
-      key: 'acciones',
-      header: 'Acciones',
-      width: '9%',
-      align: 'right',
-      render: (p) => {
-        const pend = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
-        return (
-          <div className="flex-align-center gap-xs flex-justify-end">
-            {pend > 0 && (
-              <button
-                className="btn-empleado-action action-btn-abono"
-                onClick={() => onOpenAbono(p)}
-                title="Abonar a saldo pendiente"
-              >
-                <DollarSign size={13} />
-                <span>Abonar</span>
-              </button>
-            )}
-            <button
-              className="btn-card-action"
-              onClick={() => onOpenComprobante(p)}
-              title="Ver comprobante y desglose"
-            >
-              <ReceiptText size={18} />
-            </button>
-          </div>
         );
       },
     },
@@ -272,6 +265,7 @@ export const NominaTab: React.FC<NominaTabProps> = ({
           <Table
             data={paginatedNomina}
             columns={nominaColumns}
+            onRowClick={onRowClick || onOpenComprobante}
             className="empleados-table"
           />
           <Pagination

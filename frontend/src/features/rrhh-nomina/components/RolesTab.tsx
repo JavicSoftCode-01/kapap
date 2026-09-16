@@ -151,7 +151,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
           <div className="cargo-title-icon-box">
             <Shield size={18} />
           </div>
-          <h2 className="catalogos-card-title">Gestión de Permisos & Cuentas</h2>
+          <h2 className="catalogos-card-title">Gestión de Permisos & Roles</h2>
         </div>
 
         {(rolesStats.total > 0 || rolesFilter !== 'all') && (

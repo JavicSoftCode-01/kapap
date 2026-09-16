@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Users, Plus, Search, KeyRound, ReceiptText } from 'lucide-react';
-import { fetchApi } from '../services/api';
+import { Users, Plus, Search, KeyRound, ReceiptText, Shield } from 'lucide-react';
+import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { EmptyState } from '../components/EmptyState';
 import { Button } from '../components/Button';
@@ -81,9 +81,11 @@ export const Empleados: React.FC = () => {
   const [pagoPeriodo, setPagoPeriodo] = useState('');
   const [pagoMontoBase, setPagoMontoBase] = useState('0.00');
   const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
-  const [pagoMetodo, setPagoMetodo] = useState('TRANSFERENCIA');
+  const [pagoMetodo, setPagoMetodo] = useState('');
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
+  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const [showAbonoModal, setShowAbonoModal] = useState(false);
   const [targetPagoAbono, setTargetPagoAbono] = useState<PagoEmpleado | null>(null);
   const [abonoMonto, setAbonoMonto] = useState('0.00');
@@ -201,13 +203,59 @@ export const Empleados: React.FC = () => {
   const handleSavePago = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetEmpPago) return;
+    if (!pagoMetodo || !pagoMetodo.trim()) {
+      showToast('Debe seleccionar un Método de Pago para continuar', 'warning');
+      return;
+    }
     try {
+      let comprobanteUrl: string | null = null;
+      if (comprobanteFile) {
+        try {
+          const uploadRes = await uploadFileApi('/uploads/comprobante', comprobanteFile, 'comprobante', {
+            modulo: 'nomina',
+            empleado: targetEmpPago.nombre,
+            metodo: pagoMetodo,
+          });
+          comprobanteUrl = uploadRes?.data?.url || uploadRes?.url || null;
+        } catch (uploadErr) {
+          console.error('Error al subir comprobante de pago:', uploadErr);
+        }
+      }
+
+      const freqEmp = (targetEmpPago.frecuencia_pago || (targetEmpPago as any).tipo_pago || 'MENSUAL').toUpperCase().trim();
+      const matchedCargo = cargos.find(
+        (c) => c.nombre.trim().toLowerCase() === (targetEmpPago.cargo || '').trim().toLowerCase()
+      );
+      let sueldoMensualOficial = matchedCargo && matchedCargo.sueldo_base !== undefined
+        ? Number(matchedCargo.sueldo_base) / 100
+        : Number(targetEmpPago.salario_base) || 0;
+      if (!matchedCargo && (Number(targetEmpPago.salario_base) || 0) > 0) {
+        if (freqEmp === 'SEMANAL') sueldoMensualOficial = (Number(targetEmpPago.salario_base) || 0) * 4;
+        else if (freqEmp === 'QUINCENAL') sueldoMensualOficial = (Number(targetEmpPago.salario_base) || 0) * 2;
+      }
+      const montoBaseLiquidacion = sueldoMensualOficial > 0 ? sueldoMensualOficial : Number(pagoMontoBase);
+
       await fetchApi('/nomina', {
         method: 'POST',
-        body: JSON.stringify({ empleado_id: targetEmpPago.id, periodo: pagoPeriodo, monto_base: Number(pagoMontoBase), monto_desembolsar: Number(pagoMontoADesembolsar), metodo_pago: pagoMetodo, referencia_pago: pagoReferencia }),
+        body: JSON.stringify({
+          empleado_id: targetEmpPago.id,
+          periodo: pagoPeriodo,
+          tipo_periodo: freqEmp,
+          monto_base: montoBaseLiquidacion,
+          monto_a_pagar_ahora: Number(pagoMontoADesembolsar),
+          monto_desembolsar: Number(pagoMontoADesembolsar),
+          metodo_pago: pagoMetodo,
+          referencia_pago: pagoReferencia,
+          comprobante_url: comprobanteUrl,
+        }),
       });
       showToast('Pago registrado correctamente', 'success');
       setShowPagoModal(false);
+      setComprobanteFile(null);
+      if (comprobantePreview) {
+        URL.revokeObjectURL(comprobantePreview);
+        setComprobantePreview(null);
+      }
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al registrar pago', 'error');
@@ -235,8 +283,31 @@ export const Empleados: React.FC = () => {
       <div className="empleados-header-bar">
         <StatsScrollContainer>
           <div className="stat-pill">
-            <div className="stat-pill-icon stat-pill-icon--primary"><Users size={18} /></div>
-            <div className="stat-pill-info"><span className="stat-pill-label">Total Personal</span><span className="stat-pill-value">{staffTabStats.total}</span></div>
+            <div className="stat-pill-icon stat-pill-icon--primary">
+              {activeTab === 'staff' ? (
+                <Users size={18} />
+              ) : activeTab === 'roles' ? (
+                <Shield size={18} />
+              ) : (
+                <ReceiptText size={18} />
+              )}
+            </div>
+            <div className="stat-pill-info">
+              <span className="stat-pill-label">
+                {activeTab === 'staff'
+                  ? 'Total Personal'
+                  : activeTab === 'roles'
+                  ? 'Total de Cuentas'
+                  : 'Total Nómina'}
+              </span>
+              <span className="stat-pill-value">
+                {activeTab === 'staff'
+                  ? staffTabStats.total
+                  : activeTab === 'roles'
+                  ? usuarios.length
+                  : pagosNomina.length}
+              </span>
+            </div>
           </div>
         </StatsScrollContainer>
         {activeTab === 'staff' && (
@@ -259,7 +330,7 @@ export const Empleados: React.FC = () => {
             <KeyRound size={17} /><span>Permisos & Roles</span>
           </button>
           <button className={`filter-pill-btn ${activeTab === 'nomina' ? 'filter-pill-btn--active' : ''}`} onClick={() => { setActiveTab('nomina'); localStorage.setItem('empleados_active_tab', 'nomina'); }}>
-            <ReceiptText size={17} /><span>Nómina & Pagos</span>
+            <ReceiptText size={17} /><span>Nómina</span>
           </button>
         </div>
       </div>
@@ -284,7 +355,7 @@ export const Empleados: React.FC = () => {
           }}
           onOpenAsistencia={async (emp) => {
             setTargetEmpAsistencia(emp);
-            const res: any = await fetchApi(`/asistencias/empleado/${emp.id}`);
+            const res: any = await fetchApi(`/empleados/${emp.id}/asistencia`);
             setAsisHistory(res.data || []);
             setShowAsistenciaModal(true);
           }}
@@ -293,6 +364,13 @@ export const Empleados: React.FC = () => {
             setPagoPeriodo('Mes Actual');
             setPagoMontoBase(String(emp.salario_base || '0.00'));
             setPagoMontoADesembolsar(String(emp.salario_base || '0.00'));
+            setPagoMetodo('');
+            setPagoReferencia('');
+            setComprobanteFile(null);
+            if (comprobantePreview) {
+              URL.revokeObjectURL(comprobantePreview);
+              setComprobantePreview(null);
+            }
             setShowPagoModal(true);
           }}
           onEdit={(emp) => {
@@ -301,7 +379,7 @@ export const Empleados: React.FC = () => {
             setEmpCedula(emp.cedula);
             setEmpTelefono(emp.telefono || '');
             setEmpCargo(emp.cargo);
-            setEmpTipoPago(emp.tipo_pago);
+            setEmpTipoPago(emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL');
             setEmpSalarioBase(String(emp.salario_base));
             setShowEmpleadoModal(true);
           }}
@@ -504,6 +582,7 @@ export const Empleados: React.FC = () => {
         empTipoPago={empTipoPago}
         setEmpTipoPago={setEmpTipoPago}
         empSalarioBase={empSalarioBase}
+        setEmpSalarioBase={setEmpSalarioBase}
         empFechaInicioLabores={empFechaInicioLabores}
         setEmpFechaInicioLabores={setEmpFechaInicioLabores}
         empHorarios={empHorarios}
@@ -543,10 +622,10 @@ export const Empleados: React.FC = () => {
         asisHistory={asisHistory}
         onSaveDay={async (dayData) => {
           if (!targetEmpAsistencia) return;
-          await fetchApi('/asistencias', { method: 'POST', body: JSON.stringify({ empleado_id: targetEmpAsistencia.id, ...dayData }) });
+          await fetchApi(`/empleados/${targetEmpAsistencia.id}/asistencia`, { method: 'POST', body: JSON.stringify(dayData) });
         }}
         onRefreshHistory={async (id) => {
-          const res: any = await fetchApi(`/asistencias/empleado/${id}`);
+          const res: any = await fetchApi(`/empleados/${id}/asistencia`);
           setAsisHistory(res.data || []);
         }}
       />
@@ -566,6 +645,11 @@ export const Empleados: React.FC = () => {
         pagoDetalles={pagoDetalles}
         isTooEarlyForPayment={{ tooEarly: false, minDate: '' }}
         onSavePago={handleSavePago}
+        cargos={cargos}
+        comprobanteFile={comprobanteFile}
+        setComprobanteFile={setComprobanteFile}
+        comprobantePreview={comprobantePreview}
+        setComprobantePreview={setComprobantePreview}
         showAbonoModal={showAbonoModal}
         setShowAbonoModal={setShowAbonoModal}
         targetPagoAbono={targetPagoAbono}

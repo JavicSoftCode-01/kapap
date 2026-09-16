@@ -86,6 +86,7 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
             cargo: true,
             frecuencia_pago: true,
             telefono: true,
+            salario_base: true,
           }
         },
         detalles: {
@@ -128,7 +129,17 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
     if (item.estado === 'PAGADO') stats.pagado = count;
   });
 
-  res.json({ data, stats });
+  const formattedData = data.map((pago: any) => ({
+    ...pago,
+    empleado: pago.empleado
+      ? {
+          ...pago.empleado,
+          tipo_pago: pago.empleado.frecuencia_pago || (pago.empleado as any).tipo_pago || 'MENSUAL',
+        }
+      : undefined,
+  }));
+
+  res.json({ data: formattedData, stats });
 });
 
 /**
@@ -221,16 +232,24 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     saldo_anterior,
     pagos_absorbidos_ids = [],
     monto_a_pagar_ahora,
+    monto_desembolsar,
     metodo_pago = 'TRANSFERENCIA',
     referencia_pago,
     comprobante_url,
     notas,
     detalles = []
   } = req.body;
+  const montoDesembolsoEfectivo = monto_a_pagar_ahora !== undefined ? monto_a_pagar_ahora : monto_desembolsar;
 
   const empleado = await prisma.empleado.findUnique({ where: { id: Number(empleado_id) } });
   if (!empleado) {
     return res.status(404).json({ error: 'Empleado no encontrado' });
+  }
+
+  if (montoDesembolsoEfectivo !== undefined && Number(montoDesembolsoEfectivo) > 0) {
+    if (!metodo_pago || !String(metodo_pago).trim()) {
+      return res.status(400).json({ error: 'Debe seleccionar un método de pago válido' });
+    }
   }
 
   const fechaInicioDate = parseCalendarDate(fecha_inicio);
@@ -304,7 +323,7 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
   }
 
   // Monto que se desembolsa de inmediato
-  let pagarAhoraDec = monto_a_pagar_ahora !== undefined ? toDecimal(monto_a_pagar_ahora) : totalNeto;
+  let pagarAhoraDec = montoDesembolsoEfectivo !== undefined ? toDecimal(montoDesembolsoEfectivo) : totalNeto;
   if (pagarAhoraDec.greaterThan(totalNeto)) {
     pagarAhoraDec = totalNeto;
   }

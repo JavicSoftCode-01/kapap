@@ -44,8 +44,8 @@ export const CargoSelector: React.FC<CargoSelectorProps> = ({
 
         return {
           value: cargo.nombre,
-          label: cargo.nombre,
-          subtitle: cargo.descripcion || undefined,
+          label: cargo.nombre.toUpperCase(),
+          subtitle: cargo.descripcion ? cargo.descripcion.toUpperCase() : undefined,
           badge: sueldoStr,
           icon: <span>{initial}</span>,
           data: cargo,

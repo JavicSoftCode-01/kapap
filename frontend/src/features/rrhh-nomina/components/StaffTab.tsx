@@ -13,7 +13,8 @@ export interface Empleado {
   cedula: string;
   telefono?: string | null;
   cargo: string;
-  tipo_pago: 'FIJO' | 'POR_HORA' | string;
+  tipo_pago?: string;
+  frecuencia_pago?: string;
   salario_base: number | string;
   estado?: boolean;
   fecha_inicio_labores?: string;
@@ -28,8 +29,8 @@ export interface Empleado {
 }
 
 export const getPagoBadgeLabel = (tipoPago?: string | null): string => {
-  if (!tipoPago) return 'Estándar';
-  const clean = tipoPago.trim();
+  if (!tipoPago) return 'Mensual';
+  const clean = String(tipoPago).trim();
   const lower = clean.toLowerCase();
   if (lower.startsWith('seman') || lower.includes('semanal')) {
     return 'Semanal';
@@ -40,8 +41,11 @@ export const getPagoBadgeLabel = (tipoPago?: string | null): string => {
   if (lower.startsWith('mensual') || lower.includes('mensual')) {
     return 'Mensual';
   }
+  if (lower.includes('hora')) {
+    return 'Por Hora';
+  }
   const result = clean.replace(/^(pago\s+por\s+|pago\s+de\s+|pago\s+|por\s+)/i, '').trim();
-  return result.charAt(0).toUpperCase() + result.slice(1);
+  return result ? (result.charAt(0).toUpperCase() + result.slice(1)) : 'Mensual';
 };
 
 interface StaffTabProps {
@@ -125,11 +129,9 @@ export const StaffTab: React.FC<StaffTabProps> = ({
       width: '16%',
       align: 'center',
       render: (e) => (
-        <div className="flex-justify-center">
-          <span className="pay-type-badge pay-type-badge--fijo">
-            {getPagoBadgeLabel(e.tipo_pago)}
-          </span>
-        </div>
+        <span className="text-secondary fs-base fw-400">
+          {getPagoBadgeLabel(e.frecuencia_pago || e.tipo_pago)}
+        </span>
       ),
     },
     {
