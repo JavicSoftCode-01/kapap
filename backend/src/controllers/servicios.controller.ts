@@ -5,23 +5,101 @@ import { crudFactory } from '../utils/crudFactory';
 
 const servicioCrud = crudFactory(prisma.servicio);
 
-// Override GET to include planes and horarios
+// Override GET to include planes and horarios con cupos ocupados en vivo
 export const getServicios = catchAsync(async (req: Request, res: Response) => {
+  const now = new Date();
   const data = await prisma.servicio.findMany({
     where: { eliminado: false },
     include: {
-      planes: { where: { eliminado: false } },
-      horarios: { where: { eliminado: false } }
+      planes: {
+        where: { eliminado: false },
+        include: {
+          _count: {
+            select: {
+              membresias: {
+                where: {
+                  eliminado: false,
+                  estado: { in: ['ACTIVO', 'ACTIVA'] },
+                  OR: [
+                    { fecha_fin: null },
+                    { fecha_fin: { gte: now } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      horarios: {
+        where: { eliminado: false },
+        include: {
+          _count: {
+            select: {
+              membresias: {
+                where: {
+                  eliminado: false,
+                  estado: { in: ['ACTIVO', 'ACTIVA'] },
+                  OR: [
+                    { fecha_fin: null },
+                    { fecha_fin: { gte: now } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     },
     orderBy: { fecha_creacion: 'desc' }
   });
-  res.json({ data });
+
+  // Mapear para exponer cupo_maximo del servicio, cupos totales y cupos por horario
+  const mapped = data.map((s) => {
+    const sCupo = s.cupo_maximo || 0;
+    // Conteo total de inscritos activos a través de todos los planes de este servicio
+    const totalOcupadosServicio = s.planes.reduce(
+      (acc, p) => acc + ((p as any)._count?.membresias || 0),
+      0
+    );
+
+    const mappedHorarios = s.horarios.map((h) => {
+      const hCupo = h.cupo_maximo > 0 ? h.cupo_maximo : sCupo;
+      const ocupados = (h as any)._count?.membresias || 0;
+      const disponibles = Math.max(0, hCupo - ocupados);
+      return {
+        ...h,
+        cupo_maximo: hCupo,
+        cupos_ocupados: ocupados,
+        cupos_disponibles: disponibles,
+        sin_cupo: hCupo > 0 && ocupados >= hCupo,
+      };
+    });
+
+    const mappedPlanes = s.planes.map((p) => {
+      const pOcupados = (p as any)._count?.membresias || 0;
+      return {
+        ...p,
+        cupos_ocupados: pOcupados,
+      };
+    });
+
+    return {
+      ...s,
+      cupos_ocupados: totalOcupadosServicio,
+      cupos_disponibles: Math.max(0, sCupo - totalOcupadosServicio),
+      sin_cupo: sCupo > 0 && totalOcupadosServicio >= sCupo,
+      planes: mappedPlanes,
+      horarios: mappedHorarios,
+    };
+  });
+
+  res.json({ data: mapped });
 });
 
 export const getServicioById = servicioCrud.getById;
 
 export const createServicio = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion } = req.body;
+  const { nombre, descripcion, cupo_maximo } = req.body;
   const cleanNombre = typeof nombre === 'string' ? nombre.trim() : '';
 
   if (!cleanNombre || cleanNombre.length < 3 || cleanNombre.length > 40) {
@@ -30,6 +108,14 @@ export const createServicio = catchAsync(async (req: Request, res: Response) => 
 
   if (descripcion && typeof descripcion === 'string' && descripcion.trim().length > 150) {
     return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
+  }
+
+  let cupoNum = 0;
+  if (cupo_maximo !== undefined && cupo_maximo !== null && cupo_maximo !== '') {
+    cupoNum = Number(cupo_maximo);
+    if (isNaN(cupoNum) || !Number.isInteger(cupoNum) || cupoNum < 0 || cupoNum > 200) {
+      return res.status(400).json({ error: 'El cupo máximo de alumnos debe ser un número entero entre 0 y 200.' });
+    }
   }
 
   // Validación case-insensitive para evitar disciplinas duplicadas
@@ -48,6 +134,7 @@ export const createServicio = catchAsync(async (req: Request, res: Response) => 
     data: {
       nombre: cleanNombre,
       descripcion: descripcion && typeof descripcion === 'string' ? descripcion.trim() : null,
+      cupo_maximo: cupoNum,
       estado: req.body.estado !== undefined ? Boolean(req.body.estado) : true,
     },
   });
@@ -57,7 +144,9 @@ export const createServicio = catchAsync(async (req: Request, res: Response) => 
 
 export const updateServicio = catchAsync(async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const { nombre, descripcion, estado } = req.body;
+  const { nombre, descripcion, cupo_maximo, estado } = req.body;
+
+  try {
 
   const currentServicio = await prisma.servicio.findUnique({ where: { id } });
   if (!currentServicio) {
@@ -96,6 +185,14 @@ export const updateServicio = catchAsync(async (req: Request, res: Response) => 
     dataToUpdate.descripcion = descripcion && typeof descripcion === 'string' ? descripcion.trim() : null;
   }
 
+  if (cupo_maximo !== undefined && cupo_maximo !== null && cupo_maximo !== '') {
+    const cupoNum = Number(cupo_maximo);
+    if (isNaN(cupoNum) || !Number.isInteger(cupoNum) || cupoNum < 0 || cupoNum > 200) {
+      return res.status(400).json({ error: 'El cupo máximo de alumnos debe ser un número entero entre 0 y 200.' });
+    }
+    dataToUpdate.cupo_maximo = cupoNum;
+  }
+
   if (estado !== undefined) {
     dataToUpdate.estado = Boolean(estado);
   }
@@ -105,7 +202,19 @@ export const updateServicio = catchAsync(async (req: Request, res: Response) => 
     data: dataToUpdate,
   });
 
-  res.json({ data });
+  // Si se actualizó el cupo máximo del servicio, sincronizar las franjas horarias existentes de este servicio
+  if (dataToUpdate.cupo_maximo !== undefined) {
+    await prisma.horario.updateMany({
+      where: { servicio_id: id },
+      data: { cupo_maximo: dataToUpdate.cupo_maximo },
+    });
+  }
+
+    res.json({ data });
+  } catch (error: any) {
+    console.error('DEBUG updateServicio error:', error);
+    throw error;
+  }
 });
 
 export const deleteServicio = servicioCrud.remove;
@@ -219,11 +328,20 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
   const servicioId = Number(req.params.id);
   const { franjas, cupo_maximo } = req.body;
 
-  if (!cupo_maximo || isNaN(Number(cupo_maximo)) || Number(cupo_maximo) <= 0) {
-    return res.status(400).json({ error: 'El cupo máximo de alumnos es obligatorio y debe ser mayor a 0.' });
+  const servicio = await prisma.servicio.findUnique({ where: { id: servicioId } });
+  if (!servicio) {
+    return res.status(404).json({ error: 'Disciplina / servicio no encontrado.' });
   }
 
-  const cupoNum = Number(cupo_maximo);
+  // Si envían cupo_maximo explícito, validar y usar; si no, heredar el cupo del Servicio
+  let cupoNum = servicio.cupo_maximo;
+  if (cupo_maximo !== undefined && cupo_maximo !== null && cupo_maximo !== '') {
+    const parsed = Number(cupo_maximo);
+    if (!isNaN(parsed) && parsed >= 0 && parsed <= 200) {
+      cupoNum = parsed;
+    }
+  }
+
   const franjasArray = Array.isArray(franjas) ? franjas : [];
 
   // Edición Masiva Atómica: Eliminar todos los anteriores y registrar los nuevos

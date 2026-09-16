@@ -2,7 +2,7 @@
 
 Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este manual describe a detalle todos los flujos operativos, desde la autenticación inicial y el control de turnos de caja, hasta la facturación rápida en el POS, la gestión automatizada de reembolsos parciales o totales, el historial analítico de facturación en Reportes, la administración de inventario con Kardex, validaciones empresariales de productos con reglas de margen financiero, catálogos estandarizados con unicidad inteligente, gestión de personal con asistencias semanales y liquidación de nóminas.
 
-> **Última Actualización:** Versión Enterprise v1.6.0-enterprise  
+> **Última Actualización:** Versión Enterprise v1.7.0-enterprise  
 > **Organización:** JSC JavicSoftCode
 
 ---
@@ -32,6 +32,7 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
 7. [Punto de Venta (POS), Facturación & Devoluciones](#7-punto-de-venta-pos-facturación--devoluciones)
    - [Apertura y Control de Turnos de Caja](#apertura-y-control-de-turnos-de-caja)
    - [Cobro Rápido y Reglas de Venta](#cobro-rápido-y-reglas-de-venta)
+   - [Visualización de Horarios en el POS (Calendario ReadOnly)](#visualización-de-horarios-en-el-pos-calendario-readonly)
    - [Impresión de Comprobantes Térmicos (80mm) y Digitales](#impresión-de-comprobantes-térmicos-80mm-y-digitales)
    - [Gestión de Devoluciones y Reembolsos en el POS](#gestión-de-devoluciones-y-reembolsos-en-el-pos)
    - [Automatización del Ticket Actualizado](#automatización-del-ticket-actualizado)
@@ -41,7 +42,9 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
    - [Consolidación Contable de Reembolsos por Lote](#consolidación-contable-de-reembolsos-por-lote)
 9. [Gestión de Clientes, Membresías & Servicios](#9-gestión-de-clientes-membresías--servicios)
    - [Clientes & Validación de Identidad](#clientes--validación-de-identidad)
-   - [Servicios, Planes & Control de Aforo](#servicios-planes--control-de-aforo)
+   - [Servicios, Disciplinas & Control de Aforo](#servicios-disciplinas--control-de-aforo)
+   - [Configurador de Horarios de Clase (Calendario Interactivo)](#configurador-de-horarios-de-clase-calendario-interactivo)
+   - [Planes de Membresía & Regla de Unicidad](#planes-de-membresía--regla-de-unicidad)
 10. [RR.HH., Personal, Asistencias & Nómina](#10-rrhh-personal-asistencias--nómina)
     - [Ficha de Empleado y Configuración de Horario](#ficha-de-empleado-y-configuración-de-horario)
     - [Control de Asistencia Semanal por Franjas](#control-de-asistencia-semanal-por-franjas)
@@ -64,7 +67,7 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
 ### Eje 2: Venta de Servicios (Membresías y Planes de Entrenamiento)
 - Disciplinas de combate: Kapap, Krav Maga, Boxeo, BJJ, Kickboxing, MMA.
 - Disciplinas de fitness: Crossfit, Funcional, Calistenia.
-- Planes de suscripción: Mensual, Trimestral, Semestral, Anual.
+- Planes de suscripción: Mensual, Bimestral, Trimestral, Semestral, Anual, Clase Suelta.
 - Matrículas opcionales por inscripción.
 
 ### Flujo Operativo General
@@ -477,7 +480,9 @@ El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplem
 
 ### Cobro Rápido y Reglas de Venta
 1. **Catálogo Unificado de Artículos**: Barra de búsqueda predictiva y filtros segmentados (`TODOS`, `PRODUCTOS`, `PLANES`).
-2. **Regla de Negocio de Membresías y Validación de Cliente Registrado**:
+2. **Indicador de Cupos en Tarjetas de Plan**: Cada tarjeta de plan de membresía en el catálogo POS muestra el cupo máximo del servicio asociado y los cupos disponibles: `{ocupados}/{cupo_maximo} inscritos ({disponibles} disp.)`. Si el cupo está agotado, se marca con un badge rojo **`SIN CUPO`**.
+3. **Botón de Calendario en Tarjetas de Plan**: A la derecha de cada tarjeta de plan, se incluye un botón de calendario (📅) que despliega un modal con el horario semanal de clases del servicio en **modo solo lectura**. Este modal muestra únicamente los días y horas que tienen franjas activas configuradas (sin días vacíos ni horas sin clase).
+4. **Regla de Negocio de Membresías y Validación de Cliente Registrado**:
    - Para productos físicos se permite la venta a **Consumidor Final**.
    - Para membresías y planes de entrenamiento es **estrictamente obligatorio** asociar a un cliente registrado (seleccionable con `ClientSelector`). El sistema bloquea automáticamente la venta de membresías a Consumidor Final.
    - **Regla 1 — Renovaciones Anticipadas, Apilamiento de Fechas y Venta de Múltiples Meses**:
@@ -508,10 +513,19 @@ El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplem
      - Se inyecta automáticamente en el Centro de Notificaciones superior (`NotificationCenter`) con insignias visuales de advertencia y mensaje:  
        `"La membresía [Tipo] de [Nombre Cliente] caduca el [Fecha]"`.
    - **Blindaje Backend (HTTP 409)**: Tanto `POST /api/v1/ventas` como la asignación de membresías re-verifican ambas reglas antes de la transacción. Si una petición evade el frontend, el servidor responde con código `409 Conflict`.
-3. **Múltiples Métodos de Pago**: Efectivo, Transferencias, Tarjetas o Cheques.
+5. **Múltiples Métodos de Pago**: Efectivo, Transferencias, Tarjetas o Cheques.
    - En pagos en efectivo, el sistema calcula en tiempo real el **vuelto exacto**.
    - En transferencias bancarias, permite subir el archivo de comprobante digital y digitar el número de referencia.
-4. **Protección de Idempotencia**: El botón de cobro está blindado contra doble clic mediante una clave irrepetible (`x-idempotency-key`). Si el cajero presiona dos veces rápidamente o la red fluctúa, el backend descarta la segunda petición evitando duplicar la venta o distorsionar el stock.
+6. **Protección de Idempotencia**: El botón de cobro está blindado contra doble clic mediante una clave irrepetible (`x-idempotency-key`). Si el cajero presiona dos veces rápidamente o la red fluctúa, el backend descarta la segunda petición evitando duplicar la venta o distorsionar el stock.
+
+### Visualización de Horarios en el POS (Calendario ReadOnly)
+
+El POS incluye un sistema de visualización de horarios de clase en **modo solo lectura** integrado en cada tarjeta de plan:
+
+- **Botón de Calendario**: Cada tarjeta de plan en el catálogo POS muestra un botón de calendario (📅) alineado a la derecha del nombre del plan. Al hacer clic, se abre un modal con el horario semanal de clases de la disciplina asociada.
+- **Filtrado Inteligente de Datos**: El modal muestra **exclusivamente** los días y horas que tienen franjas de clase activas realmente configuradas. No se muestran días sin clases ni horas vacías, evitando confusión.
+- **Sin Controles de Configuración**: El modal del POS **no muestra** la sección de "Horas visibles" (inputs de rango AM/PM) ni el banner informativo "Consulta las franjas...". Solo muestra la cuadrícula pura del calendario con las horas de clase.
+- **Ancho Dinámico Basado en Días Activos**: El ancho del modal se calcula dinámicamente en función del número de días que **efectivamente tienen horas de clase asignadas** (mediante `new Set()` de días únicos activos), no del total de días configurados. Esto evita espacios en blanco y modales innecesariamente anchos.
 
 ### Impresión de Comprobantes Térmicos (80mm) y Digitales
 Al procesar una venta o consulta:
@@ -579,10 +593,80 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 * Historial de membresías activas, vencidas o en mora.
 * **Formateo en tiempo real**: El input de cédula solo acepta dígitos, trunca a 10 caracteres. El input de nombre filtra caracteres especiales y normaliza acentos.
 
-### Servicios, Planes & Control de Aforo
-* Creación de disciplinas de combate (Kapap, Krav Maga, Boxeo, BJJ, Kickboxing) o fitness.
-* Configuración de planes por ciclo de suscripción (Mensual, Trimestral, Semestral, Anual) con matrícula opcional.
-* Definición de aforos y cupos máximos por clase y horario.
+### Servicios, Disciplinas & Control de Aforo
+
+**Ruta**: Sidebar → Servicios & Planes
+
+La gestión de servicios se organiza en torno a **disciplinas deportivas** (Boxeo, Krav Maga, BJJ, etc.) que contienen planes de suscripción y horarios de clase.
+
+#### Formulario Nueva Disciplina / Servicio (3 Campos)
+
+El modal de creación y edición de disciplinas contiene **tres campos** obligatorios:
+
+| # | Campo | Tipo | Obligatorio | Validación | Descripción |
+|---|---|---|---|---|---|
+| 1 | **Nombre de la Disciplina** | Texto | ✅ Sí | 3-40 caracteres, solo letras y espacios. Unicidad case-insensitive. Sanitización en tiempo real (`formatNombreInput`) | Nombre identificador de la disciplina |
+| 2 | **Descripción** | Textarea | ❌ No | Máximo 150 caracteres. Formateo en tiempo real (`formatDescripcionInput`) | Descripción textual complementaria |
+| 3 | **Cupo Máximo de Alumnos** | Numérico (entero) | ✅ Sí | Dígitos numéricos exclusivamente, rango 0-200. Inicia en **0** (sin datos precargados). Icono temático naranja (`Users`) | Define el aforo general de la disciplina para todas sus franjas horarias |
+
+> ⚠️ **IMPORTANTE**: El campo de cupo máximo reside en el formulario de disciplina, **no** en el modal de configuración de horarios. Al guardar o editar una disciplina, el cupo se persiste en la entidad `Servicio.cupo_maximo` y se propaga automáticamente a todas las franjas horarias al momento de guardarlas en el backend.
+
+#### Tabla de Disciplinas — Columnas
+
+La tabla principal de disciplinas muestra **6 columnas** independientes:
+
+| Columna | Contenido |
+|---|---|
+| **ID** | Identificador numérico (`#1`, `#2`, ...) |
+| **Disciplina** | Nombre + descripción con ícono temático |
+| **Planes de Membresía** | Chips con tipo, precio y matrícula. Botón "Añadir" para crear nuevos planes |
+| **Cupos** | Indicador visual independiente con ícono `Users`, cantidad numérica y etiqueta "alumnos / clase" |
+| **Horarios de Clase** | Resumen compacto con conteo de franjas programadas y botón **[🗓️ Ver / Editar Horario]** |
+| **Estado** | Toggle activo/inactivo |
+| **Acciones** | Botones de editar y eliminar |
+
+### Configurador de Horarios de Clase (Calendario Interactivo)
+
+El componente **`ClaseHorarioConfigurator`** es el motor central de programación de clases. Funciona como un calendario semanal interactivo con las siguientes características:
+
+#### Calendario Interactivo Multidía Adaptativo
+- **Jornada Base por Defecto (4 Días)**: Carga inicialmente las columnas de lunes a jueves sin columnas vacías ni espacios sobrantes.
+- **Flujo Secuencial de Inclusión**: Botón dinámico contextual que avanza progresivamente (`+ Incluir Viernes` → `+ Incluir Sábado` → `+ Incluir Domingo`).
+- **Control de Retroceso en Círculo (`RotateCcw`)**: Al añadir viernes, sábado o domingo, se despliega un botón circular a la izquierda que revierte el último día agregado y purga las franjas horarias seleccionadas de dicho día.
+- **Ancho Adaptativo del Modal**: El contenedor modal ajusta su dimensión horizontal en tiempo real con animación fluida (`1020px` para 4 días hasta `1540px` para 7 días), evitando scrolls horizontales y espacios en blanco.
+- **Identificador Dinámico en Cabecera**: El modal concatena automáticamente el nombre de la disciplina activa en su título (ej. `Configurar Horarios de Clase — Boxeo`), asegurando que el operador reconozca siempre qué servicio está configurando.
+
+#### Selector Dinámico de Horas Visibles (AM y PM)
+En la barra superior, la sección "Horas visibles" presenta 4 inputs de tiempo configurables en dos grupos:
+- **Jornada Matutina (AM)**: Horario de inicio y fin (ej. 06:00 a 08:00 AM). Con validación automática que ajusta a 11:59 AM si el usuario selecciona horas del mediodía o tarde.
+- **Jornada Vespertina / Nocturna (PM)**: Horario de inicio y fin (ej. 16:00 a 22:00 PM). Con ajuste automático a 12:00 PM o 23:59 PM para evitar cruces indebidos de madrugada.
+
+> **Nota**: Los controles de "Horas visibles" **solo se muestran en el modo de configuración** (página de Servicios). En el POS, el calendario se muestra en modo `readOnly` sin estos controles.
+
+#### Formato Militar 24 Horas con Sufijo
+Las franjas de la cuadrícula muestran las horas en formato 24h estricto acompañado de su correspondiente sufijo de periodo (`10:00 AM - 11:00 AM`, `12:00 PM - 13:00 PM`, `13:00 PM - 14:00 PM`), eliminando la repetición confusa en formato 12h.
+
+#### Celda Separadora Dinámica AM / PM
+Cuando coinciden franjas de mañana y de tarde en la misma columna, se inserta una celda inteligente no clickeable con etiqueta `AM / PM` en texto regular con tono tenue `#64748b`, demarcando visualmente el salto entre jornadas.
+
+#### Validación de Días Sin Horas (Feedback al Usuario)
+Al guardar horarios, el sistema detecta si existen días visibles en la cuadrícula que **no tienen ninguna hora seleccionada**. Si se encuentra esta condición:
+- Se despliega un **`ConfirmDialog`** informando al usuario exactamente qué días están sin horas asignadas (ej. "Viernes, Sábado y Domingo no tienen horas de clase seleccionadas").
+- El usuario puede confirmar para guardar solo los días con horas, o cancelar para regresar y configurar las horas faltantes.
+- Esta validación previene la confusión de activar días en el calendario pero olvidar seleccionar las horas correspondientes.
+
+#### Protección Antierror y Modales de Confirmación
+- **Eliminación por Cabecera de Día**: Al hacer clic en la cabecera de cualquier columna que contenga horas seleccionadas, se despliega el diálogo de confirmación reutilizable (`ConfirmDialog`) con el mensaje: *"¿Está seguro de eliminar todas las horas seleccionadas del día [Nombre del Día] ({N} hora clase)?"*, purgando únicamente las horas de ese día sin alterar el resto. Si el día no tiene horas, el clic marca todas las horas visibles de dicha columna.
+- **Protección en "Limpiar Selección"**: Al presionar el botón general de limpiar, se solicita confirmación con detalle del número total de clases programadas a desmarcar, evitando la pérdida accidental de datos.
+- **Protección al Retroceder Días (`RotateCcw`)**: Si el usuario intenta quitar un día extendido (ej. Viernes o Sábado) que contiene horas seleccionadas, el sistema intercepta la acción solicitando confirmación explícita para evitar que las horas programadas se eliminen por descuido.
+
+#### Edición Masiva y Precarga Transaccional
+Al abrir el modal de horarios, el configurador se enfoca al 100% en la cuadrícula del calendario dinámico interactivo. Al guardar, el backend reemplaza atómicamente las franjas horarias en una sola transacción (`prisma.$transaction` con `deleteMany` + `createMany`), asignándoles automáticamente el aforo (`cupo_maximo`) definido en la disciplina.
+
+### Planes de Membresía & Regla de Unicidad
+- **Unicidad Compuesta (`servicio_id` + `tipo_plan`)**: Cada disciplina puede tener como máximo un solo plan de cada tipo (ej. un solo "Plan Mensual"). La base de datos y el controlador garantizan esta restricción arrojando un error `409 Conflict`: *"Esta disciplina ya cuenta con un plan de este tipo configurado."*
+- **Tipo de Plan**: Selector corporativo `<EnterpriseSelect />` con búsqueda reactiva (`MENSUAL`, `BIMESTRAL`, `TRIMESTRAL`, `SEMESTRAL`, `ANUAL`, `CLASE_SUELTA`).
+- **Precio y Matrícula**: Inputs con icono monetario naranja (`DollarSign`), validación decimal estricta (`inputMode="decimal"`) que restringe caracteres a números y dos decimales, con guía contextual de matrícula opcional (0 si no aplica).
 
 ---
 
@@ -606,33 +690,23 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 
 ## 11. Parámetros de RR.HH., Disciplinas & Métodos de Pago
 
-* **Gestión de Disciplinas y Servicios**:
-  - **Formulario Nueva Disciplina**:
-    - **Nombre de la Disciplina**: Validación estricta de 3 a 40 caracteres (solo letras y espacios), sanitización en tiempo real (`formatNombreInput`), verificación de unicidad *case-insensitive* contra registros existentes, e icono temático naranja (`Dumbbell`).
-    - **Descripción**: Campo opcional reutilizando el componente `<Textarea />` con contador dinámico (máx. 150 caracteres), formateo en tiempo real (`formatDescripcionInput`) y guía interactiva (`FieldHint`).
-  - **Asignación de Horarios de Clase Dinámicos**:
-    - **Cupo Máximo**: Input estilizado con icono temático naranja (`Users`), validación estricta de dígitos numéricos y texto descriptivo contextual con icono celeste `Info`.
-    - **Calendario Interactivo Multidía Adaptativo**:
-      - **Jornada Base por Defecto (4 Días)**: Carga inicialmente las columnas de lunes a jueves sin columnas vacías ni espacios sobrantes.
-      - **Flujo Secuencial de Inclusión**: Botón dinámico contextual que avanza progresivamente (`+ Incluir Viernes` → `+ Incluir Sábado` → `+ Incluir Domingo`).
-      - **Control de Retroceso en Círculo (`RotateCcw`)**: Al añadir viernes, sábado o domingo, se despliega un botón circular a la izquierda que revierte el último día agregado y purga las franjas horarias seleccionadas de dicho día.
-      - **Ancho Adaptativo del Modal**: El contenedor modal ajusta su dimensión horizontal en tiempo real con animación fluida (`1020px` para 4 días hasta `1540px` para 7 días), evitando scrolls horizontales y espacios en blanco.
-  - **Limpieza de Tabla y Edición Masiva de Horarios**:
-    - **Visualización Limpia**: En lugar de saturar la tabla con píldoras de horas, la columna "Horarios y Cupos" muestra un resumen compacto (`{N} franjas horarias asignadas`) junto al botón interactivo `[ 🗓️ Ver / Editar Horario ]`.
-    - **Edición Masiva y Precarga Transaccional**: Al abrir el modal, el configurador de horarios se inicializa con los horarios y el cupo actual de la disciplina. Al guardar, el backend reemplaza atómicamente la configuración en una sola transacción (`prisma.$transaction` con `deleteMany` + `createMany`).
-* **Planes de Membresía & Regla de Unicidad**:
-  - **Unicidad Compuesta (`servicio_id` + `tipo_plan`)**: Cada disciplina puede tener como máximo un solo plan de cada tipo (ej. un solo "Plan Mensual"). La base de datos y el controlador garantizan esta restricción arrojando un error `409 Conflict`: *"Esta disciplina ya cuenta con un plan de este tipo configurado."*
-  - **Tipo de Plan**: Selector corporativo `<EnterpriseSelect />` con búsqueda reactiva (`MENSUAL`, `BIMESTRAL`, `TRIMESTRAL`, `SEMESTRAL`, `ANUAL`, `CLASE_SUELTA`).
-  - **Precio y Matrícula**: Inputs con icono monetario naranja (`DollarSign`), validación decimal estricta (`inputMode="decimal"`) que restringe caracteres a números y dos decimales, con guía contextual de matrícula opcional (0 si no aplica).
-* **Punto de Venta (POS) - Reglas de Venta de Clases & Membresías**:
+* **Gestión de Disciplinas y Cargos**:
+  - Administración del catálogo de cargos laborales y disciplinas deportivas desde el módulo de Parámetros de RR.HH.
+  - Cada cargo incluye nombre (unicidad case-insensitive), descripción opcional y sueldo base en centavos enteros.
+
+* **Catálogo Unificado de Métodos de Pago**:
+  - Define qué métodos están autorizados para ventas en POS (`aplica_pos`) y cuáles para pagos de nómina y desembolsos (`aplica_nomina` / `permite_desembolso`).
+  - Configuración granular de requisitos obligatorios por método: `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto`.
+
+* **Punto de Venta (POS) - Reglas de Venta de Clases, Membresías & Control de Aforo**:
+  - **Control Estricto de Aforo y Cupo en Tiempo Real**: Al seleccionar una franja horaria para el cliente, el POS consulta las membresías activas no vencidas en ese horario:
+    - Muestra un indicador visual en cada tarjeta: `{ocupados}/{total} inscritos ({disponibles} disp.)`.
+    - Si el cupo está agotado (`ocupados >= cupo_maximo`): Se marca con badge rojo **`SIN CUPO`**, la opción queda bloqueada como **`Agotado`** y el backend rechaza cualquier intento de venta con HTTP 409: *"Cupo agotado: La clase de [Día] ya alcanzó su aforo máximo"*.
   - **Excepción de Consumidor Final para Clase Suelta**: Se permite la venta de "Clase Individual / Suelta" sin exigir la selección de un cliente registrado (pase anónimo). Al vender a Consumidor Final, el sistema registra el cobro en `DetalleVenta` sin crear registro en la tabla `Membresia`.
   - **Planes Recurrentes Protegidos**: Los planes Mensuales, Bimestrales, Trimestrales, Semestrales o Anuales siguen bloqueados para Consumidor Final mediante notificación visual explicativa (`toast.error`), exigiendo un cliente registrado.
   - **Venta de Clase Suelta a Cliente Registrado**: Si el comprador es un alumno registrado, se genera su membresía con `fecha_inicio` en timestamp actual (Ecuador UTC-5) y `fecha_fin` a las 23:59:59 del día. Si la cantidad comprada es mayor a 1 (ej. 3 clases), se suman `(cantidad - 1)` días a la fecha fin para vencer a las 23:59:59 del último día adquirido.
   - **Renovación Anticipada (Stacking de Fechas)**: Para planes recurrentes adquiridos por clientes que ya cuentan con una membresía activa en el mismo servicio, la nueva vigencia arranca automáticamente a partir de la `fecha_fin` del periodo en curso.
   - **Validación Contextual de Choque de Horarios**: El solapamiento de horarios solo impide la venta si los horarios coinciden dentro del mismo rango temporal. Las compras apiladas para el futuro no generan falso positivo de colisión con el mes actual.
-* **Catálogo Unificado de Métodos de Pago**:
-  - Define qué métodos están autorizados para ventas en POS (`aplica_pos`) y cuáles para pagos de nómina y desembolsos (`aplica_nomina` / `permite_desembolso`).
-  - Configuración granular de requisitos obligatorios por método: `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto`.
 
 ---
 
@@ -649,9 +723,10 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 | 7 | **Selectores Enterprise** | Todos los selectores de catálogo utilizan `EnterpriseSelect` con filtro de búsqueda integrado y placeholder "-- Seleccionar --" |
 | 8 | **Validación Dual** | Cada campo validado en frontend (UX inmediata con `FieldHint`) y en backend (seguridad e integridad) |
 | 9 | **Formateo en Tiempo Real** | Los inputs aplican formatters mientras el usuario escribe: nombres normalizan acentos, códigos fuerzan mayúsculas, cédulas solo aceptan dígitos |
-| 10 | **Campos No Precargados** | Los formularios de creación NO vienen con valores precargados. Stock, precios y cantidades inician vacíos para forzar entrada consciente del operador |
+| 10 | **Campos No Precargados** | Los formularios de creación NO vienen con valores precargados. Stock, precios, cupos y cantidades inician vacíos o en cero para forzar entrada consciente del operador |
 | 11 | **Asteriscos Obligatorios** | Los campos marcados con `*` son obligatorios. El sistema impide el submit si alguno está vacío o no cumple las validaciones |
 | 12 | **Dark Theme Enterprise** | Interfaz oscura premium con tokens CSS personalizados, resplandores glow cyan y verde esmeralda, sin dependencias externas de frameworks CSS |
+| 13 | **Confirmación de Acciones Destructivas** | Toda acción destructiva (eliminar horas, limpiar selección, retroceder días, eliminar registros) requiere confirmación explícita mediante `ConfirmDialog` |
 
 ---
 

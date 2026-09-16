@@ -84,7 +84,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
               />
             </div>
             <FieldHint variant="inline">
-              Nombre oficial del cargo o disciplina deportiva asignada a los instructores o personal administrativo.
+              Nombre oficial del cargo o disciplina. Empezar cada registros con la palabra apropiada (Ej: "Instructor de Boxeo", "Instructor Personal" -<br></br> "Cargo Recepcionista", "Cargo Limpieza".)
             </FieldHint>
           </div>
 
@@ -106,7 +106,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
               />
             </div>
             <FieldHint variant="inline">
-              Sueldo base de referencia para el cargo. Al asociarlo a un colaborador con modalidad Mensual, Quincenal o Semanal se fraccionará de forma proporcional automática.
+              Sueldo base mensual para el cargo o disciplina.
             </FieldHint>
           </div>
 

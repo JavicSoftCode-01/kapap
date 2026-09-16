@@ -102,24 +102,7 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
               />
             </div>
             <FieldHint variant="inline">
-              Nombre descriptivo y claro del medio de desembolso o cobro institucional.
-            </FieldHint>
-          </div>
-
-          <div className="flex-col gap-sm">
-            <Textarea
-              label="Descripción"
-              optional={true}
-              icon={<AlignLeft size={18} />}
-              value={metodoDescripcion}
-              onChange={(e) => setMetodoDescripcion(formatDescripcionInput(e.target.value, 150))}
-              placeholder="Breve descripción o detalle operativo del método..."
-              rows={3}
-              maxLength={150}
-              showCount={true}
-            />
-            <FieldHint variant="inline">
-              Información de referencia (ej. datos de cuenta, billetera o condiciones del medio de pago, máx 150 caracteres).
+              Nombre descriptivo y claro del método de pago.
             </FieldHint>
           </div>
 
@@ -132,7 +115,7 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
               <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Nómina & RR.HH.</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Habilitar en el selector de desembolsos a empleados</span>
+                <FieldHint variant="inline">Habilitar en el selector de desembolsos a empleados</FieldHint>
               </div>
               <div style={{ flexShrink: 0 }}>
                 <ToggleComponent
@@ -147,7 +130,7 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
               <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Disponible en Punto de Venta (POS)</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Habilitar en la caja para cobro de ventas y membresías</span>
+                <FieldHint variant="inline">Habilitar en la caja para cobro de ventas y membresías</FieldHint>
               </div>
               <div style={{ flexShrink: 0 }}>
                 <ToggleComponent
@@ -194,7 +177,7 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
               <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Foto / Comprobante de Pago</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Obliga a adjuntar la foto o captura del comprobante</span>
+                <FieldHint variant="inline">Obliga a adjuntar la foto o captura del comprobante</FieldHint>
               </div>
               <div style={{ flexShrink: 0 }}>
                 <ToggleComponent
@@ -209,7 +192,7 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', padding: '4px 0' }}>
               <div className="flex-col" style={{ flex: 1, paddingRight: '0.75rem' }}>
                 <span className="fw-600" style={{ fontSize: '0.988rem' }}>Exigir Descripción / Referencia Escrita</span>
-                <span className="text-muted" style={{ fontSize: '0.955rem', marginTop: '2px' }}>Obliga a redactar el código o motivo de transacción</span>
+                <FieldHint variant="inline">Obliga a redactar el código o motivo de transacción</FieldHint>
               </div>
               <div style={{ flexShrink: 0 }}>
                 <ToggleComponent
@@ -218,6 +201,24 @@ export const MetodoModals: React.FC<MetodoModalsProps> = ({
                 />
               </div>
             </div>
+
+            
+          </div>
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={metodoDescripcion}
+              onChange={(e) => setMetodoDescripcion(formatDescripcionInput(e.target.value, 150))}
+              placeholder="Breve descripción o detalle operativo del método..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
+            />
+            <FieldHint variant="inline">
+              Información de referencia (ej. datos de cuenta o condiciones del medio de pago).
+            </FieldHint>
           </div>
         </form>
       </Modal>

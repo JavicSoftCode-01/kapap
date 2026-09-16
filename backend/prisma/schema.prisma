@@ -164,6 +164,7 @@ model Servicio {
   id                  Int      @id @default(autoincrement())
   nombre              String
   descripcion         String?
+  cupo_maximo         Int      @default(0)
   estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())

@@ -381,6 +381,61 @@
   border: 1px solid rgba(245, 158, 11, 0.3);
 }
 
+.pos-item-badge-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Botón de Calendario alineado al lado derecho de la palabra Plan */
+.pos-plan-calendar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #F59E0B;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pos-plan-calendar-btn:hover {
+  background: rgba(245, 158, 11, 0.25);
+  border-color: #F59E0B;
+  color: #ffffff;
+  transform: translateY(-1px) scale(1.08);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.3);
+}
+
+.pos-plan-calendar-btn:active {
+  transform: scale(0.95);
+}
+
+/* Pill de Cupo en la tarjeta del POS */
+.pos-item-cupo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(255, 107, 0, 0.1);
+  border: 1px solid rgba(255, 107, 0, 0.25);
+  color: var(--color-primary, #f97316);
+  letter-spacing: 0.02em;
+}
+
+.pos-item-cupo-pill--full {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--color-error, #ef4444);
+}
+
 .pos-item-stock-pill {
   font-size: 0.725rem;
   font-weight: 600;

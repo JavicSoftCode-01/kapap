@@ -13,7 +13,6 @@ import {
   ArrowRight,
   DollarSign,
   Users,
-  Info,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -27,6 +26,7 @@ import { Textarea } from '../components/Textarea';
 import { FieldHint } from '../components/FieldHint';
 import { EnterpriseSelect } from '../components/EnterpriseSelect';
 import { ClaseHorarioConfigurator, type BloqueHorarioClase } from '../components/ClaseHorarioConfigurator';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
 import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft } from 'lucide-react';
@@ -55,6 +55,7 @@ interface Servicio {
   id: number;
   nombre: string;
   descripcion?: string | null;
+  cupo_maximo?: number;
   estado?: boolean;
   fecha_creacion?: string;
   fecha_actualizacion?: string;
@@ -73,6 +74,7 @@ export const Servicios: React.FC = () => {
   const [editingServicio, setEditingServicio] = useState<Servicio | null>(null);
   const [servicioNombre, setServicioNombre] = useState('');
   const [servicioDesc, setServicioDesc] = useState('');
+  const [servicioCupo, setServicioCupo] = useState('0');
   const [selectedServicioForDetail, setSelectedServicioForDetail] = useState<Servicio | null>(null);
 
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -83,8 +85,23 @@ export const Servicios: React.FC = () => {
 
   const [showHorarioModal, setShowHorarioModal] = useState(false);
   const [bloquesHorario, setBloquesHorario] = useState<BloqueHorarioClase[]>([]);
-  const [horarioCupo, setHorarioCupo] = useState('');
   const [diasHorarioCount, setDiasHorarioCount] = useState<number>(4);
+  const [confirmSinHorasState, setConfirmSinHorasState] = useState<{
+    isOpen: boolean;
+    diasSinHoras: string[];
+    onConfirm: () => void;
+  } | null>(null);
+
+  const targetServicio = useMemo(() => {
+    return data.find((s) => s.id === targetServicioId) || null;
+  }, [data, targetServicioId]);
+
+  const horarioModalTitle = useMemo(() => {
+    if (targetServicio?.nombre) {
+      return `Configurar Horarios de Clase — ${targetServicio.nombre}`;
+    }
+    return 'Configurar Horarios de Clase';
+  }, [targetServicio]);
 
   const horarioModalMaxWidth = useMemo(() => {
     switch (diasHorarioCount) {
@@ -157,6 +174,12 @@ export const Servicios: React.FC = () => {
       return;
     }
 
+    const numCupo = Number(servicioCupo);
+    if (servicioCupo === '' || isNaN(numCupo) || !Number.isInteger(numCupo) || numCupo < 0 || numCupo > 200) {
+      showToast('El cupo máximo de alumnos por clase debe ser un número entero entre 0 y 200.', 'warning');
+      return;
+    }
+
     try {
       if (editingServicio) {
         await fetchApi(`/servicios/${editingServicio.id}`, {
@@ -164,6 +187,7 @@ export const Servicios: React.FC = () => {
           body: JSON.stringify({
             nombre: servicioNombre.trim(),
             descripcion: servicioDesc.trim() || undefined,
+            cupo_maximo: numCupo,
           }),
         });
         showToast('Disciplina actualizada correctamente', 'success');
@@ -173,6 +197,7 @@ export const Servicios: React.FC = () => {
           body: JSON.stringify({
             nombre: servicioNombre.trim(),
             descripcion: servicioDesc.trim() || undefined,
+            cupo_maximo: numCupo,
           }),
         });
         showToast('Disciplina registrada exitosamente', 'success');
@@ -182,6 +207,7 @@ export const Servicios: React.FC = () => {
       setEditingServicio(null);
       setServicioNombre('');
       setServicioDesc('');
+      setServicioCupo('0');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -258,57 +284,67 @@ export const Servicios: React.FC = () => {
     }));
 
     setBloquesHorario(franjasExistentes);
-
-    // Precargar el cupo máximo (si ya tiene, usar el del primer horario; si no, default vacío)
-    const primerCupo = s.horarios && s.horarios.length > 0 ? String(s.horarios[0].cupo_maximo) : '';
-    setHorarioCupo(primerCupo);
-
     setShowHorarioModal(true);
   };
 
-  const handleSaveHorariosMasivo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetServicioId) return;
+  const DIAS_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
-    if (!horarioCupo || isNaN(Number(horarioCupo)) || Number(horarioCupo) <= 0) {
-      showToast('Ingresa un cupo máximo de alumnos válido (mayor a 0)', 'warning');
-      return;
-    }
+  const executeSaveHorarios = async () => {
+    if (!targetServicioId) return;
 
     try {
       const res = await fetchApi(`/servicios/${targetServicioId}/horarios`, {
         method: 'PUT',
         body: JSON.stringify({
           franjas: bloquesHorario,
-          cupo_maximo: Number(horarioCupo),
         }),
       });
 
       showToast(res.message || 'Horarios semanales actualizados exitosamente', 'success');
       setShowHorarioModal(false);
       setBloquesHorario([]);
-      setHorarioCupo('');
+      setConfirmSinHorasState(null);
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al guardar los horarios', 'error');
     }
   };
 
-  const handleDeleteHorario = async (horarioId: number) => {
-    if (!window.confirm('¿Eliminar este horario?')) return;
-    try {
-      await fetchApi(`/servicios/horarios/${horarioId}`, { method: 'DELETE' });
-      showToast('Horario eliminado', 'info');
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
+  const handleSaveHorariosMasivo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetServicioId) return;
+
+    // Detectar días visibles en la cuadrícula que no tienen ninguna hora seleccionada
+    const diasEnCuadricula = DIAS_NOMBRES.slice(0, diasHorarioCount);
+    const diasConHoras = new Set(
+      bloquesHorario.map((b) => (b.dia || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
+    );
+
+    const diasSinHoras = diasEnCuadricula.filter((d) => {
+      const norm = d.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      return !diasConHoras.has(norm);
+    });
+
+    if (diasSinHoras.length > 0) {
+      // Mostrar modal reutilizable de confirmación informando al usuario
+      setConfirmSinHorasState({
+        isOpen: true,
+        diasSinHoras,
+        onConfirm: () => {
+          executeSaveHorarios();
+        },
+      });
+      return;
     }
+
+    await executeSaveHorarios();
   };
 
   const handleOpenEdit = (s: Servicio) => {
     setEditingServicio(s);
     setServicioNombre(s.nombre);
     setServicioDesc(s.descripcion || '');
+    setServicioCupo(String(s.cupo_maximo ?? 0));
     setShowServicioModal(true);
   };
 
@@ -409,14 +445,30 @@ export const Servicios: React.FC = () => {
       ),
     },
     {
+      key: 'cupo',
+      header: 'Cupos',
+      width: '120px',
+      align: 'center',
+      render: (s) => (
+        <div className="servicios-cupo-badge-box">
+          <div className="servicios-cupo-indicator">
+            <Users size={14} className="cupo-icon" />
+            <span className="cupo-number">{s.cupo_maximo ?? 0}</span>
+          </div>
+          <span className="cupo-label">alumnos / clase</span>
+        </div>
+      ),
+    },
+    {
       key: 'horarios',
-      header: 'Horarios y Cupos',
+      header: 'Horarios de Clase',
+      width: '200px',
       render: (s) => {
         const count = s.horarios?.length || 0;
         return (
           <div className="servicios-horario-summary-box">
             <span className="servicios-horario-count-text">
-              <strong>{count}</strong> franja{count === 1 ? '' : 's'} horaria{count === 1 ? '' : 's'} asignada{count === 1 ? '' : 's'}
+              <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
             </span>
             <div>
               <button
@@ -525,6 +577,7 @@ export const Servicios: React.FC = () => {
               setEditingServicio(null);
               setServicioNombre('');
               setServicioDesc('');
+              setServicioCupo('0');
               setShowServicioModal(true);
             }}
           >
@@ -634,6 +687,12 @@ export const Servicios: React.FC = () => {
               value: `${selectedServicioForDetail.planes?.length ?? 0} plan(es) configurado(s)`,
               icon: <DollarSign size={16} />,
               highlight: 'success',
+            },
+            {
+              label: 'Cupo Máximo por Clase',
+              value: `${selectedServicioForDetail.cupo_maximo ?? 0} alumno(s)`,
+              icon: <Users size={16} />,
+              highlight: 'warning',
             },
             {
               label: 'Horarios Semanales',
@@ -781,6 +840,40 @@ export const Servicios: React.FC = () => {
             </FieldHint>
           </div>
 
+           {/* Cupo Máximo de Alumnos por Clase (Campo 3) */}
+          <div className="flex-col gap-sm">
+            <label className="fs-xl fw-700">
+              Cupo Máximo de Alumnos por Clase: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Users size={18} /></div>
+              <input
+                type="text"
+                inputMode="numeric"
+                className="enterprise-input input-with-icon"
+                placeholder="0"
+                value={servicioCupo}
+                onChange={(e) => {
+                  const clean = e.target.value.replace(/\D/g, '');
+                  if (clean === '') {
+                    setServicioCupo('');
+                    return;
+                  }
+                  const num = Number(clean);
+                  if (num <= 200) {
+                    setServicioCupo(String(num));
+                  } else {
+                    setServicioCupo('200');
+                  }
+                }}
+                required
+              />
+            </div>
+            <FieldHint variant="inline">
+              Aforo general de alumnos por clase (entero entre 0 y 200 alumnos como protección máxima).
+            </FieldHint>
+          </div>
+
           {/* Descripción */}
           <div className="flex-col gap-sm">
             <Textarea
@@ -909,7 +1002,7 @@ export const Servicios: React.FC = () => {
       <Modal
         isOpen={showHorarioModal}
         onClose={() => setShowHorarioModal(false)}
-        title="Configurar Horarios de Clase"
+        title={horarioModalTitle}
         icon={<Clock size={20} />}
         maxWidth={horarioModalMaxWidth}
         footer={
@@ -924,50 +1017,7 @@ export const Servicios: React.FC = () => {
         }
       >
         <form id="horarioForm" onSubmit={handleSaveHorariosMasivo} className="flex-col gap-lg">
-          {/* Fila superior: Cupo Máximo estilizado con icono naranja, validación de dígitos y texto de información con icon info */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              background: 'rgba(255, 255, 255, 0.025)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '1rem 1.25rem',
-              gap: '1.25rem',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', flex: 1, minWidth: '280px' }}>
-              <label className="fs-md fw-700" style={{ color: 'var(--color-text-main)' }}>
-                Cupo Máximo de Alumnos por Clase: <span style={{ color: 'var(--color-primary)' }}>*</span>
-              </label>
-              <FieldHint variant="inline" icon={<Info size={15} />}>
-                Capacidad máxima permitida para reservar o entrenar en cada franja seleccionada.
-              </FieldHint>
-            </div>
-
-            <div style={{ width: '180px', flexShrink: 0 }}>
-              <div className="input-icon-wrapper">
-                <div className="input-icon">
-                  <Users size={18} />
-                </div>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  className="enterprise-input input-with-icon"
-                  placeholder="Ej. 15"
-                  value={horarioCupo}
-                  onChange={(e) => {
-                    const cleanDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
-                    setHorarioCupo(cleanDigits);
-                  }}
-                  required
-                  style={{ fontWeight: 700, fontSize: '0.95rem' }}
-                />
-              </div>
-            </div>
-          </div>
+          {/* Calendario Dinámico Interactivo (Por defecto Lunes a Jueves, expansión a Viernes, Sábado y Domingo) */}
 
           {/* Calendario Dinámico Interactivo (Por defecto Lunes a Jueves, expansión a Viernes, Sábado y Domingo) */}
           <ClaseHorarioConfigurator
@@ -977,6 +1027,42 @@ export const Servicios: React.FC = () => {
           />
         </form>
       </Modal>
+
+      {/* 7. Modal Reutilizable de Confirmación: Días añadidos sin horas seleccionadas */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmSinHorasState?.isOpen)}
+        onClose={() => setConfirmSinHorasState(null)}
+        onConfirm={async () => {
+          if (confirmSinHorasState?.onConfirm) {
+            confirmSinHorasState.onConfirm();
+          }
+        }}
+        title="Días sin horas seleccionadas"
+        variant="warning"
+        confirmText="Aceptar y Guardar"
+        cancelText="Volver a seleccionar"
+        message={
+          confirmSinHorasState ? (
+            <div style={{ textAlign: 'left', lineHeight: 1.6, fontSize: '0.92rem' }}>
+              <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-main)' }}>
+                Usted ha añadido {confirmSinHorasState.diasSinHoras.length === 1 ? 'el día' : 'los días'}:{' '}
+                <strong style={{ color: 'var(--color-warning)' }}>
+                  {confirmSinHorasState.diasSinHoras.join(', ')}
+                </strong>
+                , pero no ha seleccionado ninguna hora de clase.
+              </p>
+              <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-muted)' }}>
+                {confirmSinHorasState.diasSinHoras.length === 1 ? 'Ese día' : 'Esos días'} que añadió no se{' '}
+                {confirmSinHorasState.diasSinHoras.length === 1 ? 'va a guardar ni a mostrar' : 'van a guardar ni a mostrar'}{' '}
+                en el calendario de clases del POS.
+              </p>
+              <p style={{ margin: 0, fontWeight: 600, color: 'var(--color-text-main)' }}>
+                ¿Desea continuar y guardar sin esos días, o prefiere volver para seleccionar horas?
+              </p>
+            </div>
+          ) : null
+        }
+      />
     </div>
   );
 };

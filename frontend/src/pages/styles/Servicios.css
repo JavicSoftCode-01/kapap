@@ -556,7 +556,6 @@
 }
 
 .servicios-table-th--right {
-  composes: servicios-table-th;
   text-align: right;
   padding: 0.85rem 1rem;
   font-size: 0.75rem;
@@ -826,4 +825,43 @@
   color: #EF4444;
   border-color: rgba(239, 68, 68, 0.3);
   background: rgba(239, 68, 68, 0.1);
+}
+
+/* Columna Dedicada de Cupos en Tabla */
+.servicios-cupo-badge-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.35rem 0.65rem;
+  background: rgba(255, 107, 0, 0.06);
+  border: 1px solid rgba(255, 107, 0, 0.2);
+  border-radius: var(--radius-md);
+  min-width: 90px;
+}
+
+.servicios-cupo-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.servicios-cupo-indicator .cupo-icon {
+  color: var(--color-primary);
+}
+
+.servicios-cupo-indicator .cupo-number {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--color-text-main, #ffffff);
+  line-height: 1;
+}
+
+.servicios-cupo-badge-box .cupo-label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--color-text-muted, #94a3b8);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }

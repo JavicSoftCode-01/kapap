@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Calendar,
   Clock,
+  Users,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -32,6 +33,7 @@ import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
 import { DevolucionModal } from '../components/DevolucionModal';
 import { ControlCajaModal } from '../components/ControlCajaModal';
+import { ClaseHorarioConfigurator, type BloqueHorarioClase } from '../components/ClaseHorarioConfigurator';
 import './styles/POS.css';
 
 // Funciones Auxiliares de Validación de Choque de Horarios (Frontend POS)
@@ -106,6 +108,9 @@ interface HorarioServicio {
   hora_inicio: string;
   hora_fin: string;
   cupo_maximo?: number;
+  cupos_ocupados?: number;
+  cupos_disponibles?: number;
+  sin_cupo?: boolean;
 }
 
 interface PlanServicio {
@@ -116,6 +121,10 @@ interface PlanServicio {
   precio: number | string;
   matricula: number;
   servicio_nombre: string;
+  cupo_maximo?: number;
+  cupos_ocupados?: number;
+  cupos_disponibles?: number;
+  sin_cupo?: boolean;
   horarios?: HorarioServicio[];
 }
 
@@ -218,7 +227,7 @@ export const POS: React.FC = () => {
   const [lastVentaTicket, setLastVentaTicket] = useState<any>(null);
   const [montoAperturaInput, setMontoAperturaInput] = useState('100.00');
 
-  // Schedule Selector Modal State
+  // Schedule Selector Modal State (Para compra)
   const [showHorarioModal, setShowHorarioModal] = useState(false);
   const [pendingPlanItem, setPendingPlanItem] = useState<{
     key: string;
@@ -230,6 +239,17 @@ export const POS: React.FC = () => {
     matricula?: number;
     horarios?: HorarioServicio[];
   } | null>(null);
+
+  // Schedule Preview Modal State (Para consultar calendario interactivo del plan)
+  const [viewHorarioPlan, setViewHorarioPlan] = useState<{
+    nombre: string;
+    servicio_nombre: string;
+    cupo_maximo?: number;
+    cupos_ocupados?: number;
+    cupos_disponibles?: number;
+    horarios: HorarioServicio[];
+  } | null>(null);
+  const [previewDiasCount, setPreviewDiasCount] = useState<number>(4);
 
   // Manejo de archivo de comprobante de transferencia
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -291,6 +311,10 @@ export const POS: React.FC = () => {
                 precio: p.precio,
                 matricula: Number(p.matricula || 0),
                 servicio_nombre: s.nombre,
+                cupo_maximo: s.cupo_maximo ?? 0,
+                cupos_ocupados: s.cupos_ocupados ?? 0,
+                cupos_disponibles: s.cupos_disponibles ?? Math.max(0, (s.cupo_maximo ?? 0) - (s.cupos_ocupados ?? 0)),
+                sin_cupo: Boolean(s.sin_cupo),
                 horarios: s.horarios || [],
               });
             });
@@ -354,6 +378,10 @@ export const POS: React.FC = () => {
       matricula?: number;
       stock?: number;
       sub: string;
+      cupo_maximo?: number;
+      cupos_ocupados?: number;
+      cupos_disponibles?: number;
+      sin_cupo?: boolean;
       horarios?: HorarioServicio[];
     }> = [];
 
@@ -382,18 +410,22 @@ export const POS: React.FC = () => {
     if (selectedCategory === 'ALL' || selectedCategory === 'PLANES') {
       serviciosPlanes.forEach((s) => {
         if (!term || s.nombre.toLowerCase().includes(term) || s.servicio_nombre.toLowerCase().includes(term)) {
-          items.push({
-            key: `plan-${s.id}`,
-            tipo: 'MEMBRESIA',
-            id: s.id,
-            servicio_id: s.servicio_id,
-            tipo_plan: s.tipo_plan,
-            nombre: s.nombre,
-            precio: Number(s.precio || 0),
-            matricula: s.matricula,
-            sub: 'Disciplina / Membresía',
-            horarios: s.horarios || [],
-          });
+            items.push({
+              key: `plan-${s.id}`,
+              tipo: 'MEMBRESIA',
+              id: s.id,
+              servicio_id: s.servicio_id,
+              tipo_plan: s.tipo_plan,
+              nombre: s.nombre,
+              precio: Number(s.precio || 0),
+              matricula: s.matricula,
+              sub: 'Disciplina / Membresía',
+              cupo_maximo: s.cupo_maximo ?? 0,
+              cupos_ocupados: s.cupos_ocupados ?? 0,
+              cupos_disponibles: s.cupos_disponibles ?? 0,
+              sin_cupo: Boolean(s.sin_cupo),
+              horarios: s.horarios || [],
+            });
         }
       });
     }
@@ -1076,19 +1108,57 @@ export const POS: React.FC = () => {
                     title={isOut ? 'Sin stock' : 'Clic para agregar al carrito'}
                   >
                     <div className="pos-item-badge-row">
-                      <span
-                        className={`pos-item-type-badge ${
-                          item.tipo === 'PRODUCTO' ? 'pos-item-type-badge--product' : 'pos-item-type-badge--service'
-                        }`}
-                      >
-                        {item.tipo === 'PRODUCTO' ? 'Producto' : 'Plan'}
-                      </span>
-                      {item.stock !== undefined && (
+                      <div className="pos-item-badge-left">
+                        <span
+                          className={`pos-item-type-badge ${
+                            item.tipo === 'PRODUCTO' ? 'pos-item-type-badge--product' : 'pos-item-type-badge--service'
+                          }`}
+                        >
+                          {item.tipo === 'PRODUCTO' ? 'Producto' : 'Plan'}
+                        </span>
+                        {item.tipo === 'MEMBRESIA' && (
+                          <button
+                            type="button"
+                            className="pos-plan-calendar-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setViewHorarioPlan({
+                                nombre: item.nombre,
+                                servicio_nombre: item.sub || 'Membresía',
+                                cupo_maximo: item.cupo_maximo,
+                                cupos_ocupados: item.cupos_ocupados,
+                                cupos_disponibles: item.cupos_disponibles,
+                                horarios: item.horarios || [],
+                              });
+                            }}
+                            title="Ver horarios y calendario de clases de este plan"
+                            aria-label="Ver calendario de clases"
+                          >
+                            <Calendar size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      {item.tipo === 'PRODUCTO' && item.stock !== undefined && (
                         <span
                           className={`pos-item-stock-pill ${item.stock <= 5 ? 'pos-item-stock-pill--low' : ''}`}
                         >
                           {item.stock > 0 ? `${item.stock} disp.` : 'Agotado'}
                         </span>
+                      )}
+
+                      {item.tipo === 'MEMBRESIA' && (
+                        <div
+                          className={`pos-item-cupo-pill ${item.sin_cupo ? 'pos-item-cupo-pill--full' : ''}`}
+                          title={`Cupo: ${item.cupos_ocupados ?? 0} ocupados / ${item.cupo_maximo ?? 0} total (${item.cupos_disponibles ?? 0} disponibles)`}
+                        >
+                          <Users size={12} />
+                          <span>
+                            {item.cupo_maximo && item.cupo_maximo > 0
+                              ? `${item.cupos_ocupados ?? 0}/${item.cupo_maximo}`
+                              : `${item.cupos_ocupados ?? 0} alum.`}
+                          </span>
+                        </div>
                       )}
                     </div>
 
@@ -1454,68 +1524,183 @@ export const POS: React.FC = () => {
               El sistema verificará automáticamente que no exista colisión de horarios con sus otras membresías activas.
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              {pendingPlanItem.horarios && pendingPlanItem.horarios.length > 0 ? (
-                pendingPlanItem.horarios.map((h) => {
-                  return (
-                    <div
-                      key={h.id}
-                      onClick={() => handleConfirmHorarioSeleccionado(h)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '0.85rem 1rem',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-color, #e2e8f0)',
-                        background: 'var(--bg-card, #ffffff)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--primary, #3b82f6)';
-                        e.currentTarget.style.backgroundColor = 'rgba(59, 130, 246, 0.04)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--border-color, #e2e8f0)';
-                        e.currentTarget.style.backgroundColor = 'var(--bg-card, #ffffff)';
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Calendar size={15} style={{ color: 'var(--primary, #3b82f6)' }} />
-                          <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-primary, #0f172a)' }}>
-                            {h.dias}
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', color: 'var(--text-secondary, #64748b)' }}>
-                          <Clock size={13} />
-                          <span>
-                            {h.hora_inicio} - {h.hora_fin}
-                          </span>
-                          {h.cupo_maximo !== undefined && (
-                            <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted, #94a3b8)' }}>
-                              · Cupo: {h.cupo_maximo}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                {pendingPlanItem.horarios && pendingPlanItem.horarios.length > 0 ? (
+                  pendingPlanItem.horarios.map((h) => {
+                    const isFull = Boolean(h.sin_cupo);
+                    const cupoTotal = h.cupo_maximo ?? 0;
+                    const ocupados = h.cupos_ocupados ?? 0;
+                    const disponibles = h.cupos_disponibles ?? Math.max(0, cupoTotal - ocupados);
 
-                      <Button variant="primary" style={{ pointerEvents: 'none' }}>
-                        Seleccionar
-                      </Button>
-                    </div>
-                  );
-                })
-              ) : (
-                <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted, #94a3b8)' }}>
-                  No hay horarios registrados para este servicio.
-                </div>
-              )}
-            </div>
+                    return (
+                      <div
+                        key={h.id}
+                        onClick={() => {
+                          if (isFull) {
+                            showToast(`El cupo para esta clase está agotado (${ocupados}/${cupoTotal} alumnos).`, 'warning');
+                            return;
+                          }
+                          handleConfirmHorarioSeleccionado(h);
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.85rem 1rem',
+                          borderRadius: '8px',
+                          border: isFull ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-color, #e2e8f0)',
+                          background: isFull ? 'rgba(239, 68, 68, 0.04)' : 'var(--bg-card, #ffffff)',
+                          cursor: isFull ? 'not-allowed' : 'pointer',
+                          opacity: isFull ? 0.75 : 1,
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isFull) {
+                            e.currentTarget.style.borderColor = 'var(--primary, #3b82f6)';
+                            e.currentTarget.style.backgroundColor = 'rgba(59, 130, 246, 0.04)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isFull) {
+                            e.currentTarget.style.borderColor = 'var(--border-color, #e2e8f0)';
+                            e.currentTarget.style.backgroundColor = 'var(--bg-card, #ffffff)';
+                          }
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <Calendar size={15} style={{ color: isFull ? 'var(--color-error, #ef4444)' : 'var(--primary, #3b82f6)' }} />
+                            <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-primary, #0f172a)' }}>
+                              {h.dias}
+                            </span>
+                            {isFull && (
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  background: 'rgba(239, 68, 68, 0.15)',
+                                  color: '#ef4444',
+                                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                                  borderRadius: '4px',
+                                  padding: '0.1rem 0.4rem',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                Sin Cupo
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', color: 'var(--text-secondary, #64748b)' }}>
+                            <Clock size={13} />
+                            <span>
+                              {h.hora_inicio} - {h.hora_fin}
+                            </span>
+                            {cupoTotal > 0 && (
+                              <span
+                                style={{
+                                  marginLeft: '0.5rem',
+                                  fontSize: '0.75rem',
+                                  color: isFull ? 'var(--color-error, #ef4444)' : 'var(--text-muted, #94a3b8)',
+                                  fontWeight: isFull ? 600 : 400,
+                                }}
+                              >
+                                · {ocupados}/{cupoTotal} inscritos ({disponibles} disp.)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {isFull ? (
+                          <Button variant="secondary" style={{ pointerEvents: 'none', opacity: 0.6, borderColor: '#ef4444', color: '#ef4444' }}>
+                            Agotado
+                          </Button>
+                        ) : (
+                          <Button variant="primary" style={{ pointerEvents: 'none' }}>
+                            Seleccionar
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted, #94a3b8)' }}>
+                    No hay horarios registrados para este servicio.
+                  </div>
+                )}
+              </div>
           </div>
         </Modal>
       )}
+
+      {/* Modal Interactivo de Consulta de Calendario de Clases Semanales (Feedback para el cliente) */}
+      {viewHorarioPlan && (() => {
+        const franjasPlan: BloqueHorarioClase[] = (viewHorarioPlan.horarios || []).map((h) => ({
+          dia: h.dias,
+          hora_inicio: h.hora_inicio,
+          hora_fin: h.hora_fin,
+        }));
+
+        // Contar los días únicos que realmente tienen franjas de clase configuradas
+        const distinctActiveDays = new Set(
+          franjasPlan.map((f) => (f.dia || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
+        ).size;
+
+        const effectiveDiasCount = Math.max(previewDiasCount, distinctActiveDays > 0 ? distinctActiveDays : 4);
+
+        const modalMaxWidth =
+          effectiveDiasCount <= 4
+            ? '1020px'
+            : effectiveDiasCount === 5
+            ? '1190px'
+            : effectiveDiasCount === 6
+            ? '1370px'
+            : '1540px';
+
+        return (
+          <Modal
+            isOpen={Boolean(viewHorarioPlan)}
+            onClose={() => setViewHorarioPlan(null)}
+            title={`Horarios y Calendario de Clases — ${viewHorarioPlan.nombre}`}
+            icon={<Calendar size={20} className="text-primary" />}
+            maxWidth={modalMaxWidth}
+            footer={
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div className="pos-item-cupo-pill" style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}>
+                    <Users size={14} />
+                    <span>
+                      Cupo General: <strong>{viewHorarioPlan.cupos_ocupados ?? 0}/{viewHorarioPlan.cupo_maximo ?? 0}</strong> alumnos ({viewHorarioPlan.cupos_disponibles ?? 0} disp.)
+                    </span>
+                  </div>
+                </div>
+                <Button variant="secondary" onClick={() => setViewHorarioPlan(null)}>
+                  Cerrar
+                </Button>
+              </div>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+              {franjasPlan.length > 0 ? (
+                <ClaseHorarioConfigurator
+                  value={franjasPlan}
+                  onChange={() => {}}
+                  onDiasCountChange={setPreviewDiasCount}
+                  readOnly={true}
+                  showVisibleHoursControls={false}
+                />
+              ) : (
+                <div style={{ textAlign: 'center', padding: '3rem 1.5rem', background: 'rgba(15, 23, 42, 0.4)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-border)' }}>
+                  <Calendar size={40} style={{ color: 'var(--color-text-dim)', marginBottom: '0.75rem' }} />
+                  <h4 style={{ margin: '0 0 0.4rem 0', color: 'var(--color-text-main)' }}>Sin horarios asignados</h4>
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                    Esta disciplina aún no tiene horarios de clase registrados en el catálogo. Configúralos desde el módulo de Disciplinas y Servicios.
+                  </p>
+                </div>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* 4. Modal Avanzado de Arqueo & Control de Caja */}
       {showCerrarCajaModal && cajaActiva && (

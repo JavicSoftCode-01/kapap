@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Calendar, Clock, Check, Layers, RotateCcw, Plus } from 'lucide-react';
+import { Calendar, Clock, Check, Layers, RotateCcw, Plus, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
 import './styles/HorarioConfigurator.css';
 import './styles/AsistenciaGrid.css';
 
@@ -11,8 +12,18 @@ export interface BloqueHorarioClase {
 
 interface Props {
   value: BloqueHorarioClase[];
-  onChange: (bloques: BloqueHorarioClase[]) => void;
+  onChange?: (bloques: BloqueHorarioClase[]) => void;
   onDiasCountChange?: (count: number) => void;
+  readOnly?: boolean;
+  showVisibleHoursControls?: boolean;
+}
+
+interface ConfirmState {
+  isOpen: boolean;
+  title: string;
+  message: React.ReactNode;
+  confirmText?: string;
+  onConfirm: () => void;
 }
 
 const DIAS_CLASE = [
@@ -27,45 +38,49 @@ const DIAS_CLASE = [
 
 interface SlotItem {
   raw24: string;      // ej. "06:00 - 07:00"
-  label: string;      // ej. "06:00 AM - 07:00 AM"
+  label: string;      // ej. "06:00 AM - 07:00 AM", "13:00 PM - 14:00 PM"
   inicio24: string;   // ej. "06:00"
   fin24: string;      // ej. "07:00"
+  horaNumero: number; // 6, 7, ... 22
 }
 
-const formatHour12 = (h: number): string => {
+/** Formatea hora 24h acompañada de sufijo AM o PM (ej. 10:00 AM, 13:00 PM, 14:00 PM) */
+const formatHour24WithSuffix = (h: number): string => {
   const period = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${String(h12).padStart(2, '0')}:00 ${period}`;
+  return `${String(h).padStart(2, '0')}:00 ${period}`;
 };
 
-/** Genera franjas horarias estrictas de 1 hora en formato único 12h con AM / PM */
+/** Genera franjas horarias estrictas de 1 hora entre inicio y fin con formato 24h + AM/PM */
 const generateSlots = (inicio: number = 6, fin: number = 22): SlotItem[] => {
   const slots: SlotItem[] = [];
-  for (let h = inicio; h < fin; h++) {
+  const start = Math.max(0, Math.min(inicio, 23));
+  const end = Math.max(start + 1, Math.min(fin, 24));
+  for (let h = start; h < end; h++) {
     const start24 = `${String(h).padStart(2, '0')}:00`;
     const end24 = `${String(h + 1).padStart(2, '0')}:00`;
     slots.push({
       raw24: `${start24} - ${end24}`,
-      label: `${formatHour12(h)} - ${formatHour12(h + 1)}`,
+      label: `${formatHour24WithSuffix(h)} - ${formatHour24WithSuffix(h + 1)}`,
       inicio24: start24,
       fin24: end24,
+      horaNumero: h,
     });
   }
   return slots;
 };
 
-// Generar una única vez las franjas para evitar recálculos en renders
-const ALL_DAY_SLOTS = generateSlots(6, 22);
-const MANANA_SLOTS = generateSlots(6, 13);
-const TARDE_NOCHE_SLOTS = generateSlots(13, 22);
+// Generar una única vez las franjas completas (00:00 a 24:00) para indexación segura y persistencia
+const ALL_DAY_SLOTS = generateSlots(0, 24);
 
 export const ClaseHorarioConfigurator: React.FC<Props> = ({
   value,
   onChange,
   onDiasCountChange,
+  readOnly = false,
+  showVisibleHoursControls = true,
 }) => {
   // Inicializa en 4 días (Lunes a Jueves) o en el día máximo presente en value
-  const calculateInitialDias = (val: BloqueHorarioClase[]) => {
+  const calculateInitialDias = useCallback((val: BloqueHorarioClase[]) => {
     let maxDayIdx = 4;
     val.forEach((b) => {
       const idx = DIAS_CLASE.findIndex((d) => d.nombre.toLowerCase() === b.dia.toLowerCase());
@@ -74,21 +89,134 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
       }
     });
     return maxDayIdx;
-  };
+  }, []);
 
   const [numDias, setNumDias] = useState<number>(() => calculateInitialDias(value));
-  const [rangoHorario, setRangoHorario] = useState<'TODO' | 'MANANA' | 'TARDE_NOCHE'>('TODO');
+
+  // Estados de Horas Visibles dinámicas: Mañana (AM) y Tarde / Noche (PM)
+  const [horaInicioAM, setHoraInicioAM] = useState<string>('06:00');
+  const [horaFinAM, setHoraFinAM] = useState<string>('08:00');
+  const [horaInicioPM, setHoraInicioPM] = useState<string>('16:00');
+  const [horaFinPM, setHoraFinPM] = useState<string>('22:00');
+
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+
+  // Validaciones de límites automáticos para inputs AM (00:00 a 11:59)
+  const handleAMInicioChange = (val: string) => {
+    if (!val) return;
+    const [h] = val.split(':').map(Number);
+    if (h >= 12) {
+      setHoraInicioAM('11:59');
+    } else {
+      setHoraInicioAM(val);
+    }
+  };
+
+  const handleAMFinChange = (val: string) => {
+    if (!val) return;
+    const [h] = val.split(':').map(Number);
+    if (h >= 12) {
+      // Si seleccionan 12:00 (que ya es PM), ajustar automáticamente a 11:59 AM
+      setHoraFinAM('11:59');
+    } else {
+      setHoraFinAM(val);
+    }
+  };
+
+  // Validaciones de límites automáticos para inputs PM (12:00 a 23:59)
+  const handlePMInicioChange = (val: string) => {
+    if (!val) return;
+    const [h] = val.split(':').map(Number);
+    if (h < 12) {
+      // Si seleccionan hora de la mañana (ej. 01:00 AM), ajustar al inicio de la tarde 12:00 PM
+      setHoraInicioPM('12:00');
+    } else {
+      setHoraInicioPM(val);
+    }
+  };
+
+  const handlePMFinChange = (val: string) => {
+    if (!val) return;
+    const [h] = val.split(':').map(Number);
+    if (h < 12) {
+      // Si seleccionan hora de la madrugada del día siguiente, ajustar a 23:59 PM
+      setHoraFinPM('23:59');
+    } else {
+      setHoraFinPM(val);
+    }
+  };
+
+  // Cálculo reactivo de slots visibles combinando franjas válidas de AM y PM
+  const allSlots = useMemo(() => {
+    // Si los controles de horas visibles están ocultos (modo consulta POS),
+    // mostrar ÚNICAMENTE las horas exactas que tienen clases asignadas en value
+    if (!showVisibleHoursControls && value.length > 0) {
+      const rawSlotMap = new Map<string, SlotItem>();
+      value.forEach((b) => {
+        const startH = parseInt(b.hora_inicio.split(':')[0], 10);
+        const endH = parseInt(b.hora_fin.split(':')[0], 10);
+        if (!isNaN(startH) && !isNaN(endH)) {
+          const generated = generateSlots(startH, endH);
+          generated.forEach((s) => rawSlotMap.set(s.raw24, s));
+        }
+      });
+
+      if (rawSlotMap.size > 0) {
+        return Array.from(rawSlotMap.values()).sort((a, b) => a.horaNumero - b.horaNumero);
+      }
+    }
+
+    const slotsMap = new Map<string, SlotItem>();
+
+    const parseHours = (timeStr: string) => {
+      const [h] = timeStr.split(':').map(Number);
+      return isNaN(h) ? 0 : h;
+    };
+
+    const startAM = parseHours(horaInicioAM);
+    let endAM = parseHours(horaFinAM);
+    // Si horaFinAM tiene minutos (ej. 11:59 o 08:30), redondear hacia arriba para incluir la franja
+    const endAMMin = Number(horaFinAM.split(':')[1] || 0);
+    if (endAMMin > 0 && endAM < 24) {
+      endAM += 1;
+    }
+
+    if (endAM > startAM) {
+      const amSlots = generateSlots(startAM, Math.min(endAM, 12));
+      amSlots.forEach((s) => slotsMap.set(s.raw24, s));
+    }
+
+    const startPM = Math.max(12, parseHours(horaInicioPM));
+    let endPM = parseHours(horaFinPM);
+    const endPMMin = Number(horaFinPM.split(':')[1] || 0);
+    if (endPMMin > 0 && endPM < 24) {
+      endPM += 1;
+    }
+
+    if (endPM > startPM) {
+      const pmSlots = generateSlots(startPM, Math.min(endPM, 24));
+      pmSlots.forEach((s) => slotsMap.set(s.raw24, s));
+    }
+
+    // Si por alguna configuración cruzada queda vacío, devolver respaldo 06:00 a 22:00
+    if (slotsMap.size === 0) {
+      return generateSlots(6, 22);
+    }
+
+    return Array.from(slotsMap.values()).sort((a, b) => a.horaNumero - b.horaNumero);
+  }, [horaInicioAM, horaFinAM, horaInicioPM, horaFinPM, showVisibleHoursControls, value]);
 
   // Ajustar numDias si ingresan valores con días posteriores (ej. Viernes, Sábado o Domingo)
   useEffect(() => {
     const needed = calculateInitialDias(value);
-    if (needed > numDias) {
-      setNumDias(needed);
+    setNumDias((prev) => {
+      const finalCount = Math.max(prev, needed);
       if (onDiasCountChange) {
-        onDiasCountChange(needed);
+        onDiasCountChange(finalCount);
       }
-    }
-  }, [value, numDias, onDiasCountChange]);
+      return finalCount;
+    });
+  }, [value, calculateInitialDias, onDiasCountChange]);
 
   // Notificar al contenedor del modal el cambio de días para ajustar maxWidth
   const updateNumDias = useCallback(
@@ -102,14 +230,15 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   );
 
   const diasVisibles = useMemo(() => {
-    return DIAS_CLASE.slice(0, numDias);
-  }, [numDias]);
-
-  const allSlots = useMemo(() => {
-    if (rangoHorario === 'MANANA') return MANANA_SLOTS;
-    if (rangoHorario === 'TARDE_NOCHE') return TARDE_NOCHE_SLOTS;
-    return ALL_DAY_SLOTS;
-  }, [rangoHorario]);
+    const list = DIAS_CLASE.slice(0, numDias);
+    if (readOnly) {
+      // En modo solo lectura / consulta (POS), solo mostrar los días que realmente tienen clases configuradas
+      const activeDayNames = new Set(value.map((b) => b.dia.trim().toLowerCase()));
+      const filtered = list.filter((dia) => activeDayNames.has(dia.nombre.toLowerCase()));
+      return filtered.length > 0 ? filtered : list;
+    }
+    return list;
+  }, [numDias, readOnly, value]);
 
   // Texto del siguiente día a agregar
   const nextDayName = useMemo(() => {
@@ -125,13 +254,36 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
     }
   };
 
+  // Protección al retroceder día: si tiene horas seleccionadas, requerir confirmación
   const handleRemoveLastDay = () => {
     if (numDias > 4) {
       const dayToRemove = DIAS_CLASE[numDias - 1].nombre;
-      // Remover también los bloques seleccionados del día que se oculta
-      const updated = value.filter((b) => b.dia !== dayToRemove);
-      onChange(updated);
-      updateNumDias(numDias - 1);
+      const hoursInDayCount = value.filter((b) => b.dia === dayToRemove).length;
+
+      const executeRemoval = () => {
+        const updated = value.filter((b) => b.dia !== dayToRemove);
+        onChange(updated);
+        updateNumDias(numDias - 1);
+        setConfirmState(null);
+      };
+
+      if (hoursInDayCount > 0) {
+        setConfirmState({
+          isOpen: true,
+          title: `Quitar día ${dayToRemove}`,
+          message: (
+            <>
+              El día <strong className="text-main">{dayToRemove}</strong> tiene <strong className="text-main">{hoursInDayCount} clase(s) seleccionada(s)</strong>.
+              <br /><br />
+              ¿Está seguro de quitar este día de la cuadrícula? Se eliminarán todas sus horas seleccionadas.
+            </>
+          ),
+          confirmText: `Quitar ${dayToRemove}`,
+          onConfirm: executeRemoval,
+        });
+      } else {
+        executeRemoval();
+      }
     }
   };
 
@@ -151,6 +303,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   const totalBloquesSeleccionados = value.length;
 
   const emitChanges = (newMap: Record<string, Set<string>>) => {
+    if (readOnly || !onChange) return;
     const bloques: BloqueHorarioClase[] = [];
     DIAS_CLASE.forEach((d) => {
       const daySet = newMap[d.nombre];
@@ -173,6 +326,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   // Toggle de celda individual
   const handleToggleSlot = useCallback(
     (diaNombre: string, slotRaw24: string) => {
+      if (readOnly) return;
       const newMap: Record<string, Set<string>> = {};
       Object.keys(selectedSlotsMap).forEach((d) => {
         newMap[d] = new Set(selectedSlotsMap[d]);
@@ -193,36 +347,77 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
     [selectedSlotsMap]
   );
 
-  // Selección Rápida: Al hacer clic en el encabezado de un día, selecciona/deselecciona toda la columna
+  // Protección: Limpiar todas las horas de un único día
+  const promptClearDay = useCallback(
+    (diaNombre: string) => {
+      if (readOnly || !onChange) return;
+      const daySlotsCount = (selectedSlotsMap[diaNombre] || new Set()).size;
+      if (daySlotsCount === 0) return;
+
+      setConfirmState({
+        isOpen: true,
+        title: `Eliminar horas de ${diaNombre}`,
+        message: (
+          <>
+            ¿Está seguro de eliminar todas las horas seleccionadas del día <strong className="text-main">{diaNombre}</strong> ({daySlotsCount} hora clase)?
+          </>
+        ),
+        confirmText: `Eliminar horas de ${diaNombre}`,
+        onConfirm: () => {
+          const updated = value.filter((b) => b.dia !== diaNombre);
+          onChange(updated);
+          setConfirmState(null);
+        },
+      });
+    },
+    [selectedSlotsMap, value, onChange, readOnly]
+  );
+
+  // Selección Rápida en Cabecera:
+  // - Si tiene horas seleccionadas: Despliega el modal de confirmación para eliminar las horas de ese día
+  // - Si no tiene horas seleccionadas: Selecciona todas las horas visibles de este día
   const handleToggleColumn = useCallback(
     (diaNombre: string) => {
+      if (readOnly) return;
       const currentSet = selectedSlotsMap[diaNombre] || new Set();
-      const allSelected = allSlots.every((s) => currentSet.has(s.raw24));
 
-      const newMap: Record<string, Set<string>> = {};
-      Object.keys(selectedSlotsMap).forEach((d) => {
-        newMap[d] = new Set(selectedSlotsMap[d]);
-      });
-
-      if (allSelected) {
-        // Deseleccionar todas las horas visibles de este día
-        const updated = new Set(currentSet);
-        allSlots.forEach((s) => updated.delete(s.raw24));
-        newMap[diaNombre] = updated;
+      if (currentSet.size > 0) {
+        promptClearDay(diaNombre);
       } else {
         // Seleccionar todas las horas visibles de este día
+        const newMap: Record<string, Set<string>> = {};
+        Object.keys(selectedSlotsMap).forEach((d) => {
+          newMap[d] = new Set(selectedSlotsMap[d]);
+        });
         const updated = new Set(currentSet);
         allSlots.forEach((s) => updated.add(s.raw24));
         newMap[diaNombre] = updated;
+        emitChanges(newMap);
       }
-
-      emitChanges(newMap);
     },
-    [selectedSlotsMap, allSlots]
+    [selectedSlotsMap, allSlots, promptClearDay, emitChanges]
   );
 
-  const handleClearAll = () => {
-    onChange([]);
+  // Protección: Limpiar toda la selección semanal
+  const promptClearAll = () => {
+    if (totalBloquesSeleccionados === 0) return;
+
+    setConfirmState({
+      isOpen: true,
+      title: 'Limpiar selección completa',
+      message: (
+        <>
+          ¿Desea eliminar todas las horas seleccionadas de los días activos?
+          <br /><br />
+          Se desmarcarán un total de <strong className="text-main">{totalBloquesSeleccionados} clase(s) programada(s)</strong>.
+        </>
+      ),
+      confirmText: 'Limpiar Todo',
+      onConfirm: () => {
+        onChange([]);
+        setConfirmState(null);
+      },
+    });
   };
 
   return (
@@ -251,72 +446,98 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Barra Rápida de Filtros / Rango Horario */}
-      <div className="horario-cfg-quick-bar">
-        <div className="horario-cfg-presets">
-          <span className="horario-cfg-preset-label">Franjas visibles:</span>
-          <button
-            type="button"
-            className={`horario-preset-btn ${rangoHorario === 'TODO' ? 'horario-preset-btn--active' : ''}`}
-            onClick={() => setRangoHorario('TODO')}
-          >
-            Día Completo (06:00 - 22:00)
-          </button>
-          <button
-            type="button"
-            className={`horario-preset-btn ${rangoHorario === 'MANANA' ? 'horario-preset-btn--active' : ''}`}
-            onClick={() => setRangoHorario('MANANA')}
-          >
-            Mañana (06:00 - 13:00)
-          </button>
-          <button
-            type="button"
-            className={`horario-preset-btn ${rangoHorario === 'TARDE_NOCHE' ? 'horario-preset-btn--active' : ''}`}
-            onClick={() => setRangoHorario('TARDE_NOCHE')}
-          >
-            Tarde / Noche (13:00 - 22:00)
-          </button>
+      {/* Barra Rápida de Filtros / Rango Horario con Inputs Dinámicos AM y PM */}
+      {(showVisibleHoursControls || !readOnly) && (
+        <div className="horario-cfg-quick-bar">
+          {showVisibleHoursControls && (
+            <div className="horario-cfg-presets">
+              <span className="horario-cfg-preset-label">Horas visibles:</span>
+
+              {/* Sección Mañana AM */}
+              <div className="horario-time-group" title="Horario de clase matutino (AM)">
+                <span className="horario-time-group-label horario-time-group-label--am">AM</span>
+                <input
+                  type="time"
+                  className="horario-time-input-styled"
+                  value={horaInicioAM}
+                  onChange={(e) => handleAMInicioChange(e.target.value)}
+                  title="Hora inicio mañana"
+                />
+                <span className="horario-time-separator">a</span>
+                <input
+                  type="time"
+                  className="horario-time-input-styled"
+                  value={horaFinAM}
+                  onChange={(e) => handleAMFinChange(e.target.value)}
+                  title="Hora fin mañana (máximo 11:59 AM)"
+                />
+              </div>
+
+              {/* Sección Tarde / Noche PM */}
+              <div className="horario-time-group" title="Horario de clase vespertino / nocturno (PM)">
+                <span className="horario-time-group-label horario-time-group-label--pm">PM</span>
+                <input
+                  type="time"
+                  className="horario-time-input-styled"
+                  value={horaInicioPM}
+                  onChange={(e) => handlePMInicioChange(e.target.value)}
+                  title="Hora inicio tarde (a partir de 12:00 PM)"
+                />
+                <span className="horario-time-separator">a</span>
+                <input
+                  type="time"
+                  className="horario-time-input-styled"
+                  value={horaFinPM}
+                  onChange={(e) => handlePMFinChange(e.target.value)}
+                  title="Hora fin tarde / noche (máximo 23:59 PM)"
+                />
+              </div>
+            </div>
+          )}
+
+          {!readOnly && (
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              {/* Botón Circular SVG para Retroceder Día (aparece a partir del 5to día) */}
+              {numDias > 4 && (
+                <button
+                  type="button"
+                  className="horario-btn-circle-step"
+                  onClick={handleRemoveLastDay}
+                  title={`Quitar ${DIAS_CLASE[numDias - 1].nombre} y volver a ${numDias - 1} días`}
+                  aria-label="Retroceder día"
+                >
+                  <RotateCcw size={18} />
+                </button>
+              )}
+
+              {/* Botón Dinámico para Añadir Siguiente Día (Viernes -> Sábado -> Domingo) */}
+              {nextDayName && (
+                <button
+                  type="button"
+                  className="horario-btn-add-step"
+                  onClick={handleAddNextDay}
+                  title={`Añadir columna para ${nextDayName}`}
+                >
+                  <Plus size={18} />
+                  <span> {nextDayName}</span>
+                </button>
+              )}
+
+              {totalBloquesSeleccionados > 0 && (
+                <button
+                  type="button"
+                  className="horario-btn-clear-selection"
+                  onClick={promptClearAll}
+                  title="Limpiar todas las horas seleccionadas"
+                >
+                  <Trash2 size={13} />
+                  <span>Limpiar </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
-
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          {/* Botón Circular SVG para Retroceder Día (aparece a partir del 5to día) */}
-          {numDias > 4 && (
-            <button
-              type="button"
-              className="horario-btn-circle-step"
-              onClick={handleRemoveLastDay}
-              title={`Quitar ${DIAS_CLASE[numDias - 1].nombre} y volver a ${numDias - 1} días`}
-              aria-label="Retroceder día"
-            >
-              <RotateCcw size={18} />
-            </button>
-          )}
-
-          {/* Botón Dinámico para Añadir Siguiente Día (Viernes -> Sábado -> Domingo) */}
-          {nextDayName && (
-            <button
-              type="button"
-              className="horario-btn-add-step"
-              onClick={handleAddNextDay}
-              title={`Añadir columna para ${nextDayName}`}
-            >
-              <Plus size={18} />
-              <span> Incluir {nextDayName}</span>
-            </button>
-          )}
-
-          {totalBloquesSeleccionados > 0 && (
-            <button
-              type="button"
-              className="horario-preset-btn"
-              style={{ color: 'var(--color-error)' }}
-              onClick={handleClearAll}
-            >
-              Limpiar Selección
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Cuadrícula de Días y Horas en formato 12h AM/PM */}
       <div className="horario-columns-scroll">
@@ -333,21 +554,20 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
               {/* Encabezado Clickeable: Selecciona/Deselecciona la columna completa */}
               <div
                 className="asis-grid-col-header"
-                onClick={() => handleToggleColumn(dia.nombre)}
-                title={`Clic para ${isColAllSelected ? 'desmarcar' : 'marcar'} todas las horas de ${dia.nombre}`}
+                onClick={() => !readOnly && handleToggleColumn(dia.nombre)}
+                title={readOnly ? `${dia.nombre} - Clases programadas` : `Clic para ${isColAllSelected ? 'desmarcar' : 'marcar'} todas las horas de ${dia.nombre}`}
                 style={{
-                  cursor: 'pointer',
+                  cursor: readOnly ? 'default' : 'pointer',
                   userSelect: 'none',
-                  background: count > 0 ? 'rgba(255, 107, 0, 0.08)' : undefined,
                 }}
               >
-                <div className="asis-grid-col-header-top">
+                <div className="horario-col-header-top">
                   <span className="asis-grid-day-name">{dia.nombre}</span>
                 </div>
                 <div className="horario-col-header-sub" style={{ marginTop: '0.2rem' }}>
                   {count > 0 ? (
-                    <span className="horario-badge-laboral" style={{ color: 'var(--color-primary)' }}>
-                      <Check size={11} /> {count} clase(s)
+                    <span className="horario-badge-laboral">
+                      <Check size={11} /> {count} hora clase
                     </span>
                   ) : (
                     <span className="horario-badge-descanso" style={{ opacity: 0.65 }}>
@@ -359,22 +579,33 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
 
               {/* Lista de franjas horarias con scroll vertical independiente por cada día */}
               <div className="clase-horario-slots-list">
-                {allSlots.map((slot) => {
+                {allSlots.map((slot, index) => {
                   const isChecked = daySlots.has(slot.raw24);
+                  // Determinar si debemos renderizar la celda separadora inteligente AM / PM
+                  const isFirstPMSlot = slot.horaNumero >= 12 && (index === 0 || allSlots[index - 1].horaNumero < 12);
+                  const hasPriorAMSlots = index > 0 && allSlots[0].horaNumero < 12;
+
                   return (
-                    <div
-                      key={slot.raw24}
-                      className={`clase-grid-slot-row${isChecked ? ' checked' : ''}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleSlot(dia.nombre, slot.raw24);
-                      }}
-                      title={isChecked ? `Desmarcar ${dia.nombre} ${slot.label}` : `Seleccionar ${dia.nombre} ${slot.label}`}
-                    >
-                      <span className="clase-slot-time-primary">
-                        {slot.label}
-                      </span>
-                    </div>
+                    <React.Fragment key={slot.raw24}>
+                      {isFirstPMSlot && hasPriorAMSlots && (
+                        <div className="clase-grid-slot-divider" title="Separación de turnos Mañana / Tarde">
+                          <span>AM / PM</span>
+                        </div>
+                      )}
+                      <div
+                        className={`clase-grid-slot-row${isChecked ? ' checked' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!readOnly) handleToggleSlot(dia.nombre, slot.raw24);
+                        }}
+                        title={readOnly ? `${dia.nombre} ${slot.label} ${isChecked ? '(Clase Activa)' : ''}` : isChecked ? `Desmarcar ${dia.nombre} ${slot.label}` : `Seleccionar ${dia.nombre} ${slot.label}`}
+                        style={{ cursor: readOnly ? (isChecked ? 'default' : 'not-allowed') : 'pointer' }}
+                      >
+                        <span className="clase-slot-time-primary">
+                          {slot.label}
+                        </span>
+                      </div>
+                    </React.Fragment>
                   );
                 })}
               </div>
@@ -382,6 +613,20 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
           );
         })}
       </div>
+
+      {/* Modal Reutilizable de Confirmación y Protección contra Errores */}
+      {confirmState && (
+        <ConfirmDialog
+          isOpen={confirmState.isOpen}
+          onClose={() => setConfirmState(null)}
+          onConfirm={confirmState.onConfirm}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmText={confirmState.confirmText || 'Eliminar'}
+          cancelText="Cancelar"
+          variant="danger"
+        />
+      )}
     </div>
   );
 };

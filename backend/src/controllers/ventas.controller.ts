@@ -231,6 +231,44 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
         }
       }
     }
+
+    // Regla 3: Control Estricto de Aforo y Cupo Máximo por Clase
+    if (incomingHorarioIds.length > 0) {
+      const nowForCupo = getNowEcuador();
+      const horariosWithService = await prisma.horario.findMany({
+        where: { id: { in: incomingHorarioIds } },
+        include: {
+          servicio: true,
+          _count: {
+            select: {
+              membresias: {
+                where: {
+                  eliminado: false,
+                  estado: { in: ['ACTIVO', 'ACTIVA'] },
+                  OR: [
+                    { fecha_fin: null },
+                    { fecha_fin: { gte: nowForCupo } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      });
+
+      for (const h of horariosWithService) {
+        // El límite de aforo se toma del cupo del horario o del cupo del servicio
+        const maxCupo = h.cupo_maximo > 0 ? h.cupo_maximo : (h.servicio?.cupo_maximo || 0);
+        if (maxCupo > 0) {
+          const ocupados = (h as any)._count?.membresias || 0;
+          if (ocupados >= maxCupo) {
+            return res.status(409).json({
+              error: `Cupo agotado: La clase de ${h.dias} (${h.hora_inicio} - ${h.hora_fin}) ya alcanzó su aforo máximo de ${maxCupo} alumnos. No es posible realizar más inscripciones.`
+            });
+          }
+        }
+      }
+    }
   }
 
   const result = await prisma.$transaction(async (tx) => {
