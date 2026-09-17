@@ -97,13 +97,15 @@ export const NotificationCenter: React.FC = () => {
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.user);
 
+  const [totalProductosAlerta, setTotalProductosAlerta] = useState(0);
+
   const loadNotifications = async () => {
     setIsLoading(true);
     try {
       const [resUsers, resNomina, resProd, resMemb] = await Promise.allSettled([
         fetchApi('/auth/usuarios'),
         fetchApi('/nomina/alertas-pendientes'),
-        fetchApi('/productos'),
+        fetchApi('/notificaciones/alertas-stock'),
         fetchApi('/notificaciones/alertas-membresias'),
       ]);
 
@@ -114,10 +116,8 @@ export const NotificationCenter: React.FC = () => {
         setAlertasNomina(resNomina.value.data);
       }
       if (resProd.status === 'fulfilled' && resProd.value?.data) {
-        const prods = (resProd.value.data as ProductoNotif[]).filter(
-          (p) => p.alerta_stock || p.alerta_caducidad
-        );
-        setProductosAlerta(prods);
+        setProductosAlerta(resProd.value.data);
+        setTotalProductosAlerta(resProd.value.total || resProd.value.data.length);
       }
       if (resMemb.status === 'fulfilled' && resMemb.value?.data) {
         setAlertasMembresias(resMemb.value.data);
@@ -284,11 +284,36 @@ export const NotificationCenter: React.FC = () => {
   // Ordenar por fecha descendente
   unifiedNotifications.sort((a, b) => b.rawDate.getTime() - a.rawDate.getTime());
 
-  const unreadCount = unifiedNotifications.filter((n) => !readIds.includes(n.id)).length;
+  // Alertas activas pendientes (las leídas/atendidas se remueven inmediatamente)
+  const pendingNotifications = unifiedNotifications.filter((n) => !readIds.includes(n.id));
+
+  // Conteo total estimado incluyendo productos críticos de inventario
+  const totalCriticosInventarioPendientes = Math.max(
+    0,
+    totalProductosAlerta - readIds.filter((id) => id.startsWith('stock-') || id.startsWith('caducidad-')).length
+  );
+  
+  // Conteo efectivo total para escala real
+  const totalAlertasReales =
+    pendingNotifications.filter((n) => n.type !== 'STOCK' && n.type !== 'CADUCIDAD').length +
+    totalCriticosInventarioPendientes;
+
+  // Formato de escala real pedido por el usuario (+100, +1000, etc.)
+  const formatBadgeCount = (count: number) => {
+    if (count >= 1000) {
+      const miles = Math.floor(count / 1000);
+      return `+${miles}000`;
+    }
+    if (count >= 100) {
+      const centenas = Math.floor(count / 100);
+      return `+${centenas}00`;
+    }
+    return `${count}`;
+  };
 
   const markAllAsRead = () => {
     const allIds = unifiedNotifications.map((n) => n.id);
-    setReadIds(allIds);
+    setReadIds((prev) => Array.from(new Set([...prev, ...allIds])));
   };
 
   return (
@@ -301,8 +326,8 @@ export const NotificationCenter: React.FC = () => {
         aria-label="Abrir notificaciones"
       >
         <Bell size={18} />
-        {unreadCount > 0 && (
-          <span className="notification-badge-count">{unreadCount > 9 ? '9+' : unreadCount}</span>
+        {totalAlertasReales > 0 && (
+          <span className="notification-badge-count">{formatBadgeCount(totalAlertasReales)}</span>
         )}
       </button>
 
@@ -312,21 +337,21 @@ export const NotificationCenter: React.FC = () => {
           <div className="notification-header">
             <div className="notification-header-title">
               <h4>Notificaciones</h4>
-              {unreadCount > 0 ? (
-                <span className="badge badge-primary">{unreadCount} nuevas</span>
+              {totalAlertasReales > 0 ? (
+                <span className="badge badge-primary">{formatBadgeCount(totalAlertasReales)} activas</span>
               ) : (
                 <span className="badge badge-success">Al día</span>
               )}
             </div>
-            {unreadCount > 0 && currentUser?.rol === 'ADMIN' && (
+            {pendingNotifications.length > 0 && currentUser?.rol === 'ADMIN' && (
               <button
                 type="button"
                 className="notification-mark-all-btn"
                 onClick={markAllAsRead}
-                title="Marcar todas como leídas"
+                title="Descartar y marcar todas como leídas"
               >
                 <CheckCheck size={14} />
-                <span>Leídas</span>
+                <span>Limpiar</span>
               </button>
             )}
           </div>
@@ -337,20 +362,22 @@ export const NotificationCenter: React.FC = () => {
               <div className="notification-loading">
                 <p>Cargando avisos...</p>
               </div>
-            ) : unifiedNotifications.length === 0 ? (
+            ) : pendingNotifications.length === 0 ? (
               <div className="notification-empty">
                 <Sparkles size={24} className="empty-icon" />
-                <p>No hay notificaciones pendientes</p>
+                <p>No hay alertas pendientes</p>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                  Todo el sistema y la nómina están al día
+                </span>
               </div>
             ) : (
-              unifiedNotifications.map((item) => {
-                const isUnread = !readIds.includes(item.id);
+              pendingNotifications.map((item) => {
                 const isPayroll = item.type === 'NOMINA';
 
                 return (
                   <div
                     key={item.id}
-                    className={`notification-item ${isUnread ? 'notification-item--unread' : ''}`}
+                    className="notification-item notification-item--unread"
                     onClick={item.onClick}
                   >
                     <div
@@ -374,7 +401,7 @@ export const NotificationCenter: React.FC = () => {
                     <div className="notification-item-content">
                       <div className="notification-item-top">
                         <span className="notification-item-heading">{item.title}</span>
-                        {isUnread && <span className="notification-unread-dot" />}
+                        <span className="notification-unread-dot" />
                       </div>
 
                       <p className="notification-item-desc">
@@ -411,9 +438,23 @@ export const NotificationCenter: React.FC = () => {
             )}
           </div>
 
-          {/* Footer */}
-          {currentUser?.rol === 'ADMIN' && (
-            <div className="notification-footer">
+          {/* Footer con acceso completo para administrar todas las alertas */}
+          <div className="notification-footer" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {totalProductosAlerta > 20 && (
+              <button
+                type="button"
+                className="notification-footer-btn"
+                style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#F59E0B', borderColor: 'rgba(245, 158, 11, 0.25)' }}
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate(SEC_ROUTES.PRODUCTOS, { state: { filterStock: 'LOW_STOCK' } });
+                }}
+              >
+                <AlertTriangle size={14} />
+                <span>Administrar todo el inventario ({totalProductosAlerta.toLocaleString()})</span>
+              </button>
+            )}
+            {currentUser?.rol === 'ADMIN' && (
               <button
                 type="button"
                 className="notification-footer-btn"
@@ -425,8 +466,8 @@ export const NotificationCenter: React.FC = () => {
                 <Shield size={14} />
                 <span>Ver todos los roles y accesos</span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

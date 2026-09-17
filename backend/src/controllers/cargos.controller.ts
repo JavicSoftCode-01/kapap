@@ -2,12 +2,8 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Caché en memoria para estadísticas de cargos (evita escanear 10,000 filas en cada clic de paginación)
-let cachedStats: { timestamp: number; stats: Record<string, number> } | null = null;
-const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
-
 export const invalidateCargoStatsCache = () => {
-  cachedStats = null;
+  // Sin caché estático en memoria
 };
 
 // Listar cargos/especialidades con conteo de personal asignado y paginación
@@ -111,11 +107,9 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     total = count;
   }
 
-  // 3. Obtener estadísticas globales desde caché en memoria si están vigentes
-  let stats: Record<string, number> = {};
-  if (cachedStats && (Date.now() - cachedStats.timestamp < STATS_TTL_MS)) {
-    stats = cachedStats.stats;
-  } else {
+  // 3. Obtener estadísticas globales dinámicas
+  const stats: Record<string, number> = {};
+  if (totalGlobal > 0) {
     const allNombres = await prisma.cargo.findMany({
       where: { eliminado: false },
       select: { nombre: true }
@@ -128,8 +122,6 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
         stats[firstWord] = (stats[firstWord] || 0) + 1;
       }
     });
-
-    cachedStats = { timestamp: Date.now(), stats };
   }
 
   // 4. Obtener conteo de empleados activos por cargo (solo para la página actual)

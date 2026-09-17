@@ -15,7 +15,8 @@ export const getCategorias = catchAsync(async (req: Request, res: Response) => {
       },
       productos: {
         where: { eliminado: false },
-        select: { id: true, nombre: true, stock: true, precio_1: true }
+        select: { id: true, nombre: true, stock: true, precio_1: true },
+        take: 10
       }
     },
     orderBy: { fecha_creacion: 'desc' }

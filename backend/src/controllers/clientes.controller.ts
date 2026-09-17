@@ -35,47 +35,77 @@ async function lazyEvaluateExpiredMemberships(membresias: any[]) {
   }
 }
 
-export const getClientes = catchAsync(async (req: Request, res: Response) => {
-  // Primero ejecutamos la evaluación perezosa en todas las membresías activas que ya hayan caducado
-  const nowEc = getNowEcuador();
-  const caducadas = await prisma.membresia.findMany({
-    where: {
-      estado: { in: ['ACTIVO', 'ACTIVA'] },
-      eliminado: false,
-      fecha_fin: { lt: nowEc }
-    },
-    select: { id: true }
-  });
+let ultimaEvaluacionCaducidad = 0;
 
-  if (caducadas.length > 0) {
-    await prisma.membresia.updateMany({
-      where: { id: { in: caducadas.map((c) => c.id) } },
+export const getClientes = catchAsync(async (req: Request, res: Response) => {
+  // Evaluación perezosa con throttle de 60s para evitar escribir en BD en cada GET
+  const nowMs = Date.now();
+  if (nowMs - ultimaEvaluacionCaducidad > 60000) {
+    ultimaEvaluacionCaducidad = nowMs;
+    const nowEc = getNowEcuador();
+    prisma.membresia.updateMany({
+      where: {
+        estado: { in: ['ACTIVO', 'ACTIVA'] },
+        eliminado: false,
+        fecha_fin: { lt: nowEc }
+      },
       data: { estado: 'VENCIDA' }
-    });
+    }).catch(console.error);
   }
 
-  const data = await prisma.cliente.findMany({
-    where: { eliminado: false },
-    include: {
-      membresias: {
-        where: {
-          estado: { in: ['ACTIVO', 'ACTIVA'] },
-          eliminado: false,
-        },
-        include: {
-          plan: {
-            include: { servicio: true }
-          },
-          horario: true
-        },
-        orderBy: { fecha_creacion: 'desc' }
-      },
-      _count: {
-        select: { ventas: { where: { eliminado: false } } }
-      }
-    },
-    orderBy: { fecha_creacion: 'desc' }
-  });
+  const take = req.query.limit ? Number(req.query.limit) : 0;
+  const page = req.query.page ? Number(req.query.page) : 1;
+  const skip = take > 0 ? (page - 1) * take : 0;
+
+  const paginationSql = take > 0 ? `LIMIT ${take} OFFSET ${skip}` : '';
+
+  const rows: any[] = await prisma.$queryRawUnsafe(`
+    SELECT 
+      c.id, c.nombre, c.cedula, c.telefono, c.contador_membresias, c.estado, c.fecha_creacion, c.fecha_actualizacion,
+      m.id as m_id, m.estado as m_estado, m.fecha_inicio as m_inicio, m.fecha_fin as m_fin,
+      p.id as p_id, p.tipo_plan as p_tipo, p.precio as p_precio,
+      s.id as s_id, s.nombre as s_nombre,
+      h.id as h_id, h.dias as h_dias, h.hora_inicio as h_inicio, h.hora_fin as h_fin
+    FROM "Cliente" c
+    LEFT JOIN "Membresia" m ON m.cliente_id = c.id AND m.estado IN ('ACTIVO', 'ACTIVA') AND m.eliminado = false
+    LEFT JOIN "Plan" p ON m.plan_id = p.id
+    LEFT JOIN "Servicio" s ON p.servicio_id = s.id
+    LEFT JOIN "Horario" h ON m.horario_id = h.id
+    WHERE c.eliminado = false
+    ORDER BY c.fecha_creacion DESC
+    ${paginationSql}
+  `);
+
+  const data = rows.map((r) => ({
+    id: r.id,
+    nombre: r.nombre,
+    cedula: r.cedula,
+    telefono: r.telefono,
+    contador_membresias: r.contador_membresias,
+    estado: Boolean(r.estado),
+    fecha_creacion: r.fecha_creacion,
+    fecha_actualizacion: r.fecha_actualizacion,
+    membresias: r.m_id ? [{
+      id: r.m_id,
+      estado: r.m_estado,
+      fecha_inicio: r.m_inicio,
+      fecha_fin: r.m_fin,
+      plan: r.p_id ? {
+        id: r.p_id,
+        tipo_plan: r.p_tipo,
+        precio: r.p_precio,
+        servicio: r.s_id ? { id: r.s_id, nombre: r.s_nombre } : undefined,
+      } : undefined,
+      horario: r.h_id ? {
+        id: r.h_id,
+        dias: r.h_dias,
+        hora_inicio: r.h_inicio,
+        hora_fin: r.h_fin,
+      } : null,
+    }] : [],
+    _count: { ventas: 0 }
+  }));
+
   res.json({ data });
 });
 

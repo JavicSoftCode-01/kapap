@@ -88,10 +88,6 @@ export const CatalogosRRHH: React.FC = () => {
     empleados: EmpleadoAsignado[];
   }>({ isOpen: false, title: '', categoriaNombre: '', tipo: 'cargo', empleados: [] });
 
-  const tabDataCache = React.useRef<{
-    disciplinas?: { data: CargoItem[]; total: number; dynamicStats: any[]; tabStats: any };
-    metodos?: { data: MetodoPagoItem[]; total: number; dynamicStats: any[]; tabStats: any };
-  }>({});
 
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
@@ -102,46 +98,21 @@ export const CatalogosRRHH: React.FC = () => {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const loadData = async (targetTab = activeTab, silent = false) => {
+  const loadData = async (targetTab = activeTab) => {
     const page = targetTab === 'disciplinas' ? cargoPage : metodoPage;
     const endpoint = targetTab === 'disciplinas' ? '/cargos' : '/metodos-pago';
-    
-    // Si ya tenemos datos de la pestaña y no hay búsqueda ni filtro activo, usarlos al instante sin parpadear
-    const isDefaultQuery = !debouncedSearchTerm && statusFilter === 'all' && !selectedCard && page === 1;
-    if (!silent && isDefaultQuery && tabDataCache.current[targetTab]) {
-      const cached = tabDataCache.current[targetTab]!;
-      if (targetTab === 'disciplinas') {
-        setCargos(cached.data as CargoItem[]);
-        setCargoTotalItems(cached.total);
-      } else {
-        setMetodos(cached.data as MetodoPagoItem[]);
-        setMetodoTotalItems(cached.total);
-      }
-      setDynamicStats(cached.dynamicStats);
-      setTabStats(cached.tabStats);
-      setIsLoading(false);
-      // Actualizar silenciosamente en segundo plano para tener siempre datos frescos
-      silent = true;
-    }
 
-    // Si ya hay datos cargados, no mostrar el skeleton completo (evita parpadeos bruscos al filtrar o escribir)
-    const hasExistingData = targetTab === 'disciplinas' ? cargos.length > 0 : metodos.length > 0;
-    const shouldShowSkeleton = !silent && !hasExistingData;
-
-    if (shouldShowSkeleton) setIsLoading(true);
+    setIsLoading(true);
     try {
-      const q = new URLSearchParams({ page: String(page), limit: String(ITEMS_PER_PAGE), search: debouncedSearchTerm, status: statusFilter, categoria: selectedCard || '' });
+      const q = new URLSearchParams({ 
+        page: String(page), 
+        limit: String(ITEMS_PER_PAGE), 
+        search: debouncedSearchTerm, 
+        status: statusFilter, 
+        categoria: selectedCard || '' 
+      });
       const res: any = await fetchApi(`${endpoint}?${q.toString()}`);
       applyResponse(targetTab, res);
-      if (isDefaultQuery) {
-        const stats = Object.entries(res.stats || {}).map(([label, count]) => ({ label, count: count as number, rawKey: label }));
-        tabDataCache.current[targetTab] = {
-          data: res.data || [],
-          total: res.meta?.total || 0,
-          dynamicStats: stats,
-          tabStats: res.meta?.tabStats || { total: 0, active: 0, inactive: 0, assigned: 0, unassigned: 0 }
-        };
-      }
     } catch {
       showToast('Error al conectar con el servidor', 'error');
     } finally {
@@ -157,12 +128,38 @@ export const CatalogosRRHH: React.FC = () => {
       setMetodos(res.data || []);
       setMetodoTotalItems(res.meta?.total || 0);
     }
-    const stats = Object.entries(res.stats || {}).map(([label, count]) => ({ label, count: count as number, rawKey: label }));
+    const stats = Object.entries(res.stats || {}).map(([label, count]) => ({ 
+      label, 
+      count: count as number, 
+      rawKey: label 
+    }));
     setDynamicStats(stats);
-    if (res.meta?.tabStats) setTabStats(res.meta.tabStats);
+    if (res.meta?.tabStats) {
+      setTabStats(res.meta.tabStats);
+    } else if (res.tabStats) {
+      setTabStats({
+        total: res.tabStats.total || 0,
+        active: res.tabStats.active || 0,
+        inactive: res.tabStats.inactive || 0,
+        assigned: 0,
+        unassigned: res.tabStats.total || 0,
+      });
+    }
   };
 
-  useEffect(() => { loadData(activeTab); }, [activeTab, debouncedSearchTerm, selectedCard, statusFilter, cargoPage, metodoPage]);
+  const handleTabChange = (newTab: 'disciplinas' | 'metodos') => {
+    if (newTab === activeTab) return;
+    setActiveTab(newTab);
+    localStorage.setItem('catalogos_active_tab', newTab);
+    setSearchTerm('');
+    setSelectedCard(null);
+    setStatusFilter('all');
+    setDynamicStats([]);
+  };
+
+  useEffect(() => { 
+    loadData(activeTab); 
+  }, [activeTab, debouncedSearchTerm, selectedCard, statusFilter, cargoPage, metodoPage]);
 
   const handleOpenAsignadosModal = async (nombre: string, count: number) => {
     if (count === 0) return showToast(`"${nombre}" no tiene personal asignado actualmente.`, 'info');
@@ -188,7 +185,6 @@ export const CatalogosRRHH: React.FC = () => {
         showToast(`Disciplina "${nombreRegistro}" creada exitosamente`, 'success');
       }
       setShowCargoModal(false);
-      delete tabDataCache.current.disciplinas;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al guardar', 'error');
@@ -203,7 +199,6 @@ export const CatalogosRRHH: React.FC = () => {
       showToast(`Disciplina "${nombreEliminado}" eliminada correctamente`, 'success');
       setShowDeleteCargoModal(false);
       setCargoToDelete(null);
-      delete tabDataCache.current.disciplinas;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar', 'error');
@@ -233,7 +228,6 @@ export const CatalogosRRHH: React.FC = () => {
         showToast(`Método de pago "${nombreRegistro}" creado exitosamente`, 'success');
       }
       setShowMetodoModal(false);
-      delete tabDataCache.current.metodos;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al guardar', 'error');
@@ -248,7 +242,6 @@ export const CatalogosRRHH: React.FC = () => {
       showToast(`Método de pago "${nombreEliminado}" eliminado correctamente`, 'success');
       setShowDeleteMetodoModal(false);
       setMetodoToDelete(null);
-      delete tabDataCache.current.metodos;
       loadData(activeTab);
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar', 'error');
@@ -289,10 +282,10 @@ export const CatalogosRRHH: React.FC = () => {
           <input type="text" placeholder={activeTab === 'disciplinas' ? 'Buscar disciplina o cargo...' : 'Buscar método de pago...'} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="page-search-input" />
         </div>
         <div className="page-filter-pills">
-          <button className={`filter-pill-btn ${activeTab === 'disciplinas' ? 'filter-pill-btn--active' : ''}`} onClick={() => { setActiveTab('disciplinas'); localStorage.setItem('catalogos_active_tab', 'disciplinas'); setSearchTerm(''); }}>
+          <button className={`filter-pill-btn ${activeTab === 'disciplinas' ? 'filter-pill-btn--active' : ''}`} onClick={() => handleTabChange('disciplinas')}>
             <Award size={16} /><span>Disciplinas & Cargos</span>
           </button>
-          <button className={`filter-pill-btn ${activeTab === 'metodos' ? 'filter-pill-btn--active' : ''}`} onClick={() => { setActiveTab('metodos'); localStorage.setItem('catalogos_active_tab', 'metodos'); setSearchTerm(''); }}>
+          <button className={`filter-pill-btn ${activeTab === 'metodos' ? 'filter-pill-btn--active' : ''}`} onClick={() => handleTabChange('metodos')}>
             <CreditCard size={20} /><span>Métodos de Pago</span>
           </button>
         </div>
@@ -326,11 +319,11 @@ export const CatalogosRRHH: React.FC = () => {
                 }),
               });
               showToast(`Disciplina "${c.nombre}" ${nuevoEstado ? 'activada' : 'desactivada'} exitosamente`, 'success');
-              loadData('disciplinas', true);
+              loadData('disciplinas');
             } catch (err: any) {
               setCargos(prev => prev.map(x => x.id === c.id ? { ...x, estado: c.estado } : x));
               showToast(err.message || 'Error al cambiar estado', 'error');
-              loadData('disciplinas', true);
+              loadData('disciplinas');
             }
           }}
           onOpenAsignados={handleOpenAsignadosModal}
@@ -439,11 +432,11 @@ export const CatalogosRRHH: React.FC = () => {
             try {
               await fetchApi(`/metodos-pago/${m.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
               showToast(`Método de pago "${m.nombre}" ${nuevo ? 'activado' : 'desactivado'} exitosamente`, 'success');
-              loadData('metodos', true);
+              loadData('metodos');
             } catch (err: any) {
               setMetodos(prev => prev.map(x => x.id === m.id ? { ...x, estado: m.estado } : x));
               showToast(err.message || 'Error al cambiar estado', 'error');
-              loadData('metodos', true);
+              loadData('metodos');
             }
           }}
           renderEmptyState={() => {

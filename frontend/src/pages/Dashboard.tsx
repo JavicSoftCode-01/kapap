@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+import { Pagination } from '../components/Pagination';
 import {
   TrendingUp,
   ShoppingCart,
@@ -16,6 +17,7 @@ import {
   ShieldAlert,
   Clock,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import './styles/Dashboard.css';
@@ -73,7 +75,7 @@ const KPICard: React.FC<KPICardProps> = ({
       </div>
       <div className="kpi-card-body">
         <span className="kpi-value">
-          {isCurrency ? `$${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : value}
+          {isCurrency ? `$${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : Number(value || 0).toLocaleString()}
         </span>
         {sub && (
           <div className="kpi-sub-row">
@@ -90,31 +92,44 @@ export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [alertasInventario, setAlertasInventario] = useState<ProductoAlerta[]>([]);
+  const [totalAlertasStock, setTotalAlertasStock] = useState<number>(0);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [loadingStock, setLoadingStock] = useState<boolean>(false);
 
+  // Cargar resumen de métricas principales
   useEffect(() => {
-    const load = async () => {
+    const loadResumen = async () => {
       try {
-        const [respResumen, respProductos] = await Promise.allSettled([
-          fetchApi('/reportes/resumen'),
-          fetchApi('/productos'),
-        ]);
-
-        if (respResumen.status === 'fulfilled' && respResumen.value?.data) {
-          setResumen(respResumen.value.data);
-        }
-
-        if (respProductos.status === 'fulfilled' && respProductos.value?.data) {
-          const prodsConAlerta = (respProductos.value.data as ProductoAlerta[]).filter(
-            (p) => Boolean(p.alerta_stock) || Boolean(p.alerta_caducidad)
-          );
-          setAlertasInventario(prodsConAlerta);
+        const resp = await fetchApi('/reportes/resumen');
+        if (resp?.data) {
+          setResumen(resp.data);
         }
       } catch (err: any) {
         showToast('No se pudo cargar el resumen de métricas', 'error');
       }
     };
-    load();
+    loadResumen();
   }, []);
+
+  // Cargar inventario crítico paginado (20 registros por página directamente desde backend optimizado)
+  const fetchStockPaginado = async (page: number) => {
+    setLoadingStock(true);
+    try {
+      const resp = await fetchApi(`/notificaciones/alertas-stock?limit=20&page=${page}`);
+      if (resp?.data) {
+        setAlertasInventario(resp.data);
+        setTotalAlertasStock(resp.total || 0);
+      }
+    } catch (err) {
+      console.error('Error cargando alertas de stock paginadas:', err);
+    } finally {
+      setLoadingStock(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStockPaginado(currentPage);
+  }, [currentPage]);
 
   return (
     <div className="dashboard-page">
@@ -239,13 +254,15 @@ export const Dashboard: React.FC = () => {
       {/* Quick Actions & Operational Grid */}
       <section className="dashboard-grid-two-cols">
         {/* Quick Actions Card */}
-        <div className="dashboard-panel">
+        <div className="dashboard-panel dashboard-panel--actions">
           <div className="panel-header">
             <div className="panel-header-title">
               <PlusCircle size={18} className="panel-header-icon" />
               <h4>Accesos Rápidos Operativos</h4>
             </div>
+            <span className="panel-badge-info">Gestión Diaria</span>
           </div>
+
           <div className="quick-actions-grid">
             <button
               className="quick-action-btn quick-action-btn--primary"
@@ -303,23 +320,44 @@ export const Dashboard: React.FC = () => {
               <ArrowUpRight size={16} className="action-arrow" />
             </button>
           </div>
+
+          {/* Resumen operativo complementario para equilibrar altura del panel */}
+          <div className="panel-operational-stats">
+            <div className="op-stat-item">
+              <span className="op-stat-label">Ventas Hoy</span>
+              <span className="op-stat-value">{resumen?.ventas_hoy_count ?? 0}</span>
+            </div>
+            <div className="op-stat-divider" />
+            <div className="op-stat-item">
+              <span className="op-stat-label">Membresías Activas</span>
+              <span className="op-stat-value">{resumen?.membresias_activas ?? 0}</span>
+            </div>
+            <div className="op-stat-divider" />
+            <div className="op-stat-item">
+              <span className="op-stat-label">Total Alumnos</span>
+              <span className="op-stat-value">{Number(resumen?.clientes ?? 0).toLocaleString()}</span>
+            </div>
+          </div>
         </div>
 
-        {/* Stock Alert / Inventory Health */}
+        {/* Stock Alert / Inventory Health con Paginación de 20 en 20 */}
         <div className="dashboard-panel">
           <div className="panel-header">
             <div className="panel-header-title">
               <ShieldAlert size={18} className="panel-header-icon text-warning" />
               <h4>Estado de Inventario</h4>
             </div>
-            {alertasInventario.length > 0 ? (
-              <span className="panel-badge-warning">{alertasInventario.length} alertas</span>
-            ) : resumen && resumen.stock_bajo.length > 0 ? (
-              <span className="panel-badge-warning">{resumen.stock_bajo.length} alertas</span>
-            ) : null}
+            {totalAlertasStock > 0 && (
+              <span className="panel-badge-warning">{totalAlertasStock.toLocaleString()} alertas</span>
+            )}
           </div>
 
-          {alertasInventario.length > 0 ? (
+          {loadingStock ? (
+            <div className="panel-loading-state">
+              <RefreshCw size={24} className="spin-animate" />
+              <span>Consultando productos críticos...</span>
+            </div>
+          ) : alertasInventario.length > 0 ? (
             <div className="stock-alert-container">
               <div className="stock-bajo-list">
                 {alertasInventario.map((p) => {
@@ -360,32 +398,25 @@ export const Dashboard: React.FC = () => {
                   );
                 })}
               </div>
+
+              {/* Paginador integrado de maximo 20 registros por pagina */}
+              {totalAlertasStock > 20 && (
+                <div className="stock-panel-pagination">
+                  <Pagination
+                    currentPage={currentPage}
+                    totalItems={totalAlertasStock}
+                    itemsPerPage={20}
+                    onPageChange={(p) => setCurrentPage(p)}
+                    itemLabel="alertas"
+                  />
+                </div>
+              )}
+
               <button
                 className="panel-view-all-btn"
-                onClick={() => navigate(SEC_ROUTES.PRODUCTOS)}
+                onClick={() => navigate(SEC_ROUTES.PRODUCTOS, { state: { filterStock: 'LOW_STOCK' } })}
               >
-                <span>Gestionar en Inventario & Kardex</span>
-                <ArrowUpRight size={15} />
-              </button>
-            </div>
-          ) : resumen && resumen.stock_bajo.length > 0 ? (
-            <div className="stock-alert-container">
-              <div className="stock-bajo-list">
-                {resumen.stock_bajo.map((p) => (
-                  <div key={p.id} className="stock-bajo-item">
-                    <div className="stock-item-info">
-                      <span className="stock-item-name">{p.nombre}</span>
-                      <span className="stock-item-sub">Stock crítico</span>
-                    </div>
-                    <span className="stock-badge-critical">{p.stock} disponibles</span>
-                  </div>
-                ))}
-              </div>
-              <button
-                className="panel-view-all-btn"
-                onClick={() => navigate(SEC_ROUTES.PRODUCTOS)}
-              >
-                <span>Reabastecer en Inventario</span>
+                <span>Gestionar Todo en Inventario & Kardex</span>
                 <ArrowUpRight size={15} />
               </button>
             </div>

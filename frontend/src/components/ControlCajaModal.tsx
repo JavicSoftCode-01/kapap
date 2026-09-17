@@ -14,11 +14,9 @@ import {
   Receipt,
   CreditCard,
   Layers,
-  Sparkles,
   ArrowRight
 } from 'lucide-react';
 import { Modal } from './Modal';
-import { Toggle } from './Toggle';
 import { Button } from './Button';
 import { fetchApi } from '../services/api';
 import './styles/ControlCajaModal.css';
@@ -447,7 +445,6 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
                 <div className="control-caja-digital-list">
                   {digitalCalculations.items.map((m) => {
                     const ajuste = ajustesDigitales[m.metodo_id];
-                    const isChecked = Boolean(ajuste?.activo);
 
                     return (
                       <div key={m.metodo_id} className="control-caja-digital-card">

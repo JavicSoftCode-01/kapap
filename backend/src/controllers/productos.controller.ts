@@ -8,17 +8,39 @@ import prisma from '../db';
 const productoCrud = crudFactory(prisma.producto);
 
 export const getProductos = catchAsync(async (req: Request, res: Response) => {
+  // Con 50k productos, un include anidado de 5 relaciones (marca, proveedor, categoria, presentacion, movimientos)
+  // sobrepasa el límite de parámetros de SQLite (32766 variables).
+  // Se optimiza limitando a los datos de presentación/marca/proveedor necesarios para el catálogo.
+  const page = parseInt(req.query.page as string) || 0;
+  const limit = parseInt(req.query.limit as string) || (page > 0 ? 50 : 0);
+
   const productos = await prisma.producto.findMany({ 
     where: { eliminado: false },
-    include: {
-      marca: true,
-      proveedor: true,
-      categoria: true,
-      presentacion: true,
-      movimientos: {
-        orderBy: { fecha_creacion: 'desc' },
-        take: 5
-      }
+    ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
+    select: {
+      id: true,
+      nombre: true,
+      codigo_barras: true,
+      marca_id: true,
+      proveedor_id: true,
+      categoria_id: true,
+      presentacion_id: true,
+      precio_costo: true,
+      precio_1: true,
+      precio_2: true,
+      precio_3: true,
+      precio_4: true,
+      stock: true,
+      stock_minimo: true,
+      es_perecedero: true,
+      fecha_vencimiento: true,
+      estado: true,
+      fecha_creacion: true,
+      fecha_actualizacion: true,
+      marca: { select: { id: true, nombre: true } },
+      proveedor: { select: { id: true, nombre_empresa: true } },
+      categoria: { select: { id: true, nombre: true } },
+      presentacion: { select: { id: true, nombre: true } },
     },
     orderBy: { fecha_creacion: 'desc' }
   });
@@ -40,16 +62,7 @@ export const getProductos = catchAsync(async (req: Request, res: Response) => {
     let dias_para_caducar: number | null = null;
 
     if (p.es_perecedero) {
-      // Buscar la fecha de caducidad más relevante (del producto o del último lote/movimiento)
       let fechaTarget: Date | null = p.fecha_vencimiento ? new Date(p.fecha_vencimiento) : null;
-      
-      const movConCaducidad = p.movimientos.find(m => m.fecha_caducidad);
-      if (movConCaducidad?.fecha_caducidad) {
-        const movDate = new Date(movConCaducidad.fecha_caducidad);
-        if (!fechaTarget || movDate < fechaTarget) {
-          fechaTarget = movDate;
-        }
-      }
 
       if (fechaTarget && !isNaN(fechaTarget.getTime())) {
         fecha_proxima_caducidad = fechaTarget.toISOString();

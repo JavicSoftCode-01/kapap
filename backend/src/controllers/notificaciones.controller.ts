@@ -108,3 +108,83 @@ export const getAlertasMembresias = catchAsync(async (_req: Request, res: Respon
     data
   });
 });
+
+/**
+ * GET /api/v1/notificaciones/alertas-stock
+ * Consulta rápida y ligera para el centro de notificaciones:
+ * Devuelve únicamente los primeros 20 productos críticos (agotados, stock bajo o caducidad próxima)
+ * evitando traer 50.000 productos y congelar la interfaz.
+ */
+export const getAlertasStock = catchAsync(async (req: Request, res: Response) => {
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const limiteCaducidad = new Date(hoy.getTime() + (5 * 24 * 60 * 60 * 1000));
+
+  const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 20;
+  const page = req.query.page ? Math.max(1, Number(req.query.page)) : 1;
+  const offset = (page - 1) * limit;
+
+  const [productosCriticos, totalCriticos] = await Promise.all([
+    prisma.$queryRawUnsafe<any[]>(`
+      SELECT id, nombre, stock, stock_minimo, es_perecedero, fecha_vencimiento
+      FROM "Producto"
+      WHERE eliminado = false 
+        AND estado = true
+        AND (
+          stock <= stock_minimo 
+          OR (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')
+        )
+      ORDER BY stock ASC, fecha_vencimiento ASC
+      LIMIT ${limit} OFFSET ${offset}
+    `),
+    prisma.$queryRawUnsafe<any[]>(`
+      SELECT COUNT(*)::int as total
+      FROM "Producto"
+      WHERE eliminado = false 
+        AND estado = true
+        AND (
+          stock <= stock_minimo 
+          OR (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')
+        )
+    `)
+  ]);
+
+  const total = totalCriticos[0]?.total || 0;
+
+  const data = productosCriticos.map((p) => {
+    const alerta_stock = p.stock <= (p.stock_minimo ?? 5);
+    let alerta_caducidad = false;
+    let dias_para_caducar: number | null = null;
+    let fecha_proxima_caducidad: string | null = null;
+
+    if (p.es_perecedero && p.fecha_vencimiento) {
+      const fv = new Date(p.fecha_vencimiento);
+      if (!isNaN(fv.getTime())) {
+        fecha_proxima_caducidad = fv.toISOString();
+        const diffTime = fv.getTime() - hoy.getTime();
+        dias_para_caducar = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        if (dias_para_caducar <= 5) {
+          alerta_caducidad = true;
+        }
+      }
+    }
+
+    return {
+      id: p.id,
+      nombre: p.nombre,
+      stock: p.stock,
+      stock_minimo: p.stock_minimo,
+      es_perecedero: p.es_perecedero,
+      alerta_stock,
+      alerta_caducidad,
+      dias_para_caducar,
+      fecha_proxima_caducidad
+    };
+  });
+
+  res.json({
+    total,
+    data
+  });
+});
+

@@ -15,6 +15,7 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
     totalClientes,
     membresiasActivas,
     ventasMes,
+    totalStockBajo,
     stockBajo,
     empleadosActivos,
     ventasHoy,
@@ -31,9 +32,14 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
         fecha_creacion: { gte: inicioMes }
       }
     }),
+    prisma.producto.count({
+      where: { eliminado: false, stock: { lte: 5 } }
+    }),
     prisma.producto.findMany({
       where: { eliminado: false, stock: { lte: 5 } },
-      select: { id: true, nombre: true, stock: true }
+      select: { id: true, nombre: true, stock: true },
+      orderBy: { stock: 'asc' },
+      take: 20
     }),
     prisma.empleado.count({ where: { eliminado: false } }),
     prisma.venta.aggregate({
@@ -86,6 +92,7 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
       ventas_hoy_count: ventasHoy._count,
       empleados: empleadosActivos,
       stock_bajo: stockBajo,
+      total_stock_bajo: totalStockBajo,
       nomina_pendiente: nominaPendiente,
       nomina_pagada_mes: nominaPagadaMes,
       balance_operativo: balanceOperativo

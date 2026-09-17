@@ -595,13 +595,67 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
 
-  // 1. Obtener empleados activos con sus pagos y asistencias recientes
+  // 1. Obtener deudas generadas pendientes directamente con límite para evitar P2029 en SQLite
+  const pagosPendientes = await prisma.pagoEmpleado.findMany({
+    where: {
+      estado: { in: ['PENDIENTE', 'PARCIAL'] },
+      saldo_pendiente: { gt: 0 }
+    },
+    take: 500,
+    orderBy: { fecha_creacion: 'desc' },
+    include: {
+      empleado: {
+        select: {
+          id: true,
+          nombre: true,
+          cedula: true,
+          cargo: true,
+          frecuencia_pago: true
+        }
+      }
+    }
+  });
+
+  const alertas: any[] = [];
+
+  for (const pago of pagosPendientes) {
+    const emp = pago.empleado;
+    if (!emp) continue;
+    const saldo = Number(pago.saldo_pendiente);
+    alertas.push({
+      id: `pago-${pago.id}`,
+      empleado_id: emp.id,
+      empleado_nombre: emp.nombre,
+      cedula: emp.cedula,
+      cargo: emp.cargo,
+      tipo_pago: pago.tipo_periodo || emp.frecuencia_pago || 'MENSUAL',
+      periodo: pago.periodo,
+      monto_pendiente: saldo,
+      dias_atraso: Math.max(0, Math.floor((now.getTime() - new Date(pago.fecha_creacion).getTime()) / (1000 * 60 * 60 * 24))),
+      fecha_limite: pago.fecha_fin ? pago.fecha_fin.toISOString().split('T')[0] : pago.fecha_creacion.toISOString().split('T')[0],
+      motivo: 'SALDO_PENDIENTE',
+      descripcion: `Saldo pendiente de liquidar ($${saldo.toFixed(2)}) correspondiente a ${pago.periodo}.`,
+      fecha_referencia: pago.fecha_creacion.toISOString(),
+    });
+  }
+
+  // 2. Muestra representativa de empleados activos para verificación de ciclos recientes
   const empleados = await prisma.empleado.findMany({
     where: { eliminado: false, estado: true },
-    include: {
+    take: 200,
+    orderBy: { fecha_actualizacion: 'desc' },
+    select: {
+      id: true,
+      nombre: true,
+      cedula: true,
+      cargo: true,
+      frecuencia_pago: true,
+      salario_base: true,
+      fecha_inicio_labores: true,
+      fecha_creacion: true,
       pagos: {
         orderBy: { fecha_fin: 'desc' },
-        take: 10,
+        take: 1,
         select: {
           id: true,
           periodo: true,
@@ -610,45 +664,19 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
           monto_pagado: true,
           saldo_pendiente: true,
           estado: true,
-          fecha_inicio: true,
-          fecha_fin: true,
-          fecha_creacion: true,
-        },
+          fecha_fin: true
+        }
       },
       asistencias: {
         orderBy: { fecha: 'desc' },
-        take: 15,
-      },
-    },
+        take: 5
+      }
+    }
   });
-
-  const alertas: any[] = [];
 
   for (const emp of empleados) {
     const tipoPago = (emp.frecuencia_pago || 'MENSUAL').toUpperCase().trim();
     const salarioBase = Number(emp.salario_base || 0);
-
-    // A. Revisar deudas ya generadas con saldo pendiente (PENDIENTE o PARCIAL)
-    for (const pago of emp.pagos) {
-      const saldo = Number(pago.saldo_pendiente);
-      if ((pago.estado === 'PENDIENTE' || pago.estado === 'PARCIAL') && saldo > 0) {
-        alertas.push({
-          id: `pago-${pago.id}`,
-          empleado_id: emp.id,
-          empleado_nombre: emp.nombre,
-          cedula: emp.cedula,
-          cargo: emp.cargo,
-          tipo_pago: pago.tipo_periodo || tipoPago,
-          periodo: pago.periodo,
-          monto_pendiente: saldo,
-          dias_atraso: Math.max(0, Math.floor((now.getTime() - new Date(pago.fecha_creacion).getTime()) / (1000 * 60 * 60 * 24))),
-          fecha_limite: pago.fecha_fin ? pago.fecha_fin.toISOString().split('T')[0] : pago.fecha_creacion.toISOString().split('T')[0],
-          motivo: 'SALDO_PENDIENTE',
-          descripcion: `Saldo pendiente de liquidar ($${saldo.toFixed(2)}) correspondiente a ${pago.periodo}.`,
-          fecha_referencia: pago.fecha_creacion.toISOString(),
-        });
-      }
-    }
 
     // B. Detectar ciclo laboral actual vencido que no se ha registrado/liquidado aún
     const ultimoPago = emp.pagos.length > 0 ? emp.pagos[0] : null;

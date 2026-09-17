@@ -60,9 +60,9 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     prisma.empleado.count({ where: { ...baseWhere, estado: true } }),
     prisma.empleado.count({ where: { ...baseWhere, estado: false } }),
     prisma.$queryRawUnsafe(`
-      SELECT frecuencia_pago, COUNT(*) as count 
-      FROM Empleado 
-      WHERE eliminado = 0 
+      SELECT frecuencia_pago, COUNT(*)::int as count 
+      FROM "Empleado" 
+      WHERE eliminado = false 
       GROUP BY frecuencia_pago
     `)
   ]);

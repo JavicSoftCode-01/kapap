@@ -16,16 +16,8 @@ const getMetodoPagoFamily = (nombre: string): string => {
   return upper.split(/\s+/)[0];
 };
 
-// Caché en memoria para estadísticas de métodos de pago
-let cachedMetodosStats: {
-  timestamp: number;
-  stats: Record<string, number>;
-  tabStats: { total: number; active: number; inactive: number; total_pos: number; total_nomina: number };
-} | null = null;
-const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
-
 export const invalidateMetodosPagoStatsCache = () => {
-  cachedMetodosStats = null;
+  // Sin caché estático en memoria
 };
 
 // Obtener métodos de pago con soporte de paginación, filtros o lista completa para selects
@@ -75,36 +67,28 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
   const skip = (page - 1) * limit;
 
   // Estadísticas globales agrupadas por familias dinámicas
-  let stats: Record<string, number> = {};
-  let tabStats = { total: 0, active: 0, inactive: 0, total_pos: 0, total_nomina: 0 };
+  const [todosMetodos, total, active, inactive, total_pos, total_nomina] = await Promise.all([
+    prisma.metodoPago.findMany({
+      where: { eliminado: false },
+      orderBy: { id: 'asc' },
+      select: { nombre: true, estado: true },
+    }),
+    prisma.metodoPago.count({ where: { eliminado: false } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: false } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_pos: true } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_nomina: true } }),
+  ]);
 
-  if (cachedMetodosStats && Date.now() - cachedMetodosStats.timestamp < STATS_TTL_MS) {
-    stats = cachedMetodosStats.stats;
-    tabStats = cachedMetodosStats.tabStats;
-  } else {
-    const [todosMetodos, total, active, inactive, total_pos, total_nomina] = await Promise.all([
-      prisma.metodoPago.findMany({
-        where: { eliminado: false },
-        orderBy: { id: 'asc' },
-        select: { nombre: true, estado: true },
-      }),
-      prisma.metodoPago.count({ where: { eliminado: false } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: false } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_pos: true } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_nomina: true } }),
-    ]);
-
-    const familyCounts: Record<string, number> = {};
+  const stats: Record<string, number> = {};
+  if (total > 0) {
     todosMetodos.forEach((m) => {
       const family = getMetodoPagoFamily(m.nombre);
-      familyCounts[family] = (familyCounts[family] || 0) + 1;
+      stats[family] = (stats[family] || 0) + 1;
     });
-
-    stats = familyCounts;
-    tabStats = { total, active, inactive, total_pos, total_nomina };
-    cachedMetodosStats = { timestamp: Date.now(), stats, tabStats };
   }
+
+  const tabStats = { total, active, inactive, total_pos, total_nomina };
 
   // Cláusula de filtrado para la página actual
   const whereClause: any = { eliminado: false };

@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model Usuario {
@@ -52,6 +52,10 @@ model Cliente {
 
   membresias Membresia[]
   ventas     Venta[]
+
+  @@index([eliminado, estado])
+  @@index([nombre])
+  @@index([fecha_creacion])
 }
 
 model Marca {
@@ -111,6 +115,10 @@ model MetodoPago {
   devoluciones Devolucion[]
 
   @@index([nombre])
+  @@index([eliminado, estado])
+  @@index([eliminado, aplica_pos, estado])
+  @@index([eliminado, aplica_nomina, estado])
+  @@index([fecha_actualizacion(sort: Desc)])
 }
 
 model Producto {
@@ -143,6 +151,13 @@ model Producto {
   detalles_venta DetalleVenta[]
 
   @@unique([nombre, presentacion_id])
+  @@index([eliminado, estado])
+  @@index([marca_id])
+  @@index([proveedor_id])
+  @@index([categoria_id])
+  @@index([presentacion_id])
+  @@index([codigo_barras])
+  @@index([stock])
 }
 
 model MovimientoInventario {
@@ -158,6 +173,8 @@ model MovimientoInventario {
 
   producto Producto @relation(fields: [producto_id], references: [id])
   usuario  Usuario  @relation(fields: [usuario_id], references: [id])
+
+  @@index([producto_id, fecha_creacion])
 }
 
 model Servicio {
@@ -250,6 +267,10 @@ model Membresia {
   plan    Plan     @relation(fields: [plan_id], references: [id])
   horario Horario? @relation(fields: [horario_id], references: [id])
   ventas  Venta[]
+
+  @@index([cliente_id, estado, eliminado])
+  @@index([fecha_fin])
+  @@index([estado])
 }
 
 model Venta {
@@ -336,6 +357,12 @@ model Empleado {
   horarios             HorarioEmpleado[]
   asistencias          Asistencia[]
   pagos                PagoEmpleado[]
+
+  @@index([eliminado, estado])
+  @@index([nombre])
+  @@index([cargo])
+  @@index([cargo_id])
+  @@index([frecuencia_pago])
 }
 
 model HorarioEmpleado {
@@ -426,6 +453,8 @@ model Cargo {
   empleados           Empleado[]
 
   @@index([nombre])
+  @@index([eliminado, estado])
+  @@index([fecha_actualizacion(sort: Desc)])
 }
 
 

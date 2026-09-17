@@ -368,6 +368,83 @@
   border-radius: var(--radius-full);
 }
 
+.panel-badge-info {
+  font-size: 0.725rem;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: rgba(255, 107, 0, 0.1);
+  border: 1px solid rgba(255, 107, 0, 0.25);
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-full);
+}
+
+/* Panel Operational Stats (Equilibrio columna izquierda) */
+.panel-operational-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  background: var(--color-bg-main);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: 1.1rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.op-stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+}
+
+.op-stat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.op-stat-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--color-text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+.op-stat-divider {
+  width: 1px;
+  height: 32px;
+  background: var(--color-border);
+}
+
+.panel-loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2.5rem 1rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.spin-animate {
+  animation: spin 1s linear infinite;
+  color: var(--color-primary);
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.stock-panel-pagination {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-border);
+}
+
 /* Quick Actions Grid */
 .quick-actions-grid {
   display: grid;

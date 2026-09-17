@@ -262,7 +262,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
 
       const executeRemoval = () => {
         const updated = value.filter((b) => b.dia !== dayToRemove);
-        onChange(updated);
+        onChange?.(updated);
         updateNumDias(numDias - 1);
         setConfirmState(null);
       };
@@ -414,7 +414,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
       ),
       confirmText: 'Limpiar Todo',
       onConfirm: () => {
-        onChange([]);
+        onChange?.([]);
         setConfirmState(null);
       },
     });
