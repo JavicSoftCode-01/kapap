@@ -9,7 +9,6 @@ import {
   Edit2,
   Trash2,
   ArrowRight,
-  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -18,6 +17,8 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
 import { Textarea } from '../components/Textarea';
 import { FieldHint } from '../components/FieldHint';
@@ -46,6 +47,8 @@ interface Marca {
   productos?: ProductoMini[];
 }
 
+const ITEMS_PER_PAGE = 10;
+
 export const Marcas: React.FC = () => {
   const { showToast } = useToast();
 
@@ -54,6 +57,8 @@ export const Marcas: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -61,6 +66,10 @@ export const Marcas: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -92,17 +101,37 @@ export const Marcas: React.FC = () => {
     return data.reduce((acc, m) => acc + (m._count?.productos || m.productos?.length || 0), 0);
   }, [data]);
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((m) => m.estado !== false).length;
+    const inactive = data.filter((m) => m.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // Filtrar marcas
   const filteredMarcas = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
-    if (!term) return data;
     return data.filter((m) => {
+      if (statusFilter === 'active' && m.estado === false) return false;
+      if (statusFilter === 'inactive' && m.estado !== false) return false;
+      if (!term) return true;
       const matchBrand = m.nombre.toLowerCase().includes(term);
       const matchDesc = m.descripcion && m.descripcion.toLowerCase().includes(term);
       const matchProduct = m.productos?.some((p) => p.nombre.toLowerCase().includes(term));
       return matchBrand || matchDesc || matchProduct;
     });
-  }, [data, debouncedSearchTerm]);
+  }, [data, debouncedSearchTerm, statusFilter]);
+
+  // Paginación
+  const paginatedMarcas = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredMarcas.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredMarcas, currentPage]);
 
   // 3. Crear / Editar Marca
   const handleSaveMarca = async (e: React.FormEvent) => {
@@ -313,12 +342,13 @@ export const Marcas: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Catálogo - Marcas Comerciales</h2>
           </div>
-          {(totalMarcas > 0 || Boolean(debouncedSearchTerm)) && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredMarcas.length}</span>
-            </div>
+          {(totalMarcas > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -327,16 +357,24 @@ export const Marcas: React.FC = () => {
         ) : filteredMarcas.length === 0 ? (
           <EmptyState
             icon={<Tag size={40} />}
-            title={debouncedSearchTerm ? 'No se encontraron marcas' : 'No hay marcas registradas'}
+            title={debouncedSearchTerm ? 'No se encontraron marcas' : statusFilter !== 'all' ? 'No hay marcas con este filtro' : 'No hay marcas registradas'}
             description={
               debouncedSearchTerm
                 ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otras marcas.'
                 : 'Empieza registrando las firmas comerciales de tus productos para organizarlos en el catálogo.'
             }
             action={
-              debouncedSearchTerm ? (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Filtro
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
                 </Button>
               ) : (
                 <Button
@@ -354,12 +392,21 @@ export const Marcas: React.FC = () => {
             }
           />
         ) : (
-          <Table<Marca>
-            columns={columns}
-            data={filteredMarcas}
-            onRowClick={(m) => setSelectedMarcaForDetail(m)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Marca>
+              columns={columns}
+              data={paginatedMarcas}
+              onRowClick={(m) => setSelectedMarcaForDetail(m)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredMarcas.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="marcas"
+            />
+          </>
         )}
       </div>
 

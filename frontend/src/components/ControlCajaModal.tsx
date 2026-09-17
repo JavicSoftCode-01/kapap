@@ -10,7 +10,12 @@ import {
   ShieldCheck,
   TrendingUp,
   TrendingDown,
-  Loader2
+  Loader2,
+  Receipt,
+  CreditCard,
+  Layers,
+  Sparkles,
+  ArrowRight
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Toggle } from './Toggle';
@@ -100,12 +105,12 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
         if (isMounted && res.data) {
           setEstadoCaja(res.data);
           
-          // Inicializar ajustes digitales para cada método no-efectivo
+          // Inicializar ajustes digitales para cada método no-efectivo con su valor ingresado
           const initDigital: Record<number, { activo: boolean; valorReal: string }> = {};
           (res.data.metodos_pago || []).forEach((m: MetodoPagoEstado) => {
             if (!m.es_efectivo) {
               initDigital[m.metodo_pago_id] = {
-                activo: false,
+                activo: true,
                 valorReal: m.monto_esperado.toFixed(2),
               };
             }
@@ -127,7 +132,6 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
 
   // Manejo de cambio en conteo de denominación
   const handleDenominacionChange = (id: string, value: string) => {
-    // Permitir solo números enteros >= 0
     const cleanVal = value.replace(/\D/g, '');
     setConteoDenominaciones((prev) => ({
       ...prev,
@@ -135,27 +139,11 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
     }));
   };
 
-  // Manejo de Toggle bancario
-  const handleToggleDigital = (metodoId: number, currentEsperado: number) => {
-    setAjustesDigitales((prev) => {
-      const current = prev[metodoId] || { activo: false, valorReal: currentEsperado.toFixed(2) };
-      const nextActivo = !current.activo;
-      return {
-        ...prev,
-        [metodoId]: {
-          activo: nextActivo,
-          // Si se activa y no había valor, poner el esperado por defecto
-          valorReal: nextActivo ? (current.valorReal || currentEsperado.toFixed(2)) : currentEsperado.toFixed(2),
-        },
-      };
-    });
-  };
-
   const handleDigitalInputChange = (metodoId: number, val: string) => {
     setAjustesDigitales((prev) => ({
       ...prev,
       [metodoId]: {
-        ...(prev[metodoId] || { activo: true }),
+        activo: true,
         valorReal: val,
       },
     }));
@@ -190,11 +178,12 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
 
   // CÁLCULOS DIGITALES
   const digitalCalculations = useMemo(() => {
-    if (!estadoCaja) return { totalEsperado: 0, totalReal: 0, descuadreTotal: 0, items: [] };
+    if (!estadoCaja) return { totalEsperado: 0, totalReal: 0, descuadreTotal: 0, totalTransacciones: 0, items: [] };
 
     const digitalMethods = estadoCaja.metodos_pago.filter((m) => !m.es_efectivo);
     let totalEsperado = 0;
     let totalReal = 0;
+    let totalTransacciones = 0;
 
     const items = digitalMethods.map((m) => {
       const ajuste = ajustesDigitales[m.metodo_pago_id];
@@ -204,6 +193,7 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
 
       totalEsperado += m.monto_esperado;
       totalReal += realVal;
+      totalTransacciones += m.cantidad_transacciones;
 
       return {
         metodo_id: m.metodo_pago_id,
@@ -220,8 +210,19 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
     totalReal = Number(totalReal.toFixed(2));
     const descuadreTotal = Number((totalReal - totalEsperado).toFixed(2));
 
-    return { totalEsperado, totalReal, descuadreTotal, items };
+    return { totalEsperado, totalReal, descuadreTotal, totalTransacciones, items };
   }, [estadoCaja, ajustesDigitales]);
+
+  // TOTALES GENERALES DE OPERACIONES
+  const resumenOperaciones = useMemo(() => {
+    const totalTransaccionesGlobal = (efectivoMetodo?.cantidad_transacciones || 0) + digitalCalculations.totalTransacciones;
+    const totalVentasGlobal = estadoCaja?.total_esperado_ventas || 0;
+    return {
+      totalTransaccionesGlobal,
+      totalVentasGlobal,
+      numMetodos: (estadoCaja?.metodos_pago || []).length,
+    };
+  }, [efectivoMetodo, digitalCalculations, estadoCaja]);
 
   // CONSOLIDACIÓN GLOBAL
   const consolidacionGlobal = useMemo(() => {
@@ -242,7 +243,7 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
       return (
         <span className="diff-badge diff-badge--cuadrado">
           <CheckCircle2 size={13} />
-          Cuadrado ($0.00)
+          <span>Cuadrado ($0.00)</span>
         </span>
       );
     }
@@ -250,14 +251,14 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
       return (
         <span className="diff-badge diff-badge--sobrante">
           <TrendingUp size={13} />
-          Sobrante +${diff.toFixed(2)}
+          <span>Sobrante +${diff.toFixed(2)}</span>
         </span>
       );
     }
     return (
       <span className="diff-badge diff-badge--faltante">
         <TrendingDown size={13} />
-        Faltante -${Math.abs(diff).toFixed(2)}
+        <span>Faltante -${Math.abs(diff).toFixed(2)}</span>
       </span>
     );
   };
@@ -318,22 +319,23 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+        <div className="control-caja-modal-title">
           <span>Arqueo & Auditoría de Caja #{estadoCaja?.caja_id || cajaId || ''}</span>
-          <span className="diff-badge diff-badge--sobrante" style={{ fontSize: '0.72rem' }}>
-            <ShieldCheck size={12} /> Cuadre Dual Dual-Audit
+          <span className="diff-badge diff-badge--sobrante">
+            <ShieldCheck size={13} />
+            <span>Auditoría Dual Blindada</span>
           </span>
         </div>
       }
       icon={<Calculator size={20} className="text-primary" />}
-      maxWidth="860px"
+      maxWidth="940px"
       footer={
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Descuadre Global:</span>
+        <div className="control-caja-footer">
+          <div className="control-caja-footer-diff">
+            <span className="control-caja-footer-label">Balance Global del Turno:</span>
             {renderDiffBadge(consolidacionGlobal.descuadreGlobal)}
           </div>
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <div className="control-caja-footer-actions">
             <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
               Cancelar
             </Button>
@@ -343,7 +345,8 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
               isLoading={isSubmitting}
               loadingText="Guardando Arqueo..."
             >
-              Guardar Arqueo & Cerrar Turno
+              <span>Guardar Arqueo & Cerrar Turno</span>
+              <ArrowRight size={16} />
             </Button>
           </div>
         </div>
@@ -351,252 +354,326 @@ export const ControlCajaModal: React.FC<ControlCajaModalProps> = ({
     >
       <div className="control-caja-container">
         {loadingEstado ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '3rem 1rem', gap: '0.75rem', color: 'var(--text-muted)' }}>
-            <Loader2 size={32} className="pos-spinner-spin text-primary" />
-            <span style={{ fontSize: '0.92rem', fontWeight: 600 }}>Cargando estado consolidado de la caja...</span>
+          <div className="control-caja-loading">
+            <Loader2 size={36} className="pos-spinner-spin text-primary" />
+            <span>Consolidando auditoría y registros contables de la caja...</span>
           </div>
         ) : (
           <>
-            {/* Cabecera Informativa de Sesión */}
+            {/* 1. Cabecera Informativa de Sesión */}
             {estadoCaja && (
               <div className="control-caja-header-summary">
-            <div className="control-caja-stat-item">
-              <span className="control-caja-stat-label">Cajero Responsable</span>
-              <span className="control-caja-stat-val" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <User size={15} className="text-primary" />
-                @{estadoCaja.cajero}
-              </span>
-            </div>
-            <div className="control-caja-stat-item">
-              <span className="control-caja-stat-label">Fondo Inicial Gaveta</span>
-              <span className="control-caja-stat-val text-primary">
-                ${estadoCaja.monto_inicial.toFixed(2)}
-              </span>
-            </div>
-            <div className="control-caja-stat-item">
-              <span className="control-caja-stat-label">Ventas Registradas</span>
-              <span className="control-caja-stat-val">
-                ${estadoCaja.total_esperado_ventas.toFixed(2)}
-              </span>
-            </div>
-            <div className="control-caja-stat-item">
-              <span className="control-caja-stat-label">Apertura de Turno</span>
-              <span className="control-caja-stat-val" style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                {new Date(estadoCaja.fecha_apertura).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            </div>
-          </div>
-        )}
+                <div className="control-caja-stat-item">
+                  <span className="control-caja-stat-label">Cajero Responsable</span>
+                  <span className="control-caja-stat-val control-caja-stat-user">
+                    <User size={15} />
+                    <span>@{estadoCaja.cajero}</span>
+                  </span>
+                </div>
+                <div className="control-caja-stat-item">
+                  <span className="control-caja-stat-label">Fondo Inicial Gaveta</span>
+                  <span className="control-caja-stat-val text-primary">
+                    ${estadoCaja.monto_inicial.toFixed(2)}
+                  </span>
+                </div>
+                <div className="control-caja-stat-item">
+                  <span className="control-caja-stat-label">Ventas del Turno</span>
+                  <span className="control-caja-stat-val text-success">
+                    ${estadoCaja.total_esperado_ventas.toFixed(2)}
+                  </span>
+                </div>
+                <div className="control-caja-stat-item">
+                  <span className="control-caja-stat-label">Apertura de Turno</span>
+                  <span className="control-caja-stat-val text-muted">
+                    {new Date(estadoCaja.fecha_apertura).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+              </div>
+            )}
 
-        {/* FASE 2: AUDITORÍA DE MEDIOS DIGITALES */}
-        <div className="control-caja-section">
-          <div className="control-caja-section-title">
-            <div className="control-caja-section-title-left">
-              <Building2 size={18} style={{ color: '#2563eb' }} />
-              <span>Medios Digitales & Transferencias Bancarias</span>
-            </div>
-            {renderDiffBadge(digitalCalculations.descuadreTotal)}
-          </div>
+            {/* 2. Resumen Desglosado por Métodos de Pago */}
+            {estadoCaja && estadoCaja.metodos_pago.length > 0 && (
+              <div className="control-caja-methods-overview">
+                <div className="control-caja-methods-header">
+                  <div className="flex-align-center gap-sm">
+                    <Receipt size={16} className="text-primary" />
+                    <span className="control-caja-methods-title">Resumen de Ventas por Método de Pago</span>
+                  </div>
+                  <span className="control-caja-methods-meta">
+                    {resumenOperaciones.totalTransaccionesGlobal} cobros registrados • Total: ${resumenOperaciones.totalVentasGlobal.toFixed(2)}
+                  </span>
+                </div>
 
-          {digitalCalculations.items.length > 0 ? (
-            <div className="control-caja-digital-list">
-              {digitalCalculations.items.map((m) => {
-                const ajuste = ajustesDigitales[m.metodo_id];
-                const isChecked = Boolean(ajuste?.activo);
-
-                return (
-                  <div key={m.metodo_id} className="control-caja-digital-card">
-                    <div className="control-caja-digital-card-main">
-                      <span className="digital-card-info-title">{m.nombre}</span>
-                      <div className="digital-card-badges">
-                        <span className="badge-transacciones">
-                          {m.transacciones} {m.transacciones === 1 ? 'Transacción' : 'Transacciones'}
-                        </span>
-                        <span className="badge-esperado">
-                          Total Esperado: ${m.monto_esperado.toFixed(2)}
+                <div className="control-caja-methods-grid">
+                  {estadoCaja.metodos_pago.map((m) => (
+                    <div 
+                      key={m.metodo_pago_id} 
+                      className={`method-stat-card ${m.es_efectivo ? 'method-stat-card--cash' : 'method-stat-card--digital'}`}
+                    >
+                      <div className="method-stat-card-top">
+                        <div className="method-stat-icon-wrap">
+                          {m.es_efectivo ? <Coins size={16} /> : <Building2 size={16} />}
+                        </div>
+                        <span className="method-stat-name">{m.nombre_metodo}</span>
+                      </div>
+                      <div className="method-stat-card-bottom">
+                        <span className="method-stat-amount">${m.monto_esperado.toFixed(2)}</span>
+                        <span className="method-stat-trx">
+                          {m.cantidad_transacciones} {m.cantidad_transacciones === 1 ? 'cobro' : 'cobros'}
                         </span>
                       </div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-                    <div className="digital-card-audit-row">
-                      <div className="digital-card-toggle-wrap">
-                        <Toggle
-                          checked={isChecked}
-                          onChange={() => handleToggleDigital(m.metodo_id, m.monto_esperado)}
-                          title="¿Ajustar saldo real según app bancaria?"
-                        />
-                        <span>¿Ajustar saldo real según app bancaria?</span>
-                      </div>
+            {/* FASE 2: AUDITORÍA DE MEDIOS DIGITALES */}
+            <div className="control-caja-section">
+              <div className="control-caja-section-title">
+                <div className="control-caja-section-title-left">
+                  <div className="section-title-icon-box section-title-icon-box--blue">
+                    <Building2 size={16} />
+                  </div>
+                  <div>
+                    <span className="section-title-text">Medios Digitales & Cuentas Bancarias</span>
+                    <span className="section-title-sub">Verificación de transferencias, depósitos y cobros digitales</span>
+                  </div>
+                </div>
+                {renderDiffBadge(digitalCalculations.descuadreTotal)}
+              </div>
 
-                      {isChecked ? (
-                        <div className="digital-card-input-box">
-                          <div className="digital-input-currency-wrapper">
-                            <span className="digital-input-currency-symbol">$</span>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              className="digital-input-field"
-                              placeholder="0.00"
-                              value={ajuste?.valorReal ?? ''}
-                              onChange={(e) => handleDigitalInputChange(m.metodo_id, e.target.value)}
-                            />
+              {digitalCalculations.items.length > 0 ? (
+                <div className="control-caja-digital-list">
+                  {digitalCalculations.items.map((m) => {
+                    const ajuste = ajustesDigitales[m.metodo_id];
+                    const isChecked = Boolean(ajuste?.activo);
+
+                    return (
+                      <div key={m.metodo_id} className="control-caja-digital-card">
+                        <div className="control-caja-digital-card-main">
+                          <div className="digital-card-info">
+                            <span className="digital-card-info-title">{m.nombre}</span>
+                            <div className="digital-card-badges">
+                              <span className="badge-transacciones">
+                                <Receipt size={12} />
+                                {m.transacciones} {m.transacciones === 1 ? 'Transacción' : 'Transacciones'}
+                              </span>
+                              <span className="badge-esperado">
+                                Esperado en Sistema: ${m.monto_esperado.toFixed(2)}
+                              </span>
+                            </div>
                           </div>
-                          {renderDiffBadge(m.descuadre)}
+
+                          <div className="digital-card-audit-controls">
+                            <div className="digital-audit-input-container">
+                              <label className="digital-audit-label">Monto Real en Banco:</label>
+                              <div className="digital-input-currency-wrapper">
+                                <span className="digital-input-currency-symbol">$</span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  className="digital-input-field"
+                                  placeholder="0.00"
+                                  value={ajuste?.valorReal ?? ''}
+                                  onChange={(e) => handleDigitalInputChange(m.metodo_id, e.target.value)}
+                                />
+                              </div>
+                            </div>
+                            {renderDiffBadge(m.descuadre)}
+                          </div>
                         </div>
-                      ) : (
-                        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                          Conciliado automáticamente con sistema
-                        </span>
-                      )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="control-caja-empty-notice">
+                  <CreditCard size={20} />
+                  <span>No se registraron cobros digitales o transferencias durante este turno.</span>
+                </div>
+              )}
+            </div>
+
+            {/* FASE 3: CONTEO DE EFECTIVO FÍSICO */}
+            <div className="control-caja-section">
+              <div className="control-caja-section-title">
+                <div className="control-caja-section-title-left">
+                  <div className="section-title-icon-box section-title-icon-box--green">
+                    <Coins size={16} />
+                  </div>
+                  <div>
+                    <span className="section-title-text">Efectivo Físico en Gaveta (Desglose por Denominaciones)</span>
+                    <span className="section-title-sub">Recuento detallado de monedas y billetes presentes en caja</span>
+                  </div>
+                </div>
+                {renderDiffBadge(descuadreFisico)}
+              </div>
+
+              <div className="control-caja-efectivo-box">
+                <div className="efectivo-box-header">
+                  <div className="efectivo-box-header-item">
+                    <span className="efectivo-header-label">Efectivo Teórico en Gaveta:</span>
+                    <span className="efectivo-header-val text-primary">
+                      ${totalEsperadoEfectivo.toFixed(2)}
+                    </span>
+                    <span className="efectivo-header-breakdown">
+                      (${estadoCaja?.monto_inicial.toFixed(2)} Fondo + ${(efectivoMetodo?.monto_esperado || 0).toFixed(2)} Ventas · {efectivoMetodo?.cantidad_transacciones || 0} cobros)
+                    </span>
+                  </div>
+                  <div className="efectivo-box-header-item efectivo-box-header-item--right">
+                    <span className="efectivo-header-label">Total Físico Recontado:</span>
+                    <span className="efectivo-header-val text-success">
+                      ${totalFisicoReal.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="denominaciones-grid-container">
+                  {/* Columna Monedas */}
+                  <div className="denominaciones-column">
+                    <div className="denominaciones-col-header">
+                      <div className="denominaciones-icon-pill denominaciones-icon-pill--warning">
+                        <Coins size={14} />
+                      </div>
+                      <span className="denominaciones-col-title">Monedas</span>
+                    </div>
+                    <div className="denominaciones-list">
+                      {DENOMINACIONES.filter((d) => d.tipo === 'moneda').map((d) => {
+                        const qty = Number(conteoDenominaciones[d.id] || 0);
+                        const sub = qty * d.valor;
+                        return (
+                          <div key={d.id} className="denominacion-row">
+                            <span className="denominacion-label">{d.label}</span>
+                            <div className="denominacion-input-wrapper">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="0"
+                                value={conteoDenominaciones[d.id] || ''}
+                                onChange={(e) => handleDenominacionChange(d.id, e.target.value)}
+                                className="denominacion-input"
+                              />
+                            </div>
+                            <span className="denominacion-subtotal">${sub.toFixed(2)}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div style={{ padding: '1rem', background: 'var(--bg-surface-secondary)', borderRadius: '8px', textAlign: 'center', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-              No se registraron cobros digitales o transferencias durante este turno.
-            </div>
-          )}
-        </div>
 
-        {/* FASE 3: CONTEO DE EFECTIVO FÍSICO */}
-        <div className="control-caja-section">
-          <div className="control-caja-section-title">
-            <div className="control-caja-section-title-left">
-              <Coins size={18} style={{ color: '#059669' }} />
-              <span>Efectivo Físico (Desglose por Denominaciones)</span>
-            </div>
-            {renderDiffBadge(descuadreFisico)}
-          </div>
-
-          <div className="control-caja-efectivo-box">
-            <div className="efectivo-box-header">
-              <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>
-                Efectivo en Sistema: 
-                <strong style={{ marginLeft: '0.4rem', color: 'var(--primary)' }}>
-                  ${totalEsperadoEfectivo.toFixed(2)}
-                </strong>
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginLeft: '0.5rem' }}>
-                  (${estadoCaja?.monto_inicial.toFixed(2)} Fondo + ${(efectivoMetodo?.monto_esperado || 0).toFixed(2)} Ventas · {efectivoMetodo?.cantidad_transacciones || 0} Trx)
-                </span>
-              </span>
-              <span style={{ fontSize: '0.92rem' }}>
-                Total Físico Recontado: <strong style={{ color: '#059669' }}>${totalFisicoReal.toFixed(2)}</strong>
-              </span>
-            </div>
-
-            <div className="denominaciones-grid-container">
-              {/* Columna Monedas */}
-              <div className="denominaciones-column">
-                <span className="denominaciones-col-title">
-                  <Coins size={14} style={{ display: 'inline', marginRight: '4px' }} /> Monedas
-                </span>
-                {DENOMINACIONES.filter((d) => d.tipo === 'moneda').map((d) => {
-                  const qty = Number(conteoDenominaciones[d.id] || 0);
-                  const sub = qty * d.valor;
-                  return (
-                    <div key={d.id} className="denominacion-row">
-                      <span className="denominacion-label">{d.label}</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="0"
-                        value={conteoDenominaciones[d.id] || ''}
-                        onChange={(e) => handleDenominacionChange(d.id, e.target.value)}
-                        className="denominacion-input"
-                      />
-                      <span className="denominacion-subtotal">${sub.toFixed(2)}</span>
+                  {/* Columna Billetes */}
+                  <div className="denominaciones-column">
+                    <div className="denominaciones-col-header">
+                      <div className="denominaciones-icon-pill denominaciones-icon-pill--success">
+                        <Banknote size={14} />
+                      </div>
+                      <span className="denominaciones-col-title">Billetes</span>
                     </div>
-                  );
-                })}
-              </div>
-
-              {/* Columna Billetes */}
-              <div className="denominaciones-column">
-                <span className="denominaciones-col-title">
-                  <Banknote size={14} style={{ display: 'inline', marginRight: '4px' }} /> Billetes
-                </span>
-                {DENOMINACIONES.filter((d) => d.tipo === 'billete').map((d) => {
-                  const qty = Number(conteoDenominaciones[d.id] || 0);
-                  const sub = qty * d.valor;
-                  return (
-                    <div key={d.id} className="denominacion-row">
-                      <span className="denominacion-label">{d.label}</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="0"
-                        value={conteoDenominaciones[d.id] || ''}
-                        onChange={(e) => handleDenominacionChange(d.id, e.target.value)}
-                        className="denominacion-input"
-                      />
-                      <span className="denominacion-subtotal">${sub.toFixed(2)}</span>
+                    <div className="denominaciones-list">
+                      {DENOMINACIONES.filter((d) => d.tipo === 'billete').map((d) => {
+                        const qty = Number(conteoDenominaciones[d.id] || 0);
+                        const sub = qty * d.valor;
+                        return (
+                          <div key={d.id} className="denominacion-row">
+                            <span className="denominacion-label">{d.label}</span>
+                            <div className="denominacion-input-wrapper">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="0"
+                                value={conteoDenominaciones[d.id] || ''}
+                                onChange={(e) => handleDenominacionChange(d.id, e.target.value)}
+                                className="denominacion-input"
+                              />
+                            </div>
+                            <span className="denominacion-subtotal">${sub.toFixed(2)}</span>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </div>
+                </div>
+
+                <div className="efectivo-box-totals-footer">
+                  <span className="efectivo-footer-text">
+                    Balance de Efectivo (Recontado vs. Esperado en Gaveta):
+                  </span>
+                  {renderDiffBadge(descuadreFisico)}
+                </div>
               </div>
             </div>
 
-            <div className="efectivo-box-totals-footer">
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Cuadre de Efectivo: Real vs. Esperado en Gaveta
-              </span>
-              {renderDiffBadge(descuadreFisico)}
-            </div>
-          </div>
-        </div>
+            {/* FASE 4: CONSOLIDACIÓN GLOBAL */}
+            <div className="control-caja-consolidacion-card">
+              <div className="consolidacion-card-header">
+                <div className="flex-align-center gap-sm">
+                  <Layers size={16} className="text-primary" />
+                  <span className="consolidacion-card-title">Consolidación General & Auditoría Contable</span>
+                </div>
+                {renderDiffBadge(consolidacionGlobal.descuadreGlobal)}
+              </div>
 
-        {/* FASE 4: CONSOLIDACIÓN GLOBAL */}
-        <div className="control-caja-consolidacion-card">
-          <div className="consolidacion-grid">
-            <div className="consolidacion-metric">
-              <span className="consolidacion-metric-title">Gran Total Esperado</span>
-              <span className="consolidacion-metric-value">
-                ${consolidacionGlobal.totalEsperadoGlobal.toFixed(2)}
-              </span>
-            </div>
-            <div className="consolidacion-metric">
-              <span className="consolidacion-metric-title">Gran Total Recontado</span>
-              <span className="consolidacion-metric-value" style={{ color: 'var(--primary)' }}>
-                ${consolidacionGlobal.totalRealGlobal.toFixed(2)}
-              </span>
-            </div>
-            <div className="consolidacion-metric">
-              <span className="consolidacion-metric-title">Descuadre en Gaveta (Efectivo)</span>
-              <span className="consolidacion-metric-value">
-                {descuadreFisico >= 0 ? `+$${descuadreFisico.toFixed(2)}` : `-$${Math.abs(descuadreFisico).toFixed(2)}`}
-              </span>
-            </div>
-            <div className="consolidacion-metric">
-              <span className="consolidacion-metric-title">Descuadre Digital (Bancos)</span>
-              <span className="consolidacion-metric-value">
-                {digitalCalculations.descuadreTotal >= 0 
-                  ? `+$${digitalCalculations.descuadreTotal.toFixed(2)}` 
-                  : `-$${Math.abs(digitalCalculations.descuadreTotal).toFixed(2)}`}
-              </span>
-            </div>
-          </div>
+              <div className="consolidacion-grid">
+                <div className="consolidacion-metric">
+                  <span className="consolidacion-metric-title">Gran Total Esperado</span>
+                  <span className="consolidacion-metric-value">
+                    ${consolidacionGlobal.totalEsperadoGlobal.toFixed(2)}
+                  </span>
+                  <span className="consolidacion-metric-sub">
+                    Fondo + Ventas Efectivo + Digitales
+                  </span>
+                </div>
+                <div className="consolidacion-metric">
+                  <span className="consolidacion-metric-title">Gran Total Recontado</span>
+                  <span className="consolidacion-metric-value text-primary">
+                    ${consolidacionGlobal.totalRealGlobal.toFixed(2)}
+                  </span>
+                  <span className="consolidacion-metric-sub">
+                    Físico en mano + Cuentas bancarias
+                  </span>
+                </div>
+                <div className="consolidacion-metric">
+                  <span className="consolidacion-metric-title">Descuadre en Gaveta</span>
+                  <span className={`consolidacion-metric-value ${Math.abs(descuadreFisico) < 0.01 ? 'text-success' : descuadreFisico > 0 ? 'text-info' : 'text-error'}`}>
+                    {descuadreFisico >= 0 ? `+$${descuadreFisico.toFixed(2)}` : `-$${Math.abs(descuadreFisico).toFixed(2)}`}
+                  </span>
+                  <span className="consolidacion-metric-sub">
+                    Físico real vs. Efectivo teórico
+                  </span>
+                </div>
+                <div className="consolidacion-metric">
+                  <span className="consolidacion-metric-title">Descuadre Digital</span>
+                  <span className={`consolidacion-metric-value ${Math.abs(digitalCalculations.descuadreTotal) < 0.01 ? 'text-success' : digitalCalculations.descuadreTotal > 0 ? 'text-info' : 'text-error'}`}>
+                    {digitalCalculations.descuadreTotal >= 0 
+                      ? `+$${digitalCalculations.descuadreTotal.toFixed(2)}` 
+                      : `-$${Math.abs(digitalCalculations.descuadreTotal).toFixed(2)}`}
+                  </span>
+                  <span className="consolidacion-metric-sub">
+                    App bancaria vs. Cobros en sistema
+                  </span>
+                </div>
+              </div>
 
-          {Math.abs(consolidacionGlobal.descuadreGlobal) < 0.01 ? (
-            <div className="consolidacion-global-alert consolidacion-global-alert--cuadrado">
-              <CheckCircle2 size={18} />
-              <span>¡Caja Perfectamente Cuadrada! Todos los fondos físicos y bancarios concuerdan al 100% con los registros contables.</span>
+              {Math.abs(consolidacionGlobal.descuadreGlobal) < 0.01 ? (
+                <div className="consolidacion-global-alert consolidacion-global-alert--cuadrado">
+                  <CheckCircle2 size={18} />
+                  <span>¡Caja Perfectamente Cuadrada! Todos los fondos físicos y bancarios concuerdan al 100% con los registros contables.</span>
+                </div>
+              ) : consolidacionGlobal.descuadreGlobal > 0 ? (
+                <div className="consolidacion-global-alert consolidacion-global-alert--sobrante">
+                  <TrendingUp size={18} />
+                  <span>Sobrante Total de +${consolidacionGlobal.descuadreGlobal.toFixed(2)} registrado entre efectivo y cuentas bancarias. Este valor quedará asentado en la auditoría inmutable de cierre.</span>
+                </div>
+              ) : (
+                <div className="consolidacion-global-alert consolidacion-global-alert--descuadre">
+                  <AlertTriangle size={18} />
+                  <span>Faltante Total de -${Math.abs(consolidacionGlobal.descuadreGlobal).toFixed(2)} detectado. Se guardará constancia en el historial de arqueos para control administrativo.</span>
+                </div>
+              )}
             </div>
-          ) : consolidacionGlobal.descuadreGlobal > 0 ? (
-            <div className="consolidacion-global-alert consolidacion-global-alert--sobrante">
-              <TrendingUp size={18} />
-              <span>Sobrante Total de +${consolidacionGlobal.descuadreGlobal.toFixed(2)} registrado entre efectivo y cuentas bancarias. Este valor quedará asentado en la auditoría inmutable de cierre.</span>
-            </div>
-          ) : (
-            <div className="consolidacion-global-alert consolidacion-global-alert--descuadre">
-              <AlertTriangle size={18} />
-              <span>Faltante Total de -${Math.abs(consolidacionGlobal.descuadreGlobal).toFixed(2)} detectado. Se guardará constancia en el historial de arqueos para control administrativo.</span>
-            </div>
-          )}
-        </div>
-        </>
+          </>
         )}
       </div>
     </Modal>

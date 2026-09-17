@@ -17,6 +17,8 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
 import { Textarea } from '../components/Textarea';
 import { FieldHint } from '../components/FieldHint';
@@ -45,6 +47,8 @@ interface Categoria {
   productos?: ProductoMini[];
 }
 
+const ITEMS_PER_PAGE = 10;
+
 export const Categorias: React.FC = () => {
   const { showToast } = useToast();
 
@@ -53,6 +57,8 @@ export const Categorias: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -60,6 +66,10 @@ export const Categorias: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -85,23 +95,43 @@ export const Categorias: React.FC = () => {
     loadData();
   }, []);
 
-  // 2. Métricas Resumen
+  // 2. Métricas Resumen y TabStats
   const totalCategorias = data.length;
   const totalProductosVinculados = useMemo(() => {
     return data.reduce((acc, c) => acc + (c._count?.productos || c.productos?.length || 0), 0);
   }, [data]);
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((c) => c.estado !== false).length;
+    const inactive = data.filter((c) => c.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // Filtrar
   const filteredCategorias = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
-    if (!term) return data;
     return data.filter((c) => {
+      if (statusFilter === 'active' && c.estado === false) return false;
+      if (statusFilter === 'inactive' && c.estado !== false) return false;
+      if (!term) return true;
       const matchName = c.nombre.toLowerCase().includes(term);
       const matchDesc = c.descripcion?.toLowerCase().includes(term);
       const matchProd = c.productos?.some((p) => p.nombre.toLowerCase().includes(term));
       return matchName || matchDesc || matchProd;
     });
-  }, [data, debouncedSearchTerm]);
+  }, [data, debouncedSearchTerm, statusFilter]);
+
+  // Paginación
+  const paginatedCategorias = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredCategorias.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredCategorias, currentPage]);
 
   // 3. Handlers CRUD
   const handleSaveCategoria = async (e: React.FormEvent) => {
@@ -321,12 +351,13 @@ export const Categorias: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Catálogo - Categorías de Productos</h2>
           </div>
-          {(totalCategorias > 0 || Boolean(debouncedSearchTerm)) && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredCategorias.length}</span>
-            </div>
+          {(totalCategorias > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -335,16 +366,24 @@ export const Categorias: React.FC = () => {
         ) : filteredCategorias.length === 0 ? (
           <EmptyState
             icon={<Layers size={40} />}
-            title={debouncedSearchTerm ? 'No se encontraron categorías' : 'No hay categorías creadas'}
+            title={debouncedSearchTerm ? 'No se encontraron categorías' : statusFilter !== 'all' ? 'No hay categorías con este filtro' : 'No hay categorías creadas'}
             description={
               debouncedSearchTerm
                 ? `No hay registros que coincidan con "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otros registros.'
                 : 'Organiza tu catálogo de inventario clasificando los artículos en categorías.'
             }
             action={
-              debouncedSearchTerm ? (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Filtro
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
                 </Button>
               ) : (
                 <Button
@@ -363,12 +402,21 @@ export const Categorias: React.FC = () => {
             }
           />
         ) : (
-          <Table<Categoria>
-            columns={columns}
-            data={filteredCategorias}
-            onRowClick={(c) => setSelectedCategoriaForDetail(c)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Categoria>
+              columns={columns}
+              data={paginatedCategorias}
+              onRowClick={(c) => setSelectedCategoriaForDetail(c)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredCategorias.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="categorías"
+            />
+          </>
         )}
       </div>
 

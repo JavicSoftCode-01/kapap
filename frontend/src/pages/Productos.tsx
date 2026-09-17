@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   Search,
   Edit2,
-  Trash2,
   Boxes,
   Barcode,
   Calendar,
@@ -20,7 +19,9 @@ import {
   FolderTree,
   Tag,
   Hash,
+  AlignLeft,
 } from 'lucide-react';
+import { ActionButtons } from '../components/ActionButtons';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { DetailModal } from '../components/DetailModal';
@@ -28,9 +29,12 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Toggle } from '../components/Toggle';
 import { FieldHint } from '../components/FieldHint';
+import { Textarea } from '../components/Textarea';
 import { EnterpriseDatePicker } from '../components/EnterpriseDatePicker';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { EnterpriseSelect, type SelectOption } from '../components/EnterpriseSelect';
 import {
   formatProductoNombreInput,
@@ -45,6 +49,8 @@ import {
   validatePreciosYMargen,
 } from '../utils/validators';
 import './styles/Productos.css';
+
+const ITEMS_PER_PAGE = 10;
 
 interface Marca {
   id: number;
@@ -123,6 +129,8 @@ export const Productos: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -130,6 +138,10 @@ export const Productos: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, stockFilter, statusFilter]);
 
   // Modals state
   const [showProductoModal, setShowProductoModal] = useState(false);
@@ -286,10 +298,25 @@ export const Productos: React.FC = () => {
     [productos]
   );
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = productos.filter((p) => p.estado !== false).length;
+    const inactive = productos.filter((p) => p.estado === false).length;
+    return {
+      total: productos.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [productos]);
+
   // 3. Filtrar catálogo
   const filteredProductos = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
     return productos.filter((p) => {
+      if (statusFilter === 'active' && p.estado === false) return false;
+      if (statusFilter === 'inactive' && p.estado !== false) return false;
+
       const matchesText =
         !term ||
         p.nombre.toLowerCase().includes(term) ||
@@ -306,7 +333,12 @@ export const Productos: React.FC = () => {
 
       return matchesText && matchesStock;
     });
-  }, [productos, debouncedSearchTerm, stockFilter]);
+  }, [productos, debouncedSearchTerm, stockFilter, statusFilter]);
+
+  const paginatedProductos = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredProductos.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProductos, currentPage]);
 
   // Helper para cálculo reactivo de utilidad y margen
   const calculateMargin = (priceStr: string, costStr: string) => {
@@ -508,7 +540,20 @@ export const Productos: React.FC = () => {
   // 5. Registrar Movimiento Kardex / Ajuste de Merma
   const handleSaveKardex = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!kardexProductoId) return;
+    if (!kardexProductoId) {
+      showToast('Por favor, selecciona un producto primero.', 'warning');
+      return;
+    }
+
+    if (!kardexMotivo.trim()) {
+      showToast(
+        kardexSubTab === 'AJUSTE_MERMA'
+          ? 'El motivo de la merma es obligatorio'
+          : 'El motivo o justificación del movimiento es obligatorio',
+        'warning'
+      );
+      return;
+    }
 
     const targetProd = productos.find((p) => p.id === kardexProductoId);
 
@@ -717,10 +762,9 @@ export const Productos: React.FC = () => {
       align: 'right',
       width: '180px',
       render: (p) => (
-        <div className="productos-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+        <div className="productos-actions-wrapper" style={{ justifyContent: 'flex-end', gap: '0.4rem' }}>
           <button
             className="btn-kardex-adjust"
-            style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}
             onClick={(e) => {
               e.stopPropagation();
               setKardexProductoId(p.id);
@@ -734,37 +778,24 @@ export const Productos: React.FC = () => {
           </button>
 
           <button
-            className="btn-action-table"
+            className="global-action-btn"
             onClick={(e) => {
               e.stopPropagation();
               handleOpenProductHistory(p);
             }}
             title="Ver historial de movimientos"
+            type="button"
           >
-            <History size={14} />
+            <History size={16} />
           </button>
 
-          <button
-            className="btn-action-table"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenEdit(p);
-            }}
-            title="Editar producto"
-          >
-            <Edit2 size={14} />
-          </button>
-
-          <button
-            className="btn-action-table btn-action-table--delete"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDeleteProducto(p.id, p.nombre);
-            }}
-            title="Eliminar producto"
-          >
-            <Trash2 size={14} />
-          </button>
+          <ActionButtons
+            onEdit={() => handleOpenEdit(p)}
+            onDelete={() => handleDeleteProducto(p.id, p.nombre)}
+            editTitle="Editar producto"
+            deleteTitle="Eliminar producto"
+            iconSize={16}
+          />
         </div>
       ),
     },
@@ -844,11 +875,9 @@ export const Productos: React.FC = () => {
 
         <div className="productos-actions">
           <button
-            className="btn-secondary-action"
+            className="btn-secondary"
             onClick={() => {
-              if (productos.length > 0) {
-                setKardexProductoId(productos[0].id);
-              }
+              setKardexProductoId(null);
               setKardexSubTab('ENTRADA');
               setShowKardexModal(true);
             }}
@@ -927,12 +956,13 @@ export const Productos: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Inventario y Kardex de Productos</h2>
           </div>
-          {(totalArticulos > 0 || Boolean(debouncedSearchTerm) || stockFilter !== 'ALL') && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Boxes size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredProductos.length}</span>
-            </div>
+          {(totalArticulos > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -963,6 +993,7 @@ export const Productos: React.FC = () => {
                   onClick={() => {
                     setSearchTerm('');
                     setStockFilter('ALL');
+                    setStatusFilter('all');
                   }}
                 >
                   Restablecer Filtros
@@ -971,12 +1002,21 @@ export const Productos: React.FC = () => {
             }
           />
         ) : (
-          <Table<Producto>
-            columns={columns}
-            data={filteredProductos}
-            onRowClick={(p) => setSelectedProductoForDetail(p)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Producto>
+              columns={columns}
+              data={paginatedProductos}
+              onRowClick={(p) => setSelectedProductoForDetail(p)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredProductos.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="productos"
+            />
+          </>
         )}
       </div>
 
@@ -1545,6 +1585,7 @@ export const Productos: React.FC = () => {
         onClose={() => setShowKardexModal(false)}
         title="Gestión de Kardex y Control de Mermas"
         icon={<ArrowUpDown size={20} />}
+        maxWidth="624px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowKardexModal(false)}>
@@ -1572,7 +1613,7 @@ export const Productos: React.FC = () => {
             className={`kardex-tab-btn ${kardexSubTab === 'ENTRADA' ? 'kardex-tab-btn--active-entrada' : ''}`}
             onClick={() => setKardexSubTab('ENTRADA')}
           >
-            <Plus size={14} />
+            <Plus size={32} />
             <span>Nueva Entrada (Compra/Ingreso)</span>
           </button>
           <button
@@ -1580,7 +1621,7 @@ export const Productos: React.FC = () => {
             className={`kardex-tab-btn ${kardexSubTab === 'AJUSTE_MERMA' ? 'kardex-tab-btn--active-merma' : ''}`}
             onClick={() => setKardexSubTab('AJUSTE_MERMA')}
           >
-            <AlertTriangle size={14} />
+            <AlertTriangle size={32} />
             <span>Registrar Merma / Pérdida</span>
           </button>
           <button
@@ -1588,113 +1629,150 @@ export const Productos: React.FC = () => {
             className={`kardex-tab-btn ${kardexSubTab === 'HISTORIAL' ? 'kardex-tab-btn--active-historial' : ''}`}
             onClick={() => setKardexSubTab('HISTORIAL')}
           >
-            <History size={14} />
+            <History size={32} />
             <span>Historial Global ({movimientosGlobales.length})</span>
           </button>
         </div>
 
         {kardexSubTab === 'HISTORIAL' ? (
-          <div className="kardex-modal-list">
-            {movimientosGlobales.length > 0 ? (
-              <div className="flex-col gap-sm">
-                {movimientosGlobales.map((h) => (
-                  <div
-                    key={h.id}
-                    className="flex-between p-md border-radius-lg border-1 kardex-modal-card"
-                  >
-                    <div className="flex-col gap-xs">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <strong className="fs-md">
-                          {h.producto?.presentacion?.nombre
-                            ? `${h.producto.nombre} - ${h.producto.presentacion.nombre}`
-                            : (h.producto?.nombre || `Producto #${h.producto_id}`)}
-                        </strong>
-                        <span className="badge badge-default" style={{ fontSize: '0.7rem' }}>{h.motivo}</span>
-                        {h.lote && <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>Lote: {h.lote}</span>}
-                      </div>
-                      <span className="fs-sm text-dim">
-                        {new Date(h.fecha_creacion).toLocaleString('es-EC')} · @{h.usuario?.username || 'Sistema'}
-                        {h.fecha_caducidad && (
-                          <span style={{ color: '#EF4444', marginLeft: '0.5rem' }}>
-                            • Vence: {new Date(h.fecha_caducidad).toLocaleDateString('es-EC')}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <span
-                      className={`kardex-badge-tipo ${
-                        h.tipo === 'ENTRADA'
-                          ? 'kardex-badge-tipo--entrada'
-                          : h.tipo === 'ENTRADA_DEVOLUCION'
-                          ? 'kardex-badge-tipo--devolucion'
-                          : h.tipo === 'AJUSTE_MERMA'
-                          ? 'kardex-badge-tipo--merma'
-                          : 'kardex-badge-tipo--salida-venta'
-                      }`}
+          <div className="flex-col gap-md">
+            <div className="kardex-modal-list">
+              {movimientosGlobales.length > 0 ? (
+                <div className="flex-col gap-sm">
+                  {movimientosGlobales.map((h) => (
+                    <div
+                      key={h.id}
+                      className="kardex-history-item-card"
                     >
-                      {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-center text-dim my-2xl">
-                No hay movimientos de inventario registrados todavía.
-              </p>
-            )}
+                      <div className="kardex-history-item-main">
+                        <div className="kardex-history-title-row">
+                          <span className="kardex-history-item-name">
+                            {h.producto?.presentacion?.nombre
+                              ? `${h.producto.nombre} - ${h.producto.presentacion.nombre}`
+                              : (h.producto?.nombre || `Producto #${h.producto_id}`)}
+                          </span>
+                          <span className="kardex-history-motivo-badge">{h.motivo}</span>
+                          {h.lote && <span className="kardex-history-lote-badge">Lote: {h.lote}</span>}
+                        </div>
+                        <div className="kardex-history-item-meta">
+                          <span>{new Date(h.fecha_creacion).toLocaleString('es-EC')}</span>
+                          <span>•</span>
+                          <span className="kardex-history-user">@{h.usuario?.username || 'Sistema'}</span>
+                          {h.fecha_caducidad && (
+                            <>
+                              <span>•</span>
+                              <span className="kardex-history-caducidad">
+                                Vence: {new Date(h.fecha_caducidad).toLocaleDateString('es-EC')}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="kardex-history-qty-wrap">
+                        <span
+                          className={`kardex-badge-tipo ${
+                            h.tipo === 'ENTRADA'
+                              ? 'kardex-badge-tipo--entrada'
+                              : h.tipo === 'ENTRADA_DEVOLUCION'
+                              ? 'kardex-badge-tipo--devolucion'
+                              : h.tipo === 'AJUSTE_MERMA'
+                              ? 'kardex-badge-tipo--merma'
+                              : 'kardex-badge-tipo--salida-venta'
+                          }`}
+                        >
+                          {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-center text-dim my-2xl">
+                  No hay movimientos de inventario registrados todavía.
+                </p>
+              )}
+            </div>
+
+            <FieldHint variant="card" intent="info" prefix="NOTA:">
+              Registro cronológico inmutable de entradas por compras, salidas automáticas por ventas POS y ajustes por mermas o devoluciones.
+            </FieldHint>
           </div>
         ) : (
           <form id="kardexForm" onSubmit={handleSaveKardex} className="flex-col gap-xl">
             <div className="flex-col gap-sm">
-              <label className="input-label">Seleccionar Producto *</label>
-              <select
-                className="enterprise-input"
-                value={kardexProductoId || ''}
-                onChange={(e) => setKardexProductoId(Number(e.target.value))}
-                required
-              >
-                {productos.map((p) => {
+              <label className="fs-xl fw-700">
+                Seleccionar Producto: <span className="text-error">*</span>
+              </label>
+              <EnterpriseSelect
+                options={productos.map((p) => {
                   const labelNombre = p.presentacion?.nombre
                     ? `${p.nombre} - ${p.presentacion.nombre}`
                     : p.nombre;
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {labelNombre} (Stock actual: {p.stock} un. {p.es_perecedero ? '• Perecedero' : ''})
-                    </option>
-                  );
+                  return {
+                    value: p.id,
+                    label: labelNombre,
+                    subtitle: `Stock actual: ${p.stock} unidades ${p.es_perecedero ? '• Perecedero' : ''}`,
+                    badge: p.stock <= 0 ? 'Agotado' : `${p.stock} un.`,
+                    icon: <Boxes size={16} />,
+                  };
                 })}
-              </select>
+                value={kardexProductoId}
+                onChange={(val) => setKardexProductoId(Number(val))}
+                placeholder="-- Seleccionar producto --"
+                searchPlaceholder="Escribe para filtrar producto o presentación..."
+                defaultIcon={<Boxes size={18} />}
+              />
+              <FieldHint variant="inline">
+                Producto o formato unitario al que se afectará el stock en almacén.
+              </FieldHint>
             </div>
 
             <div className="grid-2-cols gap-xl">
               <div className="flex-col gap-sm">
-                <label className="input-label">Cantidad a Afectar *</label>
-                <input
-                  type="number"
-                  min="1"
-                  className="enterprise-input"
-                  value={kardexCantidad}
-                  onChange={(e) => setKardexCantidad(e.target.value)}
-                  required
-                />
+                <label className="fs-xl fw-700">
+                  Cantidad a Afectar: <span className="text-error">*</span>
+                </label>
+                <div className="input-icon-wrapper">
+                  <div className="input-icon"><Hash size={18} /></div>
+                  <input
+                    type="number"
+                    min="1"
+                    className="enterprise-input input-with-icon"
+                    value={kardexCantidad}
+                    onChange={(e) => setKardexCantidad(e.target.value)}
+                    required
+                  />
+                </div>
+                <FieldHint variant="inline">
+                  Unidades físicas a ingresar o dar de baja.
+                </FieldHint>
               </div>
 
               <div className="flex-col gap-sm">
-                <label className="input-label">Número de Lote (Opcional)</label>
-                <input
-                  type="text"
-                  className="enterprise-input"
-                  placeholder="Ej: L-2026-001"
-                  value={kardexLote}
-                  onChange={(e) => setKardexLote(e.target.value)}
-                />
+                <label className="fs-xl fw-700">
+                  Número de Lote: <span className="text-error">*</span>
+                </label>
+                <div className="input-icon-wrapper">
+                  <div className="input-icon"><Tag size={18} /></div>
+                  <input
+                    type="text"
+                    className="enterprise-input input-with-icon"
+                    placeholder="Ej: L-2026-001"
+                    value={kardexLote}
+                    onChange={(e) => setKardexLote(formatLoteInput(e.target.value))}
+                    required
+                  />
+                </div>
+                <FieldHint variant="inline">
+                  Código identificador de lote o remesa de origen.
+                </FieldHint>
               </div>
             </div>
 
             {productos.find((p) => p.id === kardexProductoId)?.es_perecedero && kardexSubTab === 'ENTRADA' && (
               <div className="flex-col gap-sm">
-                <label className="input-label">
-                  Fecha de Caducidad {productos.find((p) => p.id === kardexProductoId)?.es_perecedero ? '*' : '(Opcional)'}
+                <label className="fs-xl fw-700">
+                  Fecha de Caducidad: <span className="text-error">*</span>
                 </label>
                 <EnterpriseDatePicker
                   value={kardexFechaCaducidad}
@@ -1702,30 +1780,43 @@ export const Productos: React.FC = () => {
                   placeholder="Seleccionar fecha de caducidad del lote..."
                   minDate={new Date().toISOString().split('T')[0]}
                 />
+                <FieldHint variant="inline">
+                  Fecha límite de consumo para productos perecederos.
+                </FieldHint>
               </div>
             )}
 
             <div className="flex-col gap-sm">
-              <label className="input-label">
-                {kardexSubTab === 'AJUSTE_MERMA' ? 'Motivo de la Merma (Obligatorio) *' : 'Motivo / Justificación'}
-              </label>
-              <input
-                type="text"
-                className="enterprise-input"
+              <Textarea
+                label={kardexSubTab === 'AJUSTE_MERMA' ? 'Motivo de la Merma' : 'Motivo / Justificación'}
+                requiredAsterisk={true}
+                required={true}
+                icon={<AlignLeft size={18} />}
+                value={kardexMotivo}
+                onChange={(e) => setKardexMotivo(e.target.value)}
                 placeholder={
                   kardexSubTab === 'AJUSTE_MERMA'
                     ? 'Ej: Caducado, rotura en transporte, empaque abierto...'
-                    : 'Ej: Factura de proveedor #123, reabastecimiento...'
+                    : 'Ej: Factura de proveedor #123, reabastecimiento programado...'
                 }
-                value={kardexMotivo}
-                onChange={(e) => setKardexMotivo(e.target.value)}
-                required={kardexSubTab === 'AJUSTE_MERMA'}
+                rows={3}
+                maxLength={150}
+                showCount={true}
               />
+              <FieldHint variant="inline">
+                {kardexSubTab === 'AJUSTE_MERMA'
+                  ? 'Explicación detallada del motivo por el cual se da de baja este inventario.'
+                  : 'Referencia de factura, orden de compra o justificación del ingreso.'}
+              </FieldHint>
             </div>
 
-            {kardexSubTab === 'AJUSTE_MERMA' && (
-              <FieldHint variant="card">
-                <strong>Control de Mermas:</strong> Este ajuste descuenta las unidades físicas del inventario y no genera ingresos financieros ni utilidades en Caja, asumiendo el costo como pérdida contable.
+            {kardexSubTab === 'AJUSTE_MERMA' ? (
+              <FieldHint variant="card" intent="error" prefix="NOTA:">
+                Este ajuste descuenta las unidades físicas del inventario y no genera ingresos financieros ni utilidades en Caja, asumiendo el costo como pérdida contable.
+              </FieldHint>
+            ) : (
+              <FieldHint variant="card" intent="entrada" prefix="NOTA:">
+                Este movimiento suma de inmediato existencias físicas al stock del producto, reflejándose en el inventario activo y en el historial de Kardex.
               </FieldHint>
             )}
           </form>
@@ -1739,62 +1830,96 @@ export const Productos: React.FC = () => {
           onClose={() => setShowProductHistoryModal(false)}
           title="Historial de Kardex"
           icon={<History size={20} />}
+          maxWidth="624px"
           footer={
             <Button onClick={() => setShowProductHistoryModal(false)}>
               <span>Cerrar</span>
             </Button>
           }
         >
-          <div className="mb-md">
-            <span className="fs-sm text-primary" style={{ fontWeight: 700 }}>
-              {historyTargetProduct.presentacion?.nombre
-                ? `${historyTargetProduct.nombre} - ${historyTargetProduct.presentacion.nombre}`
-                : historyTargetProduct.nombre} (Stock actual: {historyTargetProduct.stock} unidades)
-            </span>
-          </div>
-          <div className="kardex-modal-list">
-            {productHistory.length > 0 ? (
-              <div className="flex-col gap-sm">
-                {productHistory.map((h) => (
-                  <div
-                    key={h.id}
-                    className="flex-between p-md border-radius-lg border-1 kardex-modal-card"
-                  >
-                    <div className="flex-col gap-xs">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <span className="fw-700 fs-md">{h.motivo}</span>
-                        {h.lote && <span className="badge badge-default" style={{ fontSize: '0.7rem' }}>Lote: {h.lote}</span>}
-                      </div>
-                      <span className="fs-sm text-dim">
-                        {new Date(h.fecha_creacion).toLocaleString('es-EC')} · @{h.usuario?.username || 'Admin'}
-                        {h.fecha_caducidad && (
-                          <span style={{ color: '#EF4444', marginLeft: '0.5rem' }}>
-                            • Caducidad: {new Date(h.fecha_caducidad).toLocaleDateString('es-EC')}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <span
-                      className={`kardex-badge-tipo ${
-                        h.tipo === 'ENTRADA'
-                          ? 'kardex-badge-tipo--entrada'
-                          : h.tipo === 'ENTRADA_DEVOLUCION'
-                          ? 'kardex-badge-tipo--devolucion'
-                          : h.tipo === 'AJUSTE_MERMA'
-                          ? 'kardex-badge-tipo--merma'
-                          : 'kardex-badge-tipo--salida-venta'
-                      }`}
-                    >
-                      {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
-                    </span>
-                  </div>
-                ))}
+          <div className="product-history-info-card">
+            <div className="product-history-info-grid">
+              <div className="flex-col gap-xs">
+                <div className="product-history-info-row">
+                  <span className="product-history-label">Producto:</span>
+                  <span className="product-history-value">{historyTargetProduct.nombre}</span>
+                </div>
+                <div className="product-history-info-row">
+                  <span className="product-history-label">Capacidad del Contenido:</span>
+                  <span className="product-history-value">
+                    {historyTargetProduct.presentacion?.nombre || 'Unidad estándar'}
+                  </span>
+                </div>
               </div>
-            ) : (
-              <p className="text-center text-dim my-2xl">
-                No hay movimientos registrados para este artículo aún.
-              </p>
-            )}
+
+              <div className="flex-col gap-xs">
+                <div className="product-history-info-row">
+                  <span className="product-history-label">Stock actual:</span>
+                  <span className="product-history-value">{historyTargetProduct.stock} unidades</span>
+                </div>
+                <div className="product-history-info-row">
+                  <span className="product-history-label">Stock mínimo:</span>
+                  <span className="product-history-value">{historyTargetProduct.stock_minimo} unidades</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="flex-col gap-md">
+            <div className="kardex-modal-list">
+              {productHistory.length > 0 ? (
+                <div className="flex-col gap-sm">
+                  {productHistory.map((h) => (
+                    <div
+                      key={h.id}
+                      className="kardex-history-item-card"
+                    >
+                      <div className="kardex-history-item-main">
+                        <div className="kardex-history-title-row">
+                          <span className="kardex-history-item-name">{h.motivo}</span>
+                          {h.lote && <span className="kardex-history-lote-badge">Lote: {h.lote}</span>}
+                        </div>
+                        <div className="kardex-history-item-meta">
+                          <span>{new Date(h.fecha_creacion).toLocaleString('es-EC')}</span>
+                          <span>•</span>
+                          <span className="kardex-history-user">@{h.usuario?.username || 'Admin'}</span>
+                          {h.fecha_caducidad && (
+                            <>
+                              <span>•</span>
+                              <span className="kardex-history-caducidad">
+                                Caducidad: {new Date(h.fecha_caducidad).toLocaleDateString('es-EC')}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="kardex-history-qty-wrap">
+                        <span
+                          className={`kardex-badge-tipo ${
+                            h.tipo === 'ENTRADA'
+                              ? 'kardex-badge-tipo--entrada'
+                              : h.tipo === 'ENTRADA_DEVOLUCION'
+                              ? 'kardex-badge-tipo--devolucion'
+                              : h.tipo === 'AJUSTE_MERMA'
+                              ? 'kardex-badge-tipo--merma'
+                              : 'kardex-badge-tipo--salida-venta'
+                          }`}
+                        >
+                          {h.tipo === 'ENTRADA' || h.tipo === 'ENTRADA_DEVOLUCION' ? `+${h.cantidad}` : `-${h.cantidad}`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-center text-dim my-2xl">
+                  No hay movimientos registrados para este artículo aún.
+                </p>
+              )}
+            </div>
+
+            <FieldHint variant="card" intent="info" prefix="NOTA:">
+              Detalle exclusivo de entradas, salidas y mermas imputadas a este producto.
+            </FieldHint>
           </div>
         </Modal>
       )}

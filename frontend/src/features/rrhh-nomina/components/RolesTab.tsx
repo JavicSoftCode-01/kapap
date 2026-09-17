@@ -24,6 +24,7 @@ interface RolesTabProps {
   setRolesFilter: (filter: 'all' | 'activo' | 'pendiente') => void;
   rolesStats: { total: number; activo: number; pendiente: number };
   itemsPerPage: number;
+  onRowClick?: (user: UsuarioSistema) => void;
   onUpdateRole: (userId: number, newRole: string) => void;
   onEditUser: (user: UsuarioSistema) => void;
   onDeleteUser: (user: UsuarioSistema) => void;
@@ -39,6 +40,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
   setRolesFilter,
   rolesStats,
   itemsPerPage,
+  onRowClick,
   onUpdateRole,
   onEditUser,
   onDeleteUser,
@@ -96,12 +98,14 @@ export const RolesTab: React.FC<RolesTabProps> = ({
       header: 'Rol Asignado (Permisos)',
       width: '20%',
       render: (u) => (
-        <RoleSelector
-          currentRole={u.rol}
-          isLocked={u.username === 'jscAdmin'}
-          lockTooltip="Administrador Principal (Propietario Inmutable)"
-          onSelectRole={(newRole) => onUpdateRole(u.id, newRole)}
-        />
+        <div onClick={(e) => e.stopPropagation()}>
+          <RoleSelector
+            currentRole={u.rol}
+            isLocked={u.username === 'jscAdmin'}
+            lockTooltip="Administrador Principal (Propietario Inmutable)"
+            onSelectRole={(newRole) => onUpdateRole(u.id, newRole)}
+          />
+        </div>
       ),
     },
     {
@@ -194,6 +198,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
           <Table
             data={paginatedUsuarios}
             columns={usuariosColumns}
+            onRowClick={onRowClick}
             className="empleados-table"
           />
           <Pagination

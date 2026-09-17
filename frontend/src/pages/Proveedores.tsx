@@ -15,7 +15,6 @@ import {
   Mail,
   MapPin,
   FileText,
-  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -24,6 +23,8 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Textarea } from '../components/Textarea';
 import { FieldHint } from '../components/FieldHint';
 import { Toggle } from '../components/Toggle';
@@ -58,6 +59,8 @@ interface Proveedor {
   };
 }
 
+const ITEMS_PER_PAGE = 10;
+
 export const Proveedores: React.FC = () => {
   const { showToast } = useToast();
 
@@ -66,6 +69,8 @@ export const Proveedores: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -73,6 +78,10 @@ export const Proveedores: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -120,20 +129,41 @@ export const Proveedores: React.FC = () => {
     [data]
   );
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((p) => p.estado !== false).length;
+    const inactive = data.filter((p) => p.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // 3. Filtrar datos
   const filteredProveedores = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
-    if (!term) return data;
-    return data.filter(
-      (p) =>
+    return data.filter((p) => {
+      if (statusFilter === 'active' && p.estado === false) return false;
+      if (statusFilter === 'inactive' && p.estado !== false) return false;
+      if (!term) return true;
+      return (
         p.nombre_empresa.toLowerCase().includes(term) ||
         p.nombre_proveedor.toLowerCase().includes(term) ||
         (p.ruc_cedula && p.ruc_cedula.toLowerCase().includes(term)) ||
         (p.telefono_empresa && p.telefono_empresa.toLowerCase().includes(term)) ||
         (p.correo_empresa && p.correo_empresa.toLowerCase().includes(term)) ||
         (p.ubicacion_empresa && p.ubicacion_empresa.toLowerCase().includes(term))
-    );
-  }, [data, debouncedSearchTerm]);
+      );
+    });
+  }, [data, debouncedSearchTerm, statusFilter]);
+
+  // Paginación
+  const paginatedProveedores = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredProveedores.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProveedores, currentPage]);
 
   // 4. Guardar / Editar Proveedor
   const handleSaveProveedor = async (e: React.FormEvent) => {
@@ -413,12 +443,13 @@ export const Proveedores: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Catálogo - Proveedores y Distribuidores</h2>
           </div>
-          {(totalProveedores > 0 || Boolean(debouncedSearchTerm)) && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredProveedores.length}</span>
-            </div>
+          {(totalProveedores > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -427,16 +458,24 @@ export const Proveedores: React.FC = () => {
         ) : filteredProveedores.length === 0 ? (
           <EmptyState
             icon={<Truck size={40} />}
-            title={debouncedSearchTerm ? 'No se encontraron proveedores' : 'No hay proveedores registrados'}
+            title={debouncedSearchTerm ? 'No se encontraron proveedores' : statusFilter !== 'all' ? 'No hay proveedores con este filtro' : 'No hay proveedores registrados'}
             description={
               debouncedSearchTerm
                 ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otros proveedores.'
                 : 'Lleva el control de tus distribuidores de material marcial, fabricantes de tatamis, uniformes y equipamiento deportivo.'
             }
             action={
-              debouncedSearchTerm ? (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Filtro
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
                 </Button>
               ) : (
                 <Button
@@ -454,12 +493,21 @@ export const Proveedores: React.FC = () => {
             }
           />
         ) : (
-          <Table<Proveedor>
-            columns={columns}
-            data={filteredProveedores}
-            onRowClick={(p) => setSelectedProveedorForDetail(p)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Proveedor>
+              columns={columns}
+              data={paginatedProveedores}
+              onRowClick={(p) => setSelectedProveedorForDetail(p)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredProveedores.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="proveedores"
+            />
+          </>
         )}
       </div>
 

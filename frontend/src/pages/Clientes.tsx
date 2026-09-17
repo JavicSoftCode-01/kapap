@@ -3,6 +3,7 @@ import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import {
   Users,
+  User,
   Plus,
   CreditCard,
   Search,
@@ -17,10 +18,10 @@ import {
   Dumbbell,
   CheckCircle2,
   XCircle,
-  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
-import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
+import { FieldHint } from '../components/FieldHint';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
 import { DetailModal } from '../components/DetailModal';
@@ -28,8 +29,12 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
 import './styles/Clientes.css';
+
+const ITEMS_PER_PAGE = 10;
 
 interface Horario {
   id: number;
@@ -86,7 +91,8 @@ export const Clientes: React.FC = () => {
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -94,6 +100,10 @@ export const Clientes: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal 1: Nuevo / Editar Cliente
   const [showClienteModal, setShowClienteModal] = useState(false);
@@ -153,9 +163,24 @@ export const Clientes: React.FC = () => {
   );
   const sinMembresiaCount = totalAlumnos - membresiasActivasCount;
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((c) => c.estado !== false).length;
+    const inactive = data.filter((c) => c.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // 3. Filtrar clientes
   const filteredClientes = useMemo(() => {
     return data.filter((c) => {
+      if (statusFilter === 'active' && c.estado === false) return false;
+      if (statusFilter === 'inactive' && c.estado !== false) return false;
+
       // Filtro de texto
       const term = debouncedSearchTerm.toLowerCase().trim();
       const matchSearch =
@@ -164,15 +189,14 @@ export const Clientes: React.FC = () => {
         c.cedula.includes(term) ||
         c.telefono.includes(term);
 
-      // Filtro de membresía
-      const hasActive = c.membresias && c.membresias.some((m) => m.estado === 'ACTIVA');
-      let matchStatus = true;
-      if (statusFilter === 'ACTIVE') matchStatus = Boolean(hasActive);
-      if (statusFilter === 'INACTIVE') matchStatus = !hasActive;
-
-      return matchSearch && matchStatus;
+      return matchSearch;
     });
   }, [data, debouncedSearchTerm, statusFilter]);
+
+  const paginatedClientes = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredClientes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredClientes, currentPage]);
 
   // 4. Crear / Editar Cliente
   const handleSaveCliente = async (e: React.FormEvent) => {
@@ -187,11 +211,20 @@ export const Clientes: React.FC = () => {
       return;
     }
 
+    // Validar teléfono: debe tener 9 dígitos
+    const phoneDigits = telefono.replace(/\D/g, '');
+    if (phoneDigits.length !== 9) {
+      showToast('El teléfono celular debe tener 9 dígitos numéricos.', 'warning');
+      return;
+    }
+
+    const fullPhone = `+593 ${telefono.trim()}`;
+
     try {
       const payload = {
         nombre: nombre.trim(),
         cedula: cedula.trim(),
-        telefono: telefono.trim(),
+        telefono: fullPhone,
       };
 
       if (editingCliente) {
@@ -261,7 +294,8 @@ export const Clientes: React.FC = () => {
     setEditingCliente(c);
     setNombre(c.nombre);
     setCedula(c.cedula);
-    setTelefono(c.telefono);
+    const rawTel = (c.telefono || '').replace(/^\+?593\s*/, '').trim();
+    setTelefono(formatPhoneInput(rawTel));
     setShowClienteModal(true);
   };
 
@@ -466,7 +500,7 @@ export const Clientes: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Toolbar: Búsqueda y Filtros de Estado */}
+      {/* 2. Toolbar: Búsqueda */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -477,27 +511,6 @@ export const Clientes: React.FC = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
             className="page-search-input"
           />
-        </div>
-
-        <div className="page-filter-pills">
-          <button
-            className={`filter-pill-btn ${statusFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('ALL')}
-          >
-            Todos ({totalAlumnos})
-          </button>
-          <button
-            className={`filter-pill-btn ${statusFilter === 'ACTIVE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('ACTIVE')}
-          >
-            Membresía Activa ({membresiasActivasCount})
-          </button>
-          <button
-            className={`filter-pill-btn ${statusFilter === 'INACTIVE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('INACTIVE')}
-          >
-            Inactivos ({sinMembresiaCount})
-          </button>
         </div>
       </div>
 
@@ -510,12 +523,13 @@ export const Clientes: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Directorio de Alumnos / Clientes</h2>
           </div>
-          {(totalAlumnos > 0 || Boolean(debouncedSearchTerm) || statusFilter !== 'ALL') && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredClientes.length}</span>
-            </div>
+          {(totalAlumnos > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -524,21 +538,21 @@ export const Clientes: React.FC = () => {
         ) : filteredClientes.length === 0 ? (
           <EmptyState
             icon={<Users size={40} />}
-            title={debouncedSearchTerm ? 'No se encontraron alumnos' : statusFilter !== 'ALL' ? 'No hay alumnos con este filtro' : 'No hay alumnos registrados'}
+            title={debouncedSearchTerm ? 'No se encontraron alumnos' : statusFilter !== 'all' ? 'No hay alumnos con este filtro' : 'No hay alumnos registrados'}
             description={
               debouncedSearchTerm
                 ? `No hay coincidencias para "${debouncedSearchTerm}".`
-                : statusFilter !== 'ALL'
-                ? 'Intenta restablecer el filtro para visualizar todos los alumnos de la academia.'
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otros alumnos.'
                 : 'Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia.'
             }
             action={
-              debouncedSearchTerm || statusFilter !== 'ALL' ? (
+              debouncedSearchTerm || statusFilter !== 'all' ? (
                 <Button
                   variant="secondary"
                   onClick={() => {
                     setSearchTerm('');
-                    setStatusFilter('ALL');
+                    setStatusFilter('all');
                   }}
                 >
                   Restablecer Filtros
@@ -552,12 +566,21 @@ export const Clientes: React.FC = () => {
             }
           />
         ) : (
-          <Table<Cliente>
-            columns={columns}
-            data={filteredClientes}
-            onRowClick={(c) => setSelectedClienteForDetail(c)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Cliente>
+              columns={columns}
+              data={paginatedClientes}
+              onRowClick={(c) => setSelectedClienteForDetail(c)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredClientes.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="alumnos"
+            />
+          </>
         )}
       </div>
 
@@ -688,6 +711,7 @@ export const Clientes: React.FC = () => {
         onClose={() => setShowClienteModal(false)}
         title={editingCliente ? 'Editar Alumno' : 'Nuevo Alumno en Directorio'}
         icon={<Users size={20} />}
+        maxWidth="600px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowClienteModal(false)}>
@@ -701,39 +725,76 @@ export const Clientes: React.FC = () => {
         }
       >
         <form id="clienteForm" onSubmit={handleSaveCliente} className="flex-col gap-xl">
+          {/* Nombres y Apellidos */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Mateo Alejandro Vera"
-              value={nombre}
-              onChange={(e) => setNombre(formatNombreInput(e.target.value))}
-              required
-            />
-          </div>
-          <div className="grid-2-cols gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Cédula / Identificación:</label>
+            <label className="fs-xl fw-700">
+              Nombres y Apellidos Completos: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><User size={18} /></div>
               <input
                 type="text"
-                className="enterprise-input"
-                placeholder="ej. 0928345612"
-                value={cedula}
-                onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Mateo Alejandro Vera"
+                value={nombre}
+                onChange={(e) => setNombre(formatNombreInput(e.target.value))}
                 required
+                minLength={3}
+                maxLength={40}
+                autoFocus
               />
             </div>
+            <FieldHint variant="inline">
+              De 3 a 40 caracteres (solo letras y hasta 4 palabras).
+            </FieldHint>
+          </div>
+
+          <div className="grid-2-cols gap-xl">
+            {/* Cédula / Identificación */}
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Teléfono / WhatsApp:</label>
-              <input
-                type="tel"
-                className="enterprise-input"
-                placeholder="ej. 0981122334"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                required
-              />
+              <label className="fs-xl fw-700">
+                Cédula / Identificación: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><CreditCard size={18} /></div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-icon input-mono"
+                  placeholder="ej. 0928345612"
+                  value={cedula}
+                  onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
+                  required
+                  maxLength={10}
+                />
+              </div>
+              <FieldHint variant="inline">
+                10 dígitos numéricos (Cédula ecuatoriana válida).
+              </FieldHint>
+            </div>
+
+            {/* Teléfono / WhatsApp */}
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Teléfono: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-prefix-block">
+                  <Phone size={14} />
+                  <span>+593</span>
+                </div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-prefix input-mono"
+                  placeholder="## ### ####"
+                  maxLength={11}
+                  value={telefono}
+                  onChange={(e) => setTelefono(formatPhoneInput(e.target.value))}
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">
+                Número celular (ej: 99 999 9999). Prefijo +593 automático.
+              </FieldHint>
             </div>
           </div>
         </form>

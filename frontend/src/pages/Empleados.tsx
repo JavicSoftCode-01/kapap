@@ -101,6 +101,7 @@ export const Empleados: React.FC = () => {
   const [userTelefono, setUserTelefono] = useState('');
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
+  const [selectedUserDetail, setSelectedUserDetail] = useState<UsuarioSistema | null>(null);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -455,6 +456,7 @@ export const Empleados: React.FC = () => {
           setRolesFilter={setRolesFilter}
           rolesStats={{ total: usuarios.length, activo: usuarios.filter(u => u.rol !== 'PENDIENTE').length, pendiente: usuarios.filter(u => u.rol === 'PENDIENTE').length }}
           itemsPerPage={ITEMS_PER_PAGE}
+          onRowClick={(u) => setSelectedUserDetail(u)}
           onUpdateRole={async (userId, newRole) => {
             await fetchApi(`/auth/usuarios/${userId}/rol`, { method: 'PUT', body: JSON.stringify({ rol: newRole }) });
             loadData();
@@ -612,6 +614,8 @@ export const Empleados: React.FC = () => {
         setShowDeleteModal={setShowDeleteUserModal}
         userToDelete={userToDelete}
         onConfirmDelete={handleConfirmDeleteUser}
+        selectedDetail={selectedUserDetail}
+        setSelectedDetail={setSelectedUserDetail}
       />
 
       <AsistenciaModal

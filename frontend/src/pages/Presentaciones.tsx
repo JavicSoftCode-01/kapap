@@ -9,7 +9,6 @@ import {
   Edit2,
   Trash2,
   ArrowRight,
-  Layers,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -18,6 +17,8 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
 import { EnterpriseSelect, type SelectOption } from '../components/EnterpriseSelect';
 import { Textarea } from '../components/Textarea';
@@ -69,6 +70,8 @@ interface Presentacion {
   productos?: ProductoMini[];
 }
 
+const ITEMS_PER_PAGE = 10;
+
 export const Presentaciones: React.FC = () => {
   const { showToast } = useToast();
 
@@ -77,6 +80,8 @@ export const Presentaciones: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -84,6 +89,10 @@ export const Presentaciones: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal states: Valor (numérico reactivo), Unidad (select con filtro), Descripción (opcional)
   const [showModal, setShowModal] = useState(false);
@@ -171,17 +180,37 @@ export const Presentaciones: React.FC = () => {
     return data.reduce((acc, p) => acc + (p._count?.productos || p.productos?.length || 0), 0);
   }, [data]);
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((p) => p.estado !== false).length;
+    const inactive = data.filter((p) => p.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // Filtrar
   const filteredPresentaciones = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
-    if (!term) return data;
     return data.filter((p) => {
+      if (statusFilter === 'active' && p.estado === false) return false;
+      if (statusFilter === 'inactive' && p.estado !== false) return false;
+      if (!term) return true;
       const matchName = p.nombre.toLowerCase().includes(term);
       const matchDesc = p.descripcion && p.descripcion.toLowerCase().includes(term);
       const matchProd = p.productos?.some((pr) => pr.nombre.toLowerCase().includes(term));
       return matchName || matchDesc || matchProd;
     });
-  }, [data, debouncedSearchTerm]);
+  }, [data, debouncedSearchTerm, statusFilter]);
+
+  // Paginación
+  const paginatedPresentaciones = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredPresentaciones.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredPresentaciones, currentPage]);
 
   // 3. Handlers CRUD
   const handleSavePresentacion = async (e: React.FormEvent) => {
@@ -413,12 +442,13 @@ export const Presentaciones: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Catálogo - Presentaciones y Medidas</h2>
           </div>
-          {(totalPresentaciones > 0 || Boolean(debouncedSearchTerm)) && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredPresentaciones.length}</span>
-            </div>
+          {(totalPresentaciones > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -427,16 +457,24 @@ export const Presentaciones: React.FC = () => {
         ) : filteredPresentaciones.length === 0 ? (
           <EmptyState
             icon={<Boxes size={40} />}
-            title={debouncedSearchTerm ? 'No se encontraron presentaciones' : 'No hay presentaciones registradas'}
+            title={debouncedSearchTerm ? 'No se encontraron presentaciones' : statusFilter !== 'all' ? 'No hay presentaciones con este filtro' : 'No hay presentaciones registradas'}
             description={
               debouncedSearchTerm
                 ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otras presentaciones.'
                 : 'Configura formatos de empaque o volumen: Unidad, Frasco 500g, Botella 750ml, Pack x3, etc.'
             }
             action={
-              debouncedSearchTerm ? (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Filtro
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
                 </Button>
               ) : (
                 <Button
@@ -456,12 +494,21 @@ export const Presentaciones: React.FC = () => {
             }
           />
         ) : (
-          <Table<Presentacion>
-            columns={columns}
-            data={filteredPresentaciones}
-            onRowClick={(pr) => setSelectedPresentacionForDetail(pr)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Presentacion>
+              columns={columns}
+              data={paginatedPresentaciones}
+              onRowClick={(pr) => setSelectedPresentacionForDetail(pr)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredPresentaciones.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="presentaciones"
+            />
+          </>
         )}
       </div>
 

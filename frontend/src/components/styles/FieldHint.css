@@ -1,15 +1,89 @@
+/* Estilos base para card */
 .field-hint-card {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: 0.65rem;
   font-size: 0.835rem;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary, #E2E8F0);
   line-height: 1.45;
-  margin-top: 0.2rem;
-  background: rgba(56, 189, 248, 0.07);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  border-radius: var(--radius-md);
-  padding: 0.5rem 0.75rem;
+  margin-top: 0.35rem;
+  border-radius: var(--radius-lg, 0.75rem);
+  padding: 0.7rem 0.95rem;
+  transition: all var(--duration-fast, 120ms) ease;
+}
+
+.field-hint-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  line-height: 1.45;
+}
+
+.field-hint-prefix {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Intent Info (Azul celeste) */
+.field-hint-card.field-hint--info {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+.field-hint-card.field-hint--info .field-hint-icon {
+  color: var(--color-info, #38BDF8);
+}
+.field-hint-card.field-hint--info .field-hint-prefix {
+  color: var(--color-info, #38BDF8);
+}
+
+/* Intent Error/Merma (Rojo translúcido pedido por el usuario) */
+.field-hint-card.field-hint--error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+.field-hint-card.field-hint--error .field-hint-icon {
+  color: #F87171;
+}
+.field-hint-card.field-hint--error .field-hint-prefix {
+  color: #F87171;
+}
+
+/* Intent Warning (Amarillo/Ámbar translúcido) */
+.field-hint-card.field-hint--warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.field-hint-card.field-hint--warning .field-hint-icon {
+  color: #FBBF24;
+}
+.field-hint-card.field-hint--warning .field-hint-prefix {
+  color: #FBBF24;
+}
+
+/* Intent Entrada (Verde idéntico al botón de la pestaña Nueva Entrada) */
+.field-hint-card.field-hint--entrada {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.field-hint-card.field-hint--entrada .field-hint-icon {
+  color: #10B981;
+}
+.field-hint-card.field-hint--entrada .field-hint-prefix {
+  color: #10B981;
+}
+
+/* Intent Success (Verde esmeralda) */
+.field-hint-card.field-hint--success {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.field-hint-card.field-hint--success .field-hint-icon {
+  color: var(--color-success, #10B981);
+}
+.field-hint-card.field-hint--success .field-hint-prefix {
+  color: var(--color-success, #10B981);
 }
 
 .field-hint-card strong {
@@ -23,7 +97,6 @@
 }
 
 .field-hint-card .field-hint-icon {
-  color: var(--color-info);
   flex-shrink: 0;
   margin-top: 1px;
 }

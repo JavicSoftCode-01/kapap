@@ -86,10 +86,11 @@ export const getEstadoActualCaja = catchAsync(async (req: AuthRequest, res: Resp
       const mp = pago.metodo_pago;
       if (!mp) continue;
 
+      const esEfectivo = /^EFECTIV/i.test(mp.nombre) || /^(CASH|CAJA)(\b|_|\s|$)/i.test(mp.nombre);
       const current = metodosMap.get(mp.id) || {
         metodo_pago_id: mp.id,
         nombre_metodo: mp.nombre,
-        es_efectivo: Boolean(mp.calcula_vuelto || mp.nombre.toLowerCase().includes('efectivo')),
+        es_efectivo: esEfectivo,
         cantidad_transacciones: 0,
         monto_esperado: 0,
       };

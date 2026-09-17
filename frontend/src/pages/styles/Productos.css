@@ -323,8 +323,138 @@
 }
 
 .kardex-modal-list {
-  max-height: 380px;
+  max-height: 420px;
   overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* Ficha Informativa de Producto en Historial Kardex */
+.product-history-info-card {
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
+  border-radius: var(--radius-lg, 0.75rem);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.product-history-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem 1rem;
+}
+
+@media (max-width: 520px) {
+  .product-history-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.product-history-info-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.product-history-label {
+  font-size: 0.955rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  letter-spacing: -0.01em;
+}
+
+.product-history-value {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--color-text-muted, #94A3B8);
+}
+
+.kardex-history-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.15rem;
+  border-radius: var(--radius-xl, 1rem);
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+  transition: all var(--duration-fast, 120ms) ease;
+}
+
+.kardex-history-item-card:hover {
+  background: rgba(30, 41, 59, 0.5);
+  border-color: var(--color-border-hover, rgba(255, 255, 255, 0.16));
+}
+
+.kardex-history-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.kardex-history-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kardex-history-item-name {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--color-text-main, #F8FAFC);
+  letter-spacing: -0.01em;
+}
+
+.kardex-history-motivo-badge {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.08));
+  color: var(--color-text-secondary, #E2E8F0);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-sm, 0.375rem);
+}
+
+.kardex-history-lote-badge {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: #38BDF8;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-sm, 0.375rem);
+}
+
+.kardex-history-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--color-text-muted, #94A3B8);
+  font-weight: 500;
+}
+
+.kardex-history-user {
+  color: var(--color-primary, #FF6B00);
+  font-weight: 600;
+}
+
+.kardex-history-caducidad {
+  color: #EF4444;
+  font-weight: 600;
+}
+
+.kardex-history-qty-wrap {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
 }
 
 .kardex-modal-card {
@@ -333,31 +463,36 @@
 }
 
 /* Badges de Kardex */
-.kardex-badge-tipo--merma {
-  background: rgba(239, 68, 68, 0.15);
-  color: #EF4444;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--radius-sm);
+.kardex-badge-tipo {
+  font-size: 0.88rem;
   font-weight: 800;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-md, 0.5rem);
+  letter-spacing: -0.01em;
+}
+
+.kardex-badge-tipo--merma {
+  background: rgba(239, 68, 68, 0.18);
+  color: #F87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
 }
 
 .kardex-badge-tipo--salida-venta {
-  background: rgba(59, 130, 246, 0.15);
+  background: rgba(59, 130, 246, 0.18);
   color: #60A5FA;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--radius-sm);
-  font-weight: 800;
+  border: 1px solid rgba(59, 130, 246, 0.35);
 }
 
 .kardex-badge-tipo--devolucion {
-  background: rgba(168, 85, 247, 0.15);
+  background: rgba(168, 85, 247, 0.18);
   color: #C084FC;
   border: 1px solid rgba(168, 85, 247, 0.35);
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--radius-sm);
-  font-weight: 800;
+}
+
+.kardex-badge-tipo--entrada {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
 /* Alertas de Producto */

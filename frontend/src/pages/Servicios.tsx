@@ -21,6 +21,8 @@ import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
 import { Table, type Column } from '../components/Table';
 import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
 import { Textarea } from '../components/Textarea';
 import { FieldHint } from '../components/FieldHint';
@@ -31,6 +33,8 @@ import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
 import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft } from 'lucide-react';
 import './styles/Servicios.css';
+
+const ITEMS_PER_PAGE = 10;
 
 interface Plan {
   id: number;
@@ -118,6 +122,8 @@ export const Servicios: React.FC = () => {
     }
   }, [diasHorarioCount]);
 
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
   useEffect(() => {
@@ -126,6 +132,10 @@ export const Servicios: React.FC = () => {
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // 1. Cargar servicios del backend
   const loadData = async () => {
@@ -149,17 +159,37 @@ export const Servicios: React.FC = () => {
   const totalPlanes = useMemo(() => data.reduce((acc, s) => acc + (s.planes?.length || 0), 0), [data]);
   const totalHorarios = useMemo(() => data.reduce((acc, s) => acc + (s.horarios?.length || 0), 0), [data]);
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((s) => s.estado !== false).length;
+    const inactive = data.filter((s) => s.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // 3. Filtrar servicios
   const filteredServicios = useMemo(() => {
     const term = debouncedSearchTerm.toLowerCase().trim();
-    if (!term) return data;
-    return data.filter(
-      (s) =>
+    return data.filter((s) => {
+      if (statusFilter === 'active' && s.estado === false) return false;
+      if (statusFilter === 'inactive' && s.estado !== false) return false;
+      if (!term) return true;
+      return (
         s.nombre.toLowerCase().includes(term) ||
         (s.descripcion && s.descripcion.toLowerCase().includes(term)) ||
         s.planes.some((p) => p.tipo_plan.toLowerCase().includes(term))
-    );
-  }, [data, debouncedSearchTerm]);
+      );
+    });
+  }, [data, debouncedSearchTerm, statusFilter]);
+
+  const paginatedServicios = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredServicios.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredServicios, currentPage]);
 
   // 4. Crear / Editar Servicio
   const handleSaveServicio = async (e: React.FormEvent) => {
@@ -610,12 +640,13 @@ export const Servicios: React.FC = () => {
             </div>
             <h2 className="catalogos-card-title">Catálogo - Disciplinas y Servicios</h2>
           </div>
-          {(totalDisciplinas > 0 || Boolean(debouncedSearchTerm)) && (
-            <div className="table-filter-btn table-filter-btn--active" style={{ cursor: 'default' }}>
-              <Layers size={14} />
-              <span>Total</span>
-              <span className="table-filter-badge">{filteredServicios.length}</span>
-            </div>
+          {(totalDisciplinas > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
           )}
         </div>
 
@@ -624,16 +655,24 @@ export const Servicios: React.FC = () => {
         ) : filteredServicios.length === 0 ? (
           <EmptyState
             icon={<Dumbbell size={36} />}
-            title={debouncedSearchTerm ? 'No se encontraron resultados' : 'No hay disciplinas registradas'}
+            title={debouncedSearchTerm ? 'No se encontraron resultados' : statusFilter !== 'all' ? 'No hay disciplinas con este filtro' : 'No hay disciplinas registradas'}
             description={
               debouncedSearchTerm
                 ? `No se encontró información que coincida con "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otros registros.'
                 : 'Configura las disciplinas marciales (Krav Maga, BJJ, Kickboxing), sus planes de pago y los horarios de entrenamiento.'
             }
             action={
-              debouncedSearchTerm ? (
-                <Button variant="secondary" onClick={() => setSearchTerm('')}>
-                  Limpiar Filtro
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
                 </Button>
               ) : (
                 <Button
@@ -651,12 +690,21 @@ export const Servicios: React.FC = () => {
             }
           />
         ) : (
-          <Table<Servicio>
-            columns={columns}
-            data={filteredServicios}
-            onRowClick={(s) => setSelectedServicioForDetail(s)}
-            className="empleados-table"
-          />
+          <>
+            <Table<Servicio>
+              columns={columns}
+              data={paginatedServicios}
+              onRowClick={(s) => setSelectedServicioForDetail(s)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredServicios.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="disciplinas"
+            />
+          </>
         )}
       </div>
 

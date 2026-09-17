@@ -1,10 +1,11 @@
 import React from 'react';
-import { UserCheck, User, Phone } from 'lucide-react';
+import { UserCheck, User, Phone, Shield, ShieldCheck, Calendar } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
+import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { Button } from '../../../components/Button';
 import { FieldHint } from '../../../components/FieldHint';
-import { formatPhoneInput } from '../../../utils/formatters';
+import { formatPhoneInput, formatPhone, formatDateTime } from '../../../utils/formatters';
 import type { UsuarioSistema } from './RolesTab';
 
 interface UsuarioModalsProps {
@@ -20,6 +21,8 @@ interface UsuarioModalsProps {
   setShowDeleteModal: (val: boolean) => void;
   userToDelete: UsuarioSistema | null;
   onConfirmDelete: () => void;
+  selectedDetail: UsuarioSistema | null;
+  setSelectedDetail: (val: UsuarioSistema | null) => void;
 }
 
 export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
@@ -35,6 +38,8 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
   setShowDeleteModal,
   userToDelete,
   onConfirmDelete,
+  selectedDetail,
+  setSelectedDetail,
 }) => {
   return (
     <>
@@ -105,6 +110,69 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
             </>
           }
           confirmText="Eliminar Cuenta"
+        />
+      )}
+
+      {selectedDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedDetail)}
+          onClose={() => setSelectedDetail(null)}
+          title="Detalle de Cuenta & Permisos"
+          icon={<Shield size={20} />}
+          avatarText={selectedDetail.username}
+          heroTitle={`@${selectedDetail.username}`}
+          heroSubtitle={
+            selectedDetail.username === 'jscAdmin'
+              ? 'PROPIETARIO & ADMINISTRADOR PRINCIPAL'
+              : `ROL: ${selectedDetail.rol}`
+          }
+          statusBadge={
+            <span
+              className={`detail-status-pill ${
+                selectedDetail.rol !== 'PENDIENTE'
+                  ? 'detail-status-pill--active'
+                  : 'detail-status-pill--inactive'
+              }`}
+            >
+              <span>
+                {selectedDetail.rol !== 'PENDIENTE'
+                  ? 'Acceso Activo'
+                  : 'Pendiente de Aprobación'}
+              </span>
+            </span>
+          }
+          fields={[
+            {
+              label: 'Nombre de Usuario',
+              value: `@${selectedDetail.username}`,
+              icon: <User size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Rol en el Sistema',
+              value:
+                selectedDetail.rol === 'PENDIENTE'
+                  ? 'Sin Rol (Acceso Bloqueado)'
+                  : selectedDetail.rol === 'ADMIN'
+                  ? 'ADMIN (Acceso Total y Configuración)'
+                  : `${selectedDetail.rol} (Operaciones)`,
+              icon: <ShieldCheck size={16} />,
+              highlight: selectedDetail.rol !== 'PENDIENTE' ? 'success' : undefined,
+            },
+            {
+              label: 'Teléfono / WhatsApp',
+              value: selectedDetail.telefono
+                ? formatPhone(selectedDetail.telefono)
+                : 'No registrado',
+              icon: <Phone size={16} />,
+              isMono: Boolean(selectedDetail.telefono),
+            },
+            {
+              label: 'Fecha de Registro',
+              value: formatDateTime(selectedDetail.fecha_creacion),
+              icon: <Calendar size={16} />,
+            },
+          ]}
         />
       )}
     </>
