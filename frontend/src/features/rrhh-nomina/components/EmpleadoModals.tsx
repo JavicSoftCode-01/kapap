@@ -91,6 +91,15 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
     setEmpSalarioBase(calculated.toFixed(2));
   };
 
+  const [diasHorarioCount, setDiasHorarioCount] = React.useState(4);
+
+  const modalMaxWidth = React.useMemo(() => {
+    if (diasHorarioCount <= 4) return 'min(1080px, 96vw)';
+    if (diasHorarioCount === 5) return 'min(1220px, 96vw)';
+    if (diasHorarioCount === 6) return 'min(1380px, 96vw)';
+    return 'min(1540px, 96vw)';
+  }, [diasHorarioCount]);
+
   React.useEffect(() => {
     if (showEmpleadoModal && empCargo && cargos.length > 0) {
       if (!empSalarioBase || Number(empSalarioBase) === 0) {
@@ -105,7 +114,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
         onClose={() => setShowEmpleadoModal(false)}
         title={editingEmpleado ? 'Editar Personal' : 'Nuevo Personal'}
         icon={editingEmpleado ? <UserCheck size={20} /> : <UserPlus size={20} />}
-        maxWidth="min(1380px, 96vw)"
+        maxWidth={modalMaxWidth}
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowEmpleadoModal(false)}>
@@ -266,7 +275,12 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
           </div>
 
           <div className="flex-col gap-sm" style={{ width: '100%' }}>
-            <HorarioConfigurator horarios={empHorarios} onChange={setEmpHorarios} tipoPago={empTipoPago} />
+            <HorarioConfigurator
+              horarios={empHorarios}
+              onChange={setEmpHorarios}
+              tipoPago={empTipoPago}
+              onDiasCountChange={setDiasHorarioCount}
+            />
           </div>
         </form>
       </Modal>
