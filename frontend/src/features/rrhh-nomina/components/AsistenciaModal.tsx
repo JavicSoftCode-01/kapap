@@ -70,6 +70,7 @@ export const AsistenciaModal: React.FC<AsistenciaModalProps> = ({
         <div className="flex-col gap-md mt-xs">
           <AsistenciaGrid
             horarioLaboral={targetEmpleado.horario_laboral}
+            horarios={targetEmpleado.horarios}
             tarifaHora={tarifa}
             isModalidadHora={isHora}
             selectedDate={asisFecha}

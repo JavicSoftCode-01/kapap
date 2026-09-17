@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Calendar, Clock, Check, Layers, RotateCcw, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import './styles/HorarioConfigurator.css';
@@ -105,11 +105,17 @@ const initCheckedFromHorarios = (
   horarios: HorarioDia[]
 ): Record<number, Set<string>> => {
   const map: Record<number, Set<string>> = {};
+  if (!horarios || !Array.isArray(horarios)) return map;
   for (const h of horarios) {
-    if (h.activo && h.hora_entrada && h.hora_salida) {
+    const isActivo = h.activo !== false;
+    if (isActivo && h.hora_entrada && h.hora_salida) {
       const slots = generateHourlySlots(h.hora_entrada, h.hora_salida);
       if (slots.length > 0) {
-        map[h.dia_semana] = new Set(slots);
+        const diaId = Number(h.dia_semana);
+        if (!map[diaId]) {
+          map[diaId] = new Set();
+        }
+        slots.forEach((s) => map[diaId].add(s));
       }
     }
   }
@@ -124,11 +130,15 @@ export const HorarioConfigurator: React.FC<Props> = ({
   // Inicializa en mínimo 4 días (Lunes a Jueves), o el día máximo que tenga activo
   const calculateInitialDias = useCallback((items: HorarioDia[]) => {
     let maxDay = 4;
-    items.forEach((h) => {
-      if (h.activo && Number(h.dia_semana) > maxDay) {
-        maxDay = Math.min(7, Number(h.dia_semana));
-      }
-    });
+    if (Array.isArray(items)) {
+      items.forEach((h) => {
+        const isActivo = h.activo !== false;
+        const d = Number(h.dia_semana);
+        if (isActivo && d > maxDay) {
+          maxDay = Math.min(7, d);
+        }
+      });
+    }
     return maxDay;
   }, []);
 
@@ -211,11 +221,8 @@ export const HorarioConfigurator: React.FC<Props> = ({
   // Actualizar días visibles cuando cambien los horarios entrantes
   useEffect(() => {
     const needed = calculateInitialDias(horarios);
-    setNumDias((prev) => {
-      const next = Math.max(prev, needed);
-      if (onDiasCountChange) onDiasCountChange(next);
-      return next;
-    });
+    setNumDias(needed);
+    if (onDiasCountChange) onDiasCountChange(needed);
   }, [horarios, calculateInitialDias, onDiasCountChange]);
 
   const updateNumDias = useCallback(
@@ -242,40 +249,86 @@ export const HorarioConfigurator: React.FC<Props> = ({
     () => initCheckedFromHorarios(horarios)
   );
 
-  // Sincronizar si cambian los horarios externos
+  // Ref para rastrear la última versión emitida y evitar bucles de sobreescritura
+  const lastEmittedJsonRef = useRef<string>('');
+
+  // Sincronizar si cambian los horarios externos (ej: al abrir modal de edición o nuevo personal)
   useEffect(() => {
-    setCheckedSlotsByDay(initCheckedFromHorarios(horarios));
-  }, [horarios]);
+    const currentSerialized = JSON.stringify(horarios);
+    if (currentSerialized !== lastEmittedJsonRef.current) {
+      setCheckedSlotsByDay(initCheckedFromHorarios(horarios));
+
+      const hasActiveDays = Array.isArray(horarios) && horarios.some((h) => h.activo !== false && h.hora_entrada && h.hora_salida);
+      if (!hasActiveDays) {
+        setHoraInicioAM('06:00');
+        setHoraFinAM('08:00');
+        setHoraInicioPM('16:00');
+        setHoraFinPM('22:00');
+        setNumDias(4);
+        if (onDiasCountChange) onDiasCountChange(4);
+      } else {
+        const needed = calculateInitialDias(horarios);
+        setNumDias(needed);
+        if (onDiasCountChange) onDiasCountChange(needed);
+      }
+    }
+  }, [horarios, calculateInitialDias, onDiasCountChange]);
 
   // Convierte el mapa de slots en la lista de HorarioDia para emitir al formulario
   const emitScheduleChanges = useCallback(
     (newCheckedMap: Record<number, Set<string>>) => {
-      const result: HorarioDia[] = DIAS_SEMANA.map((d) => {
+      const result: HorarioDia[] = [];
+
+      DIAS_SEMANA.forEach((d) => {
         const setForDay = newCheckedMap[d.id];
         const isActivo = Boolean(setForDay && setForDay.size > 0);
 
         if (!isActivo) {
-          return {
+          result.push({
             dia_semana: d.id,
             hora_entrada: '08:00',
             hora_salida: '17:00',
             activo: false,
-          };
+          });
+          return;
         }
 
         // Ordenar franjas cronológicamente
         const sortedSlots = ALL_DAY_SLOTS.filter((s) => setForDay.has(s.raw24));
-        const hora_entrada = sortedSlots[0].inicio24;
-        const hora_salida = sortedSlots[sortedSlots.length - 1].fin24;
+        if (sortedSlots.length === 0) return;
 
-        return {
+        // Agrupar franjas contiguas consecutivas (ej: 06:00-08:00 y 16:00-22:00)
+        let blockStart = sortedSlots[0].inicio24;
+        let prevEnd = sortedSlots[0].fin24;
+
+        for (let i = 1; i < sortedSlots.length; i++) {
+          const currentSlot = sortedSlots[i];
+          if (currentSlot.inicio24 === prevEnd) {
+            // Es continuo con el bloque actual
+            prevEnd = currentSlot.fin24;
+          } else {
+            // Hay un salto de hora (ej: fin turno AM a inicio turno PM) -> emitir bloque anterior
+            result.push({
+              dia_semana: d.id,
+              hora_entrada: blockStart,
+              hora_salida: prevEnd,
+              activo: true,
+            });
+            blockStart = currentSlot.inicio24;
+            prevEnd = currentSlot.fin24;
+          }
+        }
+
+        // Emitir el último bloque del día
+        result.push({
           dia_semana: d.id,
-          hora_entrada,
-          hora_salida,
+          hora_entrada: blockStart,
+          hora_salida: prevEnd,
           activo: true,
-        };
+        });
       });
 
+      lastEmittedJsonRef.current = JSON.stringify(result);
       onChange(result);
     },
     [onChange]

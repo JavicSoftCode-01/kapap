@@ -57,16 +57,8 @@ export const Empleados: React.FC = () => {
   const [empTipoPago, setEmpTipoPago] = useState('MENSUAL');
   const [empSalarioBase, setEmpSalarioBase] = useState('0.00');
   const [empFechaInicioLabores, setEmpFechaInicioLabores] = useState(() => new Date().toISOString().split('T')[0]);
-  const defaultHorarios: HorarioDia[] = [
-    { dia_semana: 1, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
-    { dia_semana: 2, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
-    { dia_semana: 3, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
-    { dia_semana: 4, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
-    { dia_semana: 5, hora_entrada: '08:00', hora_salida: '17:00', activo: true },
-    { dia_semana: 6, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
-    { dia_semana: 7, hora_entrada: '08:00', hora_salida: '17:00', activo: false },
-  ];
-  const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>(defaultHorarios);
+
+  const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>([]);
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
   const [empToDelete, setEmpToDelete] = useState<Empleado | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<Empleado | null>(null);
@@ -154,7 +146,23 @@ export const Empleados: React.FC = () => {
   const handleSaveEmpleado = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const payload = { nombre: empNombre.trim(), cedula: empCedula.trim(), telefono: empTelefono.trim() || null, cargo: empCargo, tipo_pago: empTipoPago, salario_base: Number(empSalarioBase) || 0, fecha_inicio_labores: empFechaInicioLabores, horarios: empHorarios };
+      const activeHorarios = (empHorarios || []).filter((h) => h.activo !== false && h.hora_entrada && h.hora_salida);
+      // Extraer los turnos únicos (ej: 06:00 - 08:00 / 16:00 - 22:00)
+      const turnosSet = new Set<string>();
+      activeHorarios.forEach((h) => turnosSet.add(`${h.hora_entrada} - ${h.hora_salida}`));
+      const horarioLaboralStr = Array.from(turnosSet).sort().join(' / ') || null;
+
+      const payload = {
+        nombre: empNombre.trim(),
+        cedula: empCedula.trim(),
+        telefono: empTelefono.trim() || null,
+        cargo: empCargo,
+        tipo_pago: empTipoPago,
+        salario_base: Number(empSalarioBase) || 0,
+        fecha_inicio_labores: empFechaInicioLabores,
+        horario_laboral: horarioLaboralStr,
+        horarios: empHorarios,
+      };
       if (editingEmpleado) await fetchApi(`/empleados/${editingEmpleado.id}`, { method: 'PUT', body: JSON.stringify(payload) });
       else await fetchApi('/empleados', { method: 'POST', body: JSON.stringify(payload) });
       showToast('Personal guardado exitosamente', 'success');
@@ -320,7 +328,7 @@ export const Empleados: React.FC = () => {
             setEmpTelefono('');
             setEmpCargo('');
             setEmpSalarioBase('0.00');
-            setEmpHorarios(defaultHorarios);
+            setEmpHorarios([]);
             setShowEmpleadoModal(true);
           }}>
             <Plus size={18} /><span>Nuevo Personal</span>
@@ -392,11 +400,7 @@ export const Empleados: React.FC = () => {
             setEmpCargo(emp.cargo);
             setEmpTipoPago(emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL');
             setEmpSalarioBase(String(emp.salario_base));
-            if (emp.horarios && emp.horarios.length > 0) {
-              setEmpHorarios(emp.horarios);
-            } else {
-              setEmpHorarios(defaultHorarios);
-            }
+            setEmpHorarios(emp.horarios || []);
             setShowEmpleadoModal(true);
           }}
           onDelete={(emp) => { setEmpToDelete(emp); setShowDeleteEmpModal(true); }}
@@ -449,6 +453,7 @@ export const Empleados: React.FC = () => {
                         setEmpTelefono('');
                         setEmpCargo('');
                         setEmpSalarioBase('0.00');
+                        setEmpHorarios([]);
                         setShowEmpleadoModal(true);
                       }}
                     >

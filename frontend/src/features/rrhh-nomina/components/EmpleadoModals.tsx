@@ -92,6 +92,51 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   };
 
   const [diasHorarioCount, setDiasHorarioCount] = React.useState(4);
+  const [confirmSinHorasState, setConfirmSinHorasState] = React.useState<{
+    isOpen: boolean;
+    diasSinHoras: string[];
+    onConfirm: () => void;
+  } | null>(null);
+
+  const DIAS_LABORALES_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  const handleSubmitForm = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Obtener días actualmente visibles en la cuadrícula (mínimo 4: Lun-Jue, o hasta 7)
+    const diasVisibles = DIAS_LABORALES_NOMBRES.slice(0, diasHorarioCount);
+
+    // Días que tienen horas activas válidas configuradas
+    const diasConHoras = new Set<number>();
+    (empHorarios || []).forEach((h) => {
+      if (h.activo !== false && h.hora_entrada && h.hora_salida) {
+        diasConHoras.add(Number(h.dia_semana));
+      }
+    });
+
+    // Detectar cuáles días en cuadrícula no tienen ninguna hora seleccionada
+    const diasSinHoras: string[] = [];
+    diasVisibles.forEach((nombre, index) => {
+      const diaId = index + 1;
+      if (!diasConHoras.has(diaId)) {
+        diasSinHoras.push(nombre);
+      }
+    });
+
+    if (diasSinHoras.length > 0) {
+      setConfirmSinHorasState({
+        isOpen: true,
+        diasSinHoras,
+        onConfirm: () => {
+          setConfirmSinHorasState(null);
+          onSaveEmpleado(e);
+        },
+      });
+      return;
+    }
+
+    onSaveEmpleado(e);
+  };
 
   const modalMaxWidth = React.useMemo(() => {
     if (diasHorarioCount <= 4) return 'min(1080px, 96vw)';
@@ -101,12 +146,17 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   }, [diasHorarioCount]);
 
   React.useEffect(() => {
-    if (showEmpleadoModal && empCargo && cargos.length > 0) {
-      if (!empSalarioBase || Number(empSalarioBase) === 0) {
-        computeSalario(empCargo, empTipoPago);
+    if (showEmpleadoModal) {
+      if (!editingEmpleado) {
+        setDiasHorarioCount(4);
+      }
+      if (empCargo && cargos.length > 0) {
+        if (!empSalarioBase || Number(empSalarioBase) === 0) {
+          computeSalario(empCargo, empTipoPago);
+        }
       }
     }
-  }, [showEmpleadoModal, empCargo, empTipoPago, cargos]);
+  }, [showEmpleadoModal, editingEmpleado, empCargo, empTipoPago, cargos]);
   return (
     <>
       <Modal
@@ -126,7 +176,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
           </>
         }
       >
-        <form id="empleadoForm" onSubmit={onSaveEmpleado} className="flex-col gap-xl">
+        <form id="empleadoForm" onSubmit={handleSubmitForm} className="flex-col gap-xl">
           <div className="grid-3-cols gap-xl">
             <div className="flex-col gap-sm">
               <label className="fs-xl fw-700">
@@ -187,8 +237,8 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             </div>
           </div>
 
-          <div className="grid-3-cols gap-xl" style={{ alignItems: 'start' }}>
-            <div className="form-field-z-high flex-col gap-sm">
+          <div className="staff-compensation-row">
+            <div className="staff-cargo-col form-field-z-high flex-col gap-sm">
               <div className="flex-justify-between">
                 <label className="fs-xl fw-700">
                   Disciplina / Cargo: <span className="text-error">*</span>
@@ -207,39 +257,41 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               />
             </div>
 
-            <div className="form-field-z-mid flex-col gap-sm">
+            <div className="staff-frecuencia-col form-field-z-mid flex-col gap-sm">
               <label className="fs-xl fw-700">
                 Modalidad de Pago: <span className="text-error">*</span>
               </label>
               <div className="frecuencia-pago-selector-group" role="group">
                 {[
-                  { id: 'POR_HORA', label: 'Por Hora' },
-                  { id: 'SEMANAL', label: 'Semanal' },
-                  { id: 'QUINCENAL', label: 'Quincenal' },
-                  { id: 'MENSUAL', label: 'Mensual' },
+                  { id: 'POR_HORA', full: 'Por Hora', short: 'Hor' },
+                  { id: 'SEMANAL', full: 'Semanal', short: 'Sem' },
+                  { id: 'QUINCENAL', full: 'Quincenal', short: 'Quin' },
+                  { id: 'MENSUAL', full: 'Mensual', short: 'Men' },
                 ].map((frec) => (
                   <button
                     key={frec.id}
                     type="button"
+                    title={`Modalidad: ${frec.full}`}
                     className={`frecuencia-pago-btn ${empTipoPago === frec.id ? 'frecuencia-pago-btn--active' : ''}`}
                     onClick={() => {
                       setEmpTipoPago(frec.id);
                       computeSalario(empCargo, frec.id);
                     }}
                   >
-                    {frec.label}
+                    <span className="frecuencia-pago-label-full">{frec.full}</span>
+                    <span className="frecuencia-pago-label-short">{frec.short}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex-col gap-sm">
+            <div className="staff-sueldo-col flex-col gap-sm">
               <div className="flex-justify-between flex-align-center">
                 <label className="fs-xl fw-700">
-                  Sueldo Base ($): <span className="text-error">*</span>
+                  Sueldo: <span className="text-error">*</span>
                 </label>
                 <span className="badge-locked-info">
-                  <Lock size={12} /> Auto-calculado
+                  <Lock size={16} /> Auto
                 </span>
               </div>
               <div className="input-icon-wrapper input-icon-wrapper--locked">
@@ -295,6 +347,56 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
           confirmText="Eliminar Personal"
         />
       )}
+
+      {/* Modal Reutilizable de Confirmación: Días sin horas seleccionadas */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmSinHorasState?.isOpen)}
+        onClose={() => setConfirmSinHorasState(null)}
+        onConfirm={async () => {
+          if (confirmSinHorasState?.onConfirm) {
+            confirmSinHorasState.onConfirm();
+          }
+        }}
+        title="Días sin horas seleccionadas"
+        variant="primary"
+        confirmText="Guardar"
+        cancelText="Seleccionar"
+        message={
+          confirmSinHorasState ? (() => {
+            const diasEstablecidosNombres = ['Lunes', 'Martes', 'Miércoles', 'Jueves'];
+            const estSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => diasEstablecidosNombres.includes(d));
+            const extraSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => !diasEstablecidosNombres.includes(d));
+
+            return (
+              <div style={{ textAlign: 'left', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                {estSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-main)' }}>
+                    Los días establecidos de trabajo:{' '}
+                    <strong style={{ color: 'var(--color-primary)' }}>
+                      {estSinHoras.join(' - ')}
+                    </strong>
+                    , no se visualizarán en el horario de asistencia, por el motivo de no haber seleccionado horas de Trabajo.
+                  </p>
+                )}
+
+                {extraSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-muted)' }}>
+                    {extraSinHoras.length === 1 ? 'El día añadido' : 'Los días añadidos'}:{' '}
+                    <strong style={{ color: 'var(--color-warning)' }}>
+                      {extraSinHoras.join(' - ')}
+                    </strong>
+                    , no se {extraSinHoras.length === 1 ? 'mostrará' : 'mostrarán'} en el horario laboral al no registrar horas.
+                  </p>
+                )}
+
+                <p style={{ margin: 0, fontWeight: 600, color: 'var(--color-text-main)' }}>
+                  ¿Desea guardar sin esos días, o prefiere seleccionar horas?
+                </p>
+              </div>
+            );
+          })() : null
+        }
+      />
 
       {selectedDetail && (
         <DetailModal

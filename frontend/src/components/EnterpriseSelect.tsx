@@ -180,7 +180,7 @@ export function EnterpriseSelect<T = any>({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        <div className="enterprise-select-trigger-right">
           {selectedOption?.badge && (
             <span className="enterprise-select-trigger-badge">
               {selectedOption.badge}

@@ -1086,29 +1086,43 @@ export const Servicios: React.FC = () => {
           }
         }}
         title="Días sin horas seleccionadas"
-        variant="warning"
-        confirmText="Aceptar y Guardar"
-        cancelText="Volver a seleccionar"
+        variant="primary"
+        confirmText="Guardar"
+        cancelText="Seleccionar"
         message={
-          confirmSinHorasState ? (
-            <div style={{ textAlign: 'left', lineHeight: 1.6, fontSize: '0.92rem' }}>
-              <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-main)' }}>
-                Usted ha añadido {confirmSinHorasState.diasSinHoras.length === 1 ? 'el día' : 'los días'}:{' '}
-                <strong style={{ color: 'var(--color-warning)' }}>
-                  {confirmSinHorasState.diasSinHoras.join(', ')}
-                </strong>
-                , pero no ha seleccionado ninguna hora de clase.
-              </p>
-              <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-muted)' }}>
-                {confirmSinHorasState.diasSinHoras.length === 1 ? 'Ese día' : 'Esos días'} que añadió no se{' '}
-                {confirmSinHorasState.diasSinHoras.length === 1 ? 'va a guardar ni a mostrar' : 'van a guardar ni a mostrar'}{' '}
-                en el calendario de clases del POS.
-              </p>
-              <p style={{ margin: 0, fontWeight: 600, color: 'var(--color-text-main)' }}>
-                ¿Desea continuar y guardar sin esos días, o prefiere volver para seleccionar horas?
-              </p>
-            </div>
-          ) : null
+          confirmSinHorasState ? (() => {
+            const diasEstablecidosNombres = ['Lunes', 'Martes', 'Miércoles', 'Jueves'];
+            const estSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => diasEstablecidosNombres.includes(d));
+            const extraSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => !diasEstablecidosNombres.includes(d));
+
+            return (
+              <div style={{ textAlign: 'left', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                {estSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-main)' }}>
+                    Los días establecidos de clases:{' '}
+                    <strong style={{ color: 'var(--color-primary)' }}>
+                      {estSinHoras.join(' - ')}
+                    </strong>
+                    , no se visualizarán en el calendario de clases del POS, por el motivo de no haber seleccionado horas de Clases.
+                  </p>
+                )}
+
+                {extraSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-muted)' }}>
+                    {extraSinHoras.length === 1 ? 'El día añadido' : 'Los días añadidos'}:{' '}
+                    <strong style={{ color: 'var(--color-warning)' }}>
+                      {extraSinHoras.join(' - ')}
+                    </strong>
+                    , no se {extraSinHoras.length === 1 ? 'mostrará' : 'mostrarán'} en el horario al no registrar horas.
+                  </p>
+                )}
+
+                <p style={{ margin: 0, fontWeight: 600, color: 'var(--color-text-main)' }}>
+                  ¿Desea guardar sin esos días, o prefiere seleccionar horas?
+                </p>
+              </div>
+            );
+          })() : null
         }
       />
     </div>

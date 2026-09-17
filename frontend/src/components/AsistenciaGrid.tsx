@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import './styles/AsistenciaGrid.css';
 
@@ -19,8 +19,16 @@ export interface DayAttendanceData {
   totalHoras: number;
 }
 
+export interface HorarioEmpleadoItem {
+  dia_semana: number;
+  hora_entrada: string;
+  hora_salida: string;
+  activo?: boolean;
+}
+
 interface AsistenciaGridProps {
   horarioLaboral?: string | null;
+  horarios?: HorarioEmpleadoItem[];
   tarifaHora?: number;
   isModalidadHora?: boolean;
   selectedDate?: string;
@@ -40,6 +48,24 @@ interface AsistenciaGridProps {
 
 const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const GRACE_PERIOD_MS = 10 * 60 * 1000; // 10 minutos de ventana para eliminar una hora extra recién agregada
+
+/** Formatea hora 24h a etiqueta amigable con AM o PM */
+export const formatHourSlotLabel = (slotRaw: string): string => {
+  if (!slotRaw) return slotRaw;
+  const parts = slotRaw.split(' - ');
+  if (parts.length !== 2) return slotRaw;
+
+  const toLabel = (timeStr: string) => {
+    const [hStr, mStr] = timeStr.trim().split(':');
+    const h = parseInt(hStr, 10);
+    const m = mStr || '00';
+    if (isNaN(h)) return timeStr;
+    const period = h >= 12 ? 'PM' : 'AM';
+    return `${String(h).padStart(2, '0')}:${m} ${period}`;
+  };
+
+  return `${toLabel(parts[0])} - ${toLabel(parts[1])}`;
+};
 
 // Normaliza horas al formato 24H militar (ej. después de las 12:00: 13, 14, 15, 16, 17, 18, 19, 20...)
 export const normalizeTo24H = (timeStr: string, isPMContext: boolean = false): string => {
@@ -111,6 +137,7 @@ export const getNextConsecutiveHour = (lastHourStr: string): { entrada: string; 
 
 export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   horarioLaboral,
+  horarios = [],
   tarifaHora = 0,
   isModalidadHora = false,
   selectedDate,
@@ -160,9 +187,30 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   // Días con cambios pendientes por guardar: { "2026-09-06": true }
   const [dirtyDays, setDirtyDays] = useState<Record<string, boolean>>({});
 
-  // Desglosar turnos del horario del empleado en estricto formato 24H militar (ej. 13:00 a 17:00)
-  const turnos = useMemo(() => {
-    const raw = horarioLaboral || '07:00 - 12:00 / 13:00 - 17:00';
+  // Desglosar turnos del horario del empleado: si tiene horarios[], agruparlos por día o turno general
+  const getTurnosForDia = useCallback((diaSemanaNum: number) => {
+    const diaHorarios = (horarios || []).filter(
+      (h) => Number(h.dia_semana) === diaSemanaNum && h.activo !== false && h.hora_entrada && h.hora_salida
+    );
+
+    if (diaHorarios.length > 0) {
+      // Ordenar por hora de entrada
+      const sorted = [...diaHorarios].sort((a, b) => a.hora_entrada.localeCompare(b.hora_entrada));
+      return sorted.map((h, idx) => {
+        const entH = parseInt(h.hora_entrada.split(':')[0], 10);
+        const label = entH < 12 ? 'Turno Mañana (AM)' : 'Turno Tarde/Noche (PM)';
+        return {
+          id: idx + 1,
+          label,
+          entrada: h.hora_entrada,
+          salida: h.hora_salida,
+          slots: generateHourlySlots(h.hora_entrada, h.hora_salida),
+        };
+      });
+    }
+
+    // Si no hay horarios específicos para este día, usar fallback de horarioLaboral o general
+    const raw = horarioLaboral || '06:00 - 08:00 / 16:00 - 22:00';
     const result: { id: number; label: string; entrada: string; salida: string; slots: string[] }[] = [];
 
     if (raw.includes('/')) {
@@ -174,19 +222,18 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         const sal1 = normalizeTo24H(t1[1].trim(), false);
         result.push({
           id: 1,
-          label: 'Turno Mañana',
+          label: 'Turno Mañana (AM)',
           entrada: ent1,
           salida: sal1,
           slots: generateHourlySlots(ent1, sal1),
         });
       }
       if (t2.length === 2) {
-        // El Turno 2 es en la tarde: si dice 01:00 - 05:00 se normaliza a 13:00 - 17:00 militar
         const ent2 = normalizeTo24H(t2[0].trim(), true);
         const sal2 = normalizeTo24H(t2[1].trim(), true);
         result.push({
           id: 2,
-          label: 'Turno Tarde/Noche',
+          label: 'Turno Tarde/Noche (PM)',
           entrada: ent2,
           salida: sal2,
           slots: generateHourlySlots(ent2, sal2),
@@ -208,7 +255,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     }
 
     return result;
-  }, [horarioLaboral]);
+  }, [horarios, horarioLaboral]);
 
   // Formatea una fecha local como "YYYY-MM-DD" sin desfase de zona horaria
   const toLocalDateStr = (date: Date): string => {
@@ -344,7 +391,12 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   const handleToggleFullDay = (dateStr: string, isBeforeContract: boolean) => {
     if (isBeforeContract) return;
 
-    const allSlots = turnos.flatMap((t) => t.slots);
+    const [y, mo, day] = dateStr.split('-').map(Number);
+    const dObj = new Date(y, mo - 1, day);
+    const diaSemanaNum = dObj.getDay() === 0 ? 7 : dObj.getDay();
+    const dayTurnos = getTurnosForDia(diaSemanaNum);
+
+    const allSlots = dayTurnos.flatMap((t) => t.slots);
     const current = checkedNormalSlots[dateStr] || [];
     const isAllSelected = allSlots.length > 0 && current.length >= allSlots.length;
 
@@ -370,12 +422,17 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
 
     const dayExtras = extraHoursByDay[dateStr] || [];
 
+    const [y, mo, day] = dateStr.split('-').map(Number);
+    const dObj = new Date(y, mo - 1, day);
+    const diaSemanaNum = dObj.getDay() === 0 ? 7 : dObj.getDay();
+    const dayTurnos = getTurnosForDia(diaSemanaNum);
+
     // Determinar la última hora registrada para ese día
     let lastSalida = '';
     if (dayExtras.length > 0) {
       lastSalida = dayExtras[dayExtras.length - 1].salida;
-    } else if (turnos.length > 0) {
-      lastSalida = turnos[turnos.length - 1].salida;
+    } else if (dayTurnos.length > 0) {
+      lastSalida = dayTurnos[dayTurnos.length - 1].salida;
     }
 
     const { entrada, salida } = getNextConsecutiveHour(lastSalida);
@@ -608,30 +665,35 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
               ) : (
                 /* Lista de Filas de 1 Hora Consecutiva */
                 <div className="asis-grid-slots-list">
-                  {turnos.map((turno, tIdx) => (
-                    <React.Fragment key={turno.id}>
-                      {tIdx > 0 && (
-                        <div className="asis-grid-receso-divider" style={{ fontSize: '0.955rem' }}>
-                          <span>Receso / Intermedio</span>
-                        </div>
-                      )}
-                      {turno.slots.map((slot) => {
-                        const isChecked = checkedNormals.includes(slot);
-                        return (
-                          <div
-                            key={slot}
-                            className={`asis-grid-slot-row ${isChecked ? 'checked' : ''}`}
-                            onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
-                          >
-                            <span className="asis-grid-slot-time" style={{ fontSize: '0.955rem' }}>{slot}</span>
-                            <div className="asis-grid-slot-check">
-                              {isChecked && <Check size={12} strokeWidth={3} />}
-                            </div>
+                  {(() => {
+                    const dayTurnos = getTurnosForDia(wd.fullDate.getDay() === 0 ? 7 : wd.fullDate.getDay());
+                    return dayTurnos.map((turno, tIdx) => (
+                      <React.Fragment key={turno.id}>
+                        {tIdx > 0 && (
+                          <div className="asis-grid-receso-divider" style={{ fontSize: '0.85rem' }}>
+                            <span>AM / PM</span>
                           </div>
-                        );
-                      })}
-                    </React.Fragment>
-                  ))}
+                        )}
+                        {turno.slots.map((slot) => {
+                          const isChecked = checkedNormals.includes(slot);
+                          return (
+                            <div
+                              key={slot}
+                              className={`asis-grid-slot-row ${isChecked ? 'checked' : ''}`}
+                              onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
+                            >
+                              <span className="asis-grid-slot-time" style={{ fontSize: '0.88rem' }}>
+                                {formatHourSlotLabel(slot)}
+                              </span>
+                              <div className="asis-grid-slot-check">
+                                {isChecked && <Check size={12} strokeWidth={3} />}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </React.Fragment>
+                    ));
+                  })()}
 
                   {/* Filas de Horas Extras Consecutivas */}
                   {dayExtras.map((extra, eIdx) => {

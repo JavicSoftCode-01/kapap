@@ -183,6 +183,14 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     ? new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`)
     : new Date();
 
+  let finalHorarioLaboral = horario_laboral ? String(horario_laboral).trim() : null;
+  if (!finalHorarioLaboral && horarios && Array.isArray(horarios) && horarios.length > 0) {
+    const activeBlocks = horarios.filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida);
+    const turnosSet = new Set<string>();
+    activeBlocks.forEach((h: any) => turnosSet.add(`${h.hora_entrada} - ${h.hora_salida}`));
+    finalHorarioLaboral = Array.from(turnosSet).sort().join(' / ') || null;
+  }
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
@@ -192,7 +200,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       frecuencia_pago: frecuencia,
       salario_base: Number(salario_base),
       fecha_inicio_labores: inicioLaboresDate,
-      horario_laboral: horario_laboral ? String(horario_laboral).trim() : null,
+      horario_laboral: finalHorarioLaboral,
       horarios: horarios && horarios.length > 0 ? {
         create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
           dia_semana: Number(h.dia_semana),
@@ -200,7 +208,8 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
           hora_salida: h.hora_salida
         }))
       } : undefined,
-    }
+    },
+    include: { horarios: true }
   });
   res.status(201).json({
     data: {
@@ -312,6 +321,14 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
+  let finalHorarioLaboralUpdate = horario_laboral !== undefined ? (horario_laboral ? String(horario_laboral).trim() : null) : undefined;
+  if (finalHorarioLaboralUpdate === undefined && horarios && Array.isArray(horarios)) {
+    const activeBlocks = horarios.filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida);
+    const turnosSet = new Set<string>();
+    activeBlocks.forEach((h: any) => turnosSet.add(`${h.hora_entrada} - ${h.hora_salida}`));
+    finalHorarioLaboralUpdate = Array.from(turnosSet).sort().join(' / ') || null;
+  }
+
   const data = await prisma.empleado.update({
     where: { id: empleadoId },
     data: {
@@ -323,7 +340,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
-      ...(horario_laboral !== undefined ? { horario_laboral: horario_laboral ? String(horario_laboral).trim() : null } : {}),
+      ...(finalHorarioLaboralUpdate !== undefined ? { horario_laboral: finalHorarioLaboralUpdate } : {}),
       ...(horarios ? {
         horarios: {
           deleteMany: {},
@@ -334,7 +351,8 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
           }))
         }
       } : {}),
-    }
+    },
+    include: { horarios: true }
   });
   res.json({
     data: {
