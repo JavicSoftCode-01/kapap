@@ -888,14 +888,28 @@ export async function procesarCalculoNominaCentavos(
     throw new Error(`Empleado con ID ${empleadoId} no encontrado`);
   }
 
-  // 2. Ancla Salarial (del Cargo) y Divisor (de frecuencia_pago) en Centavos
-  const salarioBaseCents = empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0
-    ? empleado.cargo_rel.sueldo_base
-    : Math.round(Number(empleado.salario_base || 0) * 100);
-
+  // 2. Ancla Salarial (del Cargo o Empleado) y Divisor (de frecuencia_pago) en Centavos
   const frecuencia = (empleado.frecuencia_pago || 'MENSUAL').toUpperCase();
   const divisor = getDivisorModalidad(frecuencia);
   const esPorHora = frecuencia === 'POR_HORA';
+
+  // Si tiene cargo_rel con sueldo_base, ese sueldo es mensual.
+  // Si no tiene cargo_rel, el salario_base guardado en empleado corresponde a su cuota según frecuencia.
+  // Por tanto, en SEMANAL se mensualiza multiplicando por 4, y en QUINCENAL por 2.
+  let salarioBaseMensualNum = 0;
+  if (empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0) {
+    salarioBaseMensualNum = Number(empleado.cargo_rel.sueldo_base) / 100;
+  } else {
+    const rawSalario = Number(empleado.salario_base || 0);
+    if (frecuencia === 'SEMANAL') {
+      salarioBaseMensualNum = rawSalario * 4;
+    } else if (frecuencia === 'QUINCENAL') {
+      salarioBaseMensualNum = rawSalario * 2;
+    } else {
+      salarioBaseMensualNum = rawSalario;
+    }
+  }
+  const salarioBaseCents = Math.round(salarioBaseMensualNum * 100);
 
   const modalidadNombre = frecuencia;
 
@@ -948,14 +962,27 @@ export async function procesarCalculoNominaCentavos(
   let bonosCents = 0;
   let deduccionesCents = 0;
 
+  const inicioLaboresStr = empleado.fecha_inicio_labores
+    ? empleado.fecha_inicio_labores.toISOString().split('T')[0]
+    : null;
+
   const curDate = new Date(fechaInicio);
   while (curDate <= fechaFin) {
     const dateIso = curDate.toISOString().split('T')[0];
     const dayOfWeek = curDate.getDay() === 0 ? 7 : curDate.getDay(); // 1=Lun, 7=Dom
 
-    // Horario configurado para este día
-    const horarioDia = empleado.horarios.find((h) => h.dia_semana === dayOfWeek);
-    const horasEsperadasDia = horarioDia ? getHorasEntreTiempos(horarioDia.hora_entrada, horarioDia.hora_salida) : 0;
+    // Si la fecha evaluada es anterior al inicio de labores del trabajador, no computar como ausencia
+    if (inicioLaboresStr && dateIso < inicioLaboresStr) {
+      curDate.setDate(curDate.getDate() + 1);
+      continue;
+    }
+
+    // Horario configurado para este día: sumar todos los turnos/bloques del día (ej. mañana + tarde)
+    const horariosDia = empleado.horarios.filter((h) => h.dia_semana === dayOfWeek);
+    let horasEsperadasDia = 0;
+    for (const h of horariosDia) {
+      horasEsperadasDia += getHorasEntreTiempos(h.hora_entrada, h.hora_salida);
+    }
     horasEsperadasTotal += horasEsperadasDia;
 
     // Asistencia registrada en este día
@@ -986,7 +1013,7 @@ export async function procesarCalculoNominaCentavos(
           horasFaltantesTotal += horasEsperadasDia;
           detalles.push({
             tipo: 'DEDUCCION',
-            concepto: `Ausencia injustificada jornada completa el ${fechaLegible} (-${horasEsperadasDia.toFixed(1)} hrs)`,
+            concepto: ` Ausencia injustificada jornada completa el ${fechaLegible} (-${horasEsperadasDia.toFixed(1)} hrs)`,
             montoCents: itemMonto
           });
         } else if (horasTrabajadasDia < horasEsperadasDia) {

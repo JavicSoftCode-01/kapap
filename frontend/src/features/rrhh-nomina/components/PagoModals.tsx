@@ -12,7 +12,10 @@ import {
   ExternalLink,
   User,
   CreditCard,
-  Award
+  Award,
+  AlertTriangle,
+  Clock,
+  TrendingUp
 } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
@@ -138,12 +141,16 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     return sueldoMensualBase;
   }, [sueldoMensualBase, frecuencia, pagoMontoBase]);
 
-  // Sincronizar monto a desembolsar no editable con la fracción
+  // Sincronizar monto a desembolsar no editable con total devengado (cuota neta descontada)
   useEffect(() => {
     if (showPagoModal && fraccionCalculada > 0) {
-      setPagoMontoADesembolsar(fraccionCalculada.toFixed(2));
+      const b = pagoDetalles.filter(x => x.tipo === 'INGRESO').reduce((a, c) => a + (Number(c.monto) || 0), 0);
+      const d = pagoDetalles.filter(x => x.tipo === 'DEDUCCION').reduce((a, c) => a + (Number(c.monto) || 0), 0);
+      const base = Number(pagoMontoBase) || fraccionCalculada;
+      const net = Math.max(0, base + b - d);
+      setPagoMontoADesembolsar(net.toFixed(2));
     }
-  }, [showPagoModal, fraccionCalculada, setPagoMontoADesembolsar]);
+  }, [showPagoModal, fraccionCalculada, pagoMontoBase, pagoDetalles, setPagoMontoADesembolsar]);
 
   // Desglose semanal o quincenal de ejemplo para información
   const desgloseFracciones = useMemo(() => {
@@ -217,6 +224,48 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
   const baseV = Number(pagoMontoBase) || fraccionCalculada;
   const totalDevengado = Math.max(0, baseV + bonos - deduc);
 
+  // Desglose de incumplimientos de horario / ausencias
+  const detallesIncumplimiento = useMemo(() => {
+    return pagoDetalles.filter(x => x.tipo === 'DEDUCCION');
+  }, [pagoDetalles]);
+
+  const totalDeduccionIncumplimiento = useMemo(() => {
+    return detallesIncumplimiento.reduce((acc, curr) => acc + (Number(curr.monto) || 0), 0);
+  }, [detallesIncumplimiento]);
+
+  // Desglose de horas extras / bonificaciones adicionales
+  const detallesHorasExtras = useMemo(() => {
+    return pagoDetalles.filter(x => x.tipo === 'INGRESO');
+  }, [pagoDetalles]);
+
+  const totalBonosHorasExtras = useMemo(() => {
+    return detallesHorasExtras.reduce((acc, curr) => acc + (Number(curr.monto) || 0), 0);
+  }, [detallesHorasExtras]);
+
+  // Tarifa por hora normal y tarifa con recargo legal extra (1.5x)
+  const { tarifaHoraNormal, tarifaHoraExtra } = useMemo(() => {
+    let horasSemana = 0;
+    if (targetEmpPago?.horarios && targetEmpPago.horarios.length > 0) {
+      for (const h of targetEmpPago.horarios) {
+        if (h.activo !== false && h.hora_entrada && h.hora_salida) {
+          const [h1, m1] = h.hora_entrada.split(':').map(Number);
+          const [h2, m2] = h.hora_salida.split(':').map(Number);
+          const mins = (h2 * 60 + (m2 || 0)) - (h1 * 60 + (m1 || 0));
+          if (mins > 0) horasSemana += mins / 60;
+        }
+      }
+    }
+    const horasSemanales = horasSemana > 0 ? horasSemana : 40;
+    const horasMes = horasSemanales * 4;
+    const sueldoBase = sueldoMensualBase > 0 ? sueldoMensualBase : (Number(targetEmpPago?.salario_base) || 0);
+    const normal = horasMes > 0 ? sueldoBase / horasMes : 0;
+    const extra = normal * 1.5;
+    return {
+      tarifaHoraNormal: Number(normal.toFixed(2)),
+      tarifaHoraExtra: Number(extra.toFixed(2)),
+    };
+  }, [targetEmpPago, sueldoMensualBase]);
+
   return (
     <>
       <Modal
@@ -288,6 +337,89 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
             </div>
           </div>
 
+          {/* Apartados Dinámicos: Incumplimiento de Horas Laborales y Horas Extras Trabajadas */}
+          {(detallesIncumplimiento.length > 0 || detallesHorasExtras.length > 0) && (
+            <div className={`pago-incidencias-container ${detallesIncumplimiento.length > 0 && detallesHorasExtras.length > 0 ? 'pago-incidencias-split' : ''}`}>
+              {/* Bloque: Incumplimiento de Horas Laborales */}
+              {detallesIncumplimiento.length > 0 && (
+                <div className="pago-incumplimiento-card">
+                  <div className="pago-incumplimiento-header">
+                    <span className="pago-incumplimiento-title">
+                      <AlertTriangle size={17} />
+                      <span>Incumplimiento de Horas Laborales</span>
+                    </span>
+                    <div className="flex-row items-center gap-xs">
+                      {tarifaHoraNormal > 0 && (
+                        <span className="pago-rate-badge pago-rate-badge--deduccion" title="Tarifa por hora ordinaria calculada">
+                          1h = ${tarifaHoraNormal.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="pago-incumplimiento-badge">
+                        {detallesIncumplimiento.length} registro{detallesIncumplimiento.length > 1 ? 's' : ''} detectado{detallesIncumplimiento.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pago-incumplimiento-items pago-incumplimiento-items--scrollable">
+                    {detallesIncumplimiento.map((item, idx) => (
+                      <div key={idx} className="pago-incumplimiento-item">
+                        <div className="flex-row items-center gap-xs">
+                          <Clock size={14} className="text-error" />
+                          <span> {item.concepto}</span>
+                        </div>
+                        <strong className="text-mono text-error">-${Number(item.monto).toFixed(2)}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pago-incumplimiento-footer">
+                    <span className="text-dim fs-xs">Penalización horaria deducida automáticamente:</span>
+                    <strong className="text-error text-mono fs-md">-${totalDeduccionIncumplimiento.toFixed(2)}</strong>
+                  </div>
+                </div>
+              )}
+
+              {/* Bloque: Horas Extras Trabajadas */}
+              {detallesHorasExtras.length > 0 && (
+                <div className="pago-extras-card">
+                  <div className="pago-extras-header">
+                    <span className="pago-extras-title">
+                      <TrendingUp size={17} />
+                      <span>Horas Extras Trabajadas</span>
+                    </span>
+                    <div className="flex-row items-center gap-xs">
+                      {tarifaHoraExtra > 0 && (
+                        <span className="pago-rate-badge pago-rate-badge--bono" title="Tarifa por hora extra (1.5x recargo legal)">
+                          1h extra = ${tarifaHoraExtra.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="pago-extras-badge">
+                        {detallesHorasExtras.length} registro{detallesHorasExtras.length > 1 ? 's' : ''} detectado{detallesHorasExtras.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pago-incumplimiento-items pago-incumplimiento-items--scrollable">
+                    {detallesHorasExtras.map((item, idx) => (
+                      <div key={idx} className="pago-extras-item">
+                        <div className="flex-row items-center gap-xs">
+                          <Clock size={14} className="text-success" />
+                          <span> {item.concepto}</span>
+                        </div>
+                        <strong className="text-mono text-success">+${Number(item.monto).toFixed(2)}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pago-extras-footer">
+                    <span className="text-dim fs-xs">Bonificación por recargo legal agregada:</span>
+                    <strong className="text-success text-mono fs-md">+${totalBonosHorasExtras.toFixed(2)}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Si existen bonos o deducciones, mostrar card de balance */}
           {(bonos > 0 || deduc > 0) && (
             <div className="pago-summary-card">
@@ -297,13 +429,13 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
               </div>
               {bonos > 0 && (
                 <div className="pago-summary-row text-success">
-                  <span>+ Bonos:</span>
+                  <span>+ Horas Extras Trabajadas:</span>
                   <span className="fw-700 text-mono">+${bonos.toFixed(2)}</span>
                 </div>
               )}
               {deduc > 0 && (
                 <div className="pago-summary-row text-error">
-                  <span>- Deducciones:</span>
+                  <span>- Incumplimiento de Horas Laborales:</span>
                   <span className="fw-700 text-mono">-${deduc.toFixed(2)}</span>
                 </div>
               )}

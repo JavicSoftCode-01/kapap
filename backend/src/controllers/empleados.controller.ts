@@ -505,8 +505,8 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
     let current = new Date(inicio);
     while (current <= fin) {
       const dayOfWeek = current.getDay() === 0 ? 7 : current.getDay(); // 1-7 (Lunes-Domingo)
-      const hor = empleado.horarios.find(h => h.dia_semana === dayOfWeek);
-      if (hor) {
+      const hors = empleado.horarios.filter(h => h.dia_semana === dayOfWeek);
+      for (const hor of hors) {
         const [h1, m1] = hor.hora_entrada.split(':').map(Number);
         const [h2, m2] = hor.hora_salida.split(':').map(Number);
         horasEsperadas += (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;

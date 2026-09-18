@@ -116,18 +116,14 @@ export const generateHourlySlots = (entrada: string, salida: string): string[] =
   return slots;
 };
 
-// Calcula la hora consecutiva (+1h) en estricto formato militar 24H (13, 14, 15... 23)
+// Calcula la hora consecutiva (+1h) en estricto formato militar 24H (00, 01, 02 ... 23)
 export const getNextConsecutiveHour = (lastHourStr: string): { entrada: string; salida: string } => {
   if (!lastHourStr) return { entrada: '17:00', salida: '18:00' };
 
   let [h, m] = lastHourStr.split(':').map(Number);
   if (isNaN(h)) return { entrada: '17:00', salida: '18:00' };
 
-  // Si la última hora viene en rango 1..11 pero proviene de un turno de tarde, convertir a 13..23
-  if (h >= 1 && h <= 11) {
-    h += 12;
-  }
-
+  h = h % 24;
   const entrada = `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
   const nextH = (h + 1) % 24;
   const salida = `${String(nextH).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
@@ -152,7 +148,20 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => {
     // Parsear la fecha como LOCAL para evitar desfase UTC (new Date("YYYY-MM-DD") = medianoche UTC)
     let d: Date;
-    if (selectedDate) {
+    // Si la fecha actual de hoy es previa a la fecha de inicio laboral, abrir directamente en la semana de inicio laboral
+    if (fechaInicioLabores) {
+      const inicioClean = String(fechaInicioLabores).split('T')[0];
+      const todayClean = new Date().toISOString().split('T')[0];
+      if (todayClean < inicioClean) {
+        const [y, mo, day] = inicioClean.split('-').map(Number);
+        d = new Date(y, mo - 1, day);
+      } else if (selectedDate) {
+        const [y, mo, day] = selectedDate.split('-').map(Number);
+        d = new Date(y, mo - 1, day);
+      } else {
+        d = new Date();
+      }
+    } else if (selectedDate) {
       const [y, mo, day] = selectedDate.split('-').map(Number);
       d = new Date(y, mo - 1, day); // constructor local: sin desfase de zona horaria
     } else {
@@ -178,6 +187,26 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   const inicioDateStr = useMemo(() => {
     if (!fechaInicioLabores) return '';
     return String(fechaInicioLabores).split('T')[0];
+  }, [fechaInicioLabores]);
+
+  // Si cambia el empleado o su fecha de contratación, ajustar automáticamente a la semana correspondiente
+  useEffect(() => {
+    if (!fechaInicioLabores) return;
+    const inicioClean = String(fechaInicioLabores).split('T')[0];
+    const todayClean = new Date().toISOString().split('T')[0];
+    let d: Date;
+    if (todayClean < inicioClean) {
+      const [y, mo, day] = inicioClean.split('-').map(Number);
+      d = new Date(y, mo - 1, day);
+    } else {
+      d = new Date();
+    }
+    const dow = d.getDay();
+    const diff = dow === 0 ? -6 : 1 - dow;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() + diff);
+    monday.setHours(0, 0, 0, 0);
+    setCurrentWeekStart(monday);
   }, [fechaInicioLabores]);
 
   // Estado de franjas seleccionadas por fecha: { "2026-09-06": ["06:00 - 07:00", ...] }
@@ -265,9 +294,9 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     return `${y}-${mo}-${d}`;
   };
 
-  // Lista de días de la semana actual (7 días)
+  // Lista de días de la semana actual filtrados estrictamente por los días laborales configurados
   const weekDays = useMemo(() => {
-    return Array.from({ length: 7 }).map((_, idx) => {
+    const all7Days = Array.from({ length: 7 }).map((_, idx) => {
       const d = new Date(currentWeekStart);
       d.setDate(d.getDate() + idx);
       const dateStr = toLocalDateStr(d); // usar fecha local, no UTC
@@ -277,6 +306,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       const isDescanso = Boolean(diasLaborales && diasLaborales.length > 0 && !diasLaborales.includes(diaSemanaNum));
 
       return {
+        diaSemanaNum,
         diaNombre: DIAS_SEMANA[idx],
         dateStr,
         dayNum: d.getDate(),
@@ -286,6 +316,13 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         isDescanso,
       };
     });
+
+    // Si diasLaborales viene especificado, mostrar ÚNICAMENTE esos días (ej: Lun-Jue, o Lun-Vie, etc.)
+    if (diasLaborales && diasLaborales.length > 0) {
+      return all7Days.filter((wd) => diasLaborales.includes(wd.diaSemanaNum));
+    }
+
+    return all7Days;
   }, [currentWeekStart, inicioDateStr, diasLaborales]);
 
   // Validar si la semana anterior está completamente antes de la fecha de contratación
@@ -325,16 +362,8 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
           // Extraer estrictamente las horas HH:mm ignorando cualquier sufijo como "- 1h" o "a 1h"
           const match = item.match(/(\d{2}:\d{2})\s*(?:-|a)\s*(\d{2}:\d{2})/);
           if (match) {
-            let ent = match[1];
-            let sal = match[2];
-            const hEnt = parseInt(ent.split(':')[0], 10);
-            const hSal = parseInt(sal.split(':')[0], 10);
-            if (hEnt >= 1 && hEnt <= 11) {
-              ent = `${String(hEnt + 12).padStart(2, '0')}:${ent.split(':')[1]}`;
-            }
-            if (hSal >= 1 && hSal <= 11) {
-              sal = `${String(hSal + 12).padStart(2, '0')}:${sal.split(':')[1]}`;
-            }
+            const ent = match[1];
+            const sal = match[2];
             extras.push({
               id: `${dateStr}_${Date.now()}_${Math.random()}`,
               entrada: ent,
@@ -343,20 +372,10 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
             });
           }
         } else {
-          // Normalizar horas regulares de 12H post-mediodía a 24H militar si viniesen como 01:00-05:00
+          // Mantener exactamente el slot regular en formato militar "HH:mm - HH:mm"
           const mReg = item.match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
           if (mReg) {
-            let r1 = mReg[1];
-            let r2 = mReg[2];
-            const hr1 = parseInt(r1.split(':')[0], 10);
-            const hr2 = parseInt(r2.split(':')[0], 10);
-            if (hr1 >= 1 && hr1 <= 11) {
-              r1 = `${String(hr1 + 12).padStart(2, '0')}:${r1.split(':')[1]}`;
-            }
-            if (hr2 >= 1 && hr2 <= 11) {
-              r2 = `${String(hr2 + 12).padStart(2, '0')}:${r2.split(':')[1]}`;
-            }
-            regularSlots.push(`${r1} - ${r2}`);
+            regularSlots.push(`${mReg[1]} - ${mReg[2]}`);
           } else {
             regularSlots.push(item.trim());
           }
@@ -562,7 +581,11 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
           </button>
           <span className="asis-grid-week-title flex-align-center gap-xs">
             <Calendar size={16} className="text-primary" />
-            Semana del {weekDays[0].dayNum}/{weekDays[0].monthNum} al {weekDays[6].dayNum}/{weekDays[6].monthNum}
+            Semana del {currentWeekStart.getDate()}/{currentWeekStart.getMonth() + 1} al {(() => {
+              const d = new Date(currentWeekStart);
+              d.setDate(d.getDate() + 6);
+              return `${d.getDate()}/${d.getMonth() + 1}`;
+            })()}
           </span>
           <button
             type="button"
@@ -619,32 +642,31 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                 title={!isBefore ? 'Clic para marcar o desmarcar todo el día' : `Contratado desde el ${inicioDateStr}`}
               >
                 <div className="asis-grid-col-header-top">
-                  <span className="asis-grid-day-name" style={{ fontSize: '1rem', textAlign: 'center' }}>
+                  <span className="asis-grid-day-name">
                     {wd.diaNombre}
                   </span>
                   {isBefore && (
-                    <span className="text-dim italic" style={{ position: 'absolute', right: 0, fontSize: '0.78rem' }}>
+                    <span className="text-dim italic" style={{ position: 'absolute', right: 0, fontSize: '0.75rem' }}>
                       Previo
                     </span>
                   )}
                 </div>
-                <div className="asis-grid-col-header-bottom">
-                  <span className="asis-grid-day-date">
-                    {wd.dayNum} / {wd.monthNum} {isToday ? '(Hoy)' : ''}
-                  </span>
+
+                <div className="horario-col-header-sub" style={{ marginTop: '0.2rem' }}>
                   {!isBefore ? (
-                    <span
-                      className="asis-grid-day-center-hours fw-700"
-                      style={{ color: checkedExtras.length > 0 ? 'var(--success)' : 'var(--primary-light)' }}
-                      title={checkedExtras.length > 0 ? `${checkedNormals.length}h normales + ${checkedExtras.length}h extras` : `${totalDayHoras}h registradas`}
-                    >
-                      {totalDayHoras}h
+                    totalDayHoras > 0 ? (
+                      <span className="horario-badge-laboral">
+                        <Check size={11} /> {totalDayHoras}h asistida{totalDayHoras !== 1 ? 's' : ''}
+                      </span>
+                    ) : (
+                      <span className="horario-badge-descanso" style={{ opacity: 0.65 }}>
+                        {wd.dayNum}/{wd.monthNum} {isToday ? '(Hoy)' : ''}
+                      </span>
+                    )
+                  ) : (
+                    <span className="horario-badge-descanso" style={{ opacity: 0.5 }}>
+                      Sin relación
                     </span>
-                  ) : <span />}
-                  {!isBefore && checkedExtras.length > 0 && (
-                    <div className="asis-grid-day-right-extra">
-                      <span className="text-success fw-700" style={{ fontSize: '0.72rem' }}>+{checkedExtras.length} ext</span>
-                    </div>
                   )}
                 </div>
               </div>
@@ -679,15 +701,13 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                           return (
                             <div
                               key={slot}
-                              className={`asis-grid-slot-row ${isChecked ? 'checked' : ''}`}
+                              className={`clase-grid-slot-row asis-slot-row-override${isChecked ? ' checked' : ''}`}
                               onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
+                              title={isChecked ? `Desmarcar ${formatHourSlotLabel(slot)}` : `Marcar ${formatHourSlotLabel(slot)}`}
                             >
-                              <span className="asis-grid-slot-time" style={{ fontSize: '0.88rem' }}>
+                              <span className="clase-slot-time-primary">
                                 {formatHourSlotLabel(slot)}
                               </span>
-                              <div className="asis-grid-slot-check">
-                                {isChecked && <Check size={12} strokeWidth={3} />}
-                              </div>
                             </div>
                           );
                         })}
@@ -706,14 +726,13 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                       <React.Fragment key={extra.id}>
                         {/* Cuadradito normal idéntico a las horas regulares */}
                         <div
-                          className={`asis-grid-slot-row ${extra.checked ? 'checked' : ''}`}
+                          className={`clase-grid-slot-row asis-slot-row-override asis-extra-slot-override${extra.checked ? ' checked-extra' : ''}`}
                           onClick={() => handleToggleExtraHour(wd.dateStr, extra.id)}
                           title="Clic para marcar o desmarcar hora extra"
                         >
-                          <span className="asis-grid-slot-time">{extra.entrada} - {extra.salida}</span>
-                          <div className="asis-grid-slot-check">
-                            {extra.checked && <Check size={12} strokeWidth={3} />}
-                          </div>
+                          <span className="clase-slot-time-primary">
+                            {formatHourSlotLabel(`${extra.entrada} - ${extra.salida}`)}
+                          </span>
                         </div>
 
                         {/* Píldora de gestión con temporizador de protección (se oculta automáticamente tras 10 min) */}

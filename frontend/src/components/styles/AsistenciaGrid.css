@@ -311,3 +311,131 @@
   border-color: #4ade80;
   transform: translateY(-1px);
 }
+
+/* ==========================================================================
+   BANNER INFORMATIVO HORIZONTAL DEL EMPLEADO (ALTA JERARQUÍA)
+   ========================================================================== */
+.asis-emp-header-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.9rem 1.25rem;
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.85) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+.asis-emp-main-info {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 220px;
+}
+
+.asis-emp-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(255, 107, 0, 0.15);
+  border: 1px solid rgba(255, 107, 0, 0.4);
+  color: var(--color-primary, #FF6B00);
+  font-size: 1.25rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(255, 107, 0, 0.15);
+}
+
+.asis-emp-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.asis-emp-name-title {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f8fafc);
+  letter-spacing: -0.01em;
+}
+
+.asis-emp-cargo-pill {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-primary, #FF6B00);
+}
+
+.asis-emp-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.asis-meta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.85rem;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  min-width: 120px;
+}
+
+.asis-meta-card--primary {
+  border-color: rgba(255, 107, 0, 0.3);
+  background: rgba(255, 107, 0, 0.06);
+}
+
+.asis-meta-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #94a3b8);
+  letter-spacing: 0.03em;
+}
+
+.asis-meta-val {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f8fafc);
+}
+
+/* ==========================================================================
+   ESTILOS DE CELDAS HORARIAS ADAPTADAS AL DISEÑO DE CLASES
+   ========================================================================== */
+.clase-grid-slot-row.asis-slot-row-override {
+  padding: 0.58rem 0.7rem;
+  margin-bottom: 0.35rem;
+}
+
+.clase-grid-slot-row.asis-slot-row-override.checked {
+  background: rgba(255, 107, 0, 0.2);
+  border-color: var(--color-primary, #FF6B00);
+  box-shadow: 0 2px 10px rgba(255, 107, 0, 0.25);
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override {
+  border-style: dashed;
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override.checked-extra {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: #4ade80;
+  border-style: solid;
+  box-shadow: 0 2px 10px rgba(74, 222, 128, 0.25);
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override.checked-extra .clase-slot-time-primary {
+  color: #4ade80;
+}
+

@@ -76,7 +76,7 @@ export const Empleados: React.FC = () => {
   const [pagoMontoADesembolsar, setPagoMontoADesembolsar] = useState('0.00');
   const [pagoMetodo, setPagoMetodo] = useState('');
   const [pagoReferencia, setPagoReferencia] = useState('');
-  const [pagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
+  const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const [showAbonoModal, setShowAbonoModal] = useState(false);
@@ -244,6 +244,12 @@ export const Empleados: React.FC = () => {
         else if (freqEmp === 'QUINCENAL') sueldoMensualOficial = (Number(targetEmpPago.salario_base) || 0) * 2;
       }
       const montoBaseLiquidacion = sueldoMensualOficial > 0 ? sueldoMensualOficial : Number(pagoMontoBase);
+      const deduccionesTotal = pagoDetalles
+        .filter((d) => d.tipo === 'DEDUCCION')
+        .reduce((sum, d) => sum + (Number(d.monto) || 0), 0);
+      const bonosTotal = pagoDetalles
+        .filter((d) => d.tipo === 'INGRESO')
+        .reduce((sum, d) => sum + (Number(d.monto) || 0), 0);
 
       await fetchApi('/nomina', {
         method: 'POST',
@@ -252,11 +258,18 @@ export const Empleados: React.FC = () => {
           periodo: pagoPeriodo,
           tipo_periodo: freqEmp,
           monto_base: montoBaseLiquidacion,
+          bonos: bonosTotal,
+          deducciones: deduccionesTotal,
           monto_a_pagar_ahora: Number(pagoMontoADesembolsar),
           monto_desembolsar: Number(pagoMontoADesembolsar),
           metodo_pago: pagoMetodo,
           referencia_pago: pagoReferencia,
           comprobante_url: comprobanteUrl,
+          detalles: pagoDetalles.map((d) => ({
+            tipo: d.tipo,
+            concepto: d.concepto,
+            monto: Number(d.monto) || 0,
+          })),
         }),
       });
       showToast('Pago registrado correctamente', 'success');
@@ -378,11 +391,8 @@ export const Empleados: React.FC = () => {
             setAsisHistory(res.data || []);
             setShowAsistenciaModal(true);
           }}
-          onOpenPago={(emp) => {
+          onOpenPago={async (emp) => {
             setTargetEmpPago(emp);
-            setPagoPeriodo('Mes Actual');
-            setPagoMontoBase(String(emp.salario_base || '0.00'));
-            setPagoMontoADesembolsar(String(emp.salario_base || '0.00'));
             setPagoMetodo('');
             setPagoReferencia('');
             setComprobanteFile(null);
@@ -390,7 +400,89 @@ export const Empleados: React.FC = () => {
               URL.revokeObjectURL(comprobantePreview);
               setComprobantePreview(null);
             }
+
+            const freq = (emp.frecuencia_pago || (emp as any).tipo_pago || 'MENSUAL').toUpperCase().trim();
+            const now = new Date();
+            
+            // Si el empleado tiene fecha de inicio de labores pactada a futuro, el ciclo arranca en esa fecha
+            let refDate = now;
+            if (emp.fecha_inicio_labores) {
+              const inicioClean = String(emp.fecha_inicio_labores).split('T')[0];
+              const todayClean = now.toISOString().split('T')[0];
+              if (inicioClean > todayClean) {
+                const [y, mo, day] = inicioClean.split('-').map(Number);
+                refDate = new Date(y, mo - 1, day);
+              }
+            }
+
+            let startD = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
+            let endD = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0);
+            let periodoLabel = `Mes ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
+
+            if (freq === 'SEMANAL') {
+              const day = refDate.getDay();
+              const diffToMon = day === 0 ? -6 : 1 - day;
+              startD = new Date(refDate);
+              startD.setDate(refDate.getDate() + diffToMon);
+              endD = new Date(startD);
+              endD.setDate(startD.getDate() + 6);
+              const sStr = `${String(startD.getMonth() + 1).padStart(2, '0')}-${String(startD.getDate()).padStart(2, '0')}`;
+              const eStr = `${String(endD.getMonth() + 1).padStart(2, '0')}-${String(endD.getDate()).padStart(2, '0')}`;
+              periodoLabel = `Semana (${sStr} - ${eStr})`;
+            } else if (freq === 'QUINCENAL') {
+              if (refDate.getDate() <= 15) {
+                startD = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
+                endD = new Date(refDate.getFullYear(), refDate.getMonth(), 15);
+                periodoLabel = `1ª Quincena ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
+              } else {
+                startD = new Date(refDate.getFullYear(), refDate.getMonth(), 16);
+                endD = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0);
+                periodoLabel = `2ª Quincena ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
+              }
+            }
+
+            setPagoPeriodo(periodoLabel);
+            setPagoMontoBase(String(emp.salario_base || '0.00'));
+            setPagoMontoADesembolsar(String(emp.salario_base || '0.00'));
+            setPagoDetalles([]);
+
             setShowPagoModal(true);
+
+            // Consultar preview automatizada de asistencia vs jornada configurada
+            try {
+              const toLocalIso = (dt: Date) => {
+                const y = dt.getFullYear();
+                const m = String(dt.getMonth() + 1).padStart(2, '0');
+                const d = String(dt.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+              };
+
+              const res: any = await fetchApi('/nomina/preview-automatica', {
+                method: 'POST',
+                body: JSON.stringify({
+                  empleado_id: emp.id,
+                  fecha_inicio: toLocalIso(startD),
+                  fecha_fin: toLocalIso(endD),
+                  periodo: periodoLabel,
+                }),
+              });
+
+              if (res?.data) {
+                const preview = res.data;
+                const itemsMapped = (preview.detalles_usd || []).map((item: any, idx: number) => ({
+                  id: idx + 1,
+                  tipo: item.tipo as 'INGRESO' | 'DEDUCCION',
+                  concepto: item.concepto,
+                  monto: String(item.monto_usd || '0.00'),
+                }));
+                setPagoDetalles(itemsMapped);
+                if (preview.total_neto_usd !== undefined) {
+                  setPagoMontoADesembolsar(Number(preview.total_neto_usd).toFixed(2));
+                }
+              }
+            } catch (prevErr) {
+              console.warn('No se pudo precargar previsualización automatizada de asistencia:', prevErr);
+            }
           }}
           onEdit={(emp) => {
             setEditingEmpleado(emp);
