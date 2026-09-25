@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
 import './styles/AsistenciaGrid.css';
 
 export interface ExtraHourSlot {
@@ -26,6 +27,13 @@ export interface HorarioEmpleadoItem {
   activo?: boolean;
 }
 
+export interface UnsavedDayChange {
+  dateStr: string;
+  diaNombre: string;
+  unsavedExtras: ExtraHourSlot[];
+  totalHorasDia: number;
+}
+
 interface AsistenciaGridProps {
   horarioLaboral?: string | null;
   horarios?: HorarioEmpleadoItem[];
@@ -35,6 +43,7 @@ interface AsistenciaGridProps {
   fechaInicioLabores?: string | null;
   diasLaborales?: number[]; // Array de días permitidos (1=Lun, 2=Mar, ..., 7=Dom). Si no se pasa, todos (1..7) son laborables
   onSummaryChange?: (summary: { normales: number; extras: number; total: number; montoEstimado: number }) => void;
+  onUnsavedChangesChange?: (unsavedList: UnsavedDayChange[]) => void;
   onSaveDay?: (data: {
     fecha: string;
     hora_entrada: string | null;
@@ -140,6 +149,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   fechaInicioLabores,
   diasLaborales,
   onSummaryChange,
+  onUnsavedChangesChange,
   onSaveDay,
   existingHistory = [],
   onAttendanceUpdated,
@@ -406,6 +416,19 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
+  // Diálogo de protección para desmarcar día completo
+  const [pendingUncheckDay, setPendingUncheckDay] = useState<{ dateStr: string; diaNombre: string; horasCount: number } | null>(null);
+
+  // Ejecuta el desmarcado de las horas normales tras confirmación (las horas extras NUNCA se tocan)
+  const executeUncheckFullDay = (dateStr: string) => {
+    setCheckedNormalSlots((prev) => ({
+      ...prev,
+      [dateStr]: [],
+    }));
+    setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
+    setPendingUncheckDay(null);
+  };
+
   // Toggle de todo el día
   const handleToggleFullDay = (dateStr: string, isBeforeContract: boolean) => {
     if (isBeforeContract) return;
@@ -419,19 +442,22 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     const current = checkedNormalSlots[dateStr] || [];
     const isAllSelected = allSlots.length > 0 && current.length >= allSlots.length;
 
+    if (isAllSelected) {
+      // PROTECCIÓN: Si ya están todas las horas del día marcadas y vuelve a hacer clic en la cabecera,
+      // pedir confirmación antes de desmarcarlas para proteger las horas del trabajador
+      const diaIdx = (diaSemanaNum - 1);
+      const diaNombre = DIAS_SEMANA[diaIdx] || dateStr;
+      setPendingUncheckDay({ dateStr, diaNombre, horasCount: allSlots.length });
+      return;
+    }
+
+    // Si no estaban todas seleccionadas, marcar todas las horas regulares
     setCheckedNormalSlots((prev) => ({
       ...prev,
-      [dateStr]: isAllSelected ? [] : [...allSlots],
+      [dateStr]: [...allSlots],
     }));
 
-    // También toggleamos las horas extras del día si hay
-    setExtraHoursByDay((prev) => {
-      const dayExtras = prev[dateStr] || [];
-      return {
-        ...prev,
-        [dateStr]: dayExtras.map((e) => ({ ...e, checked: !isAllSelected })),
-      };
-    });
+    // Las horas extras NO se tocan ni se eliminan, se mantienen intactas
     setDirtyDays((prev) => ({ ...prev, [dateStr]: true }));
   };
 
@@ -516,6 +542,37 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       onSummaryChange(weekTotals);
     }
   }, [weekTotals, onSummaryChange]);
+
+  // Notificar al componente padre ÚNICAMENTE cuando haya horas extras recién agregadas sin guardar
+  useEffect(() => {
+    if (!onUnsavedChangesChange) return;
+    const unsavedList: UnsavedDayChange[] = [];
+
+    Object.keys(dirtyDays).forEach((dateStr) => {
+      if (dirtyDays[dateStr]) {
+        const extras = extraHoursByDay[dateStr] || [];
+        // Solo considerar horas extras añadidas en esta sesión (con createdAt)
+        const uncommittedExtras = extras.filter((e) => e.createdAt && e.createdAt > 0);
+
+        if (uncommittedExtras.length > 0) {
+          const [y, mo, day] = dateStr.split('-').map(Number);
+          const dObj = new Date(y, mo - 1, day);
+          const diaIdx = (dObj.getDay() === 0 ? 7 : dObj.getDay()) - 1;
+          const diaNombre = DIAS_SEMANA[diaIdx] || dateStr;
+          const normals = checkedNormalSlots[dateStr] || [];
+
+          unsavedList.push({
+            dateStr,
+            diaNombre,
+            unsavedExtras: uncommittedExtras,
+            totalHorasDia: normals.length + uncommittedExtras.filter((e) => e.checked).length,
+          });
+        }
+      }
+    });
+
+    onUnsavedChangesChange(unsavedList);
+  }, [dirtyDays, extraHoursByDay, checkedNormalSlots, onUnsavedChangesChange]);
 
   // Guardar asistencia del día seleccionado
   const handleSaveCurrentDay = async (dateStr: string) => {
@@ -801,6 +858,26 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
           );
         })}
       </div>
+
+      {/* Diálogo de Protección Idéntico a HorarioConfigurator */}
+      <ConfirmDialog
+        isOpen={Boolean(pendingUncheckDay)}
+        onClose={() => setPendingUncheckDay(null)}
+        onConfirm={() => {
+          if (pendingUncheckDay) {
+            executeUncheckFullDay(pendingUncheckDay.dateStr);
+          }
+        }}
+        title={`Eliminar horas de ${pendingUncheckDay?.diaNombre || ''}`}
+        confirmText={`Eliminar horas de ${pendingUncheckDay?.diaNombre || ''}`}
+        cancelText="Cancelar"
+        variant="danger"
+        message={
+          <>
+            ¿Está seguro de eliminar todas las horas de jornada laboral del día <strong className="text-main">{pendingUncheckDay?.diaNombre}</strong> ({pendingUncheckDay?.horasCount || 0} hrs)?
+          </>
+        }
+      />
     </div>
   );
 };
