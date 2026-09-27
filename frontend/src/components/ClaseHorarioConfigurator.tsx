@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, Clock, Check, Layers, RotateCcw, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import './styles/HorarioConfigurator.css';
-import './styles/AsistenciaGrid.css';
+import '../styles/components/HorarioConfigurator.css';
+import '../styles/components/AsistenciaGrid.css';
 
 export interface BloqueHorarioClase {
   dia: string;

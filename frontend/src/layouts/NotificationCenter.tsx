@@ -17,7 +17,7 @@ import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useClickOutside, useLocalStorage } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './styles/NotificationCenter.css';
+import '../styles/layouts/NotificationCenter.css';
 
 interface UsuarioNotif {
   id: number;

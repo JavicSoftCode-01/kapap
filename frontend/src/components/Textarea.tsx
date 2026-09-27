@@ -1,5 +1,5 @@
 import React, { type TextareaHTMLAttributes, type ReactNode } from 'react';
-import './styles/Textarea.css';
+import '../styles/components/Textarea.css';
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: ReactNode;

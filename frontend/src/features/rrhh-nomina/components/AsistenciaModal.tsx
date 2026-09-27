@@ -25,17 +25,15 @@ export const AsistenciaModal: React.FC<AsistenciaModalProps> = ({
   onSaveDay,
   onRefreshHistory,
 }) => {
-  if (!targetEmpleado) return null;
-
   const [unsavedChanges, setUnsavedChanges] = useState<UnsavedDayChange[]>([]);
   const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
 
-  const isHora = (targetEmpleado.tipo_pago || '').toLowerCase().includes('hora');
-  const tarifa = Number(targetEmpleado.salario_base) || 0;
+  const isHora = Boolean(targetEmpleado?.tipo_pago?.toLowerCase().includes('hora'));
+  const tarifa = Number(targetEmpleado?.salario_base) || 0;
 
   // Calcular días laborales únicos configurados en su horario
   const diasLaboralesActivos = React.useMemo(() => {
-    if (targetEmpleado.horarios && targetEmpleado.horarios.length > 0) {
+    if (targetEmpleado?.horarios && targetEmpleado.horarios.length > 0) {
       const activeIds = targetEmpleado.horarios
         .filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida)
         .map((h: any) => Number(h.dia_semana));
@@ -44,7 +42,7 @@ export const AsistenciaModal: React.FC<AsistenciaModalProps> = ({
     }
     // Si no tiene horarios[] específicos, por defecto de lunes a jueves (1..4)
     return [1, 2, 3, 4];
-  }, [targetEmpleado.horarios]);
+  }, [targetEmpleado?.horarios]);
 
   const numDiasConfigurados = diasLaboralesActivos.length;
 
@@ -69,6 +67,8 @@ export const AsistenciaModal: React.FC<AsistenciaModalProps> = ({
     setUnsavedChanges([]);
     onClose();
   };
+
+  if (!targetEmpleado) return null;
 
   return (
     <>

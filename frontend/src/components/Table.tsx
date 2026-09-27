@@ -1,5 +1,5 @@
 import React from 'react';
-import './styles/Table.css';
+import '../styles/components/Table.css';
 
 export interface Column<T> {
   key: keyof T | string;

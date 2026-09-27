@@ -15,7 +15,7 @@ import { fetchApi } from '../services/api';
 import { useToast } from './ToastContext';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import './styles/AuditoriaModal.css';
+import '../styles/components/AuditoriaModal.css';
 
 interface AuditoriaEvento {
   id: string;

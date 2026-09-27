@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 
@@ -32,7 +32,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
 import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft } from 'lucide-react';
-import './styles/Servicios.css';
+import '../styles/features/Servicios.css';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -156,19 +156,21 @@ export const Servicios: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
 
+  const handleStatusFilterChange = (status: FilterStatus) => {
+    setStatusFilter(status);
+    setCurrentPage(1);
+  };
+
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearchTerm(searchTerm);
+      setCurrentPage(1);
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearchTerm, statusFilter]);
-
   // 1. Cargar servicios y catálogo de personal activo del backend
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       const [response, empRes] = await Promise.all([
@@ -182,11 +184,11 @@ export const Servicios: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // 2. Métricas Resumen
   const totalDisciplinas = data.length;
@@ -720,7 +722,7 @@ export const Servicios: React.FC = () => {
           {(totalDisciplinas > 0 || statusFilter !== 'all') && (
             <TableSegmentedFilters
               statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
+              setStatusFilter={handleStatusFilterChange}
               tabStats={tabStats}
               hideAssigned
             />

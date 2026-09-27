@@ -1,6 +1,6 @@
 import React from 'react';
 import { User, CreditCard, RotateCcw } from 'lucide-react';
-import './styles/ReceiptInvoice.css';
+import '../styles/components/ReceiptInvoice.css';
 
 export interface ReceiptItem {
   id?: number | string;

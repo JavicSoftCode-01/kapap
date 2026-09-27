@@ -14,7 +14,7 @@ import { Modal } from './Modal';
 import { Button } from './Button';
 import { fetchApi } from '../services/api';
 import { useToast } from './ToastContext';
-import './styles/DevolucionModal.css';
+import '../styles/components/DevolucionModal.css';
 
 interface MetodoPagoDesembolso {
   id: number;

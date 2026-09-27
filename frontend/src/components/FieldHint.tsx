@@ -1,6 +1,6 @@
 import React from 'react';
 import { Info } from 'lucide-react';
-import './styles/FieldHint.css';
+import '../styles/components/FieldHint.css';
 
 export interface FieldHintProps {
   children: React.ReactNode;

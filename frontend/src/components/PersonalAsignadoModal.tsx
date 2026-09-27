@@ -11,7 +11,7 @@ import {
 import { Modal } from './Modal';
 import { Button } from './Button';
 import { formatDateTime, formatPhone } from '../utils/formatters';
-import './styles/PersonalAsignadoBadge.css';
+import '../styles/components/PersonalAsignadoBadge.css';
 
 export interface EmpleadoAsignado {
   id: number;

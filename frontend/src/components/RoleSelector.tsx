@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Shield, Lock } from 'lucide-react';
 import { USER_ROLES } from '../utils/constants';
 import { EnterpriseSelect, type SelectOption } from './EnterpriseSelect';
-import './styles/RoleSelector.css';
+import '../styles/components/RoleSelector.css';
 
 interface RoleSelectorProps {
   currentRole: string;

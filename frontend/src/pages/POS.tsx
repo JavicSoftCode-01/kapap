@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import {
@@ -34,59 +34,12 @@ import { ClientSelector } from '../components/ClientSelector';
 import { DevolucionModal } from '../components/DevolucionModal';
 import { ControlCajaModal } from '../components/ControlCajaModal';
 import { ClaseHorarioConfigurator, type BloqueHorarioClase } from '../components/ClaseHorarioConfigurator';
-import './styles/POS.css';
-
-// Funciones Auxiliares de Validación de Choque de Horarios (Frontend POS)
-const normalizeDay = (d: string): string => {
-  return d
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
-};
-
-const parseDaysList = (diasStr: string): string[] => {
-  if (!diasStr) return [];
-  return diasStr
-    .split(/[,/-]+/)
-    .map(normalizeDay)
-    .filter(Boolean);
-};
-
-const doDaysOverlap = (dias1: string, dias2: string): boolean => {
-  const set1 = new Set(parseDaysList(dias1));
-  const list2 = parseDaysList(dias2);
-  return list2.some((d) => set1.has(d));
-};
-
-const timeToMinutes = (timeStr: string): number => {
-  if (!timeStr) return 0;
-  const [hStr, mStr] = timeStr.trim().split(':');
-  const h = parseInt(hStr, 10) || 0;
-  const m = parseInt(mStr, 10) || 0;
-  return h * 60 + m;
-};
-
-const doHoursOverlap = (
-  start1: string,
-  end1: string,
-  start2: string,
-  end2: string
-): boolean => {
-  const s1 = timeToMinutes(start1);
-  const e1 = timeToMinutes(end1);
-  const s2 = timeToMinutes(start2);
-  const e2 = timeToMinutes(end2);
-  // Fórmula: HoraInicioNueva < HoraFinActiva && HoraFinNueva > HoraInicioActiva
-  return s1 < e2 && e1 > s2;
-};
-
-// Helper para detectar planes tipo Clase Individual / Suelta
-const isClaseSueltaPlan = (tipoPlan?: string | null): boolean => {
-  if (!tipoPlan) return false;
-  const t = tipoPlan.toUpperCase().trim();
-  return t.includes('CLASE') || t.includes('SUELTA') || t.includes('INDIVIDUAL') || t.includes('DIARIO') || t.includes('DIA');
-};
+import '../styles/features/POS.css';
+import {
+  doDaysOverlap,
+  doHoursOverlap,
+  isClaseSueltaPlan,
+} from '../utils/scheduleUtils';
 
 interface Producto {
   id: number;
@@ -289,7 +242,7 @@ export const POS: React.FC = () => {
   };
 
   // 1. Cargar datos iniciales
-  const loadPosData = async () => {
+  const loadPosData = useCallback(async () => {
     try {
       // Caja Activa
       try {
@@ -371,21 +324,25 @@ export const POS: React.FC = () => {
               requiere_referencia: Boolean(m.requiere_referencia),
             }));
           setMetodosPago(mapped);
-          if (!selectedMetodoPagoId || !mapped.some((m: any) => m.id === selectedMetodoPagoId)) {
-            setSelectedMetodoPagoId(mapped[0]?.id || 1);
-          }
+          setSelectedMetodoPagoId((prevId) => {
+            if (!prevId || !mapped.some((m: any) => m.id === prevId)) {
+              return mapped[0]?.id || 1;
+            }
+            return prevId;
+          });
         }
       } catch (err) {
         console.error('Error cargando métodos de pago:', err);
       }
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Error al cargar la información del punto de venta:', err);
       showToast('Error al cargar la información del punto de venta', 'error');
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     loadPosData();
-  }, []);
+  }, [loadPosData]);
 
   // 2. Catálogo Filtrado
   const filteredCatalog = useMemo(() => {

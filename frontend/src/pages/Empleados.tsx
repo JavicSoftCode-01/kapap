@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Users, Plus, Search, KeyRound, ReceiptText, Shield } from 'lucide-react';
 import { fetchApi, uploadFileApi } from '../services/api';
@@ -16,7 +16,7 @@ import { AsistenciaModal } from '../features/rrhh-nomina/components/AsistenciaMo
 import { PagoModals } from '../features/rrhh-nomina/components/PagoModals';
 import type { CargoItem } from '../components/CargoSelector';
 import type { HorarioDia } from '../components/HorarioConfigurator';
-import './styles/Empleados.css';
+import '../styles/features/Empleados.css';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -96,7 +96,7 @@ export const Empleados: React.FC = () => {
   const [userToDelete, setUserToDelete] = useState<UsuarioSistema | null>(null);
   const [selectedUserDetail, setSelectedUserDetail] = useState<UsuarioSistema | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       if (activeTab === 'staff') {
@@ -118,9 +118,11 @@ export const Empleados: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [activeTab, staffPage, searchTerm, staffStatusFilter, showToast]);
 
-  useEffect(() => { loadData(); }, [activeTab, staffPage, rolesPage, nominaPage, searchTerm, staffStatusFilter]);
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const filteredUsuarios = useMemo(() => {
     let list = usuarios;

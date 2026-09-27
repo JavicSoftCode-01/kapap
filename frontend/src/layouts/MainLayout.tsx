@@ -6,7 +6,7 @@ import { CajaStatusBadge } from '../components/CajaStatusBadge';
 import { NotificationCenter } from './NotificationCenter';
 import { TopbarUserMenu } from '../components/TopbarUserMenu';
 import { NAV_GROUPS, ROUTE_TITLES } from '../utils';
-import './styles/MainLayout.css';
+import '../styles/layouts/MainLayout.css';
 
 export const MainLayout: React.FC = () => {
   const location = useLocation();

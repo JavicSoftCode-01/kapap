@@ -4,7 +4,7 @@ import { LogIn, UserPlus } from 'lucide-react';
 import { LoginForm } from './LoginForm';
 import { RegisterForm } from './RegisterForm';
 import { SEC_ROUTES } from '../../utils/routeSecurity';
-import './styles/AuthCard.css';
+import '../../styles/features/AuthCard.css';
 
 export const AuthCard: React.FC = () => {
   const location = useLocation();

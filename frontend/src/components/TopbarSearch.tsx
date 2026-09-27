@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useClickOutside } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './styles/TopbarSearch.css';
+import '../styles/components/TopbarSearch.css';
 
 interface SearchOption {
   id: string;

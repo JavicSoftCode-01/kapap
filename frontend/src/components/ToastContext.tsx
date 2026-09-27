@@ -9,7 +9,7 @@ import React, {
 
 import { Toast } from './Toast';
 import type { ToastType } from './Toast';
-import './styles/Toast.css';
+import '../styles/components/Toast.css';
 
 interface ToastMessage {
   id: string;

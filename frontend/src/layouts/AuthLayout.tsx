@@ -1,6 +1,6 @@
 import React from 'react';
 import { Shield, Zap, Award, Sparkles } from 'lucide-react';
-import './styles/AuthLayout.css';
+import '../styles/layouts/AuthLayout.css';
 
 interface AuthLayoutProps {
   children: React.ReactNode;

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, X, CheckCircle2 } from 'lucide-react';
-import './styles/EnterpriseSelect.css';
+import '../styles/components/EnterpriseSelect.css';
 
 export interface SelectOption<T = any> {
   value: string | number;

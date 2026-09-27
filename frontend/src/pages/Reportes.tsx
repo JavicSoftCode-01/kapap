@@ -8,7 +8,7 @@ import { ReportesHeaderBar } from '../features/reportes/components/ReportesHeade
 import { VentasTab } from '../features/reportes/components/VentasTab';
 import { DevolucionesTab } from '../features/reportes/components/DevolucionesTab';
 import { ReporteModals } from '../features/reportes/components/ReporteModals';
-import './styles/Reportes.css';
+import '../styles/features/Reportes.css';
 
 /* ─── Interfaces exportadas para reutilizar en feature components ─── */
 

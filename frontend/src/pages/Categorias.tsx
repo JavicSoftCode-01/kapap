@@ -25,7 +25,7 @@ import { FieldHint } from '../components/FieldHint';
 import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
 import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft } from 'lucide-react';
-import './styles/Categorias.css';
+import '../styles/features/Categorias.css';
 
 interface ProductoMini {
   id: number;

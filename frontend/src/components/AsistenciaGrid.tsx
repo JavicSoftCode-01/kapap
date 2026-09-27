@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
-import './styles/AsistenciaGrid.css';
+import '../styles/components/AsistenciaGrid.css';
 
 export interface ExtraHourSlot {
   id: string;

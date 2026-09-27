@@ -41,7 +41,7 @@ import {
   validateEmailStrict,
   validateRazonSocial,
 } from '../utils/validators';
-import './styles/Proveedores.css';
+import '../styles/features/Proveedores.css';
 
 interface Proveedor {
   id: number;

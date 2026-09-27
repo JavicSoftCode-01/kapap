@@ -32,7 +32,7 @@ import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Pagination } from '../components/Pagination';
 import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
-import './styles/Clientes.css';
+import '../styles/features/Clientes.css';
 
 const ITEMS_PER_PAGE = 10;
 

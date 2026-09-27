@@ -295,6 +295,11 @@ model Venta {
   detalles  DetalleVenta[]
   pagos     Pago[]
   devoluciones Devolucion[]
+
+  @@index([caja_id])
+  @@index([cliente_id])
+  @@index([fecha_creacion(sort: Desc)])
+  @@index([eliminado])
 }
 
 model DetalleVenta {
@@ -308,6 +313,9 @@ model DetalleVenta {
   venta        Venta        @relation(fields: [venta_id], references: [id])
   producto     Producto?    @relation(fields: [producto_id], references: [id])
   devoluciones Devolucion[]
+
+  @@index([venta_id])
+  @@index([producto_id])
 }
 
 model Devolucion {
@@ -326,6 +334,10 @@ model Devolucion {
   venta         Venta        @relation(fields: [venta_id], references: [id])
   detalle_venta DetalleVenta @relation(fields: [detalle_venta_id], references: [id])
   metodo_pago   MetodoPago   @relation(fields: [metodo_pago_id], references: [id])
+
+  @@index([venta_id])
+  @@index([detalle_venta_id])
+  @@index([metodo_pago_id])
 }
 
 model Pago {
@@ -340,6 +352,10 @@ model Pago {
 
   venta       Venta      @relation(fields: [venta_id], references: [id])
   metodo_pago MetodoPago @relation(fields: [metodo_pago_id], references: [id])
+
+  @@index([venta_id])
+  @@index([metodo_pago_id])
+  @@index([fecha_creacion(sort: Desc)])
 }
 
 model Empleado {
@@ -392,6 +408,8 @@ model Asistencia {
   observacion      String?
 
   empleado         Empleado @relation(fields: [empleado_id], references: [id])
+
+  @@index([empleado_id, fecha])
 }
 
 model PagoEmpleado {
@@ -420,6 +438,10 @@ model PagoEmpleado {
   empleado            Empleado              @relation(fields: [empleado_id], references: [id])
   detalles            DetallePagoEmpleado[]
   abonos              AbonoPagoEmpleado[]
+
+  @@index([empleado_id, periodo])
+  @@index([estado])
+  @@index([fecha_creacion(sort: Desc)])
 }
 
 model DetallePagoEmpleado {

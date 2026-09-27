@@ -14,7 +14,7 @@ import {
 import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
 import type { DevolucionRow, VentaRow } from '../../../pages/Reportes';
-import '../styles/AuditoriaDevolucionModal.css';
+import '../../../styles/features/AuditoriaDevolucionModal.css';
 
 interface AuditoriaDevolucionModalProps {
   isOpen: boolean;

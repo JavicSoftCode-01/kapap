@@ -26,7 +26,7 @@ import { FieldHint } from '../components/FieldHint';
 import { formatDescripcionInput } from '../utils/formatters';
 import { validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft, Hash } from 'lucide-react';
-import './styles/Presentaciones.css';
+import '../styles/features/Presentaciones.css';
 
 // Unidades medibles que exigen obligatoriamente un valor numérico
 const MEDIBLES = ['ml', 'L', 'g', 'kg', 'oz', 'lb'] as const;

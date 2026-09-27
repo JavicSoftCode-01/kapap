@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle, AlertCircle, Info, X } from 'lucide-react';
-import './styles/Toast.css';
+import '../styles/components/Toast.css';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 

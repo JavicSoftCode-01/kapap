@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import './styles/StatsScrollContainer.css';
+import '../styles/components/StatsScrollContainer.css';
 
 export interface StatsScrollContainerProps {
   children: React.ReactNode;

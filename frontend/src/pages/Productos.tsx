@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
@@ -48,7 +48,7 @@ import {
   validateFechaNoPasada,
   validatePreciosYMargen,
 } from '../utils/validators';
-import './styles/Productos.css';
+import '../styles/features/Productos.css';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -128,20 +128,29 @@ export const Productos: React.FC = () => {
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
-  const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS'>('ALL');
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS'>(
+    () => (location.state as any)?.filterStock || 'ALL'
+  );
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const handleStatusFilterChange = (status: FilterStatus) => {
+    setStatusFilter(status);
+    setCurrentPage(1);
+  };
+
+  const handleStockFilterChange = (val: 'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_STOCK' | 'PERECEDEROS') => {
+    setStockFilter(val);
+    setCurrentPage(1);
+  };
 
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearchTerm(searchTerm);
+      setCurrentPage(1);
     }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearchTerm, stockFilter, statusFilter]);
 
   // Modals state
   const [showProductoModal, setShowProductoModal] = useState(false);
@@ -232,7 +241,7 @@ export const Productos: React.FC = () => {
   );
 
   // 1. Cargar datos iniciales
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
       const [prodRes, marcasRes, provRes, catRes, presRes] = await Promise.all([
@@ -248,31 +257,31 @@ export const Productos: React.FC = () => {
       setProveedores(provRes.data || []);
       setCategorias(catRes.data || []);
       setPresentaciones(presRes.data || []);
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Error al cargar inventario:', err);
       showToast('Error al cargar inventario', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
-  const loadKardexGlobal = async () => {
+  const loadKardexGlobal = useCallback(async () => {
     try {
       const res = await fetchApi('/kardex');
       setMovimientosGlobales(res.data || []);
-    } catch {}
-  };
+    } catch (err) {
+      console.error('Error al cargar kardex:', err);
+    }
+  }, []);
 
   useEffect(() => {
     loadData();
     loadKardexGlobal();
-  }, []);
+  }, [loadData, loadKardexGlobal]);
 
   // Navegación contextual desde NotificationCenter
   useEffect(() => {
     const state = location.state as any;
-    if (state?.filterStock) {
-      setStockFilter(state.filterStock);
-    }
     if (state?.tab === 'kardex') {
       if (productos.length > 0) {
         setKardexProductoId(productos[0].id);
@@ -599,7 +608,8 @@ export const Productos: React.FC = () => {
       const res = await fetchApi(`/kardex/${prod.id}`);
       setProductHistory(res.data || []);
       setShowProductHistoryModal(true);
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Error al consultar historial del producto:', err);
       showToast('Error al consultar historial del producto', 'error');
     }
   };
@@ -839,7 +849,7 @@ export const Productos: React.FC = () => {
           {stockCriticoCount > 0 && (
             <div 
               className="stat-pill stat-pill--warning stat-pill-clickable"
-              onClick={() => setStockFilter(prev => prev === 'LOW_STOCK' ? 'ALL' : 'LOW_STOCK')}
+              onClick={() => handleStockFilterChange(stockFilter === 'LOW_STOCK' ? 'ALL' : 'LOW_STOCK')}
               title="Filtrar productos con stock crítico"
             >
               <div className="stat-pill-icon stat-pill-icon--warning">
@@ -857,7 +867,7 @@ export const Productos: React.FC = () => {
           {porVencerCount > 0 && (
             <div 
               className="stat-pill stat-pill--danger stat-pill-clickable"
-              onClick={() => setStockFilter(prev => prev === 'PERECEDEROS' ? 'ALL' : 'PERECEDEROS')}
+              onClick={() => handleStockFilterChange(stockFilter === 'PERECEDEROS' ? 'ALL' : 'PERECEDEROS')}
               title="Filtrar productos próximos a vencer"
             >
               <div className="stat-pill-icon stat-pill-icon--danger">
@@ -916,31 +926,31 @@ export const Productos: React.FC = () => {
         <div className="page-filter-pills">
           <button
             className={`filter-pill-btn ${stockFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStockFilter('ALL')}
+            onClick={() => handleStockFilterChange('ALL')}
           >
             Todos
           </button>
           <button
             className={`filter-pill-btn ${stockFilter === 'IN_STOCK' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStockFilter('IN_STOCK')}
+            onClick={() => handleStockFilterChange('IN_STOCK')}
           >
             En Stock
           </button>
           <button
             className={`filter-pill-btn ${stockFilter === 'LOW_STOCK' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStockFilter('LOW_STOCK')}
+            onClick={() => handleStockFilterChange('LOW_STOCK')}
           >
             Stock Bajo
           </button>
           <button
             className={`filter-pill-btn ${stockFilter === 'OUT_STOCK' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStockFilter('OUT_STOCK')}
+            onClick={() => handleStockFilterChange('OUT_STOCK')}
           >
             Agotados
           </button>
           <button
             className={`filter-pill-btn ${stockFilter === 'PERECEDEROS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStockFilter('PERECEDEROS')}
+            onClick={() => handleStockFilterChange('PERECEDEROS')}
           >
             Perecederos
           </button>
@@ -959,7 +969,7 @@ export const Productos: React.FC = () => {
           {(totalArticulos > 0 || statusFilter !== 'all') && (
             <TableSegmentedFilters
               statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
+              setStatusFilter={handleStatusFilterChange}
               tabStats={tabStats}
               hideAssigned
             />

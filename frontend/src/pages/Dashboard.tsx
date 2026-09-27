@@ -20,7 +20,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './styles/Dashboard.css';
+import '../styles/features/Dashboard.css';
 
 interface ProductoAlerta {
   id: number;

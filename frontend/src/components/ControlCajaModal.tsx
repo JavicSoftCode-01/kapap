@@ -19,7 +19,7 @@ import {
 import { Modal } from './Modal';
 import { Button } from './Button';
 import { fetchApi } from '../services/api';
-import './styles/ControlCajaModal.css';
+import '../styles/components/ControlCajaModal.css';
 
 interface MetodoPagoEstado {
   metodo_pago_id: number;

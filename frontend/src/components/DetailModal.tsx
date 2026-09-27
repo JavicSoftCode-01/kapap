@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import './styles/DetailModal.css';
+import '../styles/components/DetailModal.css';
 
 export interface DetailCardField {
   label: string;

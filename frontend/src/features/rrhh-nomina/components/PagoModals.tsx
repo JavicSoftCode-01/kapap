@@ -202,21 +202,15 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     }
   };
 
-  // Limpiar selección de método al abrir modal o si cambia targetEmpPago
-  useEffect(() => {
-    if (showPagoModal) {
-      if (!pagoMetodo) {
-        setSelectedMetodoOption(null);
-      }
-    }
-  }, [showPagoModal, pagoMetodo]);
+  // Derivar opción de método efectiva sin efectos secundarios
+  const effectiveMetodoOption = pagoMetodo ? selectedMetodoOption : null;
 
   // Determinar si requiere foto de comprobante y descripción estrictamente según el método seleccionado
   const requiereFotoComprobante = Boolean(
-    pagoMetodo && selectedMetodoOption && (selectedMetodoOption.requiere_imagen ?? selectedMetodoOption.requiere_comprobante)
+    pagoMetodo && effectiveMetodoOption && (effectiveMetodoOption.requiere_imagen ?? effectiveMetodoOption.requiere_comprobante)
   );
   const requiereDescripcion = Boolean(
-    pagoMetodo && selectedMetodoOption && selectedMetodoOption.requiere_referencia
+    pagoMetodo && effectiveMetodoOption && effectiveMetodoOption.requiere_referencia
   );
 
   const bonos = pagoDetalles.filter(x => x.tipo === 'INGRESO').reduce((a, c) => a + (Number(c.monto) || 0), 0);

@@ -12,7 +12,7 @@ import { MetodosPagoTab } from '../features/catalogos-rrhh/components/MetodosPag
 import { CargoModals } from '../features/catalogos-rrhh/components/CargoModals';
 import { MetodoModals } from '../features/catalogos-rrhh/components/MetodoModals';
 import type { CargoItem } from '../components/CargoSelector';
-import './styles/CatalogosRRHH.css';
+import '../styles/features/CatalogosRRHH.css';
 
 export interface MetodoPagoItem {
   id: number;
