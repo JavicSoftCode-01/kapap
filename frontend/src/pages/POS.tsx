@@ -111,6 +111,13 @@ interface HorarioServicio {
   cupos_ocupados?: number;
   cupos_disponibles?: number;
   sin_cupo?: boolean;
+  instructor_id?: number | null;
+  instructor?: {
+    id: number;
+    nombre: string;
+    cargo?: string | null;
+    telefono?: string | null;
+  } | null;
 }
 
 interface PlanServicio {
@@ -1628,6 +1635,12 @@ export const POS: React.FC = () => {
                               </span>
                             )}
                           </div>
+                          {h.instructor && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-primary-light, #3b82f6)', marginTop: '0.15rem' }}>
+                              <Users size={12} />
+                              <span>Instructor: <strong>{h.instructor.nombre}</strong>{h.instructor.cargo ? ` (${h.instructor.cargo})` : ''}</span>
+                            </div>
+                          )}
                         </div>
 
                         {isFull ? (

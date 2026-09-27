@@ -10,12 +10,24 @@ export interface BloqueHorarioClase {
   hora_fin: string;
 }
 
+export interface InstructorDisponibilidad {
+  id: number;
+  nombre: string;
+  cargo?: string | null;
+  horarios?: Array<{
+    dia_semana: number;
+    hora_entrada: string;
+    hora_salida: string;
+  }>;
+}
+
 interface Props {
   value: BloqueHorarioClase[];
   onChange?: (bloques: BloqueHorarioClase[]) => void;
   onDiasCountChange?: (count: number) => void;
   readOnly?: boolean;
   showVisibleHoursControls?: boolean;
+  instructor?: InstructorDisponibilidad | null;
 }
 
 interface ConfirmState {
@@ -78,6 +90,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   onDiasCountChange,
   readOnly = false,
   showVisibleHoursControls = true,
+  instructor = null,
 }) => {
   // Inicializa en 4 días (Lunes a Jueves) o en el día máximo presente en value
   const calculateInitialDias = useCallback((val: BloqueHorarioClase[]) => {
@@ -100,6 +113,31 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   const [horaFinPM, setHoraFinPM] = useState<string>('22:00');
 
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+
+  // Helper: Comprobar si una franja de hora cae dentro de la jornada laboral del instructor para ese día
+  const isSlotInInstructorShift = useCallback(
+    (diaId: number, slotHoraNumero: number): boolean => {
+      if (!instructor || !instructor.horarios || instructor.horarios.length === 0) {
+        return true;
+      }
+      const empDia = instructor.horarios.find((h) => h.dia_semana === diaId);
+      if (!empDia || !empDia.hora_entrada || !empDia.hora_salida) {
+        return false;
+      }
+      const entH = parseInt(empDia.hora_entrada.split(':')[0], 10);
+      const salH = parseInt(empDia.hora_salida.split(':')[0], 10);
+      return slotHoraNumero >= entH && slotHoraNumero < salH;
+    },
+    [instructor]
+  );
+
+  // Si cambia el instructor, expandir automáticamente los días visibles para abarcar sus días laborales
+  useEffect(() => {
+    if (instructor?.horarios && instructor.horarios.length > 0) {
+      const maxInstructorDay = Math.max(...instructor.horarios.map((h) => h.dia_semana));
+      setNumDias((prev) => Math.max(prev, maxInstructorDay));
+    }
+  }, [instructor]);
 
   // Validaciones de límites automáticos para inputs AM (00:00 a 11:59)
   const handleAMInicioChange = (val: string) => {
@@ -327,6 +365,16 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   const handleToggleSlot = useCallback(
     (diaNombre: string, slotRaw24: string) => {
       if (readOnly) return;
+      const diaObj = DIAS_CLASE.find((d) => d.nombre.toLowerCase() === diaNombre.toLowerCase());
+      const slotObj = allSlots.find((s) => s.raw24 === slotRaw24);
+
+      if (diaObj && slotObj && instructor && instructor.horarios && instructor.horarios.length > 0) {
+        const isAvailable = isSlotInInstructorShift(diaObj.id, slotObj.horaNumero);
+        if (!isAvailable) {
+          return; // No permitir marcar franjas fuera de la jornada laboral del instructor
+        }
+      }
+
       const newMap: Record<string, Set<string>> = {};
       Object.keys(selectedSlotsMap).forEach((d) => {
         newMap[d] = new Set(selectedSlotsMap[d]);
@@ -344,7 +392,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
 
       emitChanges(newMap);
     },
-    [selectedSlotsMap]
+    [selectedSlotsMap, readOnly, allSlots, instructor, isSlotInInstructorShift, emitChanges]
   );
 
   // Protección: Limpiar todas las horas de un único día
@@ -375,7 +423,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
 
   // Selección Rápida en Cabecera:
   // - Si tiene horas seleccionadas: Despliega el modal de confirmación para eliminar las horas de ese día
-  // - Si no tiene horas seleccionadas: Selecciona todas las horas visibles de este día
+  // - Si no tiene horas seleccionadas: Selecciona todas las horas de la jornada laboral del instructor para este día
   const handleToggleColumn = useCallback(
     (diaNombre: string) => {
       if (readOnly) return;
@@ -384,18 +432,22 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
       if (currentSet.size > 0) {
         promptClearDay(diaNombre);
       } else {
-        // Seleccionar todas las horas visibles de este día
+        const diaObj = DIAS_CLASE.find((d) => d.nombre.toLowerCase() === diaNombre.toLowerCase());
         const newMap: Record<string, Set<string>> = {};
         Object.keys(selectedSlotsMap).forEach((d) => {
           newMap[d] = new Set(selectedSlotsMap[d]);
         });
         const updated = new Set(currentSet);
-        allSlots.forEach((s) => updated.add(s.raw24));
+        allSlots.forEach((s) => {
+          if (!diaObj || isSlotInInstructorShift(diaObj.id, s.horaNumero)) {
+            updated.add(s.raw24);
+          }
+        });
         newMap[diaNombre] = updated;
         emitChanges(newMap);
       }
     },
-    [selectedSlotsMap, allSlots, promptClearDay, emitChanges]
+    [selectedSlotsMap, allSlots, promptClearDay, emitChanges, isSlotInInstructorShift, readOnly]
   );
 
   // Protección: Limpiar toda la selección semanal
@@ -435,6 +487,11 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
         </div>
 
         <div className="horario-cfg-stats">
+          {instructor && (
+            <div className="horario-cfg-badge" style={{ background: 'rgba(59, 130, 246, 0.12)', borderColor: 'rgba(59, 130, 246, 0.3)', color: '#93c5fd' }}>
+              <span>👤 <strong>Instructor:</strong> {instructor.nombre}</span>
+            </div>
+          )}
           <div className="horario-cfg-badge horario-cfg-badge--days">
             <Layers size={14} />
             <span><strong>{diasVisibles.length}</strong> días en cuadrícula</span>
@@ -545,6 +602,8 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
           const daySlots = selectedSlotsMap[dia.nombre] || new Set();
           const count = daySlots.size;
           const isColAllSelected = allSlots.length > 0 && allSlots.every((s) => daySlots.has(s.raw24));
+          const empDia = instructor?.horarios?.find((h) => h.dia_semana === dia.id);
+          const hasInstructor = Boolean(instructor && instructor.horarios && instructor.horarios.length > 0);
 
           return (
             <div
@@ -555,7 +614,7 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
               <div
                 className="asis-grid-col-header"
                 onClick={() => !readOnly && handleToggleColumn(dia.nombre)}
-                title={readOnly ? `${dia.nombre} - Clases programadas` : `Clic para ${isColAllSelected ? 'desmarcar' : 'marcar'} todas las horas de ${dia.nombre}`}
+                title={readOnly ? `${dia.nombre} - Clases programadas` : `Clic para ${isColAllSelected ? 'desmarcar' : 'marcar'} todas las horas disponibles de ${dia.nombre}`}
                 style={{
                   cursor: readOnly ? 'default' : 'pointer',
                   userSelect: 'none',
@@ -564,6 +623,21 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
                 <div className="horario-col-header-top">
                   <span className="asis-grid-day-name">{dia.nombre}</span>
                 </div>
+
+                {hasInstructor && (
+                  <div style={{ marginTop: '0.2rem' }}>
+                    {empDia ? (
+                      <span className="horario-instructor-jornada-badge" title={`Jornada laboral de ${instructor?.nombre || 'Instructor'}: ${empDia.hora_entrada} a ${empDia.hora_salida}`}>
+                        {empDia.hora_entrada} - {empDia.hora_salida}
+                      </span>
+                    ) : (
+                      <span className="horario-instructor-descanso-badge" title={`Día libre o de descanso para ${instructor?.nombre || 'Instructor'}`}>
+                        Descanso
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="horario-col-header-sub" style={{ marginTop: '0.2rem' }}>
                   {count > 0 ? (
                     <span className="horario-badge-laboral">
@@ -581,6 +655,9 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
               <div className="clase-horario-slots-list">
                 {allSlots.map((slot, index) => {
                   const isChecked = daySlots.has(slot.raw24);
+                  const isWithinInstructorShift = isSlotInInstructorShift(dia.id, slot.horaNumero);
+                  const isAvailable = !hasInstructor || isWithinInstructorShift;
+
                   // Determinar si debemos renderizar la celda separadora inteligente AM / PM
                   const isFirstPMSlot = slot.horaNumero >= 12 && (index === 0 || allSlots[index - 1].horaNumero < 12);
                   const hasPriorAMSlots = index > 0 && allSlots[0].horaNumero < 12;
@@ -593,17 +670,38 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
                         </div>
                       )}
                       <div
-                        className={`clase-grid-slot-row${isChecked ? ' checked' : ''}`}
+                        className={`clase-grid-slot-row${isChecked ? ' checked' : ''}${
+                          hasInstructor
+                            ? isWithinInstructorShift
+                              ? ' instructor-available'
+                              : ' instructor-unavailable'
+                            : ''
+                        }`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (!readOnly) handleToggleSlot(dia.nombre, slot.raw24);
+                          if (!readOnly && isAvailable) {
+                            handleToggleSlot(dia.nombre, slot.raw24);
+                          }
                         }}
-                        title={readOnly ? `${dia.nombre} ${slot.label} ${isChecked ? '(Clase Activa)' : ''}` : isChecked ? `Desmarcar ${dia.nombre} ${slot.label}` : `Seleccionar ${dia.nombre} ${slot.label}`}
-                        style={{ cursor: readOnly ? (isChecked ? 'default' : 'not-allowed') : 'pointer' }}
+                        title={
+                          !isAvailable && instructor
+                            ? `Fuera de la jornada laboral de ${instructor.nombre} (${empDia ? `${empDia.hora_entrada} - ${empDia.hora_salida}` : 'Día libre'})`
+                            : readOnly
+                            ? `${dia.nombre} ${slot.label} ${isChecked ? '(Clase Activa)' : ''}`
+                            : isChecked
+                            ? `Desmarcar ${dia.nombre} ${slot.label}`
+                            : `Seleccionar ${dia.nombre} ${slot.label}`
+                        }
+                        style={{ cursor: readOnly ? (isChecked ? 'default' : 'not-allowed') : isAvailable ? 'pointer' : 'not-allowed' }}
                       >
-                        <span className="clase-slot-time-primary">
-                          {slot.label}
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                          <span className="clase-slot-time-primary">
+                            {slot.label}
+                          </span>
+                          {hasInstructor && isWithinInstructorShift && !isChecked && (
+                            <span className="instructor-slot-hint">Disponible</span>
+                          )}
+                        </div>
                       </div>
                     </React.Fragment>
                   );

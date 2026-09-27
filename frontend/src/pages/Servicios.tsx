@@ -48,11 +48,33 @@ interface Plan {
 interface Horario {
   id: number;
   servicio_id: number;
+  instructor_id?: number | null;
+  instructor?: {
+    id: number;
+    nombre: string;
+    cargo?: string | null;
+    horarios?: Array<{
+      dia_semana: number;
+      hora_entrada: string;
+      hora_salida: string;
+    }>;
+  } | null;
   dias: string;
   hora_inicio: string;
   hora_fin: string;
   cupo_maximo: number;
   estado?: boolean;
+}
+
+interface Instructor {
+  id: number;
+  nombre: string;
+  cargo?: string | null;
+  horarios?: Array<{
+    dia_semana: number;
+    hora_entrada: string;
+    hora_salida: string;
+  }>;
 }
 
 interface Servicio {
@@ -90,6 +112,14 @@ export const Servicios: React.FC = () => {
   const [showHorarioModal, setShowHorarioModal] = useState(false);
   const [bloquesHorario, setBloquesHorario] = useState<BloqueHorarioClase[]>([]);
   const [diasHorarioCount, setDiasHorarioCount] = useState<number>(4);
+  const [instructores, setInstructores] = useState<Instructor[]>([]);
+  const [selectedInstructorId, setSelectedInstructorId] = useState<number | null>(null);
+
+  const selectedInstructor = useMemo(() => {
+    if (!selectedInstructorId) return null;
+    return instructores.find((i) => i.id === selectedInstructorId) || null;
+  }, [instructores, selectedInstructorId]);
+
   const [confirmSinHorasState, setConfirmSinHorasState] = useState<{
     isOpen: boolean;
     diasSinHoras: string[];
@@ -137,12 +167,16 @@ export const Servicios: React.FC = () => {
     setCurrentPage(1);
   }, [debouncedSearchTerm, statusFilter]);
 
-  // 1. Cargar servicios del backend
+  // 1. Cargar servicios y catálogo de personal activo del backend
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const response = await fetchApi('/servicios');
+      const [response, empRes] = await Promise.all([
+        fetchApi('/servicios'),
+        fetchApi('/empleados?status=active').catch(() => ({ data: [] })),
+      ]);
       setData(response.data || []);
+      setInstructores(empRes.data || []);
     } catch (err: any) {
       showToast(err.message, 'error');
     } finally {
@@ -313,6 +347,13 @@ export const Servicios: React.FC = () => {
       hora_fin: h.hora_fin,
     }));
 
+    // Precargar instructor ya asignado en los horarios de esta disciplina
+    const existingInstructorId =
+      s.horarios && s.horarios.length > 0
+        ? s.horarios[0].instructor_id || s.horarios[0].instructor?.id || null
+        : null;
+    setSelectedInstructorId(existingInstructorId);
+
     setBloquesHorario(franjasExistentes);
     setShowHorarioModal(true);
   };
@@ -327,12 +368,14 @@ export const Servicios: React.FC = () => {
         method: 'PUT',
         body: JSON.stringify({
           franjas: bloquesHorario,
+          instructor_id: selectedInstructorId,
         }),
       });
 
-      showToast(res.message || 'Horarios semanales actualizados exitosamente', 'success');
+      showToast(res.message || 'Horarios semanales e instructor actualizados exitosamente', 'success');
       setShowHorarioModal(false);
       setBloquesHorario([]);
+      setSelectedInstructorId(null);
       setConfirmSinHorasState(null);
       loadData();
     } catch (err: any) {
@@ -491,16 +534,30 @@ export const Servicios: React.FC = () => {
     },
     {
       key: 'horarios',
-      header: 'Horarios de Clase',
-      width: '210px',
+      header: 'Horarios de Clase & Instructor',
+      width: '240px',
       render: (s) => {
         const count = s.horarios?.length || 0;
+        const instructorAsignado = s.horarios?.[0]?.instructor;
+
         return (
           <div className="servicios-horario-summary-box">
             {count > 0 ? (
-              <span className="servicios-horario-count-text">
-                <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
-              </span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <span className="servicios-horario-count-text">
+                  <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
+                </span>
+                {instructorAsignado ? (
+                  <span style={{ fontSize: '11px', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span>🥋</span>
+                    <strong style={{ fontWeight: 600 }}>{instructorAsignado.nombre}</strong>
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
+                    Sin instructor asignado
+                  </span>
+                )}
+              </div>
             ) : (
               <span
                 style={{
@@ -1085,13 +1142,60 @@ export const Servicios: React.FC = () => {
         }
       >
         <form id="horarioForm" onSubmit={handleSaveHorariosMasivo} className="flex-col gap-lg">
-          {/* Calendario Dinámico Interactivo (Por defecto Lunes a Jueves, expansión a Viernes, Sábado y Domingo) */}
+          {/* Selector de Instructor / Personal responsable de impartir la clase */}
+          <div className="instructor-selector-card">
+            <div className="instructor-selector-header">
+              <div className="instructor-selector-title">
+                <Users size={16} style={{ color: 'var(--color-primary)' }} />
+                <span>Instructor / Personal Asignado</span>
+              </div>
+              {selectedInstructor && selectedInstructor.horarios && selectedInstructor.horarios.length > 0 && (
+                <span className="horario-instructor-jornada-badge">
+                  {selectedInstructor.horarios.length} día(s) laborales registrados
+                </span>
+              )}
+            </div>
 
-          {/* Calendario Dinámico Interactivo (Por defecto Lunes a Jueves, expansión a Viernes, Sábado y Domingo) */}
+            <div style={{ maxWidth: '420px' }}>
+              <EnterpriseSelect
+                placeholder="Seleccionar Instructor..."
+                value={selectedInstructorId ? String(selectedInstructorId) : ''}
+                onChange={(val) => {
+                  setSelectedInstructorId(val ? Number(val) : null);
+                }}
+                options={[
+                  { value: '', label: '— Sin instructor asignado —' },
+                  ...instructores.map((emp) => ({
+                    value: String(emp.id),
+                    label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
+                  })),
+                ]}
+              />
+            </div>
+
+            {selectedInstructor && (
+              <div className="instructor-shift-summary-pill">
+                <span>
+                  💡 <strong>Jornada Laboral de {selectedInstructor.nombre}:</strong>{' '}
+                  {selectedInstructor.horarios && selectedInstructor.horarios.length > 0
+                    ? selectedInstructor.horarios
+                        .map((h) => {
+                          const dName = DIAS_NOMBRES[h.dia_semana - 1] || `Día ${h.dia_semana}`;
+                          return `${dName} (${h.hora_entrada} - ${h.hora_salida})`;
+                        })
+                        .join(', ')
+                    : 'Sin horarios laborales configurados en su ficha de RRHH.'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Calendario Dinámico Interactivo con Respaldo de Disponibilidad del Instructor */}
           <ClaseHorarioConfigurator
             value={bloquesHorario}
             onChange={setBloquesHorario}
             onDiasCountChange={setDiasHorarioCount}
+            instructor={selectedInstructor}
           />
         </form>
       </Modal>

@@ -211,6 +211,7 @@ model Plan {
 model Horario {
   id                  Int      @id @default(autoincrement())
   servicio_id         Int
+  instructor_id       Int?
   dias                String
   hora_inicio         String
   hora_fin            String
@@ -221,7 +222,11 @@ model Horario {
   fecha_actualizacion DateTime @updatedAt
 
   servicio   Servicio    @relation(fields: [servicio_id], references: [id])
+  instructor Empleado?   @relation(fields: [instructor_id], references: [id])
   membresias Membresia[]
+
+  @@index([servicio_id])
+  @@index([instructor_id])
 }
 
 model Caja {
@@ -355,6 +360,7 @@ model Empleado {
 
   cargo_rel            Cargo?            @relation(fields: [cargo_id], references: [id])
   horarios             HorarioEmpleado[]
+  clases_asignadas     Horario[]
   asistencias          Asistencia[]
   pagos                PagoEmpleado[]
 

@@ -33,6 +33,15 @@ export const getServicios = catchAsync(async (req: Request, res: Response) => {
       horarios: {
         where: { eliminado: false },
         include: {
+          instructor: {
+            select: {
+              id: true,
+              nombre: true,
+              cargo: true,
+              telefono: true,
+              horarios: true,
+            }
+          },
           _count: {
             select: {
               membresias: {
@@ -276,7 +285,7 @@ export const deletePlan = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const createHorario = catchAsync(async (req: Request, res: Response) => {
-  const { franjas, dias, hora_inicio, hora_fin, cupo_maximo } = req.body;
+  const { franjas, dias, hora_inicio, hora_fin, cupo_maximo, instructor_id } = req.body;
   const servicioId = Number(req.params.id);
 
   if (!cupo_maximo || isNaN(Number(cupo_maximo)) || Number(cupo_maximo) <= 0) {
@@ -284,11 +293,12 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
   }
 
   const cupoNum = Number(cupo_maximo);
+  const defaultInstructorId = instructor_id ? Number(instructor_id) : null;
 
   // Modo Array: Si se envía un arreglo de franjas desde el Calendario Dinámico
   if (Array.isArray(franjas) && franjas.length > 0) {
     const nuevosHorarios = await prisma.$transaction(
-      franjas.map((f: { dia: string; hora_inicio: string; hora_fin: string }) =>
+      franjas.map((f: { dia: string; hora_inicio: string; hora_fin: string; instructor_id?: number | null }) =>
         prisma.horario.create({
           data: {
             dias: f.dia,
@@ -296,6 +306,12 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
             hora_fin: f.hora_fin,
             cupo_maximo: cupoNum,
             servicio_id: servicioId,
+            instructor_id: f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId,
+          },
+          include: {
+            instructor: {
+              select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+            }
           }
         })
       )
@@ -318,7 +334,13 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
       hora_inicio,
       hora_fin,
       cupo_maximo: cupoNum,
-      servicio_id: servicioId
+      servicio_id: servicioId,
+      instructor_id: defaultInstructorId,
+    },
+    include: {
+      instructor: {
+        select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+      }
     }
   });
   res.status(201).json({ data, message: 'Horario asignado correctamente.' });
@@ -326,7 +348,7 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
 
 export const updateHorarios = catchAsync(async (req: Request, res: Response) => {
   const servicioId = Number(req.params.id);
-  const { franjas, cupo_maximo } = req.body;
+  const { franjas, cupo_maximo, instructor_id } = req.body;
 
   const servicio = await prisma.servicio.findUnique({ where: { id: servicioId } });
   if (!servicio) {
@@ -342,6 +364,7 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
+  const defaultInstructorId = instructor_id ? Number(instructor_id) : null;
   const franjasArray = Array.isArray(franjas) ? franjas : [];
 
   // Edición Masiva Atómica: Eliminar todos los anteriores y registrar los nuevos
@@ -354,8 +377,9 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
     // 2. Crear las nuevas franjas si fueron enviadas
     if (franjasArray.length > 0) {
       await tx.horario.createMany({
-        data: franjasArray.map((f: { dia: string; hora_inicio: string; hora_fin: string }) => ({
+        data: franjasArray.map((f: { dia: string; hora_inicio: string; hora_fin: string; instructor_id?: number | null }) => ({
           servicio_id: servicioId,
+          instructor_id: f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId,
           dias: f.dia,
           hora_inicio: f.hora_inicio,
           hora_fin: f.hora_fin,
@@ -367,6 +391,11 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
 
   const updatedHorarios = await prisma.horario.findMany({
     where: { servicio_id: servicioId, eliminado: false },
+    include: {
+      instructor: {
+        select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+      }
+    },
     orderBy: [{ dias: 'asc' }, { hora_inicio: 'asc' }],
   });
 
