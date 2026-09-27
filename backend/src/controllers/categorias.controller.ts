@@ -38,14 +38,13 @@ export const createCategoria = catchAsync(async (req: Request, res: Response) =>
     return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
-  // Validación case-insensitive para evitar duplicados
-  const targetLower = cleanNombre.toLowerCase();
-  const allActives = await prisma.categoria.findMany({
-    where: { eliminado: false },
-    select: { id: true, nombre: true }
+  // Validación case-insensitive directa en BD para evitar N+1 o memoria innecesaria
+  const duplicate = await prisma.categoria.findFirst({
+    where: {
+      nombre: { equals: cleanNombre, mode: 'insensitive' },
+      eliminado: false,
+    },
   });
-
-  const duplicate = allActives.find((c) => c.nombre.trim().toLowerCase() === targetLower);
   if (duplicate) {
     return res.status(409).json({ error: `Esta categoría ya se encuentra registrada.` });
   }
@@ -78,16 +77,13 @@ export const updateCategoria = catchAsync(async (req: Request, res: Response) =>
       return res.status(400).json({ error: 'El nombre de la categoría debe tener entre 3 y 40 caracteres.' });
     }
 
-    const targetLower = cleanNombre.toLowerCase();
-    const otherActives = await prisma.categoria.findMany({
+    const duplicate = await prisma.categoria.findFirst({
       where: {
         id: { not: id },
+        nombre: { equals: cleanNombre, mode: 'insensitive' },
         eliminado: false,
       },
-      select: { id: true, nombre: true }
     });
-
-    const duplicate = otherActives.find((c) => c.nombre.trim().toLowerCase() === targetLower);
     if (duplicate) {
       return res.status(409).json({ error: `Esta categoría ya se encuentra registrada.` });
     }

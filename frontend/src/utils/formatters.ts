@@ -1,3 +1,6 @@
+import { format, isValid, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
+
 export const formatCurrency = (amount: number | string | null | undefined): string => {
   if (amount === null || amount === undefined || isNaN(Number(amount))) return '$0.00';
   return new Intl.NumberFormat('en-US', {
@@ -10,40 +13,25 @@ export const formatCurrency = (amount: number | string | null | undefined): stri
 
 export const formatDate = (date: string | Date | null | undefined): string => {
   if (!date) return '-';
-  let d: Date;
-  if (typeof date === 'string') {
-    const cleanStr = date.split('T')[0];
-    const parts = cleanStr.split('-');
-    if (parts.length === 3) {
-      const year = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      d = new Date(year, month, day, 12, 0, 0);
-    } else {
-      d = new Date(date);
-    }
-  } else {
-    d = date;
+  try {
+    const d = typeof date === 'string' ? parseISO(date.split('T')[0]) : date;
+    if (!isValid(d)) return '-';
+    // es-EC standard format: dd MMM yyyy (e.g. 15 may. 2026)
+    return format(d, 'dd MMM yyyy', { locale: es });
+  } catch {
+    return '-';
   }
-  if (isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('es-EC', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(d);
 };
 
 export const formatDateTime = (date: string | Date | null | undefined): string => {
   if (!date) return '---';
-  const d = typeof date === 'string' ? new Date(date) : date;
-  if (isNaN(d.getTime())) return '---';
-  const datePart = d.toLocaleDateString('es-EC');
-  const timePart = d.toLocaleTimeString('es-EC', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${datePart} - ${timePart}`;
+  try {
+    const d = typeof date === 'string' ? new Date(date) : date;
+    if (!isValid(d)) return '---';
+    return format(d, 'dd/MM/yyyy - hh:mm a', { locale: es });
+  } catch {
+    return '---';
+  }
 };
 
 export const formatPhone = (phone: string | null | undefined): string => {

@@ -37,14 +37,13 @@ export const createPresentacion = catchAsync(async (req: Request, res: Response)
     return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
-  // Verificación case-insensitive e ignorando espacios extra
-  const targetLower = cleanNombre.toLowerCase();
-  const allActives = await prisma.presentacion.findMany({
-    where: { eliminado: false },
-    select: { id: true, nombre: true }
+  // Verificación case-insensitive directa en BD
+  const duplicate = await prisma.presentacion.findFirst({
+    where: {
+      nombre: { equals: cleanNombre, mode: 'insensitive' },
+      eliminado: false,
+    },
   });
-
-  const duplicate = allActives.find((p) => p.nombre.trim().toLowerCase() === targetLower);
   if (duplicate) {
     return res.status(409).json({ error: 'Esta presentación ya se encuentra registrada.' });
   }
@@ -77,16 +76,13 @@ export const updatePresentacion = catchAsync(async (req: Request, res: Response)
       return res.status(400).json({ error: 'El nombre de la presentación no puede estar vacío.' });
     }
 
-    const targetLower = cleanNombre.toLowerCase();
-    const otherActives = await prisma.presentacion.findMany({
+    const duplicate = await prisma.presentacion.findFirst({
       where: {
         id: { not: id },
+        nombre: { equals: cleanNombre, mode: 'insensitive' },
         eliminado: false,
       },
-      select: { id: true, nombre: true }
     });
-
-    const duplicate = otherActives.find((p) => p.nombre.trim().toLowerCase() === targetLower);
     if (duplicate) {
       return res.status(409).json({ error: 'Esta presentación ya se encuentra registrada.' });
     }

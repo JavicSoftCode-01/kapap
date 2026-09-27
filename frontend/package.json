@@ -11,6 +11,8 @@
     "tunnel": "ngrok http 5173"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.104.0",
+    "date-fns": "^4.4.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.32.0",
     "react": "^19.2.8",

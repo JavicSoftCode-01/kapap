@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+import { useQueryApi } from '../hooks/useQueryApi';
 import {
   Boxes,
   Plus,
@@ -74,10 +76,11 @@ const ITEMS_PER_PAGE = 10;
 
 export const Presentaciones: React.FC = () => {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
 
-  // Data states
-  const [data, setData] = useState<Presentacion[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Query Reactivo usando TanStack Query
+  const { data: rawData = [], isLoading } = useQueryApi<Presentacion[]>(['presentaciones'], '/presentaciones');
+  const data = useMemo(() => Array.isArray(rawData) ? rawData : [], [rawData]);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
@@ -156,23 +159,6 @@ export const Presentaciones: React.FC = () => {
       setUnidad('');
     }
   };
-
-  // 1. Cargar datos
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetchApi('/presentaciones');
-      setData(res.data || []);
-    } catch (err: any) {
-      showToast(err.message || 'Error al cargar presentaciones', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   // 2. Métricas Resumen
   const totalPresentaciones = data.length;
@@ -270,7 +256,7 @@ export const Presentaciones: React.FC = () => {
       setValorNum('');
       setUnidad('');
       setDescripcion('');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['presentaciones'] });
     } catch (err: any) {
       // Capturar HTTP 409 y mostrar alerta sin cerrar el modal
       showToast(err.message || 'Esta presentación ya se encuentra registrada.', 'error');
@@ -284,7 +270,7 @@ export const Presentaciones: React.FC = () => {
     try {
       await fetchApi(`/presentaciones/${id}`, { method: 'DELETE' });
       showToast('Presentación eliminada con éxito', 'success');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['presentaciones'] });
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar presentación', 'error');
     }
@@ -298,7 +284,7 @@ export const Presentaciones: React.FC = () => {
         body: JSON.stringify({ estado: nuevoEstado }),
       });
       showToast(`Presentación ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
-      setData((prev) => prev.map((item) => (item.id === pr.id ? { ...item, estado: nuevoEstado } : item)));
+      queryClient.invalidateQueries({ queryKey: ['presentaciones'] });
     } catch (err: any) {
       showToast(err.message || 'Error al cambiar estado de la presentación', 'error');
     }

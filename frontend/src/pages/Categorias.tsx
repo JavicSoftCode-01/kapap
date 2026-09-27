@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+import { useQueryApi } from '../hooks/useQueryApi';
 import {
   Layers,
   Plus,
@@ -51,10 +53,12 @@ const ITEMS_PER_PAGE = 10;
 
 export const Categorias: React.FC = () => {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
 
-  // Data states
-  const [data, setData] = useState<Categoria[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Query Reactivo usando TanStack Query
+  const { data: rawData = [], isLoading } = useQueryApi<Categoria[]>(['categorias'], '/categorias');
+  const data = useMemo(() => Array.isArray(rawData) ? rawData : [], [rawData]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
@@ -77,23 +81,6 @@ export const Categorias: React.FC = () => {
   const [categoriaNombre, setCategoriaNombre] = useState('');
   const [categoriaDescripcion, setCategoriaDescripcion] = useState('');
   const [selectedCategoriaForDetail, setSelectedCategoriaForDetail] = useState<Categoria | null>(null);
-
-  // 1. Cargar datos
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetchApi('/categorias');
-      setData(res.data || []);
-    } catch (err: any) {
-      showToast(err.message || 'Error al cargar categorías', 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   // 2. Métricas Resumen y TabStats
   const totalCategorias = data.length;
@@ -170,7 +157,7 @@ export const Categorias: React.FC = () => {
       setEditingCategoria(null);
       setCategoriaNombre('');
       setCategoriaDescripcion('');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
     } catch (err: any) {
       showToast(err.message || 'Error al procesar la solicitud', 'error');
     }
@@ -183,7 +170,7 @@ export const Categorias: React.FC = () => {
     try {
       await fetchApi(`/categorias/${id}`, { method: 'DELETE' });
       showToast('Categoría eliminada con éxito', 'success');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
     } catch (err: any) {
       showToast(err.message || 'Error al eliminar categoría', 'error');
     }
@@ -197,7 +184,7 @@ export const Categorias: React.FC = () => {
         body: JSON.stringify({ estado: nuevoEstado }),
       });
       showToast(`Categoría ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
-      setData((prev) => prev.map((item) => (item.id === c.id ? { ...item, estado: nuevoEstado } : item)));
+      queryClient.invalidateQueries({ queryKey: ['categorias'] });
     } catch (err: any) {
       showToast(err.message || 'Error al cambiar estado de la categoría', 'error');
     }

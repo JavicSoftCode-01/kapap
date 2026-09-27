@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
+import { useQueryApi } from '../hooks/useQueryApi';
 import {
   Tag,
   Plus,
@@ -51,10 +53,12 @@ const ITEMS_PER_PAGE = 10;
 
 export const Marcas: React.FC = () => {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
 
-  // Data states
-  const [data, setData] = useState<Marca[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Query Reactivo usando TanStack Query
+  const { data: rawData = [], isLoading } = useQueryApi<Marca[]>(['marcas'], '/marcas');
+  const data = useMemo(() => Array.isArray(rawData) ? rawData : [], [rawData]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
@@ -77,23 +81,6 @@ export const Marcas: React.FC = () => {
   const [marcaNombre, setMarcaNombre] = useState('');
   const [marcaDescripcion, setMarcaDescripcion] = useState('');
   const [selectedMarcaForDetail, setSelectedMarcaForDetail] = useState<Marca | null>(null);
-
-  // 1. Cargar datos
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetchApi('/marcas');
-      setData(res.data || []);
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   // 2. Métricas Resumen
   const totalMarcas = data.length;
@@ -170,7 +157,7 @@ export const Marcas: React.FC = () => {
       setEditingMarca(null);
       setMarcaNombre('');
       setMarcaDescripcion('');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
     } catch (err: any) {
       showToast(err.message, 'error');
     }
@@ -184,7 +171,7 @@ export const Marcas: React.FC = () => {
     try {
       await fetchApi(`/marcas/${id}`, { method: 'DELETE' });
       showToast('Marca eliminada con éxito', 'success');
-      loadData();
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
     } catch (err: any) {
       showToast(err.message, 'error');
     }
@@ -198,7 +185,7 @@ export const Marcas: React.FC = () => {
         body: JSON.stringify({ estado: nuevoEstado }),
       });
       showToast(`Marca ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
-      setData((prev) => prev.map((item) => (item.id === m.id ? { ...item, estado: nuevoEstado } : item)));
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
     } catch (err: any) {
       showToast(err.message || 'Error al cambiar estado de la marca', 'error');
     }
