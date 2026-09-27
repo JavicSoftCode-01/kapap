@@ -296,13 +296,29 @@ export const POS: React.FC = () => {
       const prodRes = await fetchApi('/productos');
       setProductos(prodRes.data || []);
 
-      // Servicios con planes
+      // Servicios con planes (Solo visibles si tienen al menos un horario de entrenamiento configurado)
       const servRes = await fetchApi('/servicios');
       const planesList: PlanServicio[] = [];
       if (servRes.data && Array.isArray(servRes.data)) {
         servRes.data.forEach((s: any) => {
+          if (s.estado === false || s.eliminado === true) return;
+
+          // REGLA ESTRICTA: La disciplina debe tener al menos un día con horas de entrenamiento configurado
+          const horariosValidos = (s.horarios || []).filter(
+            (h: any) =>
+              !h.eliminado &&
+              h.estado !== false &&
+              Boolean(h.dias && h.dias.trim()) &&
+              Boolean(h.hora_inicio && h.hora_inicio.trim()) &&
+              Boolean(h.hora_fin && h.hora_fin.trim())
+          );
+
+          // Si no tiene horarios de entrenamiento activos, NO se hace visible en el Punto de Venta
+          if (horariosValidos.length === 0) return;
+
           if (s.planes && Array.isArray(s.planes)) {
             s.planes.forEach((p: any) => {
+              if (p.estado === false || p.eliminado === true) return;
               planesList.push({
                 id: p.id,
                 servicio_id: s.id,
@@ -315,7 +331,7 @@ export const POS: React.FC = () => {
                 cupos_ocupados: s.cupos_ocupados ?? 0,
                 cupos_disponibles: s.cupos_disponibles ?? Math.max(0, (s.cupo_maximo ?? 0) - (s.cupos_ocupados ?? 0)),
                 sin_cupo: Boolean(s.sin_cupo),
-                horarios: s.horarios || [],
+                horarios: horariosValidos,
               });
             });
           }
@@ -409,6 +425,9 @@ export const POS: React.FC = () => {
 
     if (selectedCategory === 'ALL' || selectedCategory === 'PLANES') {
       serviciosPlanes.forEach((s) => {
+        // Doble guarda: asegurar que el servicio tenga horarios válidos
+        if (!s.horarios || s.horarios.length === 0) return;
+
         if (!term || s.nombre.toLowerCase().includes(term) || s.servicio_nombre.toLowerCase().includes(term)) {
             items.push({
               key: `plan-${s.id}`,
@@ -656,16 +675,17 @@ export const POS: React.FC = () => {
       }
     }
 
-    // Fase 3: Selección de Horario
-    // Si el servicio cuenta con horarios configurados, abrir modal interactivo para seleccionarlo
-    if (item.horarios && item.horarios.length > 0) {
-      setPendingPlanItem(item);
-      setShowHorarioModal(true);
+    // Fase 3: Selección de Horario Obligatoria
+    if (!item.horarios || item.horarios.length === 0) {
+      showToast(
+        `La disciplina "${item.nombre}" no cuenta con horarios de entrenamiento configurados. No está disponible para la venta en el POS.`,
+        'warning'
+      );
       return;
     }
 
-    // Si el servicio no tiene horarios específicos cargados, añadir directamente
-    processAddPlanToCart(item, null);
+    setPendingPlanItem(item);
+    setShowHorarioModal(true);
   };
 
   // Confirmar selección de horario con validación estricta de solapamiento

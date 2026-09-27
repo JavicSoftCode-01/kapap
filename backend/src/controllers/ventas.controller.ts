@@ -63,16 +63,40 @@ export const createVenta = catchAsync(async (req: AuthRequest, res: Response) =>
   const detallesConPlan = data.detalles.filter((d: any) => Boolean(d.plan_id));
   const planIdsList: number[] = detallesConPlan.map((d: any) => Number(d.plan_id));
 
-  // Cargar información de los planes para validar sus tipos
+  // Cargar información de los planes para validar sus tipos y verificar horarios
   const planesDB = planIdsList.length > 0
     ? await prisma.plan.findMany({
-        where: { id: { in: planIdsList } },
-        include: { servicio: true }
+        where: { id: { in: planIdsList }, eliminado: false },
+        include: {
+          servicio: {
+            include: {
+              horarios: {
+                where: { eliminado: false, estado: true }
+              }
+            }
+          }
+        }
       })
     : [];
 
   const planesDBMap = new Map<number, any>();
   planesDB.forEach((p) => planesDBMap.set(p.id, p));
+
+  // Restricción: No se puede vender un servicio que no tenga al menos un horario de entrenamiento configurado
+  for (const p of planesDB) {
+    const horariosValidos = (p.servicio?.horarios || []).filter(
+      (h: any) =>
+        Boolean(h.dias && h.dias.trim()) &&
+        Boolean(h.hora_inicio && h.hora_inicio.trim()) &&
+        Boolean(h.hora_fin && h.hora_fin.trim())
+    );
+
+    if (horariosValidos.length === 0) {
+      return res.status(400).json({
+        error: `La disciplina "${p.servicio?.nombre || 'Servicio'}" no tiene horarios de entrenamiento configurados. Asigne al menos un día y horario en el Catálogo de Servicios antes de vender este plan.`
+      });
+    }
+  }
 
   // Verificar si hay planes recurrentes que requieran obligatoriamente cliente registrado
   const tienePlanRecurrente = data.detalles.some((d: any) => {

@@ -1,10 +1,8 @@
+import 'dotenv/config';
 import './utils/patchExpressRouter';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import path from 'path';
-
-dotenv.config();
 
 // Prevención de caídas fatales del proceso ante excepciones no capturadas
 process.on('uncaughtException', (err: any) => {

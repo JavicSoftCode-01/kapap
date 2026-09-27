@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { login, register, getUsuarios, updateUsuarioRol, updateUsuario, deleteUsuario, getMe } from '../controllers/auth.controller';
-import { authenticate } from '../middlewares/auth.middleware';
+import { authenticate, authorizeRoles } from '../middlewares/auth.middleware';
 
 import rateLimit from 'express-rate-limit';
 
@@ -19,11 +19,13 @@ const authLimiter = rateLimit({
 router.post('/login', authLimiter, login);
 router.post('/register', authLimiter, register);
 
-// Rutas internas de administración de usuarios y roles
+// Rutas de sesión propia (Autenticación requerida)
 router.get('/me', authenticate, getMe);
-router.get('/usuarios', authenticate, getUsuarios);
-router.put('/usuarios/:id', authenticate, updateUsuario);
-router.patch('/usuarios/:id/rol', authenticate, updateUsuarioRol);
-router.delete('/usuarios/:id', authenticate, deleteUsuario);
+
+// Rutas de administración interna de usuarios y roles (Requiere Autenticación + Autorización ADMIN)
+router.get('/usuarios', authenticate, authorizeRoles('ADMIN'), getUsuarios);
+router.put('/usuarios/:id', authenticate, authorizeRoles('ADMIN'), updateUsuario);
+router.patch('/usuarios/:id/rol', authenticate, authorizeRoles('ADMIN'), updateUsuarioRol);
+router.delete('/usuarios/:id', authenticate, authorizeRoles('ADMIN'), deleteUsuario);
 
 export default router;

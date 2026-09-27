@@ -492,14 +492,34 @@ export const Servicios: React.FC = () => {
     {
       key: 'horarios',
       header: 'Horarios de Clase',
-      width: '200px',
+      width: '210px',
       render: (s) => {
         const count = s.horarios?.length || 0;
         return (
           <div className="servicios-horario-summary-box">
-            <span className="servicios-horario-count-text">
-              <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
-            </span>
+            {count > 0 ? (
+              <span className="servicios-horario-count-text">
+                <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
+              </span>
+            ) : (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  color: '#F59E0B',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                  padding: '2px 7px',
+                  borderRadius: '6px',
+                }}
+                title="Esta disciplina no tiene horarios de entrenamiento configurados. Por seguridad, no se mostrará en el Punto de Venta hasta asignar al menos un horario."
+              >
+                ⚠️ Sin horario (Oculto en POS)
+              </span>
+            )}
             <div>
               <button
                 type="button"
@@ -508,10 +528,10 @@ export const Servicios: React.FC = () => {
                   e.stopPropagation();
                   handleOpenEditHorarios(s);
                 }}
-                title="Configurar y editar las franjas horarias en el calendario"
+                title={count > 0 ? "Configurar y editar las franjas horarias en el calendario" : "Asignar horario para habilitar esta disciplina en el Punto de Venta"}
               >
                 <span>🗓️</span>
-                <span>Ver / Editar Horario</span>
+                <span>{count > 0 ? 'Ver / Editar Horario' : 'Asignar Horario'}</span>
               </button>
             </div>
           </div>

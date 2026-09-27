@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
+export const getJwtSecret = (): string => process.env.JWT_SECRET || 'supersecret';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -18,10 +18,29 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { id: number; rol: string };
+    const decoded = jwt.verify(token, getJwtSecret()) as { id: number; rol: string };
     req.user = decoded;
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid token' });
   }
+};
+
+/**
+ * Middleware de Autorización (RBAC):
+ * Valida si el usuario autenticado tiene el rol requerido para acceder al recurso.
+ * Retorna 403 Forbidden si no tiene permisos.
+ */
+export const authorizeRoles = (...roles: string[]) => {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'No autenticado' });
+    }
+    if (!roles.includes(req.user.rol)) {
+      return res.status(403).json({
+        error: 'Acceso denegado: permisos insuficientes para realizar esta acción.',
+      });
+    }
+    next();
+  };
 };
