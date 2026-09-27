@@ -29,25 +29,7 @@ import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/va
 import { AlignLeft } from 'lucide-react';
 import '../styles/features/Categorias.css';
 
-interface ProductoMini {
-  id: number;
-  nombre: string;
-  stock: number;
-  precio_1?: number;
-}
-
-interface Categoria {
-  id: number;
-  nombre: string;
-  descripcion?: string | null;
-  estado?: boolean;
-  fecha_creacion?: string;
-  fecha_actualizacion?: string;
-  _count?: {
-    productos: number;
-  };
-  productos?: ProductoMini[];
-}
+import type { Categoria } from '../types';
 
 const ITEMS_PER_PAGE = 10;
 

@@ -52,25 +52,7 @@ const UNIDADES_OPTIONS: SelectOption[] = [
   { label: 'Pack', value: 'Pack', subtitle: 'Paquete agrupado' },
 ];
 
-interface ProductoMini {
-  id: number;
-  nombre: string;
-  stock: number;
-  precio_1?: number;
-}
-
-interface Presentacion {
-  id: number;
-  nombre: string;
-  descripcion?: string | null;
-  estado?: boolean;
-  fecha_creacion?: string;
-  fecha_actualizacion?: string;
-  _count?: {
-    productos: number;
-  };
-  productos?: ProductoMini[];
-}
+import type { Presentacion } from '../types';
 
 const ITEMS_PER_PAGE = 10;
 
