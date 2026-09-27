@@ -13,7 +13,7 @@ const processingKeys = new Set<string>();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 
 // Limpieza periódica de claves expiradas cada 2 minutos
-setInterval(() => {
+const cleanupInterval = setInterval(() => {
   const now = Date.now();
   for (const [key, entry] of idempotencyStore.entries()) {
     if (now - entry.timestamp > CACHE_TTL_MS) {
@@ -21,6 +21,7 @@ setInterval(() => {
     }
   }
 }, 2 * 60 * 1000);
+cleanupInterval.unref();
 
 /**
  * Middleware de Idempotencia para prevenir duplicados en cobros y desembolsos

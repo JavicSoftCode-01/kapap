@@ -129,15 +129,19 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
   handleApiError(err, req, res, err.status || 500);
 });
 
-app.listen(PORT, () => {
-  console.log('\x1b[1m\x1b[36m');
-  console.log('┌─────────────────────────────────────────────┐');
-  console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
-  console.log('├─────────────────────────────────────────────┤');
-  console.log(`│  Backend  →  http://localhost:${PORT}       │`);
-  console.log(`│  Frontend →  ${FRONTEND_URL}                │`);
-  console.log('├─────────────────────────────────────────────┤');
-  console.log('│  Escuchando peticiones entrantes...         │');
-  console.log('└─────────────────────────────────────────────┘');
-  console.log('\x1b[0m');
-});
+export { app };
+
+if (process.env.NODE_ENV !== 'test' && !process.argv.some((a) => a.includes('test'))) {
+  app.listen(PORT, () => {
+    console.log('\x1b[1m\x1b[36m');
+    console.log('┌─────────────────────────────────────────────┐');
+    console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
+    console.log('├─────────────────────────────────────────────┤');
+    console.log(`│  Backend  →  http://localhost:${PORT}       │`);
+    console.log(`│  Frontend →  ${FRONTEND_URL}                │`);
+    console.log('├─────────────────────────────────────────────┤');
+    console.log('│  Escuchando peticiones entrantes...         │');
+    console.log('└─────────────────────────────────────────────┘');
+    console.log('\x1b[0m');
+  });
+}
