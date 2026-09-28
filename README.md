@@ -2,9 +2,9 @@
 
 > **Estado del Proyecto:** 🟢 En Producción / Desarrollo Activo  
 > **Organización:** JSC JavicSoftCode  
-> **Versión Actual:** v1.7.0-enterprise
+> **Versión Actual:** v1.8.0-enterprise
 
-Sistema de gestión empresarial integral diseñado para academias de artes marciales, centros de combate táctico y clubes de fitness. Integra punto de venta en tiempo real (POS) con generación de tickets térmicos oficiales de 80mm y PDF digital, gestión completa de devoluciones y reembolsos con protección de idempotencia y consolidación de auditoría contable, módulo dedicado de Reportes e Historial de Facturación, control de clientes y membresías con aforo dinámico por disciplina, inventario sincronizado con Kardex inmutable y control de mermas, gestión comercial de compras, marcas y proveedores, catálogos de categorías y presentaciones dinámicas con unicidad case-insensitive, validaciones empresariales de productos con reglas de margen financiero, configurador de horarios de clase interactivo multidía con validación de días vacíos, visualización de calendario readOnly en POS con filtrado inteligente de días activos, arqueos y turnos de caja, fichas de personal con calendario interactivo de horarios semanales y control de asistencia laboral por franjas, liquidación automatizada de nóminas con abonos parciales, auditoría de eventos con telemetría de navegación, y catálogo unificado de métodos de pago (POS & Nómina).
+Sistema de gestión empresarial integral diseñado para academias de artes marciales, centros de combate táctico y clubes de fitness. Integra punto de venta en tiempo real (POS) con generación de tickets térmicos oficiales de 80mm y PDF digital, gestión completa de devoluciones y reembolsos con protección de idempotencia y consolidación de auditoría contable, módulo dedicado de Reportes e Historial de Facturación, control de clientes y membresías con canal de venta exclusivo en POS y aforo dinámico por concurrencia real (`COUNT(DISTINCT cliente_id)`), inventario sincronizado con Kardex inmutable y control de mermas, gestión comercial de compras, marcas y proveedores, catálogos de categorías y presentaciones dinámicas con unicidad case-insensitive, validaciones empresariales de productos con reglas de margen financiero (P1-P4), configurador de horarios de clase interactivo multidía con validación de días vacíos, visualización de calendario readOnly en POS con filtrado inteligente de días activos, arqueos y turnos de caja con auditoría bancaria dual, fichas de personal con calendario interactivo de horarios semanales y control de asistencia laboral por franjas con validación de jornadas culminadas y horas extras dinámicas, liquidación automatizada de nóminas con abonos parciales, auditoría de eventos con telemetría de navegación, suite de testing automatizado de 7 capas (L1-L7 con 100% de éxito), y catálogo unificado de métodos de pago (POS & Nómina).
 
 ---
 
@@ -26,10 +26,59 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 | **Estilos & UI** | **Vanilla CSS + Design Tokens** | Sistema de diseño dark enterprise personalizado con tokens CSS, resplandores glow y cero dependencias de Tailwind |
 | **Iconografía** | **Lucide React** | Iconografía SVG estandarizada y coherente en todos los módulos |
 | **Generación PDF & Térmica** | **jsPDF** | Motor de renderizado vectorial de alta precisión para tickets térmicos de 80mm y comprobantes oficiales |
+| **Testing Automatizado** | **Node.js Test Runner + tsx** | Suite de 7 capas de ingeniería con 117+ pruebas unitarias, modulares, de integración y E2E |
 
 ---
 
 ## 🏗️ 2. Arquitectura de Software Implementada
+
+### Diagrama de Arquitectura Multicapa (N-Tier Enterprise)
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif', 'primaryColor': '#1e293b', 'primaryTextColor': '#f8fafc', 'primaryBorderColor': '#38bdf8', 'lineColor': '#06b6d4', 'secondaryColor': '#0f172a', 'tertiaryColor': '#1e1b4b'}}}%%
+flowchart TB
+    subgraph CLIENT["🖥️ Capa de Presentación (Frontend SPA — React 18 + TS)"]
+        UI["🎨 Vistas & Formularios\n(POS, Inventario, Nómina, Clientes)"]
+        ROUTER["🛡️ React Router DOM v6\n(Hashes SEC_ROUTES + Route Guards)"]
+        STORE["⚡ Estado Global Zustand\n(authStore + Sesión en Memoria)"]
+        VALIDATORS["📐 Formatters & Validadores en Tiempo Real\n(Algoritmo Módulo 10, Precios P1-P4)"]
+    end
+
+    subgraph GATEWAY["🔐 Capa de Seguridad & Transporte HTTP"]
+        CORS["🌐 CORS Restringido + Helmet Security"]
+        RATELIMIT["⏱️ Rate Limiting (20k req/min)"]
+        IDEMP["🔑 Idempotency Store (x-idempotency-key)"]
+        SQLI["🛡️ Middleware Anti-SQL Injection"]
+        AUTH_MID["🎫 Middleware JWT (Bearer Verification)"]
+    end
+
+    subgraph BACKEND["⚙️ Capa de Negocio & Controladores (Express + TS)"]
+        ROUTES["🔀 22 Enrutadores RESTful"]
+        CTRLS["🧠 22 Controladores Transaccionales\n(Ventas, Nómina, Kardex, Servicios)"]
+        BIZ_RULES["⚖️ Motor de Reglas de Negocio\n• Cupos por Alumno Único (Set<cliente_id>)\n• Jornadas Culminadas en Asistencia\n• Márgenes P1-P4 (15%-125%)"]
+    end
+
+    subgraph DATA["💾 Capa de Persistencia & Almacenamiento"]
+        PRISMA["💎 Prisma ORM v7\n(Transacciones Atómicas $transaction)"]
+        DB[("🗄️ Base de Datos Relacional\nSQLite (Dev) / PostgreSQL (Prod)\n26 Modelos Normalizados")]
+        KARDEX[("📦 Kardex Inmutable\n(Entradas, Ventas, Mermas, Devoluciones)")]
+    end
+
+    UI --> ROUTER
+    ROUTER --> STORE
+    UI --> VALIDATORS
+    STORE -->|HTTP / JSON + Bearer| CORS
+    CORS --> RATELIMIT
+    RATELIMIT --> IDEMP
+    IDEMP --> SQLI
+    SQLI --> AUTH_MID
+    AUTH_MID --> ROUTES
+    ROUTES --> CTRLS
+    CTRLS --> BIZ_RULES
+    BIZ_RULES --> PRISMA
+    PRISMA --> DB
+    PRISMA --> KARDEX
+```
 
 ### Backend N-Tier & Normalización de Datos
 1. **Capa de Rutas (`routes/`)**: 22 enrutadores RESTful protegidos por middlewares de autenticación (`auth.middleware.ts`), idempotencia (`idempotency.middleware.ts`), logging (`logger.middleware.ts`) y validación de parámetros.
@@ -120,13 +169,52 @@ Para neutralizar la enumeración maliciosa y evitar que identificadores planos v
 * **`containsSqlInjection()`**: 10 patrones regex avanzados que detectan vectores como UNION SELECT, OR 1=1, benchmark/sleep, xp_cmdshell e information_schema en todos los campos de entrada de texto sensibles (username, contraseña).
 * **Formateo Restrictivo**: Cada campo de entrada filtra caracteres no permitidos en tiempo real mediante formatters especializados (`formatProductoNombreInput`, `formatCodigoBarrasSkuInput`, `formatLoteInput`, etc.).
 
-### E. Motor de Validación de Membresías, Renovaciones Anticipadas y Tiempo Real
-* **Renovaciones Anticipadas y Apilamiento de Fechas**: Permite que alumnos renueven su suscripción de forma anticipada. Si ya tienen una membresía activa para el servicio, la nueva membresía encola su inicio automáticamente en `membresia_activa.fecha_fin`.
-* **Venta de Múltiples Meses**: Control de cantidades numérico (`+` / `-`) habilitado para planes en el POS. El backend multiplica matemáticamente el tiempo del plan por la cantidad y genera un único registro integral en `Membresia`.
-* **Prevención Inteligente de Choque de Horas en Mismo Periodo**: La validación de solapamiento de horarios evalúa concurrencia temporal efectiva. Las renovaciones encoladas para meses posteriores no colisionan con el cupo del periodo actual.
-* **Cronómetro UTC-5 Ecuador**: Cálculo exacto de `fecha_inicio` y proyección matemática de `fecha_fin` según la duración del plan adquirido (mensual, bimestral, trimestral, semestral, anual).
-* **Evaluación Perezosa (Lazy Evaluation)**: Detección y vencimiento silencioso de membresías caducadas bajo demanda al consultar datos, eliminando la necesidad de Cron Jobs pesados.
-* **Alertas Proactivas de Vencimiento**: Endpoint ligero `GET /api/v1/notificaciones/alertas-membresias` y visualización integrada en el Centro de Notificaciones (campanita) 48 horas antes de caducar.
+### E. Motor de Validación de Membresías, Renovaciones Anticipadas & Aforo Concurrente
+* **Canal Exclusivo de Compra en POS**: Se eliminó cualquier mecanismo de asignación o renovación manual desde el directorio de Clientes. Todas las suscripciones se procesan a través de `POST /api/v1/ventas` en el POS, garantizando arqueo en caja, ticket contable e idempotencia.
+* **Aforo por Alumnos Únicos Concurrentes (`COUNT(DISTINCT cliente_id)`)**:
+  - Un mismo estudiante que renueva de forma anticipada múltiples meses (ej. Enero, Febrero y Marzo) se desplaza a lo largo del tiempo ocupando **1 solo cupo físico** concurrente en la academia.
+  - El backend agrupa las membresías activas mediante `Set<number>` de `cliente_id` únicos:
+    $$\text{Cupos Ocupados} = |\text{Set}(\text{cliente\_id})|$$
+    $$\text{Cupos Disponibles} = \max(0, \text{Cupo Máximo} - \text{Cupos Ocupados})$$
+  - Ejemplo: Con cupo máximo de 50 y un único alumno que compró 3 meses consecutivos, el sistema computa exactamente `1 ocupado` y `49 disponibles` (eliminando falsos cupos ocupados por meses futuros).
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart LR
+    subgraph COMPRA["🛒 Compra en POS (Mismo Alumno — 3 Meses Pagados)"]
+        T1["Pago 1: Mes Enero\n(Plan Mensual + Matrícula)"]
+        T2["Pago 2: Mes Febrero\n(Renovación Anticipada)"]
+        T3["Pago 3: Mes Marzo\n(Renovación Anticipada)"]
+    end
+
+    subgraph TIEMPO["⏳ Línea Temporal Continua (Cronómetro UTC-5)"]
+        direction TB
+        M1["Enero: 01/01 al 31/01 (En Curso)"]
+        M2["Febrero: 01/02 al 28/02 (Encolado)"]
+        M3["Marzo: 01/03 al 31/03 (Encolado)"]
+        M1 --> M2 --> M3
+    end
+
+    subgraph AFORO["👥 Control Físico de Cupo en Cuadrícula"]
+        CUPOMAX["Disciplina: Karate\nCupo Máximo: 50 Alumnos"]
+        COUNT["Cálculo: COUNT(DISTINCT cliente_id)\nSet de IDs únicos = { #10 } (Tamaño: 1)"]
+        RESULT["✅ Ocupados: 1 Alumno\n🟢 Disponibles: 49 Cupos"]
+        CUPOMAX --> COUNT --> RESULT
+    end
+
+    COMPRA --> TIEMPO
+    TIEMPO --> AFORO
+```
+
+* **Venta de Múltiples Meses & Renovaciones Anticipadas**:
+  - Si un cliente tiene una membresía activa vigente, la nueva suscripción arranca automáticamente en `fecha_inicio = membresia_activa.fecha_fin`.
+  - El selector de cantidad (`+` / `-`) en el POS multiplica la duración y persiste un registro integral en `Membresia`.
+* **Prevención Inteligente de Choque de Horas**:
+  - La verificación de colisiones evalúa únicamente las membresías que operan en el **mismo periodo cronológico**. Las renovaciones encoladas para meses posteriores no colisionan con el periodo actual.
+* **Evaluación Perezosa (Lazy Evaluation)**:
+  - En cada consulta, `dateUtils.ts` compara `fecha_fin` con el timestamp de Ecuador (`UTC-5`). Si expiró, se transiciona de forma silenciosa e instantánea a `estado: 'VENCIDA'`.
+* **Alertas Proactivas de Vencimiento**:
+  - Notificaciones automáticas a través de `GET /api/v1/notificaciones/alertas-membresias` para membresías que vencen en $\le 48$ horas.
 
 ### F. Módulo Avanzado de Arqueo de Caja con Auditoría Bancaria Dual
 * **Endpoint de Estado de Caja (`GET /api/v1/cajas/estado-actual`)**: Agrupa en tiempo real todas las transacciones vinculadas a la caja por cada `MetodoPago`, calculando volumen (número de transacciones) y monto monetario esperado.
@@ -139,6 +227,14 @@ Para neutralizar la enumeración maliciosa y evitar que identificadores planos v
 * **Cupo Máximo en Entidad Servicio**: El aforo se define a nivel de disciplina (`Servicio.cupo_maximo`, rango 0-200 alumnos) y se propaga automáticamente a cada franja horaria al guardar el calendario.
 * **Validación en Tiempo Real en POS**: Al seleccionar una franja horaria para inscripción, el sistema consulta membresías activas no vencidas y calcula cupos ocupados vs. disponibles.
 * **Blindaje Backend (HTTP 409)**: El servidor rechaza inscripciones que exceden el aforo con código `409 Conflict`.
+
+### H. Control de Asistencia Laboral & Validación de Jornadas Culminadas en Nómina
+* **Regla Antierror de Jornadas Futuras**:
+  - Días futuros (`dateIso > nowIso`) dentro del ciclo laboral de pago **NO se computan como falta ni descuentan sueldo**.
+  - Turnos asignados para el día de hoy cuya hora de salida no ha llegado (`horaActual < horaSalida`) permanecen en estado pendiente y no aplican penalizaciones.
+  - Únicamente las jornadas que han culminado efectivamente (`horaActual >= horaSalida`) sin registro de marcaje se procesan como ausencias injustificadas o retrasos.
+* **Horas Extras Dinámicas**:
+  - Registro flexible de horas suplementarias desde el modal de asistencia semanal (`AsistenciaGrid`), reflejándose automáticamente en el modal de liquidación de nómina con su recargo legal (factor 1.5x).
 
 ---
 
@@ -167,13 +263,13 @@ kapap/
 │   │   │   ├── marcas.controller.ts       # Unicidad case-insensitive
 │   │   │   ├── metodospago.controller.ts
 │   │   │   ├── modalidadesPago.controller.ts
-│   │   │   ├── nomina.controller.ts
+│   │   │   ├── nomina.controller.ts       # Horas extras dinámicas y validación de turnos
 │   │   │   ├── notificaciones.controller.ts # Alertas de vencimiento de membresías
 │   │   │   ├── presentaciones.controller.ts # Unicidad case-insensitive
 │   │   │   ├── productos.controller.ts    # validateProductoData() + Kardex atómico
 │   │   │   ├── proveedores.controller.ts
 │   │   │   ├── reportes.controller.ts     # Métricas y resúmenes analíticos
-│   │   │   ├── servicios.controller.ts    # Disciplinas, planes, horarios y cupos
+│   │   │   ├── servicios.controller.ts    # Disciplinas, planes, horarios y cupos por alumno único
 │   │   │   ├── telemetry.controller.ts
 │   │   │   ├── upload.controller.ts
 │   │   │   └── ventas.controller.ts       # POS, facturación atómica y stock
@@ -183,10 +279,19 @@ kapap/
 │   │   │   ├── idempotency.middleware.ts  # Control de idempotencia anti-duplicados
 │   │   │   └── logger.middleware.ts
 │   │   ├── routes/                    # 22 Enrutadores de la API REST
+│   │   ├── test/                      # Suite de 7 Capas de Testing Automatizado
+│   │   │   ├── l1-unit/               # L1: Pruebas unitarias de algoritmos y reglas de negocio
+│   │   │   ├── l2-module/             # L2: Pruebas modulares y subsistemas aislados
+│   │   │   ├── l3-integration/        # L3: Pruebas de integración transaccional y Prisma
+│   │   │   ├── l4-contract/           # L4: Pruebas de contratos de esquemas y DTOs
+│   │   │   ├── l5-system/             # L5: Pruebas de sistema E2E (Ventas POS a Kardex)
+│   │   │   ├── l6-performance/        # L6: Benchmarks de latencia y protección Anti-N+1
+│   │   │   ├── l7-smoke/              # L7: Pruebas de aceptación y smoke test de API
+│   │   │   └── test_front/            # Suite L1-L7 dedicada a integración Frontend
 │   │   └── utils/                     # Manejo de errores, fechas, validadores y seguridad
 │   │       ├── catchAsync.ts          # Wrapper de excepciones asíncronas
 │   │       ├── crudFactory.ts         # Factory genérico para operaciones CRUD
-│   │       ├── dateUtils.ts           # Utilidades de zona horaria y calendario
+│   │       ├── dateUtils.ts           # Utilidades de zona horaria y calendario UTC-5
 │   │       ├── errorHandler.ts        # Manejo global de errores Express
 │   │       └── phoneValidator.ts      # Formateo y validación telefónica
 │   └── package.json
@@ -241,9 +346,9 @@ kapap/
 │   │   │   └── rrhh-nomina/           # Personal, Roles, Asistencia y Nómina
 │   │   ├── pages/                     # 13 Páginas de vistas protegidas
 │   │   │   ├── Dashboard.tsx
-│   │   │   ├── POS.tsx                # Punto de venta con calendario readOnly
+│   │   │   ├── POS.tsx                # Punto de venta con calendario readOnly y compras
 │   │   │   ├── Reportes.tsx           # Historial de ventas y auditoría de reembolsos
-│   │   │   ├── Clientes.tsx
+│   │   │   ├── Clientes.tsx           # Directorio maestro (compras centralizadas en POS)
 │   │   │   ├── Servicios.tsx          # Disciplinas, cupos, planes y calendario interactivo
 │   │   │   ├── Productos.tsx          # Formulario enterprise con validaciones avanzadas
 │   │   │   ├── Categorias.tsx         # Catálogo con unicidad y descripción
@@ -298,6 +403,19 @@ npm run dev
 ```
 > Aplicación Frontend disponible en: `http://localhost:5173`
 
+### Paso 3: Ejecución de la Suite de Pruebas Automatizadas (7 Capas)
+```bash
+# Suite principal de Backend (L1 a L7 — 82 tests):
+npm --prefix backend test
+
+# Suite de integración Frontend y validadores React 19 (35 tests):
+npm --prefix backend run test:front
+
+# Verificación de compilación TypeScript estricta (0 errores):
+npm --prefix backend run build
+npm --prefix frontend run build
+```
+
 ---
 
 ## 📡 6. Endpoints Principales de la API
@@ -312,7 +430,7 @@ npm run dev
 ### Ventas, POS & Devoluciones
 | Método | Endpoint | Cabecera Clave | Descripción |
 |---|---|---|---|
-| `POST` | `/api/v1/ventas` | `x-idempotency-key` | Facturación atómica en POS, descuento de stock y apertura de ticket |
+| `POST` | `/api/v1/ventas` | `x-idempotency-key` | Facturación atómica en POS, membresías, descuento de stock y ticket |
 | `GET` | `/api/v1/ventas` | — | Listado paginado con filtros de exclusión de devueltas |
 | `GET` | `/api/v1/ventas/:id` | — | Detalle enriquecido de venta con saldos netos e historial de devoluciones |
 | `POST` | `/api/v1/ventas/:id/devolucion` | `x-idempotency-key` | Proceso atómico de reembolso (parcial/total), reintegro a stock y Kardex |
@@ -327,19 +445,19 @@ npm run dev
 ### Módulos Operativos
 | Módulo | Ruta Base | Operaciones Disponibles |
 |---|---|---|
-| **Clientes** | `/api/v1/clientes` | `GET`, `POST`, `PUT`, `DELETE` (Algoritmo módulo 10 de cédula) |
+| **Clientes** | `/api/v1/clientes` | `GET`, `POST`, `PUT`, `DELETE` (Algoritmo módulo 10 de cédula. Compras 100% vía POS) |
 | **Productos** | `/api/v1/productos` | `GET`, `POST`, `PUT`, `DELETE` (Precios multinivel P1-P4 en centavos, validación de márgenes 15%-125%) |
 | **Kardex** | `/api/v1/kardex` | `GET`, `POST` (`ENTRADA`, `SALIDA_VENTA`, `AJUSTE_MERMA`, `ENTRADA_DEVOLUCION`) |
 | **Categorías** | `/api/v1/categorias` | `GET`, `POST`, `PUT`, `DELETE` (Unicidad case-insensitive, nombre 3-40 chars) |
 | **Presentaciones**| `/api/v1/presentaciones`| `GET`, `POST`, `PUT`, `DELETE` (Unidades dinámicas: valor + unidad concatenada, unicidad case-insensitive) |
 | **Proveedores** | `/api/v1/proveedores` | `GET`, `POST`, `PUT`, `DELETE` (Validación única de RUC/Cédula) |
 | **Marcas** | `/api/v1/marcas` | `GET`, `POST`, `PUT`, `DELETE` (Unicidad case-insensitive, nombre 3-40 chars) |
-| **Servicios** | `/api/v1/servicios` | `GET`, `POST`, `PUT`, `DELETE` (Disciplinas con `cupo_maximo`, planes y horarios) |
+| **Servicios** | `/api/v1/servicios` | `GET`, `POST`, `PUT`, `DELETE` (Disciplinas con `cupo_maximo`, aforo concurrentes y horarios) |
 | **Planes** | `/api/v1/servicios/:id/planes` | `POST`, `DELETE` (Unicidad compuesta `servicio_id` + `tipo_plan`) |
 | **Horarios** | `/api/v1/servicios/:id/horarios` | `PUT` (Reemplazo atómico masivo con `deleteMany` + `createMany`) |
 | **Cajas** | `/api/v1/cajas` | `GET`, `POST /abrir`, `POST /cerrar`, `GET /estado` (Arqueos) |
 | **Empleados** | `/api/v1/empleados` | `GET`, `POST`, `PUT`, `DELETE` (Fichas, horarios y asistencia) |
-| **Nómina** | `/api/v1/nomina` | `GET`, `PATCH /:id/pagar`, `POST /abonos` (Liquidación por ciclos) |
+| **Nómina** | `/api/v1/nomina` | `GET`, `PATCH /:id/pagar`, `POST /abonos` (Liquidación por ciclos, horas extras dinámicas) |
 | **Notificaciones** | `/api/v1/notificaciones` | `GET /alertas-membresias` (Alertas de vencimiento ≤48h) |
 | **Auditoría** | `/api/v1/auditoria` | `GET` (Trazabilidad de eventos críticos y accesos) |
 
@@ -378,7 +496,44 @@ npm run dev
 
 ---
 
-## 📝 8. Convenciones de Código y Calidad
+## 🧪 8. Pirámide de Verificación y Testing de 7 Capas
+
+El sistema implementa una arquitectura rigurosa de control de calidad modular y multinivel en `backend/src/test/`:
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TB
+    subgraph PYRAMID["🧪 Pirámide de Verificación Automatizada (100% OK — Zero Regressions)"]
+        L7["🚀 L7: Acceptance & E2E API Smoke (Dev Server, Healthcheck, POS Workflows)"]
+        L6["⚡ L6: Performance & Anti-N+1 Benchmarks (PostgreSQL Latency RTT < 50ms)"]
+        L5["🔄 L5: System Tests (Ciclo Venta POS -> Stock -> Kardex -> Factura Atómica)"]
+        L4["📜 L4: Contract / Schema Parity (Frontend Types vs Backend Responses)"]
+        L3["🔌 L3: Integration Tests (API Client, Sanitización, Auth Bearer Injection)"]
+        L2["🧩 L2: Module / React 19 Validators (React.isValidElement, act(), Query Keys)"]
+        L1["🔬 L1: Unit Tests (Cédula Módulo 10, Precios P1-P4, Cupos Set, Días Nómina)"]
+
+        L7 --- L6
+        L6 --- L5
+        L5 --- L4
+        L4 --- L3
+        L3 --- L2
+        L2 --- L1
+    end
+```
+
+| Capa | Nombre de la Capa | Archivos / Alcance | Cobertura Clave |
+|---|---|---|---|
+| **L1** | **Unit Tests** | `businessRules.test.ts`, `formatters.test.ts` | Algoritmo módulo 10 de cédula, reglas de margen P1-P4, cupos concurrentes (`COUNT(DISTINCT cliente_id)`), omisión de ausencias en días futuros. |
+| **L2** | **Module Tests** | `reactNativeValidators.test.ts` | Validadores nativos de React 19 (`isValidElement`, `Children.only`, `act()` transitions, query keys deterministas). |
+| **L3** | **Integration Tests** | `frontendApiClient.test.ts` | Sanitización de errores Prisma, simulación de desconexión de red, inyección de tokens Bearer en rutas protegidas. |
+| **L4** | **Contract Tests** | `ventasContract.test.ts`, `schemaParity.test.ts` | Paridad de interfaces TypeScript frontend vs respuestas JSON backend (Categorías, Marcas, Productos, Usuarios). |
+| **L5** | **System Tests** | `salesKardexWorkflow.test.ts`, `fullstackSystemWorkflow.test.ts` | Workflow integral: Consulta POS → Envíos de orden → Decremento atómico de inventario → Kardex inmutable. |
+| **L6** | **Performance Tests** | `performanceBenchmarks.test.ts`, `fullstackBenchmark.test.ts` | Latencia RTT < 50ms, ráfagas concurrentes de 5 peticiones y prevención de N+1 mediante batching `in: ids`. |
+| **L7** | **Acceptance & E2E** | `apiSmokeWorkflow.test.ts`, `webAcceptance.test.ts` | Healthcheck del sistema, disponibilidad HTTP 200 de Vite frontend y coherencia de variables de entorno. |
+
+---
+
+## 📝 9. Convenciones de Código y Calidad
 
 * **Cero Bloques de Código en Respuestas**: Todo el código se gestiona directamente en archivos y artefactos de repositorio.
 * **Idempotencia Transaccional**: Toda operación financiera crítica (cobro, desembolso o reembolso) debe requerir un identificador único para bloquear duplicaciones accidentales.

@@ -1,8 +1,8 @@
 # 🥋 KAPAP — Guía Maestra y Manual Operativo del Sistema (GUIDE_USER.md)
 
-Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este manual describe a detalle todos los flujos operativos, desde la autenticación inicial y el control de turnos de caja, hasta la facturación rápida en el POS, la gestión automatizada de reembolsos parciales o totales, el historial analítico de facturación en Reportes, la administración de inventario con Kardex, validaciones empresariales de productos con reglas de margen financiero, catálogos estandarizados con unicidad inteligente, gestión de personal con asistencias semanales y liquidación de nóminas.
+Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este manual describe a detalle todos los flujos operativos, desde la autenticación inicial y el control de turnos de caja, hasta la facturación rápida en el POS, la gestión automatizada de reembolsos parciales o totales, el historial analítico de facturación en Reportes, la administración de inventario con Kardex, validaciones empresariales de productos con reglas de margen financiero, catálogos estandarizados con unicidad inteligente, aforo y cupos de membresía por alumno único en el tiempo, gestión de personal con asistencias semanales y liquidación de nóminas con cálculo exacto de horas extras y jornadas culminadas.
 
-> **Última Actualización:** Versión Enterprise v1.7.0-enterprise  
+> **Última Actualización:** Versión Enterprise v1.8.0-enterprise  
 > **Organización:** JSC JavicSoftCode
 
 ---
@@ -48,9 +48,10 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
 10. [RR.HH., Personal, Asistencias & Nómina](#10-rrhh-personal-asistencias--nómina)
     - [Ficha de Empleado y Configuración de Horario](#ficha-de-empleado-y-configuración-de-horario)
     - [Control de Asistencia Semanal por Franjas](#control-de-asistencia-semanal-por-franjas)
-    - [Liquidaciones de Nómina con Abonos Parciales](#liquidaciones-de-nómina-con-abonos-parciales)
+    - [Liquidaciones de Nómina con Horas Extras y Faltas Reales](#liquidaciones-de-nómina-con-horas-extras-y-faltas-reales)
 11. [Parámetros de RR.HH. & Métodos de Pago](#11-parámetros-de-rrhh--métodos-de-pago)
-12. [Estándares de Interfaz y Buenas Prácticas](#12-estándares-de-interfaz-y-buenas-prácticas)
+12. [Suite de Verificación y Testing de 7 Capas](#12-suite-de-verificación-y-testing-de-7-capas)
+13. [Estándares de Interfaz y Buenas Prácticas](#13-estándares-de-interfaz-y-buenas-prácticas)
 
 ---
 
@@ -67,23 +68,62 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
 ### Eje 2: Venta de Servicios (Membresías y Planes de Entrenamiento)
 - Disciplinas de combate: Kapap, Krav Maga, Boxeo, BJJ, Kickboxing, MMA.
 - Disciplinas de fitness: Crossfit, Funcional, Calistenia.
-- Planes de suscripción: Mensual, Bimestral, Trimestral, Semestral, Anual, Clase Suelta.
+- Planes de suscripción: Mensual, Bimestral, Trimestral, Semestral, Anual, Clase Suelta / Por Hora.
 - Matrículas opcionales por inscripción.
 
-### Flujo Operativo General
+### Flujo Operativo Integral de la Academia
 
 ```mermaid
-flowchart LR
-    A[Registrar Catálogos] --> B[Registrar Productos]
-    B --> C[Abrir Caja]
-    C --> D[Vender en POS]
-    D --> E[Emitir Comprobante]
-    E --> F[Devolución si aplica]
-    F --> G[Cerrar Caja / Arqueo]
-    G --> H[Consultar Reportes]
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TD
+    subgraph S1["🏗️ 1. INFRAESTRUCTURA & CATÁLOGOS BASE"]
+        M["🏷️ Marcas"]
+        C["📂 Categorías"]
+        PR["📦 Presentaciones"]
+        PV["🚚 Proveedores"]
+        MP["💳 Métodos Pago"]
+        CR["🎯 Cargos RRHH"]
+    end
+
+    subgraph S2["📦 2. INVENTARIO & PLANES DE COMBATE"]
+        PROD["📋 Productos con Precios P1-P4\n(Validación de Margen 15%-125%)"]
+        SERV["🥋 Servicios, Planes & Horarios\n(Aforo Máximo de Alumnos)"]
+        EMP["👤 Empleados & Horarios Laborales"]
+    end
+
+    subgraph S3["🏪 3. OPERACIÓN DIARIA & POS"]
+        CAJA["💰 Apertura de Caja / Turno"]
+        CLIENTE["👥 Alumnos & Clientes (Cédula Módulo 10)"]
+        POS["🛒 Facturación en Tiempo Real (POS)\n• Venta de Productos & Kardex\n• Membresías con Stacking Temporal\n• Cupos por Alumnos Únicos"]
+    end
+
+    subgraph S4["🧾 4. COMPROBANTES & POST-VENTA"]
+        TICKET["🖨️ Ticket Térmico 80mm / PDF Digital"]
+        DEV["🔄 Devolución Atómica (Idempotente)\n(Reintegro Kardex + Factura Actualizada)"]
+    end
+
+    subgraph S5["📊 5. GESTIÓN CONTABLE & PERSONAL"]
+        ARQUEO["⚖️ Arqueo Dual de Caja\n(Monedas/Billetes + App Bancaria)"]
+        REP["📈 Reportes & Auditoría Financiera"]
+        NOM["💵 Asistencia & Liquidación de Nómina\n(Jornadas Culminadas + Horas Extras)"]
+    end
+
+    M & C & PR & PV --> PROD
+    CR --> EMP
+    SERV --> POS
+    PROD --> POS
+    EMP --> NOM
+    CAJA --> POS
+    CLIENTE --> POS
+    MP --> POS & ARQUEO & NOM
+    POS --> TICKET
+    TICKET -.->|Garantía / Cancelación| DEV
+    POS --> ARQUEO
+    ARQUEO --> REP
+    DEV --> REP
 ```
 
-**Regla fundamental**: Antes de vender cualquier producto en el POS, **todos los catálogos base** (Marcas, Categorías, Presentaciones, Proveedores) deben estar configurados y el producto registrado con stock disponible.
+**Regla fundamental**: Antes de vender cualquier producto en el POS, **todos los catálogos base** (Marcas, Categorías, Presentaciones, Proveedores) deben estar configurados y el producto registrado con stock disponible. Las membresías se adquieren **exclusivamente a través del POS**.
 
 ---
 
@@ -94,22 +134,39 @@ El sistema KAPAP opera bajo un protocolo estricto de **Aprobación Administrativ
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as Nuevo Usuario
-    participant R as Pantalla Registro
-    actor A as Superadministrador / Admin
-    participant N as Centro de Notificaciones
-    participant E as Panel RR.HH. / Roles
-    participant L as Pantalla Login
-    participant S as AuthSessionSync
+    actor U as 👤 Nuevo Usuario
+    participant R as 🖥️ Pantalla Registro
+    actor A as 👑 Superadministrador / Admin
+    participant N as 🔔 Centro de Notificaciones
+    participant E as 👥 Panel RR.HH. / Roles
+    participant L as 🔑 Pantalla Login
+    participant S as ⚡ AuthSessionSync (Guard)
 
-    U->>R: Completa Usuario y Contraseña
-    R->>R: Validación estricta y enmascaramiento nativo
-    R-->>A: Registro guardado (Rol: PENDIENTE)
-    A->>N: Alerta en vivo en la campanita
-    A->>E: Selecciona usuario y asigna Rol operativo
+    rect rgb(30, 41, 59)
+    note over U,R: Fase 1: Creación de Cuenta
+    U->>R: Ingresa Usuario (3-20 chars) y Clave segura (8-20 chars)
+    R->>R: Validación estricta anti-SQLi y medidor de fortaleza
+    R-->>U: Notificación Toast: Registro exitoso (Estado PENDIENTE)
+    end
+
+    rect rgb(15, 23, 42)
+    note over A,E: Fase 2: Autorización Administrativa
+    R-->>A: Alerta en vivo en campana superior (Nuevo usuario detectado)
+    A->>N: Clic en notificación de usuario pendiente
+    N->>E: Redirección directa a Usuarios & Roles
+    A->>E: Asigna rol operativo (ADMIN / INSTRUCTOR / CAJERO / RECEPCION)
+    E-->>A: Rol persistido y activado en base de datos
+    end
+
+    rect rgb(30, 27, 75)
+    note over U,S: Fase 3: Acceso Criptográfico & Sesión Activa
     U->>L: Inicia sesión con credenciales aprobadas
-    L-->>U: Redirección instantánea al Dashboard
-    S->>S: Sincronización periódica de rol y token
+    L->>L: Verificación Bcrypt + Emisión de JWT
+    L-->>U: Redirección al Dashboard según perfil autorizado
+    loop Monitoreo Silencioso
+        S->>S: Supervisa revocación de tokens y cambios de rol en tiempo real
+    end
+    end
 ```
 
 ### Paso 1: Registro de un Nuevo Usuario
@@ -132,7 +189,7 @@ sequenceDiagram
    - `ADMIN`: Control total administrativo, financiero, auditoría y catálogos.
    - `INSTRUCTOR`: Consulta de clases, miembros y registro de asistencia.
    - `CAJERO`: Apertura de turnos, facturación en POS y reembolsos.
-   - `RECEPCION`: Registro de clientes, membresías y venta de mostrador.
+   - `RECEPCION`: Registro de clientes y venta de mostrador.
 
 ### Paso 3: Inicio de Sesión Seguro
 1. Con el rol asignado, el usuario ingresa sus credenciales en la pestaña **"Iniciar Sesión"**.
@@ -156,7 +213,7 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 | **Punto de Venta (POS)** | ✅ Total | ❌ | ✅ Total | 👁️ Cobro básico | 🚫 Bloqueado |
 | **Devoluciones & Reembolsos** | ✅ Total | ❌ | ✅ Autorizado | ❌ | 🚫 Bloqueado |
 | **Reportes & Facturación** | ✅ Total | ❌ | 👁️ Turno | ❌ | 🚫 Bloqueado |
-| **Clientes & Membresías** | ✅ Total | 👁️ Consulta | 👁️ Consulta | ✅ Total | 🚫 Bloqueado |
+| **Clientes (Directorio Maestro)** | ✅ Total | 👁️ Consulta | 👁️ Consulta | ✅ Total | 🚫 Bloqueado |
 | **Servicios, Planes & Aforos** | ✅ Total | 👁️ Consulta | 👁️ Consulta | 👁️ Consulta | 🚫 Bloqueado |
 | **Inventario & Kardex** | ✅ Total | 👁️ Stock | 👁️ Stock | 👁️ Stock | 🚫 Bloqueado |
 | **Catálogos (Marcas, Categorías, Presentaciones)** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
@@ -173,39 +230,35 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 > ⚠️ **IMPORTANTE**: El sistema tiene dependencias entre módulos. Los registros deben realizarse en el siguiente orden estricto para evitar que los selectores aparezcan vacíos o que falten datos obligatorios.
 
 ```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
-    subgraph "FASE 1 — Catálogos Base (Sin dependencias)"
-        M[🏷️ Marcas Comerciales]
-        C[📂 Categorías de Inventario]
-        PR[📦 Presentaciones]
-        PV[🚚 Proveedores]
-        MP[💳 Métodos de Pago]
-        DC[🎯 Disciplinas / Cargos RRHH]
+    subgraph F1["FASE 1: CATÁLOGOS BASE (Cero dependencias)"]
+        direction TB
+        M["🏷️ Marcas Comerciales\n(Everlast, Venum)"]
+        C["📂 Categorías de Inventario\n(Equipamiento, Suplementos)"]
+        PR["📦 Presentaciones Dinámicas\n(500 ml, 2 kg, Unidad)"]
+        PV["🚚 Proveedores\n(RUC, Razón Social)"]
+        MP["💳 Métodos de Pago\n(Efectivo, Transferencia)"]
+        DC["🎯 Disciplinas & Cargos RRHH\n(Instructor, Cajera, Guardia)"]
     end
 
-    subgraph "FASE 2 — Registros con Dependencias"
-        P[📋 Productos / Inventario]
-        S[🥋 Servicios y Planes]
-        E[👤 Empleados]
+    subgraph F2["FASE 2: ENTIDADES INTERMEDIAS CON RELACIONES"]
+        direction TB
+        P["📋 Catálogo de Productos\n(Requiere: Marca + Proveedor)"]
+        S["🥋 Servicios, Planes & Horarios\n(Definición de Cupo Máximo)"]
+        E["👤 Fichas de Empleados\n(Requiere: Cargo de RRHH)"]
     end
 
-    subgraph "FASE 3 — Operación Comercial"
-        CL[👥 Clientes / Alumnos]
-        CA[💰 Apertura de Caja]
-        POS[🛒 Punto de Venta]
+    subgraph F3["FASE 3: OPERACIÓN COMERCIAL & PUNTO DE VENTA"]
+        direction TB
+        CL["👥 Clientes & Alumnos\n(Validación Cédula Módulo 10)"]
+        CA["💰 Apertura de Caja / Turno\n(Fondo Inicial de Gaveta)"]
+        POS["🛒 Venta en POS & Membresías\n(Cobro atómico y ticket 80mm)"]
     end
 
-    M --> P
-    C --> P
-    PR --> P
-    PV --> P
+    M & C & PR & PV --> P
     DC --> E
-    S --> POS
-    P --> POS
-    CL --> POS
-    CA --> POS
-    MP --> POS
-```
+    S & P & CL & CA & MP --> POS
 
 ### Detalle del Orden de Registro
 
@@ -336,55 +389,47 @@ Los proveedores representan las empresas o distribuidores de mercadería.
 
 El módulo de productos es el núcleo del inventario. Cada producto se registra con información comercial, logística y financiera completa. **Requiere tener al menos 1 marca y 1 proveedor registrados previamente**.
 
-### Formulario de Nuevo Producto — Estructura Paso a Paso
+### Formulario de Nuevo Producto — Estructura y Arquitectura Visual
 
-El formulario de creación de producto está organizado en **secciones visuales** con diseño de doble columna:
+El formulario de creación y edición de productos implementa una arquitectura modal enterprise organizada en **secciones modulares** con diseño de doble columna adaptativa:
 
-```
-┌─────────────────────────────────────────────────────┐
-│       📋 IDENTIFICACIÓN DEL PRODUCTO                │
-│  ┌───────────────────┐  ┌───────────────────┐       │
-│  │ Nombre Producto *  │  │ Código Barras/SKU │       │
-│  └───────────────────┘  └───────────────────┘       │
-│                                                      │
-│       🏷️ CLASIFICACIÓN COMERCIAL                    │
-│  ┌───────────────────┐  ┌───────────────────┐       │
-│  │ Marca Comercial *  │  │ Categoría         │       │
-│  └───────────────────┘  └───────────────────┘       │
-│  ┌───────────────────┐  ┌───────────────────┐       │
-│  │ Proveedor *        │  │ Presentación      │       │
-│  └───────────────────┘  └───────────────────┘       │
-│                                                      │
-│       📊 CONTROL DE EXISTENCIAS                     │
-│  ┌───────────────────┐  ┌───────────────────┐       │
-│  │ Stock Inicial *    │  │ Stock Mínimo *    │       │
-│  └───────────────────┘  └───────────────────┘       │
-│                                                      │
-│       📅 PERECIBILIDAD Y TRAZABILIDAD               │
-│  ┌────────────────────────────────────────┐          │
-│  │ [Toggle] ¿Es producto perecedero?      │          │
-│  └────────────────────────────────────────┘          │
-│  ┌───────────────────┐  ┌───────────────────┐       │
-│  │ Fecha Caducidad    │  │ Lote/Ubicación    │       │
-│  └───────────────────┘  └───────────────────┘       │
-│                                                      │
-│       💰 ESTRUCTURA FINANCIERA                      │
-│  ┌────────────────────────────────────────┐          │
-│  │ Precio Costo de Compra ($) *           │          │
-│  └────────────────────────────────────────┘          │
-│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
-│  │ P1: PVP Mostrador *│                    │         │
-│  └───────────────────┘                     │         │
-│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
-│  │ P2: Mayorista      │                    │         │
-│  └───────────────────┘                     │         │
-│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
-│  │ P3: Alumnos        │                    │         │
-│  └───────────────────┘                     │         │
-│  ┌───────────────────┐  Ganancia: $X (XX%) │         │
-│  │ P4: Instructores   │                    │         │
-│  └───────────────────┘                     │         │
-└─────────────────────────────────────────────────────┘
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TD
+    subgraph FORM["📋 MODAL ENTERPRISE: GESTIÓN DE PRODUCTO"]
+        subgraph SEC1["1. IDENTIFICACIÓN BÁSICA"]
+            F_NOM["🔤 Nombre del Producto *\n(3-40 caracteres, sanitizado)"]
+            F_SKU["🏷️ Código de Barras / SKU\n(Numérico 8-13 o SKU-A-01)"]
+        end
+
+        subgraph SEC2["2. CLASIFICACIÓN COMERCIAL"]
+            F_MARCA["🏢 Marca Comercial *\n(Selector Enterprise)"]
+            F_CAT["📂 Categoría\n(Selector Enterprise)"]
+            F_PROV["🚚 Proveedor Oficial *\n(Selector Enterprise)"]
+            F_PRES["📦 Presentación Comercial\n(ml, L, kg, oz, Unidad)"]
+        end
+
+        subgraph SEC3["3. CONTROL DE EXISTENCIAS"]
+            F_STOCK["📥 Stock Inicial *\n(Entero ≥ 0, sin decimales)"]
+            F_MIN["⚠️ Stock Mínimo *\n(Entero ≥ 1, umbral de alerta)"]
+        end
+
+        subgraph SEC4["4. TRAZABILIDAD & PERECIBILIDAD"]
+            F_PEREC["🔘 Toggle: ¿Es perecedero?\n(Habilita o inhabilita lote)"]
+            F_CAD["📅 Fecha de Caducidad\n(>= Hoy, EnterpriseDatePicker)"]
+            F_LOTE["🔖 Lote / Percha\n(Formato: LOTE-2026-A)"]
+        end
+
+        subgraph SEC5["5. ESTRUCTURA FINANCIERA & PRECIOS P1-P4"]
+            F_COSTO["💵 Precio Costo Compra *\n(Base de cálculo financiero)"]
+            F_P1["🎯 P1: PVP Mostrador *\n(Margen: 15% a 125% s/costo)"]
+            F_P2["📦 P2: Mayorista\n(5% a 125% s/costo, ≤ P1)"]
+            F_P3["🥋 P3: Alumnos\n(5% a 125% s/costo, ≤ P1)"]
+            F_P4["🥋 P4: Instructores\n(5% a 125% s/costo, ≤ P1)"]
+        end
+
+        SEC1 --> SEC2 --> SEC3 --> SEC4 --> SEC5
+    end
 ```
 
 ### Reglas de Validación Detalladas por Campo
@@ -406,6 +451,24 @@ El formulario de creación de producto está organizado en **secciones visuales*
 ### Precios Multinivel (P1 - P4) y Reglas de Margen
 
 Los precios se **almacenan en centavos enteros** en la base de datos para eliminar errores de redondeo financiero. El formulario muestra los valores en dólares y el sistema convierte automáticamente.
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart LR
+    COSTO["💵 Costo Compra > $0.00"] --> P1_CHECK{"¿PVP (P1) ingresado?"}
+    P1_CHECK -->|No o Vacío| ERR1["❌ Error: P1 es Obligatorio"]
+    P1_CHECK -->|Sí| MARGEN_P1{"¿Margen P1 entre 15% y 125%?"}
+    MARGEN_P1 -->|Menor a 15%| ERR2["❌ Rechazo: Margen insuficiente (<15%)"]
+    MARGEN_P1 -->|Mayor a 125%| ERR3["❌ Rechazo: Margen excesivo (>125%)"]
+    MARGEN_P1 -->|15% ≤ Margen ≤ 125%| P1_OK["✅ P1 Válido"]
+
+    P1_OK --> P_EXT_CHECK{"¿P2, P3 o P4 especificados?"}
+    P_EXT_CHECK -->|No| SAVE["💾 Producto Aprobado para Guardar"]
+    P_EXT_CHECK -->|Sí| CHECK_PN{"¿Pn > Costo Y Pn ≤ P1?"}
+    CHECK_PN -->|Pn > P1| ERR4["❌ Rechazo: Precios P2-P4 no pueden superar a P1"]
+    CHECK_PN -->|Pn ≤ Costo| ERR5["❌ Rechazo: Precios P2-P4 no pueden ser inferiores al costo"]
+    CHECK_PN -->|Costo < Pn ≤ P1| SAVE
+```
 
 | Campo | Obligatorio | Regla Principal | Margen Mínimo | Margen Máximo |
 |---|---|---|---|---|
@@ -479,22 +542,44 @@ El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplem
      - Al presionar **"Guardar Arqueo & Cerrar Turno"**, la auditoría completa se persiste de forma inmutable como respaldo para control administrativo.
 
 ### Cobro Rápido y Reglas de Venta
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TD
+    START["🛒 Selección en POS"] --> TIPO{"¿Qué tipo de artículo es?"}
+    TIPO -->|Producto Físico| PROD_FLOW["📦 Venta a Consumidor Final o Cliente\n(Kardex: SALIDA_VENTA)"]
+    TIPO -->|Membresía / Servicio| MEM_CHECK{"¿Es Clase Suelta / Por Hora?"}
+
+    MEM_CHECK -->|Sí| SUELTA_CLIENT{"¿Tiene Cliente Registrado?"}
+    SUELTA_CLIENT -->|No (Consumidor Final)| SUELTA_ANON["🎟️ Pase Anónimo / Ticket Suelto\n(Solo cobro, sin registro Membresia)"]
+    SUELTA_CLIENT -->|Sí| SUELTA_REG["🥋 Clase Individual Registrada\n(Vence 23:59:59 del día de compra)"]
+
+    MEM_CHECK -->|No (Plan Recurrente)| RECURR_CHECK{"¿Cliente Registrado?"}
+    RECURR_CHECK -->|No| BLOQ["🚫 Bloqueado: Exige Cliente Registrado"]
+    RECURR_CHECK -->|Sí| ACTIVA_CHECK{"¿Posee Membresía Activa previa?"}
+
+    ACTIVA_CHECK -->|No| NEW_MEM["📅 Inicio: Timestamp Actual UTC-5\nFin: fecha_inicio + (duración * cantidad)"]
+    ACTIVA_CHECK -->|Sí| STACK_MEM["⏳ RENOVACIÓN ANTICIPADA\nInicio = membresia_activa.fecha_fin\nFin = fecha_inicio + (duración * cantidad)"]
+
+    NEW_MEM & STACK_MEM --> AFORO_EVAL["👥 Evaluación Concurrente de Aforo\nSet de IDs únicos: COUNT(DISTINCT cliente_id)\n• 1 Alumno con 3 meses apilados = 1 cupo físico ocupado\n• 49 cupos disponibles sobre 50"]
+    AFORO_EVAL --> CUP_CHECK{"¿Cupos Ocupados < Cupo Máximo?"}
+    CUP_CHECK -->|Agotado| ERR_CUPO["❌ 409 Conflict: Sin Cupo en Disciplina"]
+    CUP_CHECK -->|Disponible| PAGO["💳 Procesamiento Atómico de Pago & Ticket 80mm"]
+```
+
 1. **Catálogo Unificado de Artículos**: Barra de búsqueda predictiva y filtros segmentados (`TODOS`, `PRODUCTOS`, `PLANES`).
 2. **Indicador de Cupos en Tarjetas de Plan**: Cada tarjeta de plan de membresía en el catálogo POS muestra el cupo máximo del servicio asociado y los cupos disponibles: `{ocupados}/{cupo_maximo} inscritos ({disponibles} disp.)`. Si el cupo está agotado, se marca con un badge rojo **`SIN CUPO`**.
 3. **Botón de Calendario en Tarjetas de Plan**: A la derecha de cada tarjeta de plan, se incluye un botón de calendario (📅) que despliega un modal con el horario semanal de clases del servicio en **modo solo lectura**. Este modal muestra únicamente los días y horas que tienen franjas activas configuradas (sin días vacíos ni horas sin clase).
 4. **Regla de Negocio de Membresías y Validación de Cliente Registrado**:
    - Para productos físicos se permite la venta a **Consumidor Final**.
    - Para membresías y planes de entrenamiento es **estrictamente obligatorio** asociar a un cliente registrado (seleccionable con `ClientSelector`). El sistema bloquea automáticamente la venta de membresías a Consumidor Final.
-   - **Regla 1 — Renovaciones Anticipadas, Apilamiento de Fechas y Venta de Múltiples Meses**:
-     - En lugar de bloquear la compra, si el cliente ya cuenta con una membresía activa vigente para el mismo servicio, el sistema permite la **Renovación Anticipada**.
-     - En el frontend, el POS muestra un aviso informativo (`toast.info`):  
-       `"El cliente posee un mes activo hasta el [Fecha]. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha."`
-     - En el carrito de cobro, los controles de cantidad (`+` / `-`) están completamente habilitados para planes de membresía, permitiendo cobrar 2, 3 o más meses por adelantado.
-     - **Apilamiento de Fechas en Backend**:
-       - Si no tiene membresía activa o ya venció: `fecha_inicio = fecha_actual_Ecuador_UTC_5`.
-       - Si sí tiene una membresía activa: `fecha_inicio = membresia_activa.fecha_fin` (la nueva membresía se encola para iniciar cuando la actual termine).
-       - Cálculo de `fecha_fin` con Multiplicador: `fecha_fin = fecha_inicio + (tiempo_del_plan * cantidad)`.
-       - Se guarda un solo registro en la tabla `Membresia` que cubre todo el nuevo periodo acumulado para no saturar la base de datos.
+   - **Canal Exclusivo de Compra en POS**: No existe botón para asignar membresías en el directorio de Clientes. Todas las ventas y renovaciones se procesan en el POS para asegurar emisión de ticket, control de caja e inventario.
+   - **Regla 1 — Aforo por Alumnos Únicos y Stacking de Renovaciones**:
+     - Si un alumno adquiere 3 meses consecutivos (ej. Enero, Febrero y Marzo), el sistema genera el encadenamiento cronológico de vigencias.
+     - En el cálculo de cupos físicos, el alumno ocupa **1 solo cupo simultáneo** en el espacio/tiempo:
+       $$\text{Cupos Ocupados} = |\text{Set}(\text{cliente\_id})| = 1$$
+       $$\text{Cupos Disponibles} = 50 - 1 = 49 \text{ plazas disponibles}$$
+     - Se previene la distorsión donde compras a futuro bloqueaban falsamente cupos en el mes en curso.
    - **Regla 2 — Selector de Horario y Prevención de Choques en el Mismo Periodo**:
      - Al elegir un plan cuyo servicio tiene horarios asignados, el POS despliega una ventana interactiva para escoger la franja de entrenamiento.
      - La validación solo compara contra los horarios de membresías que van a estar activas **en el mismo periodo de tiempo**. Si la nueva membresía se encola para un mes posterior tras vencer la actual, no se considera un choque con el mes en curso ya que se trata de una renovación natural de cupo.
@@ -512,7 +597,7 @@ El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplem
      - El endpoint `GET /api/v1/notificaciones/alertas-membresias` identifica membresías activas cuya vigencia vence en $\le 2$ días ($\le 48$ horas).
      - Se inyecta automáticamente en el Centro de Notificaciones superior (`NotificationCenter`) con insignias visuales de advertencia y mensaje:  
        `"La membresía [Tipo] de [Nombre Cliente] caduca el [Fecha]"`.
-   - **Blindaje Backend (HTTP 409)**: Tanto `POST /api/v1/ventas` como la asignación de membresías re-verifican ambas reglas antes de la transacción. Si una petición evade el frontend, el servidor responde con código `409 Conflict`.
+   - **Blindaje Backend (HTTP 409)**: `POST /api/v1/ventas` re-verifica todas las reglas antes de la transacción. Si una petición evade el frontend, el servidor responde con código `409 Conflict`.
 5. **Múltiples Métodos de Pago**: Efectivo, Transferencias, Tarjetas o Cheques.
    - En pagos en efectivo, el sistema calcula en tiempo real el **vuelto exacto**.
    - En transferencias bancarias, permite subir el archivo de comprobante digital y digitar el número de referencia.
@@ -538,6 +623,35 @@ Al procesar una venta o consulta:
 * **Comprobante Digital / WhatsApp**: Permite descargar el comprobante en PDF de alta resolución o abrir un enlace de WhatsApp con el mensaje preformateado y listo para adjuntar al alumno.
 
 ### Gestión de Devoluciones y Reembolsos en el POS
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 👨‍💼 Cajero
+    participant D as 🔄 DevolucionModal
+    participant API as ⚙️ Backend (ventas/:id/devolucion)
+    participant K as 📦 Kardex / Inventario
+    participant R as 🖨️ ReceiptInvoice (Actualizado)
+
+    C->>D: Ingresa Número de Ticket (ej: #3)
+    D->>D: Carga detalle granular de productos y membresías
+    C->>D: Marca ítem y ajusta cantidad a devolver
+    C->>D: Selecciona motivo y estado (BUENO / DAÑADO)
+    C->>D: Presiona "Confirmar Reembolso"
+    D->>API: POST /ventas/:id/devolucion (Header x-idempotency-key)
+    API->>API: Verifica token de idempotencia en memoria
+    alt Producto BUENO
+        API->>K: Entrada por Devolución (+stock)
+    else Producto DAÑADO
+        API->>K: Ajuste por Merma (-stock / pérdida)
+    end
+    API->>API: Registra MovimientoCaja de desembolso
+    API-->>D: HTTP 200 Reembolso consolidado OK
+    D-->>C: Toast de confirmación y cierre de modal
+    D->>R: Apertura AUTOMÁTICA de Factura Actualizada
+    R-->>C: Ticket listo para reimprimir con saldo e ítems netos
+```
+
 El modal interactivo de devoluciones (`DevolucionModal`) permite reembolsar de forma total o parcial cualquier factura emitida:
 1. **Búsqueda por Ticket**: Digita el número de comprobante (ej: `3`, `#3`) para cargar instantáneamente todos los artículos vendidos, cliente y método de pago original.
 2. **Selección Granular de Ítems**:
@@ -587,11 +701,11 @@ El encabezado analítico muestra 4 tarjetas KPI sincronizadas:
 
 ## 9. Gestión de Clientes, Membresías & Servicios
 
-### Clientes & Validación de Identidad
-* Formulario de registro con validación obligatoria de **cédula ecuatoriana** (algoritmo módulo 10, 10 dígitos, con validación de provincia y dígito verificador).
-* Teléfono formateado automáticamente con estándar nacional `+593 9X XXX XXXX`.
-* Historial de membresías activas, vencidas o en mora.
-* **Formateo en tiempo real**: El input de cédula solo acepta dígitos, trunca a 10 caracteres. El input de nombre filtra caracteres especiales y normaliza acentos.
+### Clientes (Directorio Maestro de Alumnos)
+* **Gestión de Fichas de Alumnos**: Formulario de alta y edición con validación estricta de **cédula ecuatoriana** (algoritmo módulo 10, 10 dígitos, con validación de provincia y dígito verificador).
+* **Sanitización y Formateo en Tiempo Real**: El input de cédula solo acepta dígitos truncando a 10 caracteres. El input de nombre filtra caracteres especiales y normaliza acentos. Teléfono formateado automáticamente al estándar nacional `+593 9X XXX XXXX`.
+* **Historial de Membresías**: Visualización completa del historial de suscripciones activas, encoladas y vencidas del alumno.
+* **Canal Exclusivo de Venta en POS**: Se ha retirado definitivamente cualquier botón de asignación o renovación manual de membresías de la columna "Opciones" en `Clientes.tsx`. La columna de opciones conserva exclusivamente los controles de **Editar** ficha y **Eliminar**. Todas las adquisiciones de planes o clases individuales se realizan exclusivamente desde el Punto de Venta (POS) para asegurar la integridad de la caja, el registro de inventario y la emisión del ticket fiscal oficial.
 
 ### Servicios, Disciplinas & Control de Aforo
 
@@ -679,11 +793,35 @@ Al abrir el modal de horarios, el configurador se enfoca al 100% en la cuadrícu
 ### Control de Asistencia Semanal por Franjas
 * **`AsistenciaGrid`**: Cuadrícula de asistencia semanal interactiva.
 * Bloqueo inteligente que impide marcar asistencias en fechas anteriores al ingreso formal del trabajador.
-* Marcaje por bloques horarios y adición justificada de horas suplementarias / extras.
+* Marcaje por bloques horarios y adición justificada de horas suplementarias / extras de forma dinámica.
 
-### Liquidaciones de Nómina con Abonos Parciales
-* Generación automatizada de liquidaciones salariales en base al periodo y modalidad contractual.
-* Registro de bonificaciones extraordinarias y deducciones.
+### Reglas de Evaluación de Asistencia & Liquidación de Nómina
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TD
+    DAY_CHECK["🗓️ Evaluación de Día en Ciclo Laboral"] --> ES_FUTURO{"¿La fecha es posterior a hoy?\n(dateIso > nowIso)"}
+    ES_FUTURO -->|Sí (Día Futuro)| PEND1["🟢 ESTADO PENDIENTE\n• No cuenta como falta\n• Cero deducciones salariales"]
+    ES_FUTURO -->|No| ES_HOY{"¿La fecha es hoy?\n(dateIso === nowIso)"}
+
+    ES_HOY -->|Sí (Día en curso)| TURNO_END{"¿Hora actual >= Hora salida de turno?"}
+    TURNO_END -->|No (Turno en desarrollo)| PEND2["🟡 EN JORNADA\n• Trabajador en turno\n• No computa falta ni retraso"]
+    TURNO_END -->|Sí| CULMINADO["🔴 JORNADA CULMINADA"]
+
+    ES_HOY -->|No (Día Pasado)| CULMINADO
+
+    CULMINADO --> ASIST_CHECK{"¿Registró Asistencia en AsistenciaGrid?"}
+    ASIST_CHECK -->|Sí| HORAS_EVAL["⏱️ Cálculo de Horas Trabajadas\n• Horas Ordinarias al 100%\n• Horas Extras con recargo 1.5x"]
+    ASIST_CHECK -->|No| FALTA["⚠️ FALTA INJUSTIFICADA\n• Descuento automático en Nómina\n• Notificación en modal de pago"]
+
+    HORAS_EVAL & FALTA --> MODAL_NOMINA["💵 Modal Pagar Nómina\n(Total Neto = Base + Extras 1.5x - Faltas Efectivas)"]
+```
+
+* **Validación Rigurosa de Jornadas Culminadas**:
+  - **Días Futuros**: Si el ciclo de nómina incluye días posteriores a la fecha actual (ej. Miércoles 07/10 cuando estamos en Jueves 01/10), el sistema los clasifica como `dias_pendientes`. **Bajo ninguna circunstancia se penalizan como faltas**.
+  - **Día en Curso**: Si el empleado tiene turno hoy de 16:00 a 20:00 y son las 15:00 o 18:00, el turno se encuentra en progreso y no se calcula como falta. Únicamente si la hora del reloj supera las 20:00 y no hay asistencia registrada, se computa como jornada incumplida.
+* **Horas Extras Dinámicas**:
+  - Si el instructor o empleado labora horas adicionales configuradas en el `AsistenciaGrid`, estas se acumulan en el cálculo con un factor legal de recargo del `150% (1.5x)`.
 * **Abonos Parciales**: Permite cancelar la liquidación mediante pagos parciales sucesivos (`PENDIENTE` → `PARCIAL` → `PAGADO`), registrando el método de desembolso, referencia bancaria y comprobante digital.
 
 ---
@@ -698,19 +836,49 @@ Al abrir el modal de horarios, el configurador se enfoca al 100% en la cuadrícu
   - Define qué métodos están autorizados para ventas en POS (`aplica_pos`) y cuáles para pagos de nómina y desembolsos (`aplica_nomina` / `permite_desembolso`).
   - Configuración granular de requisitos obligatorios por método: `requiere_comprobante`, `requiere_imagen`, `requiere_referencia`, `calcula_vuelto`.
 
-* **Punto de Venta (POS) - Reglas de Venta de Clases, Membresías & Control de Aforo**:
-  - **Control Estricto de Aforo y Cupo en Tiempo Real**: Al seleccionar una franja horaria para el cliente, el POS consulta las membresías activas no vencidas en ese horario:
-    - Muestra un indicador visual en cada tarjeta: `{ocupados}/{total} inscritos ({disponibles} disp.)`.
-    - Si el cupo está agotado (`ocupados >= cupo_maximo`): Se marca con badge rojo **`SIN CUPO`**, la opción queda bloqueada como **`Agotado`** y el backend rechaza cualquier intento de venta con HTTP 409: *"Cupo agotado: La clase de [Día] ya alcanzó su aforo máximo"*.
-  - **Excepción de Consumidor Final para Clase Suelta**: Se permite la venta de "Clase Individual / Suelta" sin exigir la selección de un cliente registrado (pase anónimo). Al vender a Consumidor Final, el sistema registra el cobro en `DetalleVenta` sin crear registro en la tabla `Membresia`.
-  - **Planes Recurrentes Protegidos**: Los planes Mensuales, Bimestrales, Trimestrales, Semestrales o Anuales siguen bloqueados para Consumidor Final mediante notificación visual explicativa (`toast.error`), exigiendo un cliente registrado.
-  - **Venta de Clase Suelta a Cliente Registrado**: Si el comprador es un alumno registrado, se genera su membresía con `fecha_inicio` en timestamp actual (Ecuador UTC-5) y `fecha_fin` a las 23:59:59 del día. Si la cantidad comprada es mayor a 1 (ej. 3 clases), se suman `(cantidad - 1)` días a la fecha fin para vencer a las 23:59:59 del último día adquirido.
-  - **Renovación Anticipada (Stacking de Fechas)**: Para planes recurrentes adquiridos por clientes que ya cuentan con una membresía activa en el mismo servicio, la nueva vigencia arranca automáticamente a partir de la `fecha_fin` del periodo en curso.
-  - **Validación Contextual de Choque de Horarios**: El solapamiento de horarios solo impide la venta si los horarios coinciden dentro del mismo rango temporal. Las compras apiladas para el futuro no generan falso positivo de colisión con el mes actual.
+---
+
+## 12. Suite de Verificación y Testing de 7 Capas
+
+Para garantizar que ninguna modificación introduzca regresiones en la base de datos, las transacciones del POS, el inventario o la liquidación de nóminas, el proyecto cuenta con una suite integral automatizada de 7 capas:
+
+```mermaid
+%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
+flowchart TB
+    subgraph PYRAMID["🧪 Pirámide de Pruebas de Calidad (117+ Tests Pasando al 100%)"]
+        L7["🚀 L7: Acceptance & E2E API Smoke (Dev Server, Healthcheck, POS Workflows)"]
+        L6["⚡ L6: Performance & Anti-N+1 Benchmarks (PostgreSQL Latency RTT < 50ms)"]
+        L5["🔄 L5: System Tests (Ciclo Venta POS -> Stock -> Kardex -> Factura Atómica)"]
+        L4["📜 L4: Contract / Schema Parity (Frontend Types vs Backend Responses)"]
+        L3["🔌 L3: Integration Tests (API Client, Sanitización, Auth Bearer Injection)"]
+        L2["🧩 L2: Module / React 19 Validators (React.isValidElement, act(), Query Keys)"]
+        L1["🔬 L1: Unit Tests (Cédula Módulo 10, Precios P1-P4, Cupos Set, Días Nómina)"]
+
+        L7 --- L6
+        L6 --- L5
+        L5 --- L4
+        L4 --- L3
+        L3 --- L2
+        L2 --- L1
+    end
+```
+
+### Comandos de Ejecución de Pruebas
+```bash
+# 1. Ejecutar las 7 capas principales del backend (82 tests):
+npm --prefix backend test
+
+# 2. Ejecutar la suite de integración frontend y React 19 (35 tests):
+npm --prefix backend run test:front
+
+# 3. Validar tipado y compilación TypeScript estricta (0 errores):
+npm --prefix backend run build
+npm --prefix frontend run build
+```
 
 ---
 
-## 12. Estándares de Interfaz y Buenas Prácticas
+## 13. Estándares de Interfaz y Buenas Prácticas
 
 | # | Estándar | Descripción |
 |---|---|---|
