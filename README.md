@@ -35,7 +35,6 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 ### Diagrama de Arquitectura Multicapa (N-Tier Enterprise)
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif', 'primaryColor': '#1e293b', 'primaryTextColor': '#f8fafc', 'primaryBorderColor': '#38bdf8', 'lineColor': '#06b6d4', 'secondaryColor': '#0f172a', 'tertiaryColor': '#1e1b4b'}}}%%
 flowchart TB
     subgraph CLIENT["🖥️ Capa de Presentación (Frontend SPA — React 18 + TS)"]
         UI["🎨 Vistas & Formularios\n(POS, Inventario, Nómina, Clientes)"]
@@ -78,6 +77,93 @@ flowchart TB
     BIZ_RULES --> PRISMA
     PRISMA --> DB
     PRISMA --> KARDEX
+```
+
+### Diagrama de Casos de Uso del Sistema (UML Use Case Diagram)
+
+Representación formal de actores del sistema (muñequitos de rol) y casos de uso estructurados dentro del límite del software KAPAP, con relaciones de asociación, inclusión (`<<include>>`) y extensión (`<<extend>>`):
+
+```mermaid
+flowchart LR
+    %% Actores del Sistema (Representación UML)
+    subgraph ACTORES ["👥 Actores del Sistema"]
+        direction TB
+        ADMIN["👨‍💼<br/><b>Administrador</b><br/>(Superadmin)"]
+        CAJERO["🧑‍💼<br/><b>Cajero</b><br/>(Operador POS)"]
+        INSTRUCTOR["🥋<br/><b>Instructor</b><br/>(Coach / Docente)"]
+        ALUMNO["🥋<br/><b>Alumno / Socio</b><br/>(Cliente)"]
+    end
+
+    %% Límite del Sistema Software
+    subgraph SISTEMA ["🏢 Límite del Sistema: KAPAP (POS & ACADEMY)"]
+        direction TB
+
+        subgraph SEC_AUTH ["🔐 Autenticación & Control de Acceso"]
+            UC01(("UC-01: Registrar Cuenta"))
+            UC02(("UC-02: Iniciar Sesión"))
+            UC03(("UC-03: Asignar Roles & Permisos"))
+        end
+
+        subgraph SEC_POS ["🛒 Punto de Venta & Caja"]
+            UC04(("UC-04: Aperturar / Cerrar Turno"))
+            UC05(("UC-05: Realizar Arqueo Dual"))
+            UC06(("UC-06: Cobrar Productos en POS"))
+            UC07(("UC-07: Comprar / Renovar Membresía"))
+            UC08(("UC-08: Reembolsar Factura"))
+            UC09(("UC-09: Emitir Ticket 80mm / PDF"))
+        end
+
+        subgraph SEC_INV ["📦 Catálogos & Inventario"]
+            UC10(("UC-10: Configurar Marcas, Cat. y Pres."))
+            UC11(("UC-11: Gestionar Productos P1-P4"))
+            UC12(("UC-12: Auditar Kardex & Mermas"))
+        end
+
+        subgraph SEC_ACAD ["🥋 Academia & Horarios"]
+            UC13(("UC-13: Configurar Disciplinas & Cupos"))
+            UC14(("UC-14: Programar Calendario de Clases"))
+            UC15(("UC-15: Consultar Horario ReadOnly"))
+        end
+
+        subgraph SEC_RRHH ["💼 Personal & Nómina"]
+            UC16(("UC-16: Registrar Asistencia & Extras"))
+            UC17(("UC-17: Liquidar Nómina con Abonos"))
+            UC18(("UC-18: Consultar Historial y Auditoría"))
+        end
+    end
+
+    %% Relaciones de Asociación (Actores -> Casos de Uso)
+    ADMIN --- UC03
+    ADMIN --- UC05
+    ADMIN --- UC10
+    ADMIN --- UC11
+    ADMIN --- UC12
+    ADMIN --- UC13
+    ADMIN --- UC14
+    ADMIN --- UC17
+    ADMIN --- UC18
+
+    CAJERO --- UC04
+    CAJERO --- UC05
+    CAJERO --- UC06
+    CAJERO --- UC07
+    CAJERO --- UC08
+    CAJERO --- UC09
+    CAJERO --- UC15
+
+    INSTRUCTOR --- UC15
+    INSTRUCTOR --- UC16
+
+    ALUMNO --- UC01
+    ALUMNO --- UC02
+    ALUMNO --- UC06
+    ALUMNO --- UC07
+
+    %% Relaciones de Inclusión y Extensión
+    UC06 -.->|<<include>>| UC09
+    UC07 -.->|<<include>>| UC09
+    UC06 -.->|<<extend>>| UC08
+    UC07 -.->|<<extend>>| UC08
 ```
 
 ### Backend N-Tier & Normalización de Datos
@@ -179,7 +265,6 @@ Para neutralizar la enumeración maliciosa y evitar que identificadores planos v
   - Ejemplo: Con cupo máximo de 50 y un único alumno que compró 3 meses consecutivos, el sistema computa exactamente `1 ocupado` y `49 disponibles` (eliminando falsos cupos ocupados por meses futuros).
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart LR
     subgraph COMPRA["🛒 Compra en POS (Mismo Alumno — 3 Meses Pagados)"]
         T1["Pago 1: Mes Enero\n(Plan Mensual + Matrícula)"]
@@ -465,6 +550,364 @@ npm --prefix frontend run build
 
 ## 📊 7. Modelos de Base de Datos (Prisma Schema — 26 Modelos)
 
+### Diagrama Entidad-Relación Global (ERD — 26 Modelos Normalizados)
+
+El siguiente diagrama modela fielmente la arquitectura relacional definida en `backend/prisma/schema.prisma`, detallando llaves primarias (`PK`), llaves foráneas (`FK`), restricciones de unicidad (`UK`) y cardinalidades estrictas:
+
+```mermaid
+erDiagram
+    %% ==========================================
+    %% 1. NÚCLEO DE USUARIOS & AUDITORÍA
+    %% ==========================================
+    USUARIO {
+        int id PK
+        string username UK
+        string password_hash
+        string rol
+        string telefono
+        boolean eliminado
+    }
+
+    %% ==========================================
+    %% 2. NÚCLEO DE CATÁLOGOS & LOGÍSTICA
+    %% ==========================================
+    PROVEEDOR {
+        int id PK
+        string nombre_empresa UK
+        string ruc_cedula UK
+        string telefono_empresa UK
+        string correo_empresa UK
+        string ubicacion_empresa UK
+        boolean estado
+        boolean eliminado
+    }
+
+    MARCA {
+        int id PK
+        string nombre UK
+        string descripcion
+        boolean estado
+        boolean eliminado
+    }
+
+    CATEGORIA {
+        int id PK
+        string nombre UK
+        string descripcion
+        boolean estado
+        boolean eliminado
+    }
+
+    PRESENTACION {
+        int id PK
+        string nombre UK
+        string descripcion
+        boolean estado
+        boolean eliminado
+    }
+
+    %% ==========================================
+    %% 3. NÚCLEO DE PRODUCTOS & KARDEX
+    %% ==========================================
+    PRODUCTO {
+        int id PK
+        string nombre
+        string codigo_barras
+        int marca_id FK
+        int proveedor_id FK
+        int categoria_id FK
+        int presentacion_id FK
+        int precio_costo
+        int precio_1
+        int precio_2
+        int precio_3
+        int precio_4
+        int stock
+        int stock_minimo
+        boolean es_perecedero
+        datetime fecha_vencimiento
+        boolean estado
+        boolean eliminado
+    }
+
+    MOVIMIENTO_INVENTARIO {
+        int id PK
+        int producto_id FK
+        string tipo
+        int cantidad
+        string motivo
+        string lote
+        datetime fecha_caducidad
+        int usuario_id FK
+        datetime fecha_creacion
+    }
+
+    %% ==========================================
+    %% 4. NÚCLEO DE ACADEMIA, SERVICIOS & CUPOS
+    %% ==========================================
+    CLIENTE {
+        int id PK
+        string nombre
+        string telefono
+        string cedula UK
+        int contador_membresias
+        boolean estado
+        boolean eliminado
+    }
+
+    SERVICIO {
+        int id PK
+        string nombre
+        string descripcion
+        int cupo_maximo
+        boolean estado
+        boolean eliminado
+    }
+
+    PLAN {
+        int id PK
+        int servicio_id FK
+        string tipo_plan
+        decimal precio
+        decimal matricula
+        string kit_incluido
+        boolean estado
+        boolean eliminado
+    }
+
+    HORARIO {
+        int id PK
+        int servicio_id FK
+        int instructor_id FK
+        string dias
+        string hora_inicio
+        string hora_fin
+        int cupo_maximo
+        boolean estado
+        boolean eliminado
+    }
+
+    MEMBRESIA {
+        int id PK
+        int cliente_id FK
+        int plan_id FK
+        int horario_id FK
+        datetime fecha_inicio
+        datetime fecha_fin
+        string estado
+        boolean eliminado
+    }
+
+    %% ==========================================
+    %% 5. NÚCLEO DE CAJA, POS, PAGOS & REEMBOLSOS
+    %% ==========================================
+    CAJA {
+        int id PK
+        int usuario_id FK
+        datetime fecha_apertura
+        datetime fecha_cierre
+        decimal monto_inicial
+        boolean eliminado
+    }
+
+    MOVIMIENTO_CAJA {
+        int id PK
+        int caja_id FK
+        string tipo
+        decimal monto
+        string motivo
+        boolean eliminado
+    }
+
+    METODO_PAGO {
+        int id PK
+        string nombre UK
+        string descripcion
+        boolean aplica_pos
+        boolean aplica_nomina
+        boolean permite_desembolso
+        boolean requiere_comprobante
+        boolean requiere_imagen
+        boolean requiere_referencia
+        boolean calcula_vuelto
+        boolean estado
+        boolean eliminado
+    }
+
+    VENTA {
+        int id PK
+        int cliente_id FK
+        int caja_id FK
+        int membresia_id FK
+        decimal total
+        string tipo_venta
+        boolean eliminado
+        datetime fecha_creacion
+    }
+
+    DETALLE_VENTA {
+        int id PK
+        int venta_id FK
+        int producto_id FK
+        int cantidad
+        decimal precio_unitario
+        decimal subtotal
+    }
+
+    DEVOLUCION {
+        int id PK
+        int venta_id FK
+        int detalle_venta_id FK
+        int cantidad_devuelta
+        int monto_reembolsado
+        int metodo_pago_id FK
+        string motivo
+        string estado_producto
+        int usuario_id
+        boolean eliminado
+    }
+
+    PAGO {
+        int id PK
+        int venta_id FK
+        int metodo_pago_id FK
+        decimal monto
+        decimal vuelto
+        string comprobante_url
+        string referencia
+        datetime fecha_creacion
+    }
+
+    %% ==========================================
+    %% 6. NÚCLEO DE RR.HH., ASISTENCIA & NÓMINA
+    %% ==========================================
+    CARGO {
+        int id PK
+        string nombre UK
+        string descripcion
+        int sueldo_base
+        boolean estado
+        boolean eliminado
+    }
+
+    EMPLEADO {
+        int id PK
+        string nombre
+        string cedula UK
+        string telefono
+        string cargo
+        string frecuencia_pago
+        decimal salario_base
+        int cargo_id FK
+        boolean estado
+        boolean eliminado
+        datetime fecha_inicio_labores
+    }
+
+    HORARIO_EMPLEADO {
+        int id PK
+        int empleado_id FK
+        int dia_semana
+        string hora_entrada
+        string hora_salida
+    }
+
+    ASISTENCIA {
+        int id PK
+        int empleado_id FK
+        datetime fecha
+        string hora_entrada
+        string hora_salida
+        decimal horas_trabajadas
+        string detalles_horas
+        string observacion
+    }
+
+    PAGO_EMPLEADO {
+        int id PK
+        int empleado_id FK
+        string periodo
+        string tipo_periodo
+        decimal monto_base
+        decimal bonos
+        decimal deducciones
+        decimal saldo_anterior
+        decimal total
+        decimal monto_pagado
+        decimal saldo_pendiente
+        string estado
+        string metodo_pago
+        string referencia_pago
+    }
+
+    DETALLE_PAGO_EMPLEADO {
+        int id PK
+        int pago_empleado_id FK
+        string tipo
+        string concepto
+        decimal monto
+    }
+
+    ABONO_PAGO_EMPLEADO {
+        int id PK
+        int pago_empleado_id FK
+        decimal monto
+        string metodo_pago
+        string referencia
+        string comprobante_url
+    }
+
+    %% ==========================================
+    %% RELACIONES ENTIDAD - RELACIÓN (CARDINALIDAD)
+    %% ==========================================
+
+    %% Catálogos hacia Producto
+    PROVEEDOR ||--o{ PRODUCTO : "abastece"
+    MARCA ||--o{ PRODUCTO : "clasifica"
+    CATEGORIA ||--o{ PRODUCTO : "organiza"
+    PRESENTACION ||--o{ PRODUCTO : "empaqueta"
+
+    %% Inventario & Kardex
+    PRODUCTO ||--o{ MOVIMIENTO_INVENTARIO : "registra kardex"
+    USUARIO ||--o{ MOVIMIENTO_INVENTARIO : "ejecuta movimiento"
+
+    %% Clientes & Suscripciones
+    CLIENTE ||--o{ MEMBRESIA : "adquiere suscripcion"
+    SERVICIO ||--o{ PLAN : "define tarifas"
+    SERVICIO ||--o{ HORARIO : "establece franjas"
+    PLAN ||--o{ MEMBRESIA : "estructura periodo"
+    HORARIO ||--o{ MEMBRESIA : "asigna cupo"
+    EMPLEADO ||--o{ HORARIO : "dicta clase como instructor"
+
+    %% Caja, Ventas & Facturación
+    USUARIO ||--o{ CAJA : "apertura y cierra turno"
+    CAJA ||--o{ MOVIMIENTO_CAJA : "registra efectivo manual"
+    CAJA ||--o{ VENTA : "procesa transaccion"
+    CLIENTE ||--o{ VENTA : "compra en mostrador"
+    MEMBRESIA ||--o{ VENTA : "origina factura"
+
+    %% Detalle de Venta & Pagos
+    VENTA ||--|{ DETALLE_VENTA : "contiene renglones"
+    PRODUCTO ||--o{ DETALLE_VENTA : "descuenta stock"
+    VENTA ||--|{ PAGO : "cancela total"
+    METODO_PAGO ||--o{ PAGO : "medio financiero"
+
+    %% Devoluciones & Reembolsos
+    VENTA ||--o{ DEVOLUCION : "genera reembolso"
+    DETALLE_VENTA ||--o{ DEVOLUCION : "devuelve item"
+    METODO_PAGO ||--o{ DEVOLUCION : "desembolsa dinero"
+
+    %% Recursos Humanos, Asistencia & Nómina
+    CARGO ||--o{ EMPLEADO : "clasifica puesto"
+    EMPLEADO ||--o{ HORARIO_EMPLEADO : "dispone jornada semanal"
+    EMPLEADO ||--o{ ASISTENCIA : "registra marcajes y extras"
+    EMPLEADO ||--o{ PAGO_EMPLEADO : "genera liquidacion"
+    PAGO_EMPLEADO ||--o{ DETALLE_PAGO_EMPLEADO : "desglosa bonos y faltas"
+    PAGO_EMPLEADO ||--o{ ABONO_PAGO_EMPLEADO : "recibe pagos parciales"
+```
+
+### Tabla Resumen de Modelos de Base de Datos
+
 | Modelo | Descripción | Campos Clave |
 |---|---|---|
 | **Usuario** | Cuentas de acceso y credenciales | `username` (unique), `rol`, `password_hash` |
@@ -501,7 +944,6 @@ npm --prefix frontend run build
 El sistema implementa una arquitectura rigurosa de control de calidad modular y multinivel en `backend/src/test/`:
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TB
     subgraph PYRAMID["🧪 Pirámide de Verificación Automatizada (100% OK — Zero Regressions)"]
         L7["🚀 L7: Acceptance & E2E API Smoke (Dev Server, Healthcheck, POS Workflows)"]

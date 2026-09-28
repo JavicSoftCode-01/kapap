@@ -74,7 +74,6 @@ Bienvenido a la **Guía Maestra de Usuario** de **KAPAP (POS & ACADEMY)**. Este 
 ### Flujo Operativo Integral de la Academia
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
     subgraph S1["🏗️ 1. INFRAESTRUCTURA & CATÁLOGOS BASE"]
         M["🏷️ Marcas"]
@@ -142,30 +141,24 @@ sequenceDiagram
     participant L as 🔑 Pantalla Login
     participant S as ⚡ AuthSessionSync (Guard)
 
-    rect rgb(30, 41, 59)
     note over U,R: Fase 1: Creación de Cuenta
     U->>R: Ingresa Usuario (3-20 chars) y Clave segura (8-20 chars)
     R->>R: Validación estricta anti-SQLi y medidor de fortaleza
     R-->>U: Notificación Toast: Registro exitoso (Estado PENDIENTE)
-    end
 
-    rect rgb(15, 23, 42)
     note over A,E: Fase 2: Autorización Administrativa
     R-->>A: Alerta en vivo en campana superior (Nuevo usuario detectado)
     A->>N: Clic en notificación de usuario pendiente
     N->>E: Redirección directa a Usuarios & Roles
     A->>E: Asigna rol operativo (ADMIN / INSTRUCTOR / CAJERO / RECEPCION)
     E-->>A: Rol persistido y activado en base de datos
-    end
 
-    rect rgb(30, 27, 75)
     note over U,S: Fase 3: Acceso Criptográfico & Sesión Activa
     U->>L: Inicia sesión con credenciales aprobadas
     L->>L: Verificación Bcrypt + Emisión de JWT
     L-->>U: Redirección al Dashboard según perfil autorizado
     loop Monitoreo Silencioso
         S->>S: Supervisa revocación de tokens y cambios de rol en tiempo real
-    end
     end
 ```
 
@@ -223,6 +216,68 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 | **Parámetros & Métodos de Pago** | ✅ Total | ❌ | ❌ | 👁️ Consulta | 🚫 Bloqueado |
 | **Auditoría del Sistema** | ✅ Total | ❌ | ❌ | ❌ | 🚫 Bloqueado |
 
+### Diagrama de Casos de Uso por Rol (UML Use Case Diagram)
+
+El siguiente diagrama formal de Casos de Uso modela las interacciones de los distintos actores del negocio (Administración, Cajero/Recepción, Personal/Instructores y Alumnos/Clientes) con los módulos funcionales dentro de la frontera del sistema:
+
+```mermaid
+flowchart LR
+    %% ACTORES DEL SISTEMA (Stick Figures / Roles)
+    ADMIN["👨‍💼<br/><b>Superadministrador</b><br/>(Control Global)"]
+    CAJERO["🧑‍💼<br/><b>Cajero / Recepción</b><br/>(Operación POS)"]
+    INSTRUCTOR["🥋<br/><b>Instructor / Personal</b><br/>(Clases y Asistencia)"]
+    ALUMNO["👥<br/><b>Alumno / Cliente</b><br/>(Beneficiario)"]
+
+    %% LÍMITE DEL SISTEMA
+    subgraph SISTEMA ["🏢 Límite del Sistema: KAPAP (POS & ACADEMY)"]
+        direction TB
+
+        %% CASOS DE USO (ELIPSES)
+        UC01(("UC-01: Iniciar Sesión Criptográfica"))
+        UC02(("UC-02: Gestionar Catálogos Base"))
+        UC03(("UC-03: Administrar Inventario & Precios P1-P4"))
+        UC04(("UC-04: Aperturar Turno de Caja"))
+        UC05(("UC-05: Realizar Cobro en POS"))
+        UC06(("UC-06: Vender Membresía & Stacking"))
+        UC07(("UC-07: Emitir Comprobante Térmico / PDF"))
+        UC08(("UC-08: Procesar Devolución Atómica"))
+        UC09(("UC-09: Efectuar Arqueo & Cierre Dual"))
+        UC10(("UC-10: Registrar Asistencia & Horas"))
+        UC11(("UC-11: Liquidar Nómina & Horas Extras"))
+        UC12(("UC-12: Auditar Reportes & Kardex"))
+
+        %% RELACIONES INTERNAS <<include>> y <<extend>>
+        UC05 -.->|<<include>>| UC07
+        UC06 -.->|<<include>>| UC05
+        UC08 -.->|<<extend>>| UC05
+        UC09 -.->|<<include>>| UC04
+        UC11 -.->|<<include>>| UC10
+    end
+
+    %% ASOCIACIONES ACTOR -> CASO DE USO
+    ADMIN --- UC01
+    ADMIN --- UC02
+    ADMIN --- UC03
+    ADMIN --- UC08
+    ADMIN --- UC09
+    ADMIN --- UC11
+    ADMIN --- UC12
+
+    CAJERO --- UC01
+    CAJERO --- UC04
+    CAJERO --- UC05
+    CAJERO --- UC06
+    CAJERO --- UC07
+    CAJERO --- UC09
+
+    INSTRUCTOR --- UC01
+    INSTRUCTOR --- UC10
+
+    ALUMNO --- UC05
+    ALUMNO --- UC06
+    ALUMNO --- UC07
+```
+
 ---
 
 ## 4. Orden Obligatorio de Registros (Prerrequisitos del Sistema)
@@ -230,7 +285,6 @@ El componente **`AuthSessionSync`** supervisa en segundo plano la validez de la 
 > ⚠️ **IMPORTANTE**: El sistema tiene dependencias entre módulos. Los registros deben realizarse en el siguiente orden estricto para evitar que los selectores aparezcan vacíos o que falten datos obligatorios.
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
     subgraph F1["FASE 1: CATÁLOGOS BASE (Cero dependencias)"]
         direction TB
@@ -394,7 +448,6 @@ El módulo de productos es el núcleo del inventario. Cada producto se registra 
 El formulario de creación y edición de productos implementa una arquitectura modal enterprise organizada en **secciones modulares** con diseño de doble columna adaptativa:
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
     subgraph FORM["📋 MODAL ENTERPRISE: GESTIÓN DE PRODUCTO"]
         subgraph SEC1["1. IDENTIFICACIÓN BÁSICA"]
@@ -453,7 +506,6 @@ flowchart TD
 Los precios se **almacenan en centavos enteros** en la base de datos para eliminar errores de redondeo financiero. El formulario muestra los valores en dólares y el sistema convierte automáticamente.
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart LR
     COSTO["💵 Costo Compra > $0.00"] --> P1_CHECK{"¿PVP (P1) ingresado?"}
     P1_CHECK -->|No o Vacío| ERR1["❌ Error: P1 es Obligatorio"]
@@ -544,7 +596,6 @@ El Punto de Venta (POS) centraliza la venta de mostrador de equipamiento, suplem
 ### Cobro Rápido y Reglas de Venta
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
     START["🛒 Selección en POS"] --> TIPO{"¿Qué tipo de artículo es?"}
     TIPO -->|Producto Físico| PROD_FLOW["📦 Venta a Consumidor Final o Cliente\n(Kardex: SALIDA_VENTA)"]
@@ -798,7 +849,6 @@ Al abrir el modal de horarios, el configurador se enfoca al 100% en la cuadrícu
 ### Reglas de Evaluación de Asistencia & Liquidación de Nómina
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
     DAY_CHECK["🗓️ Evaluación de Día en Ciclo Laboral"] --> ES_FUTURO{"¿La fecha es posterior a hoy?\n(dateIso > nowIso)"}
     ES_FUTURO -->|Sí (Día Futuro)| PEND1["🟢 ESTADO PENDIENTE\n• No cuenta como falta\n• Cero deducciones salariales"]
@@ -843,7 +893,6 @@ flowchart TD
 Para garantizar que ninguna modificación introduzca regresiones en la base de datos, las transacciones del POS, el inventario o la liquidación de nóminas, el proyecto cuenta con una suite integral automatizada de 7 capas:
 
 ```mermaid
-%%{init: {'theme': 'dark', 'themeVariables': { 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TB
     subgraph PYRAMID["🧪 Pirámide de Pruebas de Calidad (117+ Tests Pasando al 100%)"]
         L7["🚀 L7: Acceptance & E2E API Smoke (Dev Server, Healthcheck, POS Workflows)"]
