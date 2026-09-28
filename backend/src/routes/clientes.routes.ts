@@ -12,9 +12,6 @@ router.post('/', clientesController.createCliente);
 router.put('/:id', clientesController.updateCliente);
 router.delete('/:id', clientesController.deleteCliente);
 
-// Asignar o renovar membresía a un cliente
-router.post('/:id/membresias', clientesController.assignMembresia);
-
 // Cambiar estado de una membresía (ACTIVA / SUSPENDIDA / VENCIDA)
 router.put('/membresias/:membresiaId/estado', clientesController.updateMembresiaStatus);
 

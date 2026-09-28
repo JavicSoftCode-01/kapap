@@ -15,6 +15,7 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
+import { getNowEcuador, getEcuadorDateString } from '../utils/dateUtils';
 
 /**
  * Helper para convertir fechas de calendario (YYYY-MM-DD) a mediodía UTC evitando desfasajes de zona horaria
@@ -972,6 +973,10 @@ export async function procesarCalculoNominaCentavos(
     ? empleado.fecha_inicio_labores.toISOString().split('T')[0]
     : null;
 
+  const nowEc = getNowEcuador();
+  const nowIso = getEcuadorDateString(nowEc);
+  const nowMinutesFromMidnight = nowEc.getHours() * 60 + nowEc.getMinutes();
+
   const curDate = new Date(fechaInicio);
   while (curDate <= fechaFin) {
     const dateIso = curDate.toISOString().split('T')[0];
@@ -986,8 +991,14 @@ export async function procesarCalculoNominaCentavos(
     // Horario configurado para este día: sumar todos los turnos/bloques del día (ej. mañana + tarde)
     const horariosDia = empleado.horarios.filter((h) => h.dia_semana === dayOfWeek);
     let horasEsperadasDia = 0;
+    let latestHoraSalidaMins = 0;
     for (const h of horariosDia) {
       horasEsperadasDia += getHorasEntreTiempos(h.hora_entrada, h.hora_salida);
+      const [hSal, mSal] = h.hora_salida.split(':').map(Number);
+      const minsSal = (hSal * 60) + (mSal || 0);
+      if (minsSal > latestHoraSalidaMins) {
+        latestHoraSalidaMins = minsSal;
+      }
     }
     horasEsperadasTotal += horasEsperadasDia;
 
@@ -997,6 +1008,12 @@ export async function procesarCalculoNominaCentavos(
     horasTrabajadasTotal += horasTrabajadasDia;
 
     const fechaLegible = curDate.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+    // Determinar si la jornada de este día ya culminó efectivamente (días pasados o turno de hoy finalizado)
+    const esDiaFuturo = dateIso > nowIso;
+    const esDiaHoy = dateIso === nowIso;
+    const jornadaHoyFinalizada = esDiaHoy && nowMinutesFromMidnight >= latestHoraSalidaMins;
+    const diaCulminado = !esDiaFuturo && (!esDiaHoy || jornadaHoyFinalizada);
 
     if (esPorHora) {
       // En modalidad por hora, cada jornada trabajada genera su ingreso exacto
@@ -1013,26 +1030,30 @@ export async function procesarCalculoNominaCentavos(
       // Modalidad de Sueldo Fijo (Mensual, Quincenal, Semanal)
       if (horasEsperadasDia > 0) {
         if (horasTrabajadasDia === 0) {
-          // Ausencia de jornada completa
-          const itemMonto = Math.round(horasEsperadasDia * tarifaHoraCents);
-          deduccionesCents += itemMonto;
-          horasFaltantesTotal += horasEsperadasDia;
-          detalles.push({
-            tipo: 'DEDUCCION',
-            concepto: ` Ausencia injustificada jornada completa el ${fechaLegible} (-${horasEsperadasDia.toFixed(1)} hrs)`,
-            montoCents: itemMonto
-          });
+          // Solo deducir ausencia injustificada si el día o turno ya concluyó efectivamente
+          if (diaCulminado) {
+            const itemMonto = Math.round(horasEsperadasDia * tarifaHoraCents);
+            deduccionesCents += itemMonto;
+            horasFaltantesTotal += horasEsperadasDia;
+            detalles.push({
+              tipo: 'DEDUCCION',
+              concepto: `Ausencia injustificada jornada completa el ${fechaLegible} (-${horasEsperadasDia.toFixed(1)} hrs)`,
+              montoCents: itemMonto
+            });
+          }
         } else if (horasTrabajadasDia < horasEsperadasDia) {
-          // Salida temprana o jornada parcial incompleta
-          const diff = Number((horasEsperadasDia - horasTrabajadasDia).toFixed(2));
-          const itemMonto = Math.round(diff * tarifaHoraCents);
-          deduccionesCents += itemMonto;
-          horasFaltantesTotal += diff;
-          detalles.push({
-            tipo: 'DEDUCCION',
-            concepto: `Salió temprano / jornada incompleta el ${fechaLegible} (-${diff.toFixed(1)} hrs no laboradas)`,
-            montoCents: itemMonto
-          });
+          // Salida temprana o jornada parcial incompleta: solo deducir si la jornada ya concluyó
+          if (diaCulminado) {
+            const diff = Number((horasEsperadasDia - horasTrabajadasDia).toFixed(2));
+            const itemMonto = Math.round(diff * tarifaHoraCents);
+            deduccionesCents += itemMonto;
+            horasFaltantesTotal += diff;
+            detalles.push({
+              tipo: 'DEDUCCION',
+              concepto: `Salió temprano / jornada incompleta el ${fechaLegible} (-${diff.toFixed(1)} hrs no laboradas)`,
+              montoCents: itemMonto
+            });
+          }
         } else if (horasTrabajadasDia > horasEsperadasDia) {
           // Horas extras ordinarias (Recargo legal del 50% = 1.5x)
           const extra = Number((horasTrabajadasDia - horasEsperadasDia).toFixed(2));

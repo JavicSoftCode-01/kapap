@@ -73,19 +73,11 @@ interface Cliente {
   membresias?: Membresia[];
 }
 
-interface Servicio {
-  id: number;
-  nombre: string;
-  planes?: Plan[];
-  horarios?: Horario[];
-}
-
 export const Clientes: React.FC = () => {
   const { showToast } = useToast();
 
   // Data states
   const [data, setData] = useState<Cliente[]>([]);
-  const [servicios, setServicios] = useState<Servicio[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters
@@ -112,38 +104,15 @@ export const Clientes: React.FC = () => {
   const [cedula, setCedula] = useState('');
   const [telefono, setTelefono] = useState('');
 
-  // Modal 2: Asignar / Renovar Membresía
-  const [showMembresiaModal, setShowMembresiaModal] = useState(false);
-  const [targetCliente, setTargetCliente] = useState<Cliente | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
-  const [selectedHorarioId, setSelectedHorarioId] = useState<string>('');
-  const [duracionMeses, setDuracionMeses] = useState<string>('1');
-
-  // Modal 3: Detalle de Alumno / Cliente
+  // Modal 2: Detalle de Alumno / Cliente
   const [selectedClienteForDetail, setSelectedClienteForDetail] = useState<Cliente | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [cliRes, servRes] = await Promise.all([
-        fetchApi('/clientes'),
-        fetchApi('/servicios').catch(() => ({ data: [] })),
-      ]);
-
+      const cliRes = await fetchApi('/clientes');
       setData(cliRes.data || []);
-      setServicios(servRes.data || []);
-
-      // Preseleccionar plan y horario si hay servicios
-      if (servRes.data && servRes.data.length > 0) {
-        const firstServ = servRes.data[0];
-        if (firstServ.planes && firstServ.planes.length > 0 && !selectedPlanId) {
-          setSelectedPlanId(String(firstServ.planes[0].id));
-        }
-        if (firstServ.horarios && firstServ.horarios.length > 0 && !selectedHorarioId) {
-          setSelectedHorarioId(String(firstServ.horarios[0].id));
-        }
-      }
     } catch (err: any) {
       showToast(err.message, 'error');
     } finally {
@@ -257,33 +226,6 @@ export const Clientes: React.FC = () => {
     try {
       await fetchApi(`/clientes/${id}`, { method: 'DELETE' });
       showToast(`Alumno "${nombreCliente}" eliminado`, 'info');
-      loadData();
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  // 5. Asignar / Renovar Membresía
-  const handleAssignMembresia = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetCliente || !selectedPlanId) {
-      showToast('Selecciona un plan de membresía válido', 'warning');
-      return;
-    }
-
-    try {
-      await fetchApi(`/clientes/${targetCliente.id}/membresias`, {
-        method: 'POST',
-        body: JSON.stringify({
-          plan_id: Number(selectedPlanId),
-          horario_id: selectedHorarioId ? Number(selectedHorarioId) : null,
-          meses_duracion: Number(duracionMeses),
-        }),
-      });
-
-      showToast(`¡Membresía asignada con éxito a ${targetCliente.nombre}!`, 'success');
-      setShowMembresiaModal(false);
-      setTargetCliente(null);
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -410,20 +352,9 @@ export const Clientes: React.FC = () => {
       key: 'acciones',
       header: 'Acciones',
       align: 'right',
-      width: '140px',
+      width: '100px',
       render: (c) => (
         <div className="clientes-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
-          <button
-            className="btn-card-action"
-            onClick={(e) => {
-              e.stopPropagation();
-              setTargetCliente(c);
-              setShowMembresiaModal(true);
-            }}
-            title="Asignar o renovar membresía"
-          >
-            <CreditCard size={13} />
-          </button>
           <button
             className="btn-card-action"
             onClick={(e) => {
@@ -799,87 +730,6 @@ export const Clientes: React.FC = () => {
           </div>
         </form>
       </Modal>
-
-      {/* 5. Modal: Asignar / Renovar Membresía */}
-      {targetCliente && (
-        <Modal
-          isOpen={showMembresiaModal}
-          onClose={() => setShowMembresiaModal(false)}
-          title="Asignar / Renovar Membresía"
-          icon={<CreditCard size={20} />}
-          footer={
-            <>
-              <Button variant="secondary" type="button" onClick={() => setShowMembresiaModal(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="membresiaForm">
-                <CreditCard size={16} />
-                <span>Confirmar Membresía</span>
-              </Button>
-            </>
-          }
-        >
-          <div className="mb-md">
-            <span className="fs-sm text-primary">
-              Alumno: {targetCliente.nombre} (CI: {targetCliente.cedula})
-            </span>
-          </div>
-          <form id="membresiaForm" onSubmit={handleAssignMembresia} className="flex-col gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Disciplina & Plan de Membresía:</label>
-              <select
-                className="enterprise-input"
-                value={selectedPlanId}
-                onChange={(e) => setSelectedPlanId(e.target.value)}
-                required
-              >
-                {servicios.map((s) => (
-                  <optgroup key={s.id} label={`🥋 ${s.nombre}`}>
-                    {s.planes?.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {s.nombre} — {p.tipo_plan} (${Number(p.precio).toFixed(2)})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div className="grid-2-cols gap-xl">
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Horario de Entrenamiento:</label>
-                <select
-                  className="enterprise-input"
-                  value={selectedHorarioId}
-                  onChange={(e) => setSelectedHorarioId(e.target.value)}
-                >
-                  <option value="">Sin horario fijo / Libre</option>
-                  {servicios.flatMap((s) =>
-                    s.horarios?.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {s.nombre}: {h.dias} ({h.hora_inicio}-{h.hora_fin})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Duración (Meses):</label>
-                <select
-                  className="enterprise-input"
-                  value={duracionMeses}
-                  onChange={(e) => setDuracionMeses(e.target.value)}
-                >
-                  <option value="1">1 Mes</option>
-                  <option value="2">2 Meses (Bimestral)</option>
-                  <option value="3">3 Meses (Trimestral)</option>
-                  <option value="6">6 Meses (Semestral)</option>
-                  <option value="12">12 Meses (Anual)</option>
-                </select>
-              </div>
-            </div>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 };

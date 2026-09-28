@@ -5,75 +5,88 @@ import { crudFactory } from '../utils/crudFactory';
 
 const servicioCrud = crudFactory(prisma.servicio);
 
-// Override GET to include planes and horarios con cupos ocupados en vivo
+// Override GET to include planes and horarios con cupos ocupados en vivo por alumnos únicos
 export const getServicios = catchAsync(async (req: Request, res: Response) => {
   const now = new Date();
-  const data = await prisma.servicio.findMany({
-    where: { eliminado: false },
-    include: {
-      planes: {
-        where: { eliminado: false },
-        include: {
-          _count: {
-            select: {
-              membresias: {
-                where: {
-                  eliminado: false,
-                  estado: { in: ['ACTIVO', 'ACTIVA'] },
-                  OR: [
-                    { fecha_fin: null },
-                    { fecha_fin: { gte: now } }
-                  ]
-                }
+
+  const [data, membresiasActivas] = await Promise.all([
+    prisma.servicio.findMany({
+      where: { eliminado: false },
+      include: {
+        planes: {
+          where: { eliminado: false },
+        },
+        horarios: {
+          where: { eliminado: false },
+          include: {
+            instructor: {
+              select: {
+                id: true,
+                nombre: true,
+                cargo: true,
+                telefono: true,
+                horarios: true,
               }
             }
           }
         }
       },
-      horarios: {
-        where: { eliminado: false },
-        include: {
-          instructor: {
-            select: {
-              id: true,
-              nombre: true,
-              cargo: true,
-              telefono: true,
-              horarios: true,
-            }
-          },
-          _count: {
-            select: {
-              membresias: {
-                where: {
-                  eliminado: false,
-                  estado: { in: ['ACTIVO', 'ACTIVA'] },
-                  OR: [
-                    { fecha_fin: null },
-                    { fecha_fin: { gte: now } }
-                  ]
-                }
-              }
-            }
+      orderBy: { fecha_creacion: 'desc' }
+    }),
+    // Membresías activas vigentes para calcular cupos reales por alumno único (concurrencia física)
+    prisma.membresia.findMany({
+      where: {
+        eliminado: false,
+        estado: { in: ['ACTIVO', 'ACTIVA'] },
+        OR: [
+          { fecha_fin: null },
+          { fecha_fin: { gte: now } }
+        ]
+      },
+      select: {
+        cliente_id: true,
+        horario_id: true,
+        plan: {
+          select: {
+            id: true,
+            servicio_id: true
           }
         }
       }
-    },
-    orderBy: { fecha_creacion: 'desc' }
-  });
+    })
+  ]);
+
+  // Mapear conjuntos (Sets) de alumnos únicos por servicio, horario y plan
+  const clientesPorServicio = new Map<number, Set<number>>();
+  const clientesPorHorario = new Map<number, Set<number>>();
+  const clientesPorPlan = new Map<number, Set<number>>();
+
+  for (const m of membresiasActivas) {
+    if (!m.cliente_id) continue;
+    const servId = m.plan?.servicio_id;
+    if (servId) {
+      if (!clientesPorServicio.has(servId)) clientesPorServicio.set(servId, new Set());
+      clientesPorServicio.get(servId)!.add(m.cliente_id);
+    }
+    if (m.horario_id) {
+      if (!clientesPorHorario.has(m.horario_id)) clientesPorHorario.set(m.horario_id, new Set());
+      clientesPorHorario.get(m.horario_id)!.add(m.cliente_id);
+    }
+    if (m.plan?.id) {
+      if (!clientesPorPlan.has(m.plan.id)) clientesPorPlan.set(m.plan.id, new Set());
+      clientesPorPlan.get(m.plan.id)!.add(m.cliente_id);
+    }
+  }
 
   // Mapear para exponer cupo_maximo del servicio, cupos totales y cupos por horario
   const mapped = data.map((s) => {
     const sCupo = s.cupo_maximo || 0;
-    // Conteo total de inscritos activos a través de todos los planes de este servicio
-    const totalOcupadosServicio = s.planes.reduce(
-      (acc, p) => acc + ((p as any)._count?.membresias || 0),
-      0
-    );
+    // Conteo de alumnos únicos concurrentes en este servicio (no se duplica por meses acumulados)
+    const totalOcupadosServicio = clientesPorServicio.get(s.id)?.size || 0;
 
     const mappedHorarios = s.horarios.map((h) => {
       const hCupo = h.cupo_maximo > 0 ? h.cupo_maximo : sCupo;
-      const ocupados = (h as any)._count?.membresias || 0;
+      const ocupados = clientesPorHorario.get(h.id)?.size || 0;
       const disponibles = Math.max(0, hCupo - ocupados);
       return {
         ...h,
@@ -85,7 +98,7 @@ export const getServicios = catchAsync(async (req: Request, res: Response) => {
     });
 
     const mappedPlanes = s.planes.map((p) => {
-      const pOcupados = (p as any)._count?.membresias || 0;
+      const pOcupados = clientesPorPlan.get(p.id)?.size || 0;
       return {
         ...p,
         cupos_ocupados: pOcupados,
