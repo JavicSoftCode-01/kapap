@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model Usuario {
@@ -31,6 +31,7 @@ model Proveedor {
   telefono_empresa    String   @unique
   correo_empresa      String?  @unique
   ubicacion_empresa   String   @unique
+  estado              Boolean  @default(true) // true: activo/disponible, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -43,17 +44,49 @@ model Cliente {
   nombre              String
   telefono            String
   cedula              String   @unique
+  contador_membresias Int      @default(0)
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
 
   membresias Membresia[]
   ventas     Venta[]
+
+  @@index([eliminado, estado])
+  @@index([nombre])
+  @@index([fecha_creacion])
 }
 
 model Marca {
   id                  Int      @id @default(autoincrement())
   nombre              String   @unique
+  descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
+model Categoria {
+  id                  Int      @id @default(autoincrement())
+  nombre              String   @unique
+  descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
+  eliminado           Boolean  @default(false)
+  fecha_creacion      DateTime @default(now())
+  fecha_actualizacion DateTime @updatedAt
+
+  productos Producto[]
+}
+
+model Presentacion {
+  id                  Int      @id @default(autoincrement())
+  nombre              String   @unique
+  descripcion         String?
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -67,6 +100,7 @@ model MetodoPago {
   descripcion          String?
   aplica_pos           Boolean  @default(true)
   aplica_nomina        Boolean  @default(true)
+  permite_desembolso   Boolean  @default(false)
   requiere_comprobante Boolean  @default(false)
   requiere_imagen      Boolean  @default(false)
   requiere_referencia  Boolean  @default(false)
@@ -78,46 +112,77 @@ model MetodoPago {
   fecha_actualizacion  DateTime @updatedAt
 
   pagos Pago[]
+  devoluciones Devolucion[]
 
   @@index([nombre])
+  @@index([eliminado, estado])
+  @@index([eliminado, aplica_pos, estado])
+  @@index([eliminado, aplica_nomina, estado])
+  @@index([fecha_actualizacion(sort: Desc)])
 }
 
 model Producto {
   id                  Int       @id @default(autoincrement())
   nombre              String
+  codigo_barras       String?
   marca_id            Int
   proveedor_id        Int
-  precio_compra       Decimal
-  pvp                 Decimal
-  fecha_vencimiento   DateTime?
+  categoria_id        Int?
+  presentacion_id     Int?
+  precio_costo        Int       @default(0) // Centavos de dólar
+  precio_1            Int       @default(0) // Centavos (PVP Estándar)
+  precio_2            Int       @default(0) // Centavos (Mayorista / Promo)
+  precio_3            Int       @default(0) // Centavos (Alumnos / Afiliados)
+  precio_4            Int       @default(0) // Centavos (Especial / Instructores)
   stock               Int       @default(0)
+  stock_minimo        Int       @default(5)
+  es_perecedero       Boolean   @default(false)
+  fecha_vencimiento   DateTime?
+  estado              Boolean   @default(true) // true: activo, false: inactivo
   eliminado           Boolean   @default(false)
   fecha_creacion      DateTime  @default(now())
   fecha_actualizacion DateTime  @updatedAt
 
   marca          Marca                  @relation(fields: [marca_id], references: [id])
   proveedor      Proveedor              @relation(fields: [proveedor_id], references: [id])
+  categoria      Categoria?             @relation(fields: [categoria_id], references: [id])
+  presentacion   Presentacion?          @relation(fields: [presentacion_id], references: [id])
   movimientos    MovimientoInventario[]
   detalles_venta DetalleVenta[]
+
+  @@unique([nombre, presentacion_id])
+  @@index([eliminado, estado])
+  @@index([marca_id])
+  @@index([proveedor_id])
+  @@index([categoria_id])
+  @@index([presentacion_id])
+  @@index([codigo_barras])
+  @@index([stock])
 }
 
 model MovimientoInventario {
-  id             Int      @id @default(autoincrement())
-  producto_id    Int
-  tipo           String
-  cantidad       Int
-  motivo         String
-  usuario_id     Int
-  fecha_creacion DateTime @default(now())
+  id              Int       @id @default(autoincrement())
+  producto_id     Int
+  tipo            String    // ENTRADA, SALIDA_VENTA, AJUSTE_MERMA (o SALIDA legacy)
+  cantidad        Int
+  motivo          String
+  lote            String?
+  fecha_caducidad DateTime?
+  usuario_id      Int
+  fecha_creacion  DateTime  @default(now())
 
   producto Producto @relation(fields: [producto_id], references: [id])
   usuario  Usuario  @relation(fields: [usuario_id], references: [id])
+
+  @@index([producto_id, fecha_creacion])
 }
 
 model Servicio {
   id                  Int      @id @default(autoincrement())
   nombre              String
   descripcion         String?
+  cupo_maximo         Int      @default(0)
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
@@ -132,27 +197,37 @@ model Plan {
   tipo_plan           String
   precio              Decimal
   matricula           Decimal?
+  kit_incluido        String?  // Ropa o indumentaria entregada con la matrícula (ej. "Camiseta Oficial", "Pantalón")
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
 
   servicio   Servicio    @relation(fields: [servicio_id], references: [id])
   membresias Membresia[]
+
+  @@unique([servicio_id, tipo_plan])
 }
 
 model Horario {
   id                  Int      @id @default(autoincrement())
   servicio_id         Int
+  instructor_id       Int?
   dias                String
   hora_inicio         String
   hora_fin            String
   cupo_maximo         Int
+  estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())
   fecha_actualizacion DateTime @updatedAt
 
   servicio   Servicio    @relation(fields: [servicio_id], references: [id])
+  instructor Empleado?   @relation(fields: [instructor_id], references: [id])
   membresias Membresia[]
+
+  @@index([servicio_id])
+  @@index([instructor_id])
 }
 
 model Caja {
@@ -198,6 +273,10 @@ model Membresia {
   plan    Plan     @relation(fields: [plan_id], references: [id])
   horario Horario? @relation(fields: [horario_id], references: [id])
   ventas  Venta[]
+
+  @@index([cliente_id, estado, eliminado])
+  @@index([fecha_fin])
+  @@index([estado])
 }
 
 model Venta {
@@ -216,6 +295,12 @@ model Venta {
   membresia Membresia?     @relation(fields: [membresia_id], references: [id])
   detalles  DetalleVenta[]
   pagos     Pago[]
+  devoluciones Devolucion[]
+
+  @@index([caja_id])
+  @@index([cliente_id])
+  @@index([fecha_creacion(sort: Desc)])
+  @@index([eliminado])
 }
 
 model DetalleVenta {
@@ -226,8 +311,34 @@ model DetalleVenta {
   precio_unitario Decimal
   subtotal        Decimal
 
-  venta    Venta     @relation(fields: [venta_id], references: [id])
-  producto Producto? @relation(fields: [producto_id], references: [id])
+  venta        Venta        @relation(fields: [venta_id], references: [id])
+  producto     Producto?    @relation(fields: [producto_id], references: [id])
+  devoluciones Devolucion[]
+
+  @@index([venta_id])
+  @@index([producto_id])
+}
+
+model Devolucion {
+  id                 Int          @id @default(autoincrement())
+  venta_id           Int
+  detalle_venta_id   Int
+  cantidad_devuelta  Int
+  monto_reembolsado  Int          // En centavos enteros o subtotal proporcional
+  metodo_pago_id     Int
+  motivo             String
+  estado_producto    String       // BUENO o DANADO
+  usuario_id         Int?
+  eliminado          Boolean      @default(false)
+  fecha_creacion     DateTime     @default(now())
+
+  venta         Venta        @relation(fields: [venta_id], references: [id])
+  detalle_venta DetalleVenta @relation(fields: [detalle_venta_id], references: [id])
+  metodo_pago   MetodoPago   @relation(fields: [metodo_pago_id], references: [id])
+
+  @@index([venta_id])
+  @@index([detalle_venta_id])
+  @@index([metodo_pago_id])
 }
 
 model Pago {
@@ -242,37 +353,64 @@ model Pago {
 
   venta       Venta      @relation(fields: [venta_id], references: [id])
   metodo_pago MetodoPago @relation(fields: [metodo_pago_id], references: [id])
+
+  @@index([venta_id])
+  @@index([metodo_pago_id])
+  @@index([fecha_creacion(sort: Desc)])
 }
 
 model Empleado {
-  id                  Int      @id @default(autoincrement())
-  nombre              String
-  cedula              String   @unique
-  telefono            String?
-  cargo               String
-  tipo_pago           String   // FIJO | POR_HORA
-  salario_base        Decimal
-  estado              Boolean  @default(true)
-  eliminado           Boolean  @default(false)
-  fecha_inicio_labores DateTime @default(now())
+  id                   Int               @id @default(autoincrement())
+  nombre               String
+  cedula               String            @unique
+  telefono             String?
+  cargo                String?
+  frecuencia_pago      String            @default("MENSUAL") // SEMANAL | QUINCENAL | MENSUAL | POR_HORA
+  salario_base         Decimal?          @default(0)
+  cargo_id             Int?
+  estado               Boolean           @default(true)
+  eliminado            Boolean           @default(false)
+  fecha_inicio_labores DateTime          @default(now())
   horario_laboral      String?
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  fecha_creacion       DateTime          @default(now())
+  fecha_actualizacion  DateTime          @updatedAt
 
-  asistencias    Asistencia[]
-  pagos          PagoEmpleado[]
+  cargo_rel            Cargo?            @relation(fields: [cargo_id], references: [id])
+  horarios             HorarioEmpleado[]
+  clases_asignadas     Horario[]
+  asistencias          Asistencia[]
+  pagos                PagoEmpleado[]
+
+  @@index([eliminado, estado])
+  @@index([nombre])
+  @@index([cargo])
+  @@index([cargo_id])
+  @@index([frecuencia_pago])
+}
+
+model HorarioEmpleado {
+  id              Int      @id @default(autoincrement())
+  empleado_id     Int
+  dia_semana      Int      // 1=Lunes, 2=Martes, ..., 7=Domingo
+  hora_entrada    String   // ej. "08:00"
+  hora_salida     String   // ej. "17:00"
+
+  empleado        Empleado @relation(fields: [empleado_id], references: [id], onDelete: Cascade)
 }
 
 model Asistencia {
-  id             Int      @id @default(autoincrement())
-  empleado_id    Int
-  fecha          DateTime @default(now())
-  hora_entrada   String?
-  hora_salida    String?
-  horas_trabajadas Decimal @default(0)
-  observacion    String?
+  id               Int      @id @default(autoincrement())
+  empleado_id      Int
+  fecha            DateTime @default(now())
+  hora_entrada     String?
+  hora_salida      String?
+  horas_trabajadas Decimal  @default(0)
+  detalles_horas   String?  // JSON con las franjas seleccionadas ej: ["08:00-09:00", "09:00-10:00"]
+  observacion      String?
 
-  empleado       Empleado @relation(fields: [empleado_id], references: [id])
+  empleado         Empleado @relation(fields: [empleado_id], references: [id])
+
+  @@index([empleado_id, fecha])
 }
 
 model PagoEmpleado {
@@ -301,6 +439,10 @@ model PagoEmpleado {
   empleado            Empleado              @relation(fields: [empleado_id], references: [id])
   detalles            DetallePagoEmpleado[]
   abonos              AbonoPagoEmpleado[]
+
+  @@index([empleado_id, periodo])
+  @@index([estado])
+  @@index([fecha_creacion(sort: Desc)])
 }
 
 model DetallePagoEmpleado {
@@ -328,22 +470,20 @@ model AbonoPagoEmpleado {
 }
 
 model Cargo {
-  id                  Int      @id @default(autoincrement())
-  nombre              String   @unique
+  id                  Int        @id @default(autoincrement())
+  nombre              String     @unique
   descripcion         String?
-  estado              Boolean  @default(true) // true: activo, false: inactivo
-  eliminado           Boolean  @default(false)
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
+  sueldo_base         Int        @default(0) // Monto en centavos enteros (Ej: 40000 = $400.00)
+  estado              Boolean    @default(true) // true: activo, false: inactivo
+  eliminado           Boolean    @default(false)
+  fecha_creacion      DateTime   @default(now())
+  fecha_actualizacion DateTime   @updatedAt
+
+  empleados           Empleado[]
+
+  @@index([nombre])
+  @@index([eliminado, estado])
+  @@index([fecha_actualizacion(sort: Desc)])
 }
 
-model ModalidadPago {
-  id                  Int      @id @default(autoincrement())
-  nombre              String   @unique
-  descripcion         String?
-  valor_defecto       Decimal  @default(0.00)
-  estado              Boolean  @default(true) // true: activo, false: inactivo
-  eliminado           Boolean  @default(false)
-  fecha_creacion      DateTime @default(now())
-  fecha_actualizacion DateTime @updatedAt
-}
+

@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../services/api';
-
 import { useToast } from '../components/ToastContext';
+import { useQueryApi } from '../hooks/useQueryApi';
 import {
   Tag,
   Plus,
@@ -10,128 +11,247 @@ import {
   Edit2,
   Trash2,
   ArrowRight,
-  LayoutGrid,
-  ListOrdered,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import './styles/Marcas.css';
+import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
+import { Toggle } from '../components/Toggle';
+import { Textarea } from '../components/Textarea';
+import { FieldHint } from '../components/FieldHint';
+import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
+import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
+import { AlignLeft } from 'lucide-react';
+import '../styles/features/Marcas.css';
 
-interface ProductoMini {
-  id: number;
-  nombre: string;
-  stock: number;
-  pvp: number | string;
-}
+import type { Marca } from '../types';
 
-interface Marca {
-  id: number;
-  nombre: string;
-  _count?: {
-    productos: number;
-  };
-  productos?: ProductoMini[];
-}
+const ITEMS_PER_PAGE = 10;
 
 export const Marcas: React.FC = () => {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
 
-  // Data states
-  const [data, setData] = useState<Marca[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Query Reactivo usando TanStack Query
+  const { data: rawData = [], isLoading } = useQueryApi<Marca[]>(['marcas'], '/marcas');
+  const data = useMemo(() => Array.isArray(rawData) ? rawData : [], [rawData]);
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeView, setActiveView] = useState<'CARDS' | 'TABLE'>('CARDS');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
   const [editingMarca, setEditingMarca] = useState<Marca | null>(null);
   const [marcaNombre, setMarcaNombre] = useState('');
-
-  // 1. Cargar datos
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetchApi('/marcas');
-      setData(res.data || []);
-    } catch (err: any) {
-      showToast(err.message, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const [marcaDescripcion, setMarcaDescripcion] = useState('');
+  const [selectedMarcaForDetail, setSelectedMarcaForDetail] = useState<Marca | null>(null);
 
   // 2. Métricas Resumen
   const totalMarcas = data.length;
-  const totalProductosVinculados = useMemo(
-    () => data.reduce((acc, m) => acc + (m._count?.productos || m.productos?.length || 0), 0),
-    [data]
-  );
+  const totalProductosVinculados = useMemo(() => {
+    return data.reduce((acc, m) => acc + (m._count?.productos || m.productos?.length || 0), 0);
+  }, [data]);
 
-  // 3. Filtrar marcas
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((m) => m.estado !== false).length;
+    const inactive = data.filter((m) => m.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
+  // Filtrar marcas
   const filteredMarcas = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
-    if (!term) return data;
-    return data.filter(
-      (m) =>
-        m.nombre.toLowerCase().includes(term) ||
-        (m.productos && m.productos.some((p) => p.nombre.toLowerCase().includes(term)))
-    );
-  }, [data, searchTerm]);
+    const term = debouncedSearchTerm.toLowerCase().trim();
+    return data.filter((m) => {
+      if (statusFilter === 'active' && m.estado === false) return false;
+      if (statusFilter === 'inactive' && m.estado !== false) return false;
+      if (!term) return true;
+      const matchBrand = m.nombre.toLowerCase().includes(term);
+      const matchDesc = m.descripcion && m.descripcion.toLowerCase().includes(term);
+      const matchProduct = m.productos?.some((p) => p.nombre.toLowerCase().includes(term));
+      return matchBrand || matchDesc || matchProduct;
+    });
+  }, [data, debouncedSearchTerm, statusFilter]);
 
-  // 4. Guardar / Editar Marca
+  // Paginación
+  const paginatedMarcas = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredMarcas.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredMarcas, currentPage]);
+
+  // 3. Crear / Editar Marca
   const handleSaveMarca = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!marcaNombre.trim()) {
-      showToast('Ingresa el nombre de la marca', 'warning');
+
+    if (!validateNombreCompleto(marcaNombre)) {
+      showToast('El nombre de la marca debe tener entre 3 y 40 caracteres (solo letras).', 'warning');
+      return;
+    }
+
+    if (!validateDescripcionTextarea(marcaDescripcion, 150)) {
+      showToast('La descripción no puede superar los 150 caracteres.', 'warning');
       return;
     }
 
     try {
+      const payload = {
+        nombre: marcaNombre.trim(),
+        descripcion: marcaDescripcion.trim() || undefined,
+      };
+
       if (editingMarca) {
         await fetchApi(`/marcas/${editingMarca.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ nombre: marcaNombre.trim() }),
+          body: JSON.stringify(payload),
         });
-        showToast('Marca comercial actualizada', 'success');
+        showToast('Marca actualizada con éxito', 'success');
       } else {
         await fetchApi('/marcas', {
           method: 'POST',
-          body: JSON.stringify({ nombre: marcaNombre.trim() }),
+          body: JSON.stringify(payload),
         });
-        showToast('Marca registrada en el catálogo', 'success');
+        showToast('Marca creada exitosamente', 'success');
       }
-
       setShowModal(false);
       setEditingMarca(null);
       setMarcaNombre('');
-      loadData();
+      setMarcaDescripcion('');
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
+  // 4. Eliminar Marca
   const handleDeleteMarca = async (id: number, nombre: string) => {
-    if (!window.confirm(`¿Estás seguro de eliminar la marca "${nombre}"?`)) return;
+    if (!window.confirm(`¿Estás seguro de eliminar la marca "${nombre}"? Los productos vinculados quedarán sin marca.`)) {
+      return;
+    }
     try {
       await fetchApi(`/marcas/${id}`, { method: 'DELETE' });
-      showToast(`Marca "${nombre}" eliminada`, 'info');
-      loadData();
+      showToast('Marca eliminada con éxito', 'success');
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
     } catch (err: any) {
       showToast(err.message, 'error');
     }
   };
 
-  
+  const handleToggleEstado = async (m: Marca) => {
+    const nuevoEstado = m.estado === false ? true : false;
+    try {
+      await fetchApi(`/marcas/${m.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      showToast(`Marca ${nuevoEstado ? 'activada' : 'inactivada'} con éxito`, 'success');
+      queryClient.invalidateQueries({ queryKey: ['marcas'] });
+    } catch (err: any) {
+      showToast(err.message || 'Error al cambiar estado de la marca', 'error');
+    }
+  };
+
+  const columns: Column<Marca>[] = [
+    {
+      key: 'id',
+      header: 'ID',
+      width: '100px',
+      render: (m) => <span className="table-td--id">#{m.id}</span>,
+    },
+    {
+      key: 'nombre',
+      header: 'Nombre de la Marca',
+      render: (m) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <Tag size={15} style={{ color: 'var(--color-primary)' }} />
+          <span style={{ fontWeight: 600 }}>{m.nombre}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'productos',
+      header: 'Productos Vinculados',
+      width: '220px',
+      render: (m) => (
+        <span className="table-td--counter">
+          {m._count?.productos || m.productos?.length || 0} artículos
+        </span>
+      ),
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (m) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={m.estado !== false}
+            onChange={() => handleToggleEstado(m)}
+            title={m.estado !== false ? 'Marca Activa' : 'Marca Inactiva'}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '120px',
+      render: (m) => (
+        <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+          <button
+            className="btn-card-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingMarca(m);
+              setMarcaNombre(m.nombre);
+              setMarcaDescripcion(m.descripcion || '');
+              setShowModal(true);
+            }}
+            title="Editar marca"
+          >
+            <Edit2 size={13} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteMarca(m.id, m.nombre);
+            }}
+            title="Eliminar marca"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="marcas-page">
-      {/* 1. Header Bar & KPIs */}
+      {/* 1. Header & KPIs */}
       <div className="marcas-header-bar">
         <StatsScrollContainer>
           <div className="stat-pill">
@@ -168,7 +288,7 @@ export const Marcas: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Toolbar: Búsqueda y Switcher de Vista */}
+      {/* 2. Toolbar: Búsqueda */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -180,179 +300,164 @@ export const Marcas: React.FC = () => {
             className="page-search-input"
           />
         </div>
-
-        <div className="marcas-view-pills">
-          <button
-            className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-            title="Vista Tarjetas"
-          >
-            <LayoutGrid size={15} />
-            <span>Tarjetas</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeView === 'TABLE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('TABLE')}
-            title="Vista Tabla"
-          >
-            <ListOrdered size={15} />
-            <span>Tabla</span>
-          </button>
-        </div>
       </div>
 
-      {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {activeView === 'CARDS' ? (
-        filteredMarcas.length > 0 ? (
-          <div className="grid-cards-md">
-            {filteredMarcas.map((m) => {
-              const prodCount = m._count?.productos || m.productos?.length || 0;
-              return (
-                <div key={m.id} className="marca-card">
-                  {/* Header de la tarjeta */}
-                  <div className="marca-card-header">
-                    <div className="marca-brand-group">
-                      <div className="marca-icon-circle">
-                        <Tag size={20} />
-                      </div>
-                      <div className="marca-header-info">
-                        <h3 className="marca-name">{m.nombre}</h3>
-                        <span className="marca-products-count">
-                          {prodCount} {prodCount === 1 ? 'artículo en catálogo' : 'artículos en catálogo'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="marca-actions-group">
-                      <button
-                        className="btn-card-action"
-                        onClick={() => {
-                          setEditingMarca(m);
-                          setMarcaNombre(m.nombre);
-                          setShowModal(true);
-                        }}
-                        title="Editar marca"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteMarca(m.id, m.nombre)}
-                        title="Eliminar marca"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Vista Previa de Productos Asociados */}
-                  <div className="marca-products-preview">
-                    <span className="preview-header-label">Catálogo Asociado</span>
-                    {m.productos && m.productos.length > 0 ? (
-                      <div className="preview-products-list">
-                        {m.productos.slice(0, 3).map((p) => (
-                          <div key={p.id} className="preview-product-item">
-                            <span className="preview-product-name" title={p.nombre}>
-                              • {p.nombre}
-                            </span>
-                            <span className="preview-product-stock">
-                              Stock: {p.stock}
-                            </span>
-                          </div>
-                        ))}
-                        {m.productos.length > 3 && (
-                          <span className="marca-more-products-text">
-                            +{m.productos.length - 3} producto(s) más en inventario...
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="marca-no-products-text">
-                        No hay productos registrados bajo esta marca.
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+      {/* 3. Vista Principal: Tabla Directa */}
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Tag size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Catálogo - Marcas Comerciales</h2>
           </div>
-        ) : isLoading ? (
-          <div className="marcas-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
+          {(totalMarcas > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
+          )}
+        </div>
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando marcas comerciales..." />
+        ) : filteredMarcas.length === 0 ? (
           <EmptyState
-            icon={<Tag size={32} />}
-            title="No hay marcas comerciales registradas"
-            description="Organiza tu inventario por fabricantes, distribuidores de equipamiento y líneas de indumentaria deportiva."
+            icon={<Tag size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron marcas' : statusFilter !== 'all' ? 'No hay marcas con este filtro' : 'No hay marcas registradas'}
+            description={
+              debouncedSearchTerm
+                ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otras marcas.'
+                : 'Empieza registrando las firmas comerciales de tus productos para organizarlos en el catálogo.'
+            }
             action={
-              <Button onClick={() => setShowModal(true)}>
-                <Plus size={16} />
-                <span>Registrar Primera Marca</span>
-              </Button>
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setEditingMarca(null);
+                    setMarcaNombre('');
+                    setShowModal(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  <span>Crear Primera Marca</span>
+                </Button>
+              )
             }
           />
-        )
-      ) : isLoading ? (
-        <div className="kardex-table-card animate-fade-in marcas-loading-box">
-          <span className="loader" />
-        </div>
-      ) : (
-        <div className="kardex-table-card">
-          <div className="marcas-table-container">
-            <table className="marcas-table">
-              <thead>
-                <tr className="marcas-table-header-row">
-                  <th className="marcas-table-th">ID</th>
-                  <th className="marcas-table-th">Nombre de la Marca</th>
-                  <th className="marcas-table-th">Productos Vinculados</th>
-                  <th className="marcas-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredMarcas.map((m) => (
-                  <tr key={m.id} className="marcas-table-row">
-                    <td className="marcas-table-td--id">#{m.id}</td>
-                    <td className="marcas-table-td--name">
-                      {m.nombre}
-                    </td>
-                    <td className="marcas-table-td--products">
-                      {m._count?.productos || m.productos?.length || 0} artículos
-                    </td>
-                    <td className="marcas-table-td--right">
-                      <div className="marcas-actions-wrapper">
-                        <button
-                          className="btn-card-action"
-                          onClick={() => {
-                            setEditingMarca(m);
-                            setMarcaNombre(m.nombre);
-                            setShowModal(true);
-                          }}
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          className="btn-card-action btn-card-action--delete"
-                          onClick={() => handleDeleteMarca(m.id, m.nombre)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        ) : (
+          <>
+            <Table<Marca>
+              columns={columns}
+              data={paginatedMarcas}
+              onRowClick={(m) => setSelectedMarcaForDetail(m)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredMarcas.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="marcas"
+            />
+          </>
+        )}
+      </div>
+
+      {/* 4. Modal: Detalle de Marca (Lectura) */}
+      {selectedMarcaForDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedMarcaForDetail)}
+          onClose={() => setSelectedMarcaForDetail(null)}
+          title="Detalle de Marca Comercial"
+          icon={<Tag size={20} />}
+          avatarText={selectedMarcaForDetail.nombre}
+          heroTitle={selectedMarcaForDetail.nombre.toUpperCase()}
+          heroSubtitle="Registro del Catálogo de Marcas"
+          statusBadge={
+            <span className="detail-status-pill detail-status-pill--active">
+              Activo
+            </span>
+          }
+          fields={[
+            {
+              label: 'Identificador (ID)',
+              value: `#${selectedMarcaForDetail.id}`,
+              icon: <Tag size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Artículos Vinculados',
+              value: `${selectedMarcaForDetail._count?.productos ?? selectedMarcaForDetail.productos?.length ?? 0} producto(s)`,
+              icon: <Package size={16} />,
+              highlight: 'success',
+            },
+            {
+              label: 'Nombre Comercial',
+              value: selectedMarcaForDetail.nombre,
+              icon: <Tag size={16} />,
+              fullWidth: true,
+            },
+          ]}
+          extraContent={
+            selectedMarcaForDetail.productos && selectedMarcaForDetail.productos.length > 0 ? (
+              <div style={{ marginTop: '0.5rem' }}>
+                <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                  <Package size={16} />
+                  <span>Muestra de Productos Asociados</span>
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {selectedMarcaForDetail.productos.slice(0, 5).map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        padding: '0.55rem 0.85rem',
+                        background: 'rgba(255,255,255,0.02)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: 'var(--radius-md)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>{p.nombre}</span>
+                      <span style={{ color: 'var(--color-text-muted)' }}>Stock: {p.stock}</span>
+                    </div>
+                  ))}
+                  {selectedMarcaForDetail.productos.length > 5 && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', textAlign: 'right' }}>
+                      + {selectedMarcaForDetail.productos.length - 5} artículo(s) más
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : undefined
+          }
+        />
       )}
 
-      {/* 4. Modal: Crear / Editar Marca */}
+      {/* 5. Modal: Crear / Editar Marca */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         title={editingMarca ? 'Editar Marca' : 'Nueva Marca Comercial'}
         icon={<Tag size={20} />}
+        maxWidth="560px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowModal(false)}>
@@ -366,16 +471,46 @@ export const Marcas: React.FC = () => {
         }
       >
         <form id="marcaForm" onSubmit={handleSaveMarca} className="flex-col gap-xl">
+          {/* Nombre de la Marca */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombre de la Marca:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
-              value={marcaNombre}
-              onChange={(e) => setMarcaNombre(e.target.value)}
-              required
+            <label className="fs-xl fw-700">
+              Nombre de la Marca: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><Tag size={18} /></div>
+              <input
+                type="text"
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Venum Fightwear, Hayabusa, Everlast..."
+                value={marcaNombre}
+                onChange={(e) => setMarcaNombre(formatNombreInput(e.target.value))}
+                required
+                minLength={3}
+                maxLength={40}
+                autoFocus
+              />
+            </div>
+            <FieldHint variant="inline">
+              Nombre comercial oficial o línea de la marca (de 3 a 40 caracteres).
+            </FieldHint>
+          </div>
+
+          {/* Descripción */}
+          <div className="flex-col gap-sm">
+            <Textarea
+              label="Descripción"
+              optional={true}
+              icon={<AlignLeft size={18} />}
+              value={marcaDescripcion}
+              onChange={(e) => setMarcaDescripcion(formatDescripcionInput(e.target.value, 150))}
+              placeholder="Breve reseña sobre el fabricante, procedencia o especialidad de la marca..."
+              rows={3}
+              maxLength={150}
+              showCount={true}
             />
+            <FieldHint variant="inline">
+              Información de referencia sobre la marca o catálogo asociado (opcional, máx 150 caracteres).
+            </FieldHint>
           </div>
         </form>
       </Modal>

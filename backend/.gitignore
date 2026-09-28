@@ -17,3 +17,8 @@ dist
 
 # Archivos subidos por los usuarios (Imágenes, Comprobantes)
 /uploads
+
+# Pruebas y suites de test locales
+/src/test
+
+ngrok

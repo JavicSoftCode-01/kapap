@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import {
@@ -17,32 +17,97 @@ import {
   Package,
   Printer,
   X,
-  ArrowRight,
   MessageCircle,
   Upload,
   Camera,
   FileText,
+  RotateCcw,
+  Calendar,
+  Clock,
+  Users,
 } from 'lucide-react';
 import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import { ReceiptInvoice, type ReceiptData } from '../components/ReceiptInvoice';
 import { generateTicketPdf } from '../utils/generatePdfTicket';
 import { ClientSelector } from '../components/ClientSelector';
-import './styles/POS.css';
+import { DevolucionModal } from '../components/DevolucionModal';
+import { ControlCajaModal } from '../components/ControlCajaModal';
+import { ClaseHorarioConfigurator, type BloqueHorarioClase } from '../components/ClaseHorarioConfigurator';
+import '../styles/features/POS.css';
+import {
+  doDaysOverlap,
+  doHoursOverlap,
+  isClaseSueltaPlan,
+} from '../utils/scheduleUtils';
 
 interface Producto {
   id: number;
   nombre: string;
   codigo_barras?: string;
-  pvp: number | string;
+  precio_1?: number;
+  precio_2?: number;
+  precio_3?: number;
+  precio_4?: number;
+  pvp?: number | string;
   stock: number;
   marca?: { nombre: string };
+  presentacion?: { id: number; nombre: string } | null;
+}
+
+interface HorarioServicio {
+  id: number;
+  dias: string;
+  hora_inicio: string;
+  hora_fin: string;
+  cupo_maximo?: number;
+  cupos_ocupados?: number;
+  cupos_disponibles?: number;
+  sin_cupo?: boolean;
+  instructor_id?: number | null;
+  instructor?: {
+    id: number;
+    nombre: string;
+    cargo?: string | null;
+    telefono?: string | null;
+  } | null;
 }
 
 interface PlanServicio {
   id: number;
+  servicio_id: number;
   nombre: string;
   tipo_plan: string;
   precio: number | string;
+  matricula: number;
   servicio_nombre: string;
+  cupo_maximo?: number;
+  cupos_ocupados?: number;
+  cupos_disponibles?: number;
+  sin_cupo?: boolean;
+  horarios?: HorarioServicio[];
+}
+
+interface MembresiaActivaCliente {
+  id: number;
+  estado: string;
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  plan?: {
+    id: number;
+    servicio_id: number;
+    tipo_plan: string;
+    servicio?: {
+      id: number;
+      nombre: string;
+    };
+  };
+  horario?: {
+    id: number;
+    dias: string;
+    hora_inicio: string;
+    hora_fin: string;
+  } | null;
 }
 
 interface Cliente {
@@ -50,6 +115,8 @@ interface Cliente {
   nombre: string;
   cedula: string;
   telefono: string;
+  contador_membresias?: number;
+  membresias?: MembresiaActivaCliente[];
 }
 
 interface MetodoPago {
@@ -62,12 +129,18 @@ interface MetodoPago {
 }
 
 interface CartItem {
-  id: string; // unique cart key (prod-1, plan-2)
+  id: string; // unique cart key (prod-1, plan-2-with-mat, plan-2-no-mat)
   tipo: 'PRODUCTO' | 'MEMBRESIA';
   producto_id?: number;
   plan_id?: number;
+  tipo_plan?: string;
+  horario_id?: number;
+  horario_info?: string;
   nombre: string;
   precio: number;
+  precioBase?: number;
+  montoMatricula?: number;
+  incluyeMatricula?: boolean;
   cantidad: number;
   maxStock?: number;
 }
@@ -109,9 +182,34 @@ export const POS: React.FC = () => {
   // Modals
   const [showAbrirCajaModal, setShowAbrirCajaModal] = useState(false);
   const [showCerrarCajaModal, setShowCerrarCajaModal] = useState(false);
+  const [showDevolucionModal, setShowDevolucionModal] = useState(false);
   const [showTicketModal, setShowTicketModal] = useState(false);
   const [lastVentaTicket, setLastVentaTicket] = useState<any>(null);
   const [montoAperturaInput, setMontoAperturaInput] = useState('100.00');
+
+  // Schedule Selector Modal State (Para compra)
+  const [showHorarioModal, setShowHorarioModal] = useState(false);
+  const [pendingPlanItem, setPendingPlanItem] = useState<{
+    key: string;
+    id: number;
+    servicio_id?: number;
+    tipo_plan?: string;
+    nombre: string;
+    precio: number;
+    matricula?: number;
+    horarios?: HorarioServicio[];
+  } | null>(null);
+
+  // Schedule Preview Modal State (Para consultar calendario interactivo del plan)
+  const [viewHorarioPlan, setViewHorarioPlan] = useState<{
+    nombre: string;
+    servicio_nombre: string;
+    cupo_maximo?: number;
+    cupos_ocupados?: number;
+    cupos_disponibles?: number;
+    horarios: HorarioServicio[];
+  } | null>(null);
+  const [previewDiasCount, setPreviewDiasCount] = useState<number>(4);
 
   // Manejo de archivo de comprobante de transferencia
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -144,7 +242,7 @@ export const POS: React.FC = () => {
   };
 
   // 1. Cargar datos iniciales
-  const loadPosData = async () => {
+  const loadPosData = useCallback(async () => {
     try {
       // Caja Activa
       try {
@@ -158,19 +256,42 @@ export const POS: React.FC = () => {
       const prodRes = await fetchApi('/productos');
       setProductos(prodRes.data || []);
 
-      // Servicios con planes
+      // Servicios con planes (Solo visibles si tienen al menos un horario de entrenamiento configurado)
       const servRes = await fetchApi('/servicios');
       const planesList: PlanServicio[] = [];
       if (servRes.data && Array.isArray(servRes.data)) {
         servRes.data.forEach((s: any) => {
+          if (s.estado === false || s.eliminado === true) return;
+
+          // REGLA ESTRICTA: La disciplina debe tener al menos un día con horas de entrenamiento configurado
+          const horariosValidos = (s.horarios || []).filter(
+            (h: any) =>
+              !h.eliminado &&
+              h.estado !== false &&
+              Boolean(h.dias && h.dias.trim()) &&
+              Boolean(h.hora_inicio && h.hora_inicio.trim()) &&
+              Boolean(h.hora_fin && h.hora_fin.trim())
+          );
+
+          // Si no tiene horarios de entrenamiento activos, NO se hace visible en el Punto de Venta
+          if (horariosValidos.length === 0) return;
+
           if (s.planes && Array.isArray(s.planes)) {
             s.planes.forEach((p: any) => {
+              if (p.estado === false || p.eliminado === true) return;
               planesList.push({
                 id: p.id,
+                servicio_id: s.id,
                 nombre: `${s.nombre} - ${p.tipo_plan}`,
                 tipo_plan: p.tipo_plan,
                 precio: p.precio,
+                matricula: Number(p.matricula || 0),
                 servicio_nombre: s.nombre,
+                cupo_maximo: s.cupo_maximo ?? 0,
+                cupos_ocupados: s.cupos_ocupados ?? 0,
+                cupos_disponibles: s.cupos_disponibles ?? Math.max(0, (s.cupo_maximo ?? 0) - (s.cupos_ocupados ?? 0)),
+                sin_cupo: Boolean(s.sin_cupo),
+                horarios: horariosValidos,
               });
             });
           }
@@ -203,21 +324,25 @@ export const POS: React.FC = () => {
               requiere_referencia: Boolean(m.requiere_referencia),
             }));
           setMetodosPago(mapped);
-          if (!selectedMetodoPagoId || !mapped.some((m: any) => m.id === selectedMetodoPagoId)) {
-            setSelectedMetodoPagoId(mapped[0]?.id || 1);
-          }
+          setSelectedMetodoPagoId((prevId) => {
+            if (!prevId || !mapped.some((m: any) => m.id === prevId)) {
+              return mapped[0]?.id || 1;
+            }
+            return prevId;
+          });
         }
       } catch (err) {
         console.error('Error cargando métodos de pago:', err);
       }
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Error al cargar la información del punto de venta:', err);
       showToast('Error al cargar la información del punto de venta', 'error');
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     loadPosData();
-  }, []);
+  }, [loadPosData]);
 
   // 2. Catálogo Filtrado
   const filteredCatalog = useMemo(() => {
@@ -226,21 +351,35 @@ export const POS: React.FC = () => {
       key: string;
       tipo: 'PRODUCTO' | 'MEMBRESIA';
       id: number;
+      servicio_id?: number;
+      tipo_plan?: string;
       nombre: string;
       precio: number;
+      matricula?: number;
       stock?: number;
       sub: string;
+      cupo_maximo?: number;
+      cupos_ocupados?: number;
+      cupos_disponibles?: number;
+      sin_cupo?: boolean;
+      horarios?: HorarioServicio[];
     }> = [];
 
     if (selectedCategory === 'ALL' || selectedCategory === 'PRODUCTOS') {
       productos.forEach((p) => {
         if (!term || p.nombre.toLowerCase().includes(term) || (p.codigo_barras && p.codigo_barras.toLowerCase().includes(term))) {
+          const precioFinal = p.precio_1 !== undefined 
+            ? Number(p.precio_1) / 100 
+            : Number(p.pvp || 0);
+          const displayName = p.presentacion?.nombre
+            ? `${p.nombre} - ${p.presentacion.nombre}`
+            : p.nombre;
           items.push({
             key: `prod-${p.id}`,
             tipo: 'PRODUCTO',
             id: p.id,
-            nombre: p.nombre,
-            precio: Number(p.pvp || 0),
+            nombre: displayName,
+            precio: precioFinal,
             stock: p.stock,
             sub: p.marca?.nombre ? `Marca: ${p.marca.nombre}` : 'Equipamiento',
           });
@@ -250,15 +389,26 @@ export const POS: React.FC = () => {
 
     if (selectedCategory === 'ALL' || selectedCategory === 'PLANES') {
       serviciosPlanes.forEach((s) => {
+        // Doble guarda: asegurar que el servicio tenga horarios válidos
+        if (!s.horarios || s.horarios.length === 0) return;
+
         if (!term || s.nombre.toLowerCase().includes(term) || s.servicio_nombre.toLowerCase().includes(term)) {
-          items.push({
-            key: `plan-${s.id}`,
-            tipo: 'MEMBRESIA',
-            id: s.id,
-            nombre: s.nombre,
-            precio: Number(s.precio || 0),
-            sub: 'Disciplina / Membresía',
-          });
+            items.push({
+              key: `plan-${s.id}`,
+              tipo: 'MEMBRESIA',
+              id: s.id,
+              servicio_id: s.servicio_id,
+              tipo_plan: s.tipo_plan,
+              nombre: s.nombre,
+              precio: Number(s.precio || 0),
+              matricula: s.matricula,
+              sub: 'Disciplina / Membresía',
+              cupo_maximo: s.cupo_maximo ?? 0,
+              cupos_ocupados: s.cupos_ocupados ?? 0,
+              cupos_disponibles: s.cupos_disponibles ?? 0,
+              sin_cupo: Boolean(s.sin_cupo),
+              horarios: s.horarios || [],
+            });
         }
       });
     }
@@ -267,19 +417,21 @@ export const POS: React.FC = () => {
   }, [productos, serviciosPlanes, searchTerm, selectedCategory]);
 
   // 3. Carrito: Agregar / Modificar
-  const addToCart = (item: {
+  const addItemToCart = (item: {
     key: string;
     tipo: 'PRODUCTO' | 'MEMBRESIA';
     id: number;
+    plan_id?: number;
+    tipo_plan?: string;
+    horario_id?: number;
+    horario_info?: string;
     nombre: string;
     precio: number;
+    precioBase?: number;
+    montoMatricula?: number;
+    incluyeMatricula?: boolean;
     stock?: number;
   }) => {
-    if (item.tipo === 'PRODUCTO' && item.stock !== undefined && item.stock <= 0) {
-      showToast(`El producto "${item.nombre}" no tiene stock disponible`, 'warning');
-      return;
-    }
-
     setCart((prev) => {
       const existing = prev.find((i) => i.id === item.key);
       if (existing) {
@@ -297,13 +449,269 @@ export const POS: React.FC = () => {
           tipo: item.tipo,
           producto_id: item.tipo === 'PRODUCTO' ? item.id : undefined,
           plan_id: item.tipo === 'MEMBRESIA' ? item.id : undefined,
+          tipo_plan: item.tipo_plan,
+          horario_id: item.horario_id,
+          horario_info: item.horario_info,
           nombre: item.nombre,
           precio: item.precio,
+          precioBase: item.precioBase ?? item.precio,
+          montoMatricula: item.montoMatricula ?? 0,
+          incluyeMatricula: Boolean(item.incluyeMatricula),
           cantidad: 1,
           maxStock: item.stock,
         },
       ];
     });
+  };
+
+  // Función interna para materializar la membresía en el carrito tras validar horario
+  const processAddPlanToCart = (
+    planItem: {
+      key: string;
+      id: number;
+      servicio_id?: number;
+      tipo_plan?: string;
+      nombre: string;
+      precio: number;
+      matricula?: number;
+    },
+    horarioSeleccionado?: HorarioServicio | null
+  ) => {
+    const isClaseSuelta = isClaseSueltaPlan(planItem.tipo_plan);
+    const contador = selectedCliente ? Number(selectedCliente.contador_membresias || 0) : 0;
+    const matriculaVal = Number(planItem.matricula || 0);
+    const horarioId = horarioSeleccionado?.id;
+    const horarioInfo = horarioSeleccionado
+      ? `${horarioSeleccionado.dias} (${horarioSeleccionado.hora_inicio} - ${horarioSeleccionado.hora_fin})`
+      : undefined;
+
+    const baseKey = horarioId ? `${planItem.key}-h${horarioId}` : planItem.key;
+
+    // Caso 1: Clase Suelta / Individual (Pase por sesión)
+    // No aplica matrícula y se permite tanto para Consumidor Final como para Cliente Registrado
+    if (isClaseSuelta) {
+      addItemToCart({
+        key: `${baseKey}-clase-suelta`,
+        tipo: 'MEMBRESIA',
+        id: planItem.id,
+        plan_id: planItem.id,
+        tipo_plan: planItem.tipo_plan,
+        horario_id: horarioId,
+        horario_info: horarioInfo,
+        nombre: planItem.nombre,
+        precio: planItem.precio,
+        precioBase: planItem.precio,
+        montoMatricula: 0,
+        incluyeMatricula: false,
+      });
+
+      if (!selectedCliente || !selectedCliente.id) {
+        showToast('Pase individual (Clase Suelta) agregado para Consumidor Final.', 'info');
+      } else {
+        showToast('Pase individual (Clase Suelta) asignado al cliente.', 'info');
+      }
+      return;
+    }
+
+    // Matrícula Única por Alumno:
+    // Solo se cobra si es alumno nuevo Y todavía no hay ningún otro ítem en el carrito que ya incluya matrícula
+    const yaCobroMatriculaEnCarrito = cart.some((i) => i.incluyeMatricula);
+    const esAlumnoNuevo = contador === 0 && (selectedCliente?.membresias || []).length === 0;
+    const debeCobrarMatricula = esAlumnoNuevo && !yaCobroMatriculaEnCarrito && matriculaVal > 0 && !isClaseSuelta;
+
+    if (debeCobrarMatricula) {
+      addItemToCart({
+        key: `${baseKey}-nuevo-con-mat`,
+        tipo: 'MEMBRESIA',
+        id: planItem.id,
+        plan_id: planItem.id,
+        tipo_plan: planItem.tipo_plan,
+        horario_id: horarioId,
+        horario_info: horarioInfo,
+        nombre: `${planItem.nombre} (+ Matrícula)`,
+        precio: planItem.precio + matriculaVal,
+        precioBase: planItem.precio,
+        montoMatricula: matriculaVal,
+        incluyeMatricula: true,
+      });
+      showToast(
+        `El usuario se registrará como miembro activo. Se incluye matrícula única de inscripción ($${matriculaVal.toFixed(2)}).`,
+        'info'
+      );
+      return;
+    }
+
+    // Sin matrícula (o ya pagada en otro ítem del carrito o es renovación)
+    addItemToCart({
+      key: `${baseKey}-sin-mat`,
+      tipo: 'MEMBRESIA',
+      id: planItem.id,
+      plan_id: planItem.id,
+      tipo_plan: planItem.tipo_plan,
+      horario_id: horarioId,
+      horario_info: horarioInfo,
+      nombre: planItem.nombre,
+      precio: planItem.precio,
+      precioBase: planItem.precio,
+      montoMatricula: 0,
+      incluyeMatricula: false,
+    });
+  };
+
+  const handleCardClick = (item: {
+    key: string;
+    tipo: 'PRODUCTO' | 'MEMBRESIA';
+    id: number;
+    servicio_id?: number;
+    tipo_plan?: string;
+    nombre: string;
+    precio: number;
+    matricula?: number;
+    stock?: number;
+    horarios?: HorarioServicio[];
+  }) => {
+    if (item.tipo === 'PRODUCTO') {
+      if (item.stock !== undefined && item.stock <= 0) {
+        showToast(`El producto "${item.nombre}" no tiene stock disponible`, 'warning');
+        return;
+      }
+      addItemToCart(item);
+      return;
+    }
+
+    // Es membresía / plan: Evaluar si es Clase Suelta / Por Hora o Plan Recurrente
+    const isClaseSuelta =
+      isClaseSueltaPlan(item.tipo_plan) ||
+      item.tipo_plan === 'CLASE_POR_HORA' ||
+      item.tipo_plan === 'CLASE_INDIVIDUAL';
+
+    // Fase 1: Excepción de Consumidor Final para Clases Sueltas y Clases por Hora
+    if (!selectedCliente || !selectedCliente.id) {
+      if (!isClaseSuelta) {
+        showToast(
+          `Para adquirir el plan recurrente ${item.nombre}, debe tener un cliente registrado seleccionado.`,
+          'error'
+        );
+        return;
+      }
+    }
+
+    // Fase 2: Regla de Renovación Anticipada / Apilamiento de Fechas (Stacking)
+    if (selectedCliente && selectedCliente.id && !isClaseSuelta) {
+      const targetServicioId = item.servicio_id;
+      const membresiasActivas = (selectedCliente.membresias || []).filter(
+        (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+      );
+
+      if (targetServicioId) {
+        const membresiaMismoServicio = membresiasActivas.find(
+          (m) => m.plan && m.plan.servicio_id === targetServicioId
+        );
+
+        if (membresiaMismoServicio) {
+          let fechaFinStr = 'la fecha de vencimiento actual';
+          if (membresiaMismoServicio.fecha_fin) {
+            const dFin = new Date(membresiaMismoServicio.fecha_fin);
+            if (!isNaN(dFin.getTime())) {
+              fechaFinStr = dFin.toLocaleDateString('es-EC', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+              });
+            }
+          }
+          showToast(
+            `El cliente posee una membresía activa hasta el ${fechaFinStr}. Esta compra se acumulará automáticamente extendiendo su fecha de vencimiento.`,
+            'info'
+          );
+        }
+      }
+    }
+
+    // Fase 3: Solo abrir modal de selección de horario específico si es clase por hora / individual
+    if (isClaseSuelta) {
+      if (!item.horarios || item.horarios.length === 0) {
+        showToast(
+          `La disciplina "${item.nombre}" no cuenta con horarios de entrenamiento configurados. No está disponible para la venta en el POS.`,
+          'warning'
+        );
+        return;
+      }
+
+      setPendingPlanItem(item);
+      setShowHorarioModal(true);
+      return;
+    }
+
+    // Para membresías periódicas (Mensual, Bimestral, Trimestral, Semestral, Anual):
+    // Acceso integral a la disciplina sin forzar selección de horas individuales en caja
+    const defaultHorario = item.horarios && item.horarios.length > 0 ? item.horarios[0] : null;
+    processAddPlanToCart(item, defaultHorario);
+  };
+
+  // Confirmar selección de horario con validación estricta de solapamiento
+  const handleConfirmHorarioSeleccionado = (horario: HorarioServicio) => {
+    if (!pendingPlanItem) return;
+
+    // Si hay un cliente registrado, verificar que no colisionen sus horarios activos vigentes
+    if (selectedCliente && selectedCliente.id) {
+      const membresiasActivas = (selectedCliente.membresias || []).filter(
+        (m) => m.estado === 'ACTIVO' || m.estado === 'ACTIVA'
+      );
+
+      const targetServicioId = pendingPlanItem.servicio_id;
+      const membresiaMismoServicio = targetServicioId
+        ? membresiasActivas.find((m) => m.plan && m.plan.servicio_id === targetServicioId)
+        : null;
+
+      // Si el cliente ya tiene una membresía activa vigente en el futuro para este mismo servicio,
+      // la nueva se encolará a partir de fecha_fin, por lo que no colisiona con el horario de su periodo actual.
+      const esRenovacionEncolada = Boolean(
+        membresiaMismoServicio &&
+          membresiaMismoServicio.fecha_fin &&
+          new Date(membresiaMismoServicio.fecha_fin) > new Date()
+      );
+
+      for (const mActiva of membresiasActivas) {
+        if (!mActiva.horario) continue;
+
+        // Si es la membresía activa del mismo servicio y la nueva se encola para el futuro, no es choque
+        if (
+          esRenovacionEncolada &&
+          mActiva.plan &&
+          targetServicioId &&
+          mActiva.plan.servicio_id === targetServicioId
+        ) {
+          continue;
+        }
+
+        const hActivo = mActiva.horario;
+
+        // Dos horarios chocan si comparten al menos un día de entrenamiento Y si las horas se solapan
+        const compartenDia = doDaysOverlap(horario.dias, hActivo.dias);
+        if (compartenDia) {
+          const horasChocan = doHoursOverlap(
+            horario.hora_inicio,
+            horario.hora_fin,
+            hActivo.hora_inicio,
+            hActivo.hora_fin
+          );
+
+          if (horasChocan) {
+            showToast(
+              'Choque de horarios: El cliente ya tiene otra clase activa en esta misma franja horaria.',
+              'error'
+            );
+            return;
+          }
+        }
+      }
+    }
+
+    // Sin choque: agregar al carrito y cerrar modal
+    processAddPlanToCart(pendingPlanItem, horario);
+    setShowHorarioModal(false);
+    setPendingPlanItem(null);
   };
 
   const updateQuantity = (key: string, delta: number) => {
@@ -358,18 +766,22 @@ export const POS: React.FC = () => {
     }
   };
 
-  const handleCerrarCaja = async () => {
+  const handleCerrarCaja = async (payloadAuditoria?: any) => {
     if (!cajaActiva) return;
     try {
       await fetchApi(`/cajas/${cajaActiva.id}/cierre`, {
         method: 'POST',
+        body: JSON.stringify({
+          auditoria_arqueo: payloadAuditoria || null,
+        }),
       });
       setCajaActiva(null);
       setShowCerrarCajaModal(false);
-      showToast('Caja cerrada y arqueo finalizado correctamente', 'info');
+      showToast('Caja cerrada y arqueo consolidado finalizado correctamente', 'success');
       window.dispatchEvent(new Event('caja-status-changed'));
     } catch (err: any) {
       showToast(err.message, 'error');
+      throw err;
     }
   };
 
@@ -397,6 +809,19 @@ export const POS: React.FC = () => {
 
     if (currentMetodo?.calcula_vuelto && numRecibido < totalPagar) {
       showToast(`El monto recibido ($${numRecibido.toFixed(2)}) es menor al total ($${totalPagar.toFixed(2)})`, 'warning');
+      return;
+    }
+
+    // Regla de Negocio: Planes recurrentes requieren cliente registrado (No Consumidor Final)
+    // Excepción: Clases Sueltas / Individuales sí se permiten a Consumidor Final
+    const tienePlanRecurrente = cart.some(
+      (c) => c.tipo === 'MEMBRESIA' && !isClaseSueltaPlan(c.tipo_plan)
+    );
+    if (tienePlanRecurrente && (!selectedCliente || !selectedCliente.id)) {
+      showToast(
+        '⚠️ Los planes recurrentes (Mensuales, Trimestrales, Semestrales o Anuales) solo pueden venderse a personas registradas. Por favor, selecciona o registra al alumno/cliente antes de cobrar.',
+        'warning'
+      );
       return;
     }
 
@@ -438,6 +863,8 @@ export const POS: React.FC = () => {
         tipo_venta: cart.some((c) => c.tipo === 'MEMBRESIA') ? 'MEMBRESIA' : 'PRODUCTO',
         detalles: cart.map((c) => ({
           producto_id: c.producto_id || null,
+          plan_id: c.plan_id || null,
+          horario_id: c.horario_id || null,
           cantidad: c.cantidad,
           precio_unitario: c.precio,
         })),
@@ -452,11 +879,17 @@ export const POS: React.FC = () => {
         ],
       };
 
+      const idempotencyKey = `pos_sale_${cajaActiva.id}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
       const res = await fetchApi('/ventas', {
         method: 'POST',
+        headers: {
+          'x-idempotency-key': idempotencyKey,
+        },
         body: JSON.stringify(payload),
       });
 
+      const now = new Date();
       // Guardar ticket y mostrar recibo
       setLastVentaTicket({
         venta: res.data,
@@ -466,8 +899,11 @@ export const POS: React.FC = () => {
         total: totalPagar,
         pagado: currentMetodo?.calcula_vuelto ? (numRecibido > totalPagar ? numRecibido : totalPagar) : totalPagar,
         vuelto: currentMetodo?.calcula_vuelto ? vueltoCalculado : 0,
-        metodo: currentMetodo?.nombre || 'Efectivo',
-        fecha: new Date().toLocaleString('es-EC'),
+        metodo: currentMetodo?.nombre || 'TRANSFERENCIA BANCARIA',
+        fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        hora: now.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+        terminal: cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01',
+        cajero: cajaActiva?.usuario?.username || 'ADMIN',
       });
 
       showToast(`¡Cobro exitoso! Total: $${totalPagar.toFixed(2)}`, 'success');
@@ -483,9 +919,38 @@ export const POS: React.FC = () => {
     }
   };
 
-  // 7. Enviar Comprobante a WhatsApp y Descargar PDF
+  // 7. Acciones de Ticket / Recibo
+  const handleImprimirTicket = () => {
+    if (!lastVentaTicket) return;
+    try {
+      const doc = generateTicketPdf(lastVentaTicket);
+      const filename = `Comprobante_Venta_${lastVentaTicket.venta?.id || 'ticket'}.pdf`;
+      doc.save(filename);
+      showToast('Comprobante descargado en PDF', 'success');
+    } catch (err) {
+      console.error('Error generando PDF de venta:', err);
+      showToast('Error al generar comprobante en PDF', 'error');
+    }
+  };
+
+  const handleImprimirTermica = () => {
+    if (!lastVentaTicket) return;
+    try {
+      const doc = generateTicketPdf(lastVentaTicket);
+      const blobUrl = doc.output('bloburl');
+      const printWindow = window.open(blobUrl, '_blank');
+      if (printWindow) {
+        printWindow.focus();
+      }
+      showToast('Ticket térmico 80mm listo para imprimir', 'success');
+    } catch (err) {
+      console.error('Error generando ticket térmico:', err);
+      showToast('Error al generar ticket térmico', 'error');
+    }
+  };
+
   const handleEnviarWhatsApp = () => {
-    if (!lastVentaTicket || !lastVentaTicket.clienteObj?.telefono) return;
+    if (!lastVentaTicket) return;
 
     // 1. Descargar automáticamente el PDF oficial
     try {
@@ -497,29 +962,30 @@ export const POS: React.FC = () => {
       console.error('Error generando PDF para WhatsApp:', err);
     }
 
-    // 2. Normalizar número de teléfono (Ecuador +593)
-    const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
-    let cleanPhone = rawPhone.replace(/\D/g, '');
+    // 2. Si tiene teléfono, abrir WhatsApp con mensaje
+    if (lastVentaTicket.clienteObj?.telefono) {
+      const rawPhone = String(lastVentaTicket.clienteObj.telefono).trim();
+      let cleanPhone = rawPhone.replace(/\D/g, '');
 
-    if (cleanPhone.startsWith('0')) {
-      cleanPhone = '593' + cleanPhone.slice(1);
-    } else if (!cleanPhone.startsWith('593')) {
-      cleanPhone = '593' + cleanPhone;
+      if (cleanPhone.startsWith('0')) {
+        cleanPhone = '593' + cleanPhone.slice(1);
+      } else if (!cleanPhone.startsWith('593')) {
+        cleanPhone = '593' + cleanPhone;
+      }
+
+      const message =
+        `*KAPAP POS & ACADEMY*\n` +
+        `*Comprobante Digital de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
+        `Fecha: ${lastVentaTicket.fecha}\n\n` +
+        `Cliente: ${lastVentaTicket.cliente}\n` +
+        `Total Pagado: $${lastVentaTicket.total.toFixed(2)} (${lastVentaTicket.metodo})\n\n` +
+        `*Te comparto tu comprobante oficial en formato PDF adjunto.*\n` +
+        `_¡Gracias por tu preferencia y por entrenar en KAPAP Academy!_`;
+
+      const encoded = encodeURIComponent(message);
+      const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
+      window.open(waUrl, '_blank');
     }
-
-    // 3. Mensaje limpio sin emojis con símbolos rotos
-    const message =
-      `*KAPAP POS & ACADEMY*\n` +
-      `*Comprobante Digital de Venta #${lastVentaTicket.venta?.id || ''}*\n` +
-      `Fecha: ${lastVentaTicket.fecha}\n\n` +
-      `Cliente: ${lastVentaTicket.cliente}\n` +
-      `Total Pagado: $${lastVentaTicket.total.toFixed(2)} (${lastVentaTicket.metodo})\n\n` +
-      `*Te comparto tu comprobante oficial en formato PDF adjunto.*\n` +
-      `_¡Gracias por tu preferencia y por entrenar en KAPAP Academy!_`;
-
-    const encoded = encodeURIComponent(message);
-    const waUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
-    window.open(waUrl, '_blank');
   };
 
   return (
@@ -546,6 +1012,16 @@ export const POS: React.FC = () => {
         </div>
 
         <div className="pos-caja-actions">
+          <button
+            type="button"
+            className="btn-devoluciones"
+            onClick={() => setShowDevolucionModal(true)}
+            title="Gestionar devoluciones de productos y reembolsos por ticket"
+          >
+            <RotateCcw size={15} />
+            <span>Devoluciones / Historial</span>
+          </button>
+
           {cajaActiva ? (
             <button className="btn-caja-close" onClick={() => setShowCerrarCajaModal(true)}>
               <Lock size={15} />
@@ -604,34 +1080,80 @@ export const POS: React.FC = () => {
             <div className="pos-products-grid">
               {filteredCatalog.map((item) => {
                 const isOut = item.tipo === 'PRODUCTO' && item.stock !== undefined && item.stock <= 0;
+                const tieneMatricula = item.tipo === 'MEMBRESIA' && item.matricula !== undefined && item.matricula > 0;
                 return (
                   <div
                     key={item.key}
                     className={`pos-item-card ${isOut ? 'pos-item-card--out-stock' : ''}`}
-                    onClick={() => !isOut && addToCart(item)}
+                    onClick={() => !isOut && handleCardClick(item)}
                     title={isOut ? 'Sin stock' : 'Clic para agregar al carrito'}
                   >
                     <div className="pos-item-badge-row">
-                      <span
-                        className={`pos-item-type-badge ${
-                          item.tipo === 'PRODUCTO' ? 'pos-item-type-badge--product' : 'pos-item-type-badge--service'
-                        }`}
-                      >
-                        {item.tipo === 'PRODUCTO' ? 'Producto' : 'Plan'}
-                      </span>
-                      {item.stock !== undefined && (
+                      <div className="pos-item-badge-left">
+                        <span
+                          className={`pos-item-type-badge ${
+                            item.tipo === 'PRODUCTO' ? 'pos-item-type-badge--product' : 'pos-item-type-badge--service'
+                          }`}
+                        >
+                          {item.tipo === 'PRODUCTO' ? 'Producto' : 'Plan'}
+                        </span>
+                        {item.tipo === 'MEMBRESIA' && (
+                          <button
+                            type="button"
+                            className="pos-plan-calendar-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setViewHorarioPlan({
+                                nombre: item.nombre,
+                                servicio_nombre: item.sub || 'Membresía',
+                                cupo_maximo: item.cupo_maximo,
+                                cupos_ocupados: item.cupos_ocupados,
+                                cupos_disponibles: item.cupos_disponibles,
+                                horarios: item.horarios || [],
+                              });
+                            }}
+                            title="Ver horarios y calendario de clases de este plan"
+                            aria-label="Ver calendario de clases"
+                          >
+                            <Calendar size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      {item.tipo === 'PRODUCTO' && item.stock !== undefined && (
                         <span
                           className={`pos-item-stock-pill ${item.stock <= 5 ? 'pos-item-stock-pill--low' : ''}`}
                         >
                           {item.stock > 0 ? `${item.stock} disp.` : 'Agotado'}
                         </span>
                       )}
+
+                      {item.tipo === 'MEMBRESIA' && (
+                        <div
+                          className={`pos-item-cupo-pill ${item.sin_cupo ? 'pos-item-cupo-pill--full' : ''}`}
+                          title={`Cupo: ${item.cupos_ocupados ?? 0} ocupados / ${item.cupo_maximo ?? 0} total (${item.cupos_disponibles ?? 0} disponibles)`}
+                        >
+                          <Users size={12} />
+                          <span>
+                            {item.cupo_maximo && item.cupo_maximo > 0
+                              ? `${item.cupos_ocupados ?? 0}/${item.cupo_maximo}`
+                              : `${item.cupos_ocupados ?? 0} alum.`}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <h4 className="pos-item-name">{item.nombre}</h4>
 
                     <div className="pos-item-bottom-row">
-                      <span className="pos-item-price">${item.precio.toFixed(2)}</span>
+                      <div className="pos-item-price-col">
+                        <span className="pos-item-price">${item.precio.toFixed(2)}</span>
+                        {tieneMatricula && (
+                          <span className="pos-item-matricula-subtle">
+                            Matrícula: +${Number(item.matricula).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
                       <button className="pos-item-add-btn" aria-label="Agregar">
                         <Plus size={16} />
                       </button>
@@ -678,7 +1200,35 @@ export const POS: React.FC = () => {
                 <div key={item.id} className="cart-item-row">
                   <div className="cart-item-info">
                     <span className="cart-item-name">{item.nombre}</span>
-                    <span className="cart-item-unit-price">${item.precio.toFixed(2)} c/u</span>
+                    {item.horario_info && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          fontSize: '0.72rem',
+                          color: 'var(--primary, #3b82f6)',
+                          background: 'rgba(59, 130, 246, 0.08)',
+                          padding: '0.1rem 0.4rem',
+                          borderRadius: '4px',
+                          width: 'fit-content',
+                          marginTop: '0.1rem',
+                        }}
+                      >
+                        <Clock size={11} />
+                        {item.horario_info}
+                      </span>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                      <span className="cart-item-unit-price">
+                        ${item.precio.toFixed(2)} c/u
+                      </span>
+                      {item.incluyeMatricula && Boolean(item.montoMatricula && item.montoMatricula > 0) && (
+                        <span className="cart-matricula-tag">
+                          Mensualidad: ${Number(item.precioBase || 0).toFixed(2)} + Matrícula: ${Number(item.montoMatricula || 0).toFixed(2)}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="cart-item-controls">
@@ -923,160 +1473,414 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* 4. Modal Cierre de Caja / Arqueo */}
-      {showCerrarCajaModal && cajaActiva && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <h3>Arqueo & Cierre de Caja</h3>
-              <button
-                className="pos-modal-close-btn"
-                onClick={() => setShowCerrarCajaModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="pos-modal-body">
-              <p className="pos-modal-hint-text">
-                ¿Estás seguro de que deseas cerrar el turno de la <strong>Caja #{cajaActiva.id}</strong>?
-              </p>
-              <div className="caja-close-details">
-                <div className="flex-justify-between mb-xs">
-                  <span>Fondo Inicial:</span>
-                  <strong>${Number(cajaActiva.monto_inicial).toFixed(2)}</strong>
-                </div>
-                <div className="flex-justify-between">
-                  <span>Cajero Responsable:</span>
-                  <strong>@{cajaActiva.usuario?.username || 'Usuario'}</strong>
-                </div>
-              </div>
-            </div>
-            <div className="pos-modal-footer">
-              <Button variant="secondary" onClick={() => setShowCerrarCajaModal(false)}>
-                Cancelar
-              </Button>
-              <Button variant="danger" onClick={handleCerrarCaja}>
-                <Lock size={16} />
-                <span>Confirmar Cierre de Caja</span>
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 5. Modal Ticket / Recibo de Venta Exitosa */}
-      {showTicketModal && lastVentaTicket && (
-        <div className="pos-modal-overlay">
-          <div className="pos-modal-card">
-            <div className="pos-modal-header">
-              <div className="pos-modal-title-row">
-                <CheckCircle2 size={22} className="text-success" />
-                <h3>Comprobante de Venta</h3>
-              </div>
-              <button
-                className="pos-modal-close-btn"
-                onClick={() => setShowTicketModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="ticket-receipt-card">
-              <div className="ticket-brand">
-                <h4>KAPAP POS & ACADEMY</h4>
-                <span>Sistema de Gestión de Artes Marciales</span>
-                <div className="ticket-brand-date">
-                  Venta #{lastVentaTicket.venta?.id || '---'} · {lastVentaTicket.fecha}
-                </div>
-              </div>
-
-              <div className="ticket-lines">
-                <div className="ticket-line">
-                  <span>Cliente:</span>
-                  <strong className="ticket-client-name">
-                    {lastVentaTicket.cliente}
-                  </strong>
-                </div>
-                {lastVentaTicket.clienteObj?.cedula && (
-                  <div className="ticket-line">
-                    <span>Cédula:</span>
-                    <strong>{lastVentaTicket.clienteObj.cedula}</strong>
-                  </div>
-                )}
-                {lastVentaTicket.clienteObj?.telefono && (
-                  <div className="ticket-line">
-                    <span>Teléfono:</span>
-                    <strong>{lastVentaTicket.clienteObj.telefono}</strong>
-                  </div>
-                )}
-                <div className="ticket-line">
-                  <span>Método Pago:</span>
-                  <strong>{lastVentaTicket.metodo}</strong>
-                </div>
-              </div>
-
-              <div className="ticket-divider-dashed" />
-
-              <div className="ticket-lines">
-                {lastVentaTicket.items.map((it: CartItem) => (
-                  <div key={it.id} className="ticket-line">
-                    <span>
-                      {it.cantidad}x {it.nombre}
-                    </span>
-                    <span>${(it.precio * it.cantidad).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="ticket-divider-dashed" />
-
-              <div className="ticket-lines ticket-total-line">
-                <div className="ticket-line text-primary">
-                  <span>TOTAL:</span>
-                  <span>${lastVentaTicket.total.toFixed(2)}</span>
-                </div>
-                {lastVentaTicket.vuelto > 0 && (
-                  <div className="ticket-line text-success fs-sm">
-                    <span>VUELTO:</span>
-                    <span>${lastVentaTicket.vuelto.toFixed(2)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="pos-modal-footer">
-              {/* Botón Dinámico de WhatsApp (Solo si la venta fue a un cliente registrado con teléfono) */}
-              {lastVentaTicket.clienteObj && lastVentaTicket.clienteObj.telefono && (
-                <button
-                  type="button"
-                  className="btn-pos-whatsapp"
-                  onClick={handleEnviarWhatsApp}
-                  title={`Enviar comprobante a WhatsApp (+593 ${lastVentaTicket.clienteObj.telefono})`}
-                >
-                  <MessageCircle size={16} />
-                  <span>Enviar a WhatsApp</span>
-                </button>
-              )}
-
+      {/* Modal Interactivo de Selección y Validación de Horario de Clase */}
+      {showHorarioModal && pendingPlanItem && (
+        <Modal
+          isOpen={showHorarioModal}
+          onClose={() => {
+            setShowHorarioModal(false);
+            setPendingPlanItem(null);
+          }}
+          title={`Seleccionar Horario de Clase · ${pendingPlanItem.nombre}`}
+          icon={<Calendar size={20} className="text-primary" />}
+          maxWidth="560px"
+          footer={
+            <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', gap: '0.75rem' }}>
               <Button
                 variant="secondary"
                 onClick={() => {
-                  window.print();
+                  setShowHorarioModal(false);
+                  setPendingPlanItem(null);
                 }}
-                title="Imprimir ticket físico"
               >
-                <Printer size={16} />
-                <span>Imprimir Ticket</span>
-              </Button>
-
-              <Button onClick={() => setShowTicketModal(false)}>
-                <span>Nueva Venta</span>
-                <ArrowRight size={16} />
+                Cancelar
               </Button>
             </div>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary, #64748b)' }}>
+              Selecciona la franja horaria en la que entrenará el cliente{' '}
+              <strong style={{ color: 'var(--text-primary, #1e293b)' }}>{selectedCliente?.nombre}</strong>.
+              El sistema verificará automáticamente que no exista colisión de horarios con sus otras membresías activas.
+            </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                {pendingPlanItem.horarios && pendingPlanItem.horarios.length > 0 ? (
+                  pendingPlanItem.horarios.map((h) => {
+                    const isFull = Boolean(h.sin_cupo);
+                    const cupoTotal = h.cupo_maximo ?? 0;
+                    const ocupados = h.cupos_ocupados ?? 0;
+                    const disponibles = h.cupos_disponibles ?? Math.max(0, cupoTotal - ocupados);
+
+                    return (
+                      <div
+                        key={h.id}
+                        onClick={() => {
+                          if (isFull) {
+                            showToast(`El cupo para esta clase está agotado (${ocupados}/${cupoTotal} alumnos).`, 'warning');
+                            return;
+                          }
+                          handleConfirmHorarioSeleccionado(h);
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.85rem 1rem',
+                          borderRadius: '8px',
+                          border: isFull ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-color, #e2e8f0)',
+                          background: isFull ? 'rgba(239, 68, 68, 0.04)' : 'var(--bg-card, #ffffff)',
+                          cursor: isFull ? 'not-allowed' : 'pointer',
+                          opacity: isFull ? 0.75 : 1,
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isFull) {
+                            e.currentTarget.style.borderColor = 'var(--primary, #3b82f6)';
+                            e.currentTarget.style.backgroundColor = 'rgba(59, 130, 246, 0.04)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isFull) {
+                            e.currentTarget.style.borderColor = 'var(--border-color, #e2e8f0)';
+                            e.currentTarget.style.backgroundColor = 'var(--bg-card, #ffffff)';
+                          }
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <Calendar size={15} style={{ color: isFull ? 'var(--color-error, #ef4444)' : 'var(--primary, #3b82f6)' }} />
+                            <span style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-primary, #0f172a)' }}>
+                              {h.dias}
+                            </span>
+                            {isFull && (
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  background: 'rgba(239, 68, 68, 0.15)',
+                                  color: '#ef4444',
+                                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                                  borderRadius: '4px',
+                                  padding: '0.1rem 0.4rem',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                Sin Cupo
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', color: 'var(--text-secondary, #64748b)' }}>
+                            <Clock size={13} />
+                            <span>
+                              {h.hora_inicio} - {h.hora_fin}
+                            </span>
+                            {cupoTotal > 0 && (
+                              <span
+                                style={{
+                                  marginLeft: '0.5rem',
+                                  fontSize: '0.75rem',
+                                  color: isFull ? 'var(--color-error, #ef4444)' : 'var(--text-muted, #94a3b8)',
+                                  fontWeight: isFull ? 600 : 400,
+                                }}
+                              >
+                                · {ocupados}/{cupoTotal} inscritos ({disponibles} disp.)
+                              </span>
+                            )}
+                          </div>
+                          {h.instructor && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', color: 'var(--color-primary-light, #3b82f6)', marginTop: '0.15rem' }}>
+                              <Users size={12} />
+                              <span>Instructor: <strong>{h.instructor.nombre}</strong>{h.instructor.cargo ? ` (${h.instructor.cargo})` : ''}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {isFull ? (
+                          <Button variant="secondary" style={{ pointerEvents: 'none', opacity: 0.6, borderColor: '#ef4444', color: '#ef4444' }}>
+                            Agotado
+                          </Button>
+                        ) : (
+                          <Button variant="primary" style={{ pointerEvents: 'none' }}>
+                            Seleccionar
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted, #94a3b8)' }}>
+                    No hay horarios registrados para este servicio.
+                  </div>
+                )}
+              </div>
           </div>
-        </div>
+        </Modal>
       )}
+
+      {/* Modal Interactivo de Consulta de Calendario de Clases Semanales (Feedback para el cliente) */}
+      {viewHorarioPlan && (() => {
+        const franjasPlan: BloqueHorarioClase[] = (viewHorarioPlan.horarios || []).map((h) => ({
+          dia: h.dias,
+          hora_inicio: h.hora_inicio,
+          hora_fin: h.hora_fin,
+        }));
+
+        // Contar los días únicos que realmente tienen franjas de clase configuradas
+        const distinctActiveDays = new Set(
+          franjasPlan.map((f) => (f.dia || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
+        ).size;
+
+        const effectiveDiasCount = Math.max(previewDiasCount, distinctActiveDays > 0 ? distinctActiveDays : 4);
+
+        const modalMaxWidth =
+          effectiveDiasCount <= 4
+            ? '1020px'
+            : effectiveDiasCount === 5
+            ? '1190px'
+            : effectiveDiasCount === 6
+            ? '1370px'
+            : '1540px';
+
+        return (
+          <Modal
+            isOpen={Boolean(viewHorarioPlan)}
+            onClose={() => setViewHorarioPlan(null)}
+            title={`Horarios y Calendario de Clases — ${viewHorarioPlan.nombre}`}
+            icon={<Calendar size={20} className="text-primary" />}
+            maxWidth={modalMaxWidth}
+            footer={
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div className="pos-item-cupo-pill" style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}>
+                    <Users size={14} />
+                    <span>
+                      Cupo General: <strong>{viewHorarioPlan.cupos_ocupados ?? 0}/{viewHorarioPlan.cupo_maximo ?? 0}</strong> alumnos ({viewHorarioPlan.cupos_disponibles ?? 0} disp.)
+                    </span>
+                  </div>
+                </div>
+                <Button variant="secondary" onClick={() => setViewHorarioPlan(null)}>
+                  Cerrar
+                </Button>
+              </div>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+              {franjasPlan.length > 0 ? (
+                <ClaseHorarioConfigurator
+                  value={franjasPlan}
+                  onChange={() => {}}
+                  onDiasCountChange={setPreviewDiasCount}
+                  readOnly={true}
+                  showVisibleHoursControls={false}
+                />
+              ) : (
+                <div style={{ textAlign: 'center', padding: '3rem 1.5rem', background: 'rgba(15, 23, 42, 0.4)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-border)' }}>
+                  <Calendar size={40} style={{ color: 'var(--color-text-dim)', marginBottom: '0.75rem' }} />
+                  <h4 style={{ margin: '0 0 0.4rem 0', color: 'var(--color-text-main)' }}>Sin horarios asignados</h4>
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                    Esta disciplina aún no tiene horarios de clase registrados en el catálogo. Configúralos desde el módulo de Disciplinas y Servicios.
+                  </p>
+                </div>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {/* 4. Modal Avanzado de Arqueo & Control de Caja */}
+      {showCerrarCajaModal && cajaActiva && (
+        <ControlCajaModal
+          isOpen={showCerrarCajaModal}
+          onClose={() => setShowCerrarCajaModal(false)}
+          cajaId={cajaActiva.id}
+          onConfirmCierre={handleCerrarCaja}
+          showToast={showToast}
+        />
+      )}
+
+      {/* 5. Modal Ticket / Recibo de Venta Exitosa Reutilizable */}
+      {showTicketModal && lastVentaTicket && (() => {
+        const now = new Date();
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        const period = now.getHours() >= 12 ? 'p. m.' : 'a. m.';
+        const horaFormatted = `${h}:${m}:${s} ${period}`;
+
+        const itemsConsolidados = (lastVentaTicket.items || []).map((it: any) => ({
+          id: it.id,
+          cantidad: it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad,
+          cantidadOriginal: it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad,
+          cantidadDevuelta: it.cantidadDevuelta || 0,
+          cantidadRestante: it.cantidadRestante !== undefined ? it.cantidadRestante : it.cantidad,
+          montoDevuelto: it.montoDevuelto || 0,
+          nombre: it.nombre,
+          categoria: it.tipo === 'MEMBRESIA' || it.esMembresia ? 'Entrenamiento' : 'Equipamiento',
+          esMembresia: it.tipo === 'MEMBRESIA' || it.esMembresia,
+          precioUnitario: it.precio,
+          subtotal: it.precio * (it.cantidadOriginal !== undefined ? it.cantidadOriginal : it.cantidad),
+        }));
+
+        const receiptData: ReceiptData = {
+          id: lastVentaTicket.venta?.id || '---',
+          fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+          hora: horaFormatted,
+          cajaTerminal: cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01',
+          cajero: cajaActiva?.usuario?.username || 'Cajero POS',
+          cliente: {
+            nombre: lastVentaTicket.cliente || 'Consumidor Final',
+            cedula: lastVentaTicket.clienteObj?.cedula || null,
+            telefono: lastVentaTicket.clienteObj?.telefono || null,
+            esMiembro: Boolean(lastVentaTicket.clienteObj?.id),
+          },
+          metodoPago: lastVentaTicket.metodo || 'Efectivo / Caja',
+          desembolsoMetodo: lastVentaTicket.desembolsoMetodo,
+          items: itemsConsolidados,
+          subtotal: lastVentaTicket.totalOriginal !== undefined ? lastVentaTicket.totalOriginal : lastVentaTicket.total,
+          iva: 0,
+          total: lastVentaTicket.totalNeto !== undefined ? lastVentaTicket.totalNeto : lastVentaTicket.total,
+          totalOriginal: lastVentaTicket.totalOriginal !== undefined ? lastVentaTicket.totalOriginal : lastVentaTicket.total,
+          totalReembolsado: lastVentaTicket.totalReembolsado || 0,
+          totalNeto: lastVentaTicket.totalNeto !== undefined ? lastVentaTicket.totalNeto : lastVentaTicket.total,
+          esActualizada: Boolean(lastVentaTicket.esActualizada),
+        };
+
+        return (
+          <Modal
+            isOpen={showTicketModal}
+            onClose={() => setShowTicketModal(false)}
+            title={receiptData.totalReembolsado && receiptData.totalReembolsado > 0 ? "Comprobante de Devolución" : "Comprobante de Venta"}
+            icon={<CheckCircle2 size={20} className="text-success" />}
+            maxWidth="640px"
+            footer={
+              <div className="receipt-actions-bar">
+                <button
+                  type="button"
+                  className="btn-receipt-action btn-receipt-print"
+                  onClick={handleImprimirTicket}
+                  title="Descargar comprobante oficial en PDF"
+                >
+                  <Printer size={16} />
+                  <span>Imprimir Ticket</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-receipt-action btn-receipt-thermal"
+                  onClick={handleImprimirTermica}
+                  title="Imprimir ticket para impresora térmica de 80mm"
+                >
+                  <FileText size={16} />
+                  <span>Térmica (80mm)</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-receipt-action btn-receipt-share"
+                  onClick={handleEnviarWhatsApp}
+                  title="Compartir comprobante vía WhatsApp"
+                >
+                  <MessageCircle size={16} />
+                  <span>Compartir</span>
+                </button>
+              </div>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
+              <ReceiptInvoice data={receiptData} />
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {/* Modal de Devoluciones y Reembolsos */}
+      <DevolucionModal
+        isOpen={showDevolucionModal}
+        onClose={() => setShowDevolucionModal(false)}
+        onDevolucionExitosa={async (ventaId: number) => {
+          loadPosData();
+          setShowDevolucionModal(false);
+          try {
+            const res = await fetchApi<any>(`/ventas/${ventaId}`);
+            if (res && res.data) {
+              const v = res.data;
+              const sumReembolsos = Number(v.total_reembolsado || 0);
+              const totalOrig = v.total_original !== undefined ? Number(v.total_original) : Number(v.total);
+              const totalNeto = v.total_neto !== undefined ? Number(v.total_neto) : Math.max(0, totalOrig - sumReembolsos);
+              const esParcial = sumReembolsos > 0;
+
+              // Mapear ítems completos con desglose de cantidades originales y devueltas
+              const mappedItems = (v.detalles || []).map((det: any) => {
+                const isMemb = !det.producto_id || !det.producto;
+                let nombre = det.producto?.nombre;
+                if (det.producto) {
+                  const presNombre = det.producto.presentacion?.nombre;
+                  nombre = presNombre ? `${det.producto.nombre} - ${presNombre}` : det.producto.nombre;
+                } else if (!nombre) {
+                  const plan = v.membresia?.plan;
+                  if (plan?.servicio?.nombre) {
+                    nombre = `${plan.servicio.nombre} - ${plan.tipo_plan}`;
+                  } else if (plan?.tipo_plan) {
+                    nombre = `Plan ${plan.tipo_plan}`;
+                  } else if (v.tipo_venta === 'MEMBRESIA') {
+                    nombre = 'Plan mensual de boxeo - MENSUAL';
+                  } else {
+                    nombre = 'Servicio / Membresía';
+                  }
+                }
+                const cantDevuelta = (det.devoluciones || []).reduce((acc: number, d: any) => acc + d.cantidad_devuelta, 0);
+                const cantRestante = Math.max(0, det.cantidad - cantDevuelta);
+                const unitPrice = Number(det.precio_unitario || 0);
+                const montoDevuelto = (det.devoluciones || []).reduce((acc: number, d: any) => acc + (Number(d.monto_reembolsado || 0) / 100), 0);
+
+                return {
+                  id: String(det.id),
+                  tipo: isMemb ? 'MEMBRESIA' : 'PRODUCTO',
+                  producto_id: det.producto_id || undefined,
+                  nombre,
+                  precio: unitPrice,
+                  cantidad: det.cantidad,
+                  cantidadOriginal: det.cantidad,
+                  cantidadDevuelta: cantDevuelta,
+                  cantidadRestante: cantRestante,
+                  montoDevuelto: montoDevuelto > 0 ? montoDevuelto : cantDevuelta * unitPrice,
+                  esMembresia: isMemb,
+                };
+              });
+
+              const now = new Date();
+              const paymentMethodName = v.pagos?.[0]?.metodo_pago?.nombre || 'EFECTIVO / CAJA';
+              const metodoDesembolso = (v.devoluciones || [])[0]?.metodo_pago?.nombre;
+
+              setLastVentaTicket({
+                venta: v,
+                cliente: v.cliente?.nombre || 'Consumidor Final',
+                clienteObj: v.cliente ? { ...v.cliente } : null,
+                items: mappedItems,
+                total: totalNeto,
+                totalOriginal: totalOrig,
+                totalReembolsado: sumReembolsos,
+                totalNeto: totalNeto,
+                desembolsoMetodo: metodoDesembolso,
+                pagado: totalNeto,
+                vuelto: 0,
+                metodo: paymentMethodName,
+                fecha: now.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                hora: now.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }),
+                terminal: v.caja?.id ? `POS-CAJA #0${v.caja.id}` : (cajaActiva?.id ? `POS-CAJA #0${cajaActiva.id}` : 'POS-CAJA #01'),
+                cajero: v.caja?.usuario?.username || cajaActiva?.usuario?.username || 'ADMIN',
+                esActualizada: esParcial,
+              });
+
+              setShowTicketModal(true);
+            }
+          } catch (err: any) {
+            console.error('Error al cargar venta actualizada para comprobante POS:', err);
+          }
+        }}
+      />
     </div>
   );
 };

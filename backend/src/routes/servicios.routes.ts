@@ -19,6 +19,7 @@ router.post('/:id/planes', serviciosController.createPlan);
 router.delete('/planes/:planId', serviciosController.deletePlan);
 
 router.post('/:id/horarios', serviciosController.createHorario);
+router.put('/:id/horarios', serviciosController.updateHorarios);
 router.delete('/horarios/:horarioId', serviciosController.deleteHorario);
 
 export default router;

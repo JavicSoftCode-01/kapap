@@ -12,6 +12,17 @@ export default defineConfig(({ mode }) => {
     server: {
       port,
       strictPort: true, // Falla si el puerto está ocupado en vez de buscar otro
+      allowedHosts: true, // Permite túneles de ngrok sin bloqueo de Host
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3000',
+          changeOrigin: true,
+        },
+        '/uploads': {
+          target: 'http://localhost:3000',
+          changeOrigin: true,
+        },
+      },
     },
     build: {
       sourcemap: false, // Ocultar código fuente en producción

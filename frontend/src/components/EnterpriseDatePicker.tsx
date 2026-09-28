@@ -1,7 +1,7 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useClickOutside } from '../hooks';
-import './styles/EnterpriseDatePicker.css';
+import '../styles/components/EnterpriseDatePicker.css';
 
 export interface EnterpriseDatePickerProps {
   value: string; // 'YYYY-MM-DD'

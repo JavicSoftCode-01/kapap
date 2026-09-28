@@ -1,6 +1,8 @@
 import { STORAGE_KEYS } from '../utils/constants';
+import { useAuthStore } from '../store/authStore';
+import { SEC_ROUTES } from '../utils/routeSecurity';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_URL = import.meta.env.VITE_API_URL || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' ? '/api/v1' : 'http://localhost:3000/api/v1');
 
 // ─── Helpers privados ─────────────────────────────────────────────────────────
 
@@ -28,11 +30,29 @@ const getAuthHeaders = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+/** Gestiona respuestas 401 revocando sesión expirada de forma automática. */
+const handleAuthFailure = (endpoint: string): void => {
+  if (endpoint.includes('/auth/login') || endpoint.includes('/auth/register')) {
+    return;
+  }
+  useAuthStore.getState().logout();
+  localStorage.setItem(
+    'auth_flash_message',
+    'Tu sesión ha expirado o no es válida. Por favor inicia sesión nuevamente.'
+  );
+  if (typeof window !== 'undefined' && !window.location.pathname.includes('/auth/')) {
+    window.location.href = SEC_ROUTES.LOGIN;
+  }
+};
+
 /**
  * Valida el objeto Response. Lanza un Error con mensaje limpio si el status
  * no es 2xx.
  */
-const assertOk = (response: Response, data: any, fallbackMsg: string): void => {
+const assertOk = (response: Response, data: any, fallbackMsg: string, endpoint = ''): void => {
+  if (response.status === 401) {
+    handleAuthFailure(endpoint);
+  }
   if (!response.ok) {
     throw new Error(sanitizeErrorMessage(data.error || fallbackMsg));
   }
@@ -69,7 +89,7 @@ export const fetchApi = async <T = any>(
   try {
     const response = await fetch(`${API_URL}${endpoint}`, { ...options, headers });
     const data = await parseJsonSafe(response);
-    assertOk(response, data, `Error del servidor (${response.status})`);
+    assertOk(response, data, `Error del servidor (${response.status})`, endpoint);
     return data;
   } catch (err: any) {
     return handleNetworkError(err);
@@ -105,7 +125,7 @@ export const uploadFileApi = async (
       body: formData,
     });
     const data = await parseJsonSafe(response);
-    assertOk(response, data, `Error en la subida (${response.status})`);
+    assertOk(response, data, `Error en la subida (${response.status})`, endpoint);
     return data;
   } catch (err: any) {
     return handleNetworkError(err);

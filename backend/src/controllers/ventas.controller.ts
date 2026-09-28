@@ -1,87 +1,22 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { catchAsync } from '../utils/catchAsync';
-import prisma from '../db';
+import { VentasService } from '../services/ventas.service';
 
+/**
+ * Controlador HTTP de Ventas (Delgado / SRP).
+ * Delega la lógica de negocio, validaciones y persistencia transaccional a VentasService.
+ */
 export const createVenta = catchAsync(async (req: AuthRequest, res: Response) => {
-  const data = req.body;
-
-  if (!data.detalles || !Array.isArray(data.detalles) || data.detalles.length === 0) {
-    return res.status(400).json({ error: 'La venta debe contener al menos un producto o servicio.' });
-  }
-
-  if (!data.pagos || !Array.isArray(data.pagos) || data.pagos.length === 0) {
-    return res.status(400).json({ error: 'Debe especificar al menos un método de pago.' });
-  }
-
-  const result = await prisma.$transaction(async (tx) => {
-    // 1. Calcular total
-    const total = data.detalles.reduce((acc: number, d: any) => acc + (d.precio_unitario * d.cantidad), 0);
-    
-    // 2. Crear Venta
-    const venta = await tx.venta.create({
-      data: {
-        cliente_id: data.cliente_id,
-        caja_id: data.caja_id,
-        membresia_id: data.membresia_id,
-        tipo_venta: data.tipo_venta,
-        total
-      }
-    });
-
-    // 3. Crear Detalles y reducir stock si es producto
-    for (const d of data.detalles) {
-      await tx.detalleVenta.create({
-        data: {
-          venta_id: venta.id,
-          producto_id: d.producto_id,
-          cantidad: d.cantidad,
-          precio_unitario: d.precio_unitario,
-          subtotal: d.cantidad * d.precio_unitario
-        }
-      });
-
-      if (d.producto_id) {
-        const product = await tx.producto.findUnique({ where: { id: d.producto_id } });
-        if (!product || product.stock < d.cantidad) {
-          throw new Error(`Stock insuficiente para el producto seleccionado (Disponibles: ${product?.stock ?? 0})`);
-        }
-        
-        await tx.producto.update({
-          where: { id: d.producto_id },
-          data: { stock: product.stock - d.cantidad }
-        });
-      }
-    }
-
-    // 4. Registrar Pagos
-    for (const p of data.pagos) {
-      await tx.pago.create({
-        data: {
-          venta_id: venta.id,
-          metodo_pago_id: p.metodo_pago_id,
-          monto: p.monto,
-          vuelto: p.vuelto || 0,
-          comprobante_url: p.comprobante_url || null,
-          referencia: p.referencia || null
-        }
-      });
-    }
-
-    return venta;
+  const result = await VentasService.processSale({
+    ...req.body,
+    usuario_id: req.user?.id || 1,
   });
 
   res.status(201).json({ data: result });
 });
 
 export const getVentas = catchAsync(async (req: Request, res: Response) => {
-  const data = await prisma.venta.findMany({
-    orderBy: { fecha_creacion: 'desc' },
-    include: {
-      cliente: true,
-      pagos: { include: { metodo_pago: true } },
-      detalles: true
-    }
-  });
-  res.json({ data });
+  const result = await VentasService.getVentasList(req.query);
+  res.json(result);
 });

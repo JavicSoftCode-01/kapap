@@ -1,5 +1,5 @@
 import React from 'react';
-import './styles/TableSpinnerLoader.css';
+import '../styles/components/TableSpinnerLoader.css';
 
 interface TableSpinnerLoaderProps {
   message?: string;

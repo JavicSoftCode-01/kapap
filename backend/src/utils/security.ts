@@ -1,13 +1,11 @@
-// Patrones regex para detectar vectores de Inyección SQL y comandos destructivos
+// Patrones regex refinados para detectar vectores reales de Inyección SQL destructivos
+// sin falsos positivos en caracteres comunes como '#' (colores, hashtags) o comillas simples en nombres propios.
 export const SQL_INJECTION_PATTERNS = [
-  /(\%27)|(\')|(\-\-)|(\%23)|(#)/i,
-  /((\%3D)|(=))[^\n]*((\%27)|(\')|(\-\-)|(\%3B)|(;))/i,
-  /\w*((\%27)|(\'))(\s)*((\%6F)|o|(\%4F))((\%72)|r|(\%52))/i,
-  /((\%27)|(\'))?(\s)*(union|select|insert|update|delete|drop|truncate|alter|create|exec|execute|cast|declare)\s+/i,
+  /(\-\-)|(\/\*.*?\*\/)/i, // Comentarios SQL destructivos
   /union(\s)+select/i,
   /or(\s)+(\d+)(\s)*=(\s)*(\d+)/i,
   /or(\s)+['"]\w*['"](\s)*=(\s)*['"]\w*['"]/i,
-  /\/\*.*?\*\//i,
+  /(;\s*(drop|truncate|alter|delete|update)\s+table)/i,
   /benchmark\s*\(|sleep\s*\(/i,
   /xp_cmdshell|information_schema/i,
 ];

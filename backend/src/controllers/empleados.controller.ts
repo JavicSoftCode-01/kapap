@@ -1,3 +1,4 @@
+// Prisma types re-evaluation
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
@@ -12,7 +13,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
-  const tipoPago = ((req.query.tipo_pago as string) || (req.query.modalidad as string) || '').trim();
+  const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || '').trim();
   const status = ((req.query.status as string) || (req.query.estado as string) || 'all').trim().toLowerCase();
 
   const baseWhere: any = { eliminado: false };
@@ -22,28 +23,22 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
       { nombre: { contains: search } },
       { cedula: { contains: search } },
       { cargo: { contains: search } },
-      { tipo_pago: { contains: search } },
+      { frecuencia_pago: { contains: search } },
     ];
   }
 
-  if (tipoPago && tipoPago !== 'all') {
-    const lower = tipoPago.toLowerCase();
-    if (lower === 'hora' || lower === 'por hora' || lower === 'por_hora') {
-      baseWhere.tipo_pago = { contains: 'hora' };
-    } else if (lower === 'dia' || lower === 'día' || lower.startsWith('diar') || lower.startsWith('dia') || lower.startsWith('día')) {
-      baseWhere.OR = [
-        { tipo_pago: { contains: 'dia' } },
-        { tipo_pago: { contains: 'día' } },
-        { tipo_pago: { contains: 'diar' } },
-      ];
-    } else if (lower.startsWith('seman')) {
-      baseWhere.tipo_pago = { contains: 'seman' };
-    } else if (lower.startsWith('quincen')) {
-      baseWhere.tipo_pago = { contains: 'quincen' };
-    } else if (lower.startsWith('mensual')) {
-      baseWhere.tipo_pago = { contains: 'mensual' };
+  if (frecuenciaPago && frecuenciaPago !== 'all') {
+    const upper = frecuenciaPago.toUpperCase();
+    if (upper === 'POR_HORA' || upper === 'HORA') {
+      baseWhere.frecuencia_pago = 'POR_HORA';
+    } else if (upper === 'SEMANAL') {
+      baseWhere.frecuencia_pago = 'SEMANAL';
+    } else if (upper === 'QUINCENAL') {
+      baseWhere.frecuencia_pago = 'QUINCENAL';
+    } else if (upper === 'MENSUAL') {
+      baseWhere.frecuencia_pago = 'MENSUAL';
     } else {
-      baseWhere.tipo_pago = { contains: tipoPago };
+      baseWhere.frecuencia_pago = { contains: frecuenciaPago };
     }
   }
 
@@ -54,79 +49,58 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     whereWithStatus.estado = false;
   }
 
-  const [data, total, activeCount, inactiveCount, allTiposPago]: [any[], number, number, number, any] = await Promise.all([
+  const [data, total, activeCount, inactiveCount, allFrecuencias]: [any[], number, number, number, any] = await Promise.all([
     prisma.empleado.findMany({
       where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
+      include: { horarios: true },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
     prisma.empleado.count({ where: whereWithStatus }),
     prisma.empleado.count({ where: { ...baseWhere, estado: true } }),
     prisma.empleado.count({ where: { ...baseWhere, estado: false } }),
     prisma.$queryRawUnsafe(`
-      SELECT tipo_pago, COUNT(*) as count 
-      FROM Empleado 
-      WHERE eliminado = 0 
-      GROUP BY tipo_pago
+      SELECT frecuencia_pago, COUNT(*)::int as count 
+      FROM "Empleado" 
+      WHERE eliminado = false 
+      GROUP BY frecuencia_pago
     `)
   ]);
 
   const totalCurrentFilter = activeCount + inactiveCount;
 
-  // Agrupación dinámica inteligente de modalidades
-  const dynamicCategories: Record<string, number> = {};
+  // Estadísticas por frecuencia de pago
+  const categoryLabels: Record<string, string> = {
+    'POR_HORA': 'Por Hora',
+    'SEMANAL': 'Semanal',
+    'QUINCENAL': 'Quincenal',
+    'MENSUAL': 'Mensual',
+  };
+  const temporalOrder = ['POR_HORA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
+  const orderedCategories: Record<string, number> = {};
   let totalAll = 0;
 
-  allTiposPago.forEach((row: any) => {
-    const rawName = (row.tipo_pago || '').trim();
+  allFrecuencias.forEach((row: any) => {
+    const key = (row.frecuencia_pago || 'MENSUAL').trim().toUpperCase();
     const count = Number(row.count || 0);
     totalAll += count;
-
-    const lower = rawName.toLowerCase();
-    let categoryKey = 'Otros';
-
-    if (lower.includes('hora')) {
-      categoryKey = 'Por Hora';
-    } else if (lower.startsWith('dia') || lower.startsWith('día') || lower.startsWith('diar') || lower.includes('diario') || lower.includes('diaria')) {
-      categoryKey = 'Día';
-    } else if (lower.startsWith('seman') || lower.includes('semanal')) {
-      categoryKey = 'Semanal';
-    } else if (lower.startsWith('quincen') || lower.includes('quincenal')) {
-      categoryKey = 'Quincenal';
-    } else if (lower.startsWith('mensual') || lower.includes('mensual')) {
-      categoryKey = 'Mensual';
-    } else {
-      const firstWord = rawName.split(/\s+/)[0];
-      categoryKey = firstWord ? firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase() : 'Otros';
-    }
-
-    dynamicCategories[categoryKey] = (dynamicCategories[categoryKey] || 0) + count;
+    const label = categoryLabels[key] || key;
+    orderedCategories[label] = (orderedCategories[label] || 0) + count;
   });
 
-  // Orden jerárquico temporal estándar
-  const temporalOrder = ['Por Hora', 'Día', 'Diario', 'Semanal', 'Quincenal', 'Mensual'];
-  const orderedCategories: Record<string, number> = {};
-  
-  temporalOrder.forEach((key) => {
-    if (dynamicCategories[key] && dynamicCategories[key] > 0) {
-      orderedCategories[key] = dynamicCategories[key];
-    }
-  });
-
-  Object.keys(dynamicCategories).forEach((key) => {
-    if (!temporalOrder.includes(key) && dynamicCategories[key] > 0) {
-      orderedCategories[key] = dynamicCategories[key];
-    }
-  });
+  const mappedData = data.map((emp) => ({
+    ...emp,
+    tipo_pago: emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL',
+  }));
 
   res.json({
-    data,
+    data: mappedData,
     total,
     page,
     limit: limit > 0 ? limit : total,
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
     meta: {
-      total: totalCurrentFilter,
+      total,
       tabStats: {
         total: totalCurrentFilter,
         active: activeCount,
@@ -145,12 +119,47 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-export const getEmpleadoById = empleadoCrud.getById;
+/**
+ * Frecuencias de pago válidas
+ */
+const FRECUENCIAS_VALIDAS = ['MENSUAL', 'QUINCENAL', 'SEMANAL', 'POR_HORA'] as const;
+type FrecuenciaPago = typeof FRECUENCIAS_VALIDAS[number];
+
+const validateFrecuenciaPago = (frecuencia?: string | null): string | null => {
+  if (!frecuencia) return 'La frecuencia de pago es obligatoria.';
+  const upper = frecuencia.trim().toUpperCase();
+  if (!FRECUENCIAS_VALIDAS.includes(upper as FrecuenciaPago)) {
+    return `Frecuencia de pago inválida. Valores permitidos: ${FRECUENCIAS_VALIDAS.join(', ')}.`;
+  }
+  return null;
+};
+
+export const getEmpleadoById = catchAsync(async (req: Request, res: Response) => {
+  const data = await prisma.empleado.findUnique({
+    where: { id: Number(req.params.id) },
+    include: { horarios: true }
+  });
+  if (!data || data.eliminado) return res.status(404).json({ error: 'Registro no encontrado' });
+  res.json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
+});
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral } = req.body;
-  if (!nombre || !cedula || !cargo || !tipo_pago || salario_base === undefined) {
-    return res.status(400).json({ error: 'Nombre, cédula, cargo, modalidad de pago y salario son obligatorios.' });
+  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios } = req.body;
+  // Aceptar frecuencia_pago (nuevo) o tipo_pago (retrocompatibilidad)
+  const frecuencia = (frecuencia_pago || tipo_pago || '').trim().toUpperCase();
+
+  if (!nombre || !cedula || !cargo || !frecuencia || salario_base === undefined) {
+    return res.status(400).json({ error: 'Nombre, cédula, cargo, frecuencia de pago y salario son obligatorios.' });
+  }
+
+  const frecuenciaErr = validateFrecuenciaPago(frecuencia);
+  if (frecuenciaErr) {
+    return res.status(400).json({ error: frecuenciaErr });
   }
 
   if (!validateNombreCompleto(nombre)) {
@@ -174,24 +183,49 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     ? new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`)
     : new Date();
 
+  let finalHorarioLaboral = horario_laboral ? String(horario_laboral).trim() : null;
+  if (!finalHorarioLaboral && horarios && Array.isArray(horarios) && horarios.length > 0) {
+    const activeBlocks = horarios.filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida);
+    const turnosSet = new Set<string>();
+    activeBlocks.forEach((h: any) => turnosSet.add(`${h.hora_entrada} - ${h.hora_salida}`));
+    finalHorarioLaboral = Array.from(turnosSet).sort().join(' / ') || null;
+  }
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
       cedula: cedula.trim(),
       telefono: normalizedPhone,
       cargo: cargo.trim(),
-      tipo_pago,
+      frecuencia_pago: frecuencia,
       salario_base: Number(salario_base),
       fecha_inicio_labores: inicioLaboresDate,
-      horario_laboral: horario_laboral ? String(horario_laboral).trim() : null,
-    }
+      horario_laboral: finalHorarioLaboral,
+      horarios: horarios && horarios.length > 0 ? {
+        create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
+          dia_semana: Number(h.dia_semana),
+          hora_entrada: h.hora_entrada,
+          hora_salida: h.hora_salida
+        }))
+      } : undefined,
+    },
+    include: { horarios: true }
   });
-  res.status(201).json({ data });
+  res.status(201).json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
 });
 
 export const updateEmpleado = catchAsync(async (req: Request, res: Response) => {
   const empleadoId = Number(req.params.id);
-  const { nombre, cedula, telefono, cargo, tipo_pago, salario_base, estado, fecha_inicio_labores, horario_laboral } = req.body;
+  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, estado, fecha_inicio_labores, horario_laboral, horarios } = req.body;
+  // Aceptar frecuencia_pago (nuevo) o tipo_pago (retrocompatibilidad)
+  const frecuencia = frecuencia_pago !== undefined ? String(frecuencia_pago).trim().toUpperCase()
+    : tipo_pago !== undefined ? String(tipo_pago).trim().toUpperCase()
+    : undefined;
 
   const empleado = await prisma.empleado.findUnique({ where: { id: empleadoId } });
   if (!empleado) {
@@ -236,7 +270,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     }
 
     // 3. Validar si tiene un ciclo laboral activo o haberes en curso sin liquidar/pagar
-    const isPorHora = String(empleado.tipo_pago || '').toLowerCase().includes('hora');
+    const isPorHora = (empleado.frecuencia_pago || '').toUpperCase() === 'POR_HORA';
 
     if (!isPorHora) {
       const today = new Date();
@@ -244,7 +278,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
 
       if (!ultimoPago) {
         return res.status(400).json({
-          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un ciclo laboral activo (${empleado.tipo_pago}) que aún no ha sido liquidado ni pagado. Debe liquidar sus haberes antes de suspender su estado.`
+          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un ciclo laboral activo (${empleado.frecuencia_pago}) que aún no ha sido liquidado ni pagado. Debe liquidar sus haberes antes de suspender su estado.`
         });
       } else {
         const lastFinDate = new Date(ultimoPago.fecha_fin);
@@ -280,6 +314,21 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
+  if (frecuencia) {
+    const frecuenciaErr = validateFrecuenciaPago(frecuencia);
+    if (frecuenciaErr) {
+      return res.status(400).json({ error: frecuenciaErr });
+    }
+  }
+
+  let finalHorarioLaboralUpdate = horario_laboral !== undefined ? (horario_laboral ? String(horario_laboral).trim() : null) : undefined;
+  if (finalHorarioLaboralUpdate === undefined && horarios && Array.isArray(horarios)) {
+    const activeBlocks = horarios.filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida);
+    const turnosSet = new Set<string>();
+    activeBlocks.forEach((h: any) => turnosSet.add(`${h.hora_entrada} - ${h.hora_salida}`));
+    finalHorarioLaboralUpdate = Array.from(turnosSet).sort().join(' / ') || null;
+  }
+
   const data = await prisma.empleado.update({
     where: { id: empleadoId },
     data: {
@@ -287,14 +336,30 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(cedula ? { cedula: cedula.trim() } : {}),
       ...(normalizedPhone !== undefined ? { telefono: normalizedPhone } : {}),
       ...(cargo ? { cargo: cargo.trim() } : {}),
-      ...(tipo_pago ? { tipo_pago } : {}),
+      ...(frecuencia ? { frecuencia_pago: frecuencia } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
-      ...(horario_laboral !== undefined ? { horario_laboral: horario_laboral ? String(horario_laboral).trim() : null } : {}),
-    }
+      ...(finalHorarioLaboralUpdate !== undefined ? { horario_laboral: finalHorarioLaboralUpdate } : {}),
+      ...(horarios ? {
+        horarios: {
+          deleteMany: {},
+          create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
+            dia_semana: Number(h.dia_semana),
+            hora_entrada: h.hora_entrada,
+            hora_salida: h.hora_salida
+          }))
+        }
+      } : {}),
+    },
+    include: { horarios: true }
   });
-  res.json({ data });
+  res.json({
+    data: {
+      ...data,
+      tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+    },
+  });
 });
 
 export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => {
@@ -351,19 +416,153 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
   res.json({ message: `Empleado "${empleado.nombre}" eliminado correctamente`, data: empleado });
 });
 
-// Registrar asistencia
+// Registrar o Actualizar asistencia diaria (UPSERT por empleado y fecha)
 export const createAsistencia = catchAsync(async (req: Request, res: Response) => {
-  const { hora_entrada, hora_salida, horas_trabajadas, observacion } = req.body;
-  const data = await prisma.asistencia.create({
-    data: {
-      empleado_id: Number(req.params.id),
-      hora_entrada: hora_entrada || null,
-      hora_salida: hora_salida || null,
-      horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,
-      observacion: observacion ? observacion.trim() : null,
+  const empleadoId = Number(req.params.id);
+  const { fecha, hora_entrada, hora_salida, horas_trabajadas, observacion, detalles_horas } = req.body;
+  
+  const dateStr = fecha
+    ? (typeof fecha === 'string' ? fecha.split('T')[0] : new Date(fecha).toISOString().split('T')[0])
+    : new Date().toISOString().split('T')[0];
+  const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+  const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
+
+  // Buscar si ya existe un registro de asistencia para este empleado en esta fecha
+  const existing = await prisma.asistencia.findFirst({
+    where: {
+      empleado_id: empleadoId,
+      fecha: {
+        gte: startOfDay,
+        lte: endOfDay,
+      },
+    },
+  });
+
+  let data;
+  if (existing) {
+    // Si ya existe, actualizamos el registro del día consolidando las horas reales (sin duplicar filas)
+    data = await prisma.asistencia.update({
+      where: { id: existing.id },
+      data: {
+        hora_entrada: hora_entrada || existing.hora_entrada,
+        hora_salida: hora_salida || existing.hora_salida,
+        horas_trabajadas: horas_trabajadas !== undefined ? Number(horas_trabajadas) : existing.horas_trabajadas,
+        detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : existing.detalles_horas,
+        observacion: observacion !== undefined ? (observacion ? observacion.trim() : null) : existing.observacion,
+      },
+    });
+  } else {
+    // Si no existe, creamos el registro del día
+    data = await prisma.asistencia.create({
+      data: {
+        empleado_id: empleadoId,
+        fecha: startOfDay,
+        hora_entrada: hora_entrada || null,
+        hora_salida: hora_salida || null,
+        horas_trabajadas: horas_trabajadas ? Number(horas_trabajadas) : 0,
+        detalles_horas: detalles_horas ? JSON.stringify(detalles_horas) : null,
+        observacion: observacion ? observacion.trim() : null,
+      },
+    });
+  }
+
+  res.status(201).json({ data });
+});
+
+// Calcular Nómina Proporcional
+export const calcularNominaProporcional = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.id);
+  const { fecha_inicio, fecha_fin } = req.query;
+
+  if (!fecha_inicio || !fecha_fin) {
+    return res.status(400).json({ error: 'fechas requeridas' });
+  }
+
+  const inicio = new Date(String(fecha_inicio));
+  const fin = new Date(String(fecha_fin));
+  fin.setHours(23, 59, 59, 999);
+
+  const empleado = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    include: { horarios: true }
+  });
+
+  if (!empleado) return res.status(404).json({ error: 'Empleado no encontrado' });
+
+  // Horas trabajadas reales
+  const asistencias = await prisma.asistencia.findMany({
+    where: {
+      empleado_id: empleadoId,
+      fecha: { gte: inicio, lte: fin }
     }
   });
-  res.status(201).json({ data });
+
+  const horasTrabajadas = asistencias.reduce((acc, curr) => acc + Number(curr.horas_trabajadas), 0);
+
+  // Horas esperadas
+  let horasEsperadas = 0;
+  if (empleado.horarios && empleado.horarios.length > 0) {
+    let current = new Date(inicio);
+    while (current <= fin) {
+      const dayOfWeek = current.getDay() === 0 ? 7 : current.getDay(); // 1-7 (Lunes-Domingo)
+      const hors = empleado.horarios.filter(h => h.dia_semana === dayOfWeek);
+      for (const hor of hors) {
+        const [h1, m1] = hor.hora_entrada.split(':').map(Number);
+        const [h2, m2] = hor.hora_salida.split(':').map(Number);
+        horasEsperadas += (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+      }
+      current.setDate(current.getDate() + 1);
+    }
+  }
+
+  // Fallback si no tiene horarios configurados: estándar semanal de 40h (o proporcional a los días)
+  if (horasEsperadas === 0) {
+    let diasHabiles = 0;
+    let cur = new Date(inicio);
+    while (cur <= fin) {
+      if (cur.getDay() !== 0) diasHabiles++;
+      cur.setDate(cur.getDate() + 1);
+    }
+    // 8 horas por día hábil o 40 horas estándar semanales
+    horasEsperadas = diasHabiles > 0 ? diasHabiles * 8 : 40;
+  }
+
+  let tarifaHora = 0;
+  let horasFaltantes = 0;
+  let horasExtras = 0;
+  let descuentoFaltantes = 0;
+  let bonoHorasExtras = 0;
+  let montoCalculado = Number(empleado.salario_base);
+
+  if (horasEsperadas > 0) {
+    tarifaHora = Number(empleado.salario_base) / horasEsperadas;
+    if (horasTrabajadas < horasEsperadas) {
+      horasFaltantes = Number((horasEsperadas - horasTrabajadas).toFixed(2));
+      descuentoFaltantes = Number((horasFaltantes * tarifaHora).toFixed(2));
+      montoCalculado = Math.max(0, Number((Number(empleado.salario_base) - descuentoFaltantes).toFixed(2)));
+    } else if (horasTrabajadas > horasEsperadas) {
+      horasExtras = Number((horasTrabajadas - horasEsperadas).toFixed(2));
+      // Ley laboral Ecuador Art. 55: Recargo del 50% fijo (1.5x tarifa ordinaria)
+      bonoHorasExtras = Number((horasExtras * tarifaHora * 1.5).toFixed(2));
+      montoCalculado = Number((Number(empleado.salario_base) + bonoHorasExtras).toFixed(2));
+    } else {
+      montoCalculado = Number(Number(empleado.salario_base).toFixed(2));
+    }
+  }
+
+  res.json({
+    data: {
+      horas_trabajadas: Number(horasTrabajadas.toFixed(2)),
+      horas_esperadas: Number(horasEsperadas.toFixed(2)),
+      tarifa_hora: Number(tarifaHora.toFixed(2)),
+      horas_faltantes: horasFaltantes,
+      horas_extras: horasExtras,
+      descuento_faltantes: descuentoFaltantes,
+      bono_horas_extras: bonoHorasExtras,
+      salario_base: Number(empleado.salario_base),
+      monto_calculado: Number(montoCalculado.toFixed(2))
+    }
+  });
 });
 
 // Obtener asistencias del empleado
@@ -373,4 +572,13 @@ export const getAsistencias = catchAsync(async (req: Request, res: Response) => 
     orderBy: { fecha: 'desc' }
   });
   res.json({ data });
+});
+
+// Eliminar registro de asistencia
+export const deleteAsistencia = catchAsync(async (req: Request, res: Response) => {
+  const asistenciaId = Number(req.params.asistenciaId);
+  await prisma.asistencia.delete({
+    where: { id: asistenciaId }
+  });
+  res.json({ message: 'Asistencia eliminada correctamente' });
 });

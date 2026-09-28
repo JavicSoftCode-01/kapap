@@ -1,6 +1,6 @@
 import React, { type ButtonHTMLAttributes } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import './styles/Button.css';
+import '../styles/components/Button.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'warning';

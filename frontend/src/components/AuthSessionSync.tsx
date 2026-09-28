@@ -40,11 +40,17 @@ export const AuthSessionSync: React.FC = () => {
           }
         }
       } catch (err: any) {
-        // Si el token es inválido o el usuario fue eliminado/desactivado en la BD
-        if (err.message?.includes('401') || err.message?.includes('Unauthorized') || err.message?.includes('desactivada') || err.message?.includes('no encontrado')) {
-          logout();
-          navigate(SEC_ROUTES.LOGIN, { replace: true });
+        // Ignorar caídas de conexión temporales de red
+        if (err.message?.includes('conexión') || err.message?.includes('Failed to fetch')) {
+          return;
         }
+        // Si el token expiró, es inválido o el usuario ya no existe
+        logout();
+        localStorage.setItem(
+          'auth_flash_message',
+          'Tu sesión ha expirado o ya no es válida. Por favor inicia sesión nuevamente.'
+        );
+        navigate(SEC_ROUTES.LOGIN, { replace: true });
       } finally {
         isSyncing.current = false;
       }

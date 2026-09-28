@@ -1,5 +1,5 @@
 import React from 'react';
-import './styles/Toggle.css';
+import '../styles/components/Toggle.css';
 
 interface ToggleProps {
   checked: boolean;

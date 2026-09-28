@@ -6,10 +6,19 @@ const router = Router();
 
 router.use(authenticate);
 
+// Alertas de pagos vencidos o pendientes de nómina
+router.get('/alertas-pendientes', nominaController.getAlertasPendientesNomina);
+
 // Consultar deuda pendiente de un empleado antes de liquidar
 router.get('/empleado/:id/deuda', nominaController.getDeudaPendienteEmpleado);
 
-// Generar pago o liquidación (total o parcial)
+// Previsualizar liquidación automatizada con cruce de asistencia (sin persistir)
+router.post('/preview-automatica', nominaController.previewNominaAutomatica);
+
+// Generar liquidación automatizada tipo factura con cruce de asistencia (transacción atómica)
+router.post('/liquidar-automatica', nominaController.liquidarNominaAutomatica);
+
+// Generar pago o liquidación tradicional (total o parcial)
 router.post('/', nominaController.createPago);
 
 // Registrar abono a un pago parcial existente

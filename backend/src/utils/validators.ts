@@ -63,3 +63,27 @@ export const validateCedulaEcuador = (cedula: string): boolean => {
 
   return resultado === digitoVerificador;
 };
+
+export const validateRucCedulaEcuador = (doc: string): boolean => {
+  if (!doc) return false;
+  const clean = doc.trim();
+  if (!/^\d{10}$|^\d{13}$/.test(clean)) return false;
+
+  const cedulaPart = clean.substring(0, 10);
+  if (!validateCedulaEcuador(cedulaPart)) return false;
+
+  if (clean.length === 13) {
+    const sucursal = clean.substring(10);
+    if (sucursal !== '001') return false;
+  }
+
+  return true;
+};
+
+// Validación de campo Descripción / Textarea: máximo 150 caracteres
+export const validateDescripcionTextarea = (desc?: string | null, max = 150): boolean => {
+  if (!desc) return true;
+  return desc.trim().length <= max;
+};
+
+

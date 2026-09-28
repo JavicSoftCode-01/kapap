@@ -9,26 +9,34 @@
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsx --test src/test/**/*.test.ts",
+    "test:front": "tsx --test src/test/test_front/*.test.ts",
+    "test:l1": "tsx --test src/test/l1-unit/*.test.ts",
+    "test:l2": "tsx --test src/test/l2-module/*.test.ts",
+    "test:l3": "tsx --test src/test/l3-integration/*.test.ts",
+    "test:l4": "tsx --test src/test/l4-contract/*.test.ts",
+    "test:l5": "tsx --test src/test/l5-system/*.test.ts",
+    "test:l6": "tsx --test src/test/l6-performance/*.test.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@prisma/adapter-better-sqlite3": "^7.9.1",
+    "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.9.1",
+    "@types/pg": "^8.23.1",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.0.3",
     "cors": "^2.8.6",
+    "date-fns": "^4.4.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
+    "pg": "^8.23.0",
     "prisma": "^7.9.1",
-    "sqlite3": "^6.0.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -43,6 +51,7 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "deepmerge-ts": "^8.0.0"
+    "deepmerge-ts": "^8.0.0",
+    "mysql2": "^3.24.4"
   }
 }

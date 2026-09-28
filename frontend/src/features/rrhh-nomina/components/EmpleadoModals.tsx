@@ -1,0 +1,443 @@
+import React from 'react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar } from 'lucide-react';
+import { Modal } from '../../../components/Modal';
+import { DetailModal } from '../../../components/DetailModal';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
+import { Button } from '../../../components/Button';
+import { FieldHint } from '../../../components/FieldHint';
+import { CargoSelector, type CargoItem } from '../../../components/CargoSelector';
+import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
+import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput } from '../../../utils/formatters';
+import type { Empleado } from './StaffTab';
+import { getPagoBadgeLabel } from './StaffTab';
+
+interface EmpleadoModalsProps {
+  showEmpleadoModal: boolean;
+  setShowEmpleadoModal: (val: boolean) => void;
+  editingEmpleado: Empleado | null;
+  empNombre: string;
+  setEmpNombre: (val: string) => void;
+  empCedula: string;
+  setEmpCedula: (val: string) => void;
+  empTelefono: string;
+  setEmpTelefono: (val: string) => void;
+  empCargo: string;
+  setEmpCargo: (val: string) => void;
+  empTipoPago: string;
+  setEmpTipoPago: (val: string) => void;
+  empSalarioBase: string;
+  setEmpSalarioBase: (val: string) => void;
+  empFechaInicioLabores: string;
+  setEmpFechaInicioLabores: (val: string) => void;
+  empHorarios: HorarioDia[];
+  setEmpHorarios: (val: HorarioDia[]) => void;
+  cargos: CargoItem[];
+  previewPrimerCiclo: string;
+  onNavigateParametros: () => void;
+  onSaveEmpleado: (e: React.FormEvent) => void;
+  showDeleteModal: boolean;
+  setShowDeleteModal: (val: boolean) => void;
+  empToDelete: Empleado | null;
+  onConfirmDelete: () => void;
+  selectedDetail: Empleado | null;
+  setSelectedDetail: (val: Empleado | null) => void;
+}
+
+export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
+  showEmpleadoModal,
+  setShowEmpleadoModal,
+  editingEmpleado,
+  empNombre,
+  setEmpNombre,
+  empCedula,
+  setEmpCedula,
+  empTelefono,
+  setEmpTelefono,
+  empCargo,
+  setEmpCargo,
+  empTipoPago,
+  setEmpTipoPago,
+  empSalarioBase,
+  setEmpSalarioBase,
+  empFechaInicioLabores,
+  setEmpFechaInicioLabores,
+  empHorarios,
+  setEmpHorarios,
+  cargos,
+  previewPrimerCiclo,
+  onNavigateParametros,
+  onSaveEmpleado,
+  showDeleteModal,
+  setShowDeleteModal,
+  empToDelete,
+  onConfirmDelete,
+  selectedDetail,
+  setSelectedDetail,
+}) => {
+  const computeSalario = (cargoNombre: string, frecuencia: string) => {
+    if (!cargoNombre) return;
+    const matched = cargos.find(
+      (c) => c.nombre.trim().toLowerCase() === cargoNombre.trim().toLowerCase()
+    );
+    if (!matched || matched.sueldo_base === undefined) return;
+    const monthlyBase = Number(matched.sueldo_base) / 100;
+    const freq = frecuencia.toUpperCase().trim();
+    let calculated = monthlyBase;
+    if (freq === 'QUINCENAL') calculated = monthlyBase / 2;
+    else if (freq === 'SEMANAL') calculated = monthlyBase / 4;
+    else if (freq === 'POR_HORA') calculated = monthlyBase / 160;
+    else calculated = monthlyBase;
+    setEmpSalarioBase(calculated.toFixed(2));
+  };
+
+  const [diasHorarioCount, setDiasHorarioCount] = React.useState(4);
+  const [confirmSinHorasState, setConfirmSinHorasState] = React.useState<{
+    isOpen: boolean;
+    diasSinHoras: string[];
+    onConfirm: () => void;
+  } | null>(null);
+
+  const DIAS_LABORALES_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  const handleSubmitForm = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Obtener días actualmente visibles en la cuadrícula (mínimo 4: Lun-Jue, o hasta 7)
+    const diasVisibles = DIAS_LABORALES_NOMBRES.slice(0, diasHorarioCount);
+
+    // Días que tienen horas activas válidas configuradas
+    const diasConHoras = new Set<number>();
+    (empHorarios || []).forEach((h) => {
+      if (h.activo !== false && h.hora_entrada && h.hora_salida) {
+        diasConHoras.add(Number(h.dia_semana));
+      }
+    });
+
+    // Detectar cuáles días en cuadrícula no tienen ninguna hora seleccionada
+    const diasSinHoras: string[] = [];
+    diasVisibles.forEach((nombre, index) => {
+      const diaId = index + 1;
+      if (!diasConHoras.has(diaId)) {
+        diasSinHoras.push(nombre);
+      }
+    });
+
+    if (diasSinHoras.length > 0) {
+      setConfirmSinHorasState({
+        isOpen: true,
+        diasSinHoras,
+        onConfirm: () => {
+          setConfirmSinHorasState(null);
+          onSaveEmpleado(e);
+        },
+      });
+      return;
+    }
+
+    onSaveEmpleado(e);
+  };
+
+  const modalMaxWidth = React.useMemo(() => {
+    if (diasHorarioCount <= 4) return 'min(1080px, 96vw)';
+    if (diasHorarioCount === 5) return 'min(1220px, 96vw)';
+    if (diasHorarioCount === 6) return 'min(1380px, 96vw)';
+    return 'min(1540px, 96vw)';
+  }, [diasHorarioCount]);
+
+  React.useEffect(() => {
+    if (showEmpleadoModal) {
+      if (!editingEmpleado) {
+        setDiasHorarioCount(4);
+      }
+      if (empCargo && cargos.length > 0) {
+        if (!empSalarioBase || Number(empSalarioBase) === 0) {
+          computeSalario(empCargo, empTipoPago);
+        }
+      }
+    }
+  }, [showEmpleadoModal, editingEmpleado, empCargo, empTipoPago, cargos]);
+  return (
+    <>
+      <Modal
+        isOpen={showEmpleadoModal}
+        onClose={() => setShowEmpleadoModal(false)}
+        title={editingEmpleado ? 'Editar Personal' : 'Nuevo Personal'}
+        icon={editingEmpleado ? <UserCheck size={20} /> : <UserPlus size={20} />}
+        maxWidth={modalMaxWidth}
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setShowEmpleadoModal(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="empleadoForm">
+              {editingEmpleado ? 'Guardar Cambios' : 'Guardar en Catálogo'}
+            </Button>
+          </>
+        }
+      >
+        <form id="empleadoForm" onSubmit={handleSubmitForm} className="flex-col gap-xl">
+          <div className="grid-3-cols gap-xl">
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Nombres y Apellidos: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><User size={18} /></div>
+                <input
+                  type="text"
+                  placeholder="Ej. Juan Pérez"
+                  className="enterprise-input input-with-icon"
+                  value={empNombre}
+                  onChange={(e) => setEmpNombre(formatNombreInput(e.target.value))}
+                  required
+                  autoFocus
+                />
+              </div>
+              <FieldHint variant="inline">De 3 a 40 caracteres (letras).</FieldHint>
+            </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Cédula: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><CreditCard size={18} /></div>
+                <input
+                  type="text"
+                  placeholder="1234567890"
+                  className="enterprise-input input-with-icon"
+                  value={empCedula}
+                  onChange={(e) => setEmpCedula(formatCedulaInput(e.target.value))}
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">10 dígitos numéricos.</FieldHint>
+            </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Teléfono: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-prefix-block">
+                  <Phone size={14} />
+                  <span>+593</span>
+                </div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-prefix input-mono"
+                  placeholder="## ### ####"
+                  maxLength={11}
+                  value={empTelefono}
+                  onChange={(e) => setEmpTelefono(formatPhoneInput(e.target.value))}
+                />
+              </div>
+              <FieldHint variant="inline">Número celular (ej: 99 999 9999). Prefijo +593 automático.</FieldHint>
+            </div>
+          </div>
+
+          <div className="staff-compensation-row">
+            <div className="staff-cargo-col form-field-z-high flex-col gap-sm">
+              <div className="flex-justify-between">
+                <label className="fs-xl fw-700">
+                  Disciplina / Cargo: <span className="text-error">*</span>
+                </label>
+                <button type="button" onClick={onNavigateParametros} className="btn-modal-action-link">
+                  <strong>+ Gestionar</strong>
+                </button>
+              </div>
+              <CargoSelector
+                cargos={cargos}
+                selectedCargo={empCargo}
+                onSelectCargo={(val) => {
+                  setEmpCargo(val);
+                  computeSalario(val, empTipoPago);
+                }}
+              />
+            </div>
+
+            <div className="staff-frecuencia-col form-field-z-mid flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Modalidad de Pago: <span className="text-error">*</span>
+              </label>
+              <div className="frecuencia-pago-selector-group" role="group">
+                {[
+                  { id: 'POR_HORA', full: 'Por Hora', short: 'Hor' },
+                  { id: 'SEMANAL', full: 'Semanal', short: 'Sem' },
+                  { id: 'QUINCENAL', full: 'Quincenal', short: 'Quin' },
+                  { id: 'MENSUAL', full: 'Mensual', short: 'Men' },
+                ].map((frec) => (
+                  <button
+                    key={frec.id}
+                    type="button"
+                    title={`Modalidad: ${frec.full}`}
+                    className={`frecuencia-pago-btn ${empTipoPago === frec.id ? 'frecuencia-pago-btn--active' : ''}`}
+                    onClick={() => {
+                      setEmpTipoPago(frec.id);
+                      computeSalario(empCargo, frec.id);
+                    }}
+                  >
+                    <span className="frecuencia-pago-label-full">{frec.full}</span>
+                    <span className="frecuencia-pago-label-short">{frec.short}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="staff-sueldo-col flex-col gap-sm">
+              <div className="flex-justify-between flex-align-center">
+                <label className="fs-xl fw-700">
+                  Sueldo: <span className="text-error">*</span>
+                </label>
+                <span className="badge-locked-info">
+                  <Lock size={16} /> Auto
+                </span>
+              </div>
+              <div className="input-icon-wrapper input-icon-wrapper--locked">
+                <div className="input-icon"><DollarSign size={18} /></div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="enterprise-input input-with-icon input-mono input-readonly-locked"
+                  value={empSalarioBase}
+                  readOnly
+                  tabIndex={-1}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid-2-cols gap-xl" style={{ alignItems: 'start' }}>
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Fecha de Inicio de Labores: <span className="text-error">*</span>
+              </label>
+              <EnterpriseDatePicker value={empFechaInicioLabores} onChange={(d) => setEmpFechaInicioLabores(d)} />
+            </div>
+            {previewPrimerCiclo && (
+              <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
+                <div className="ciclo-preview-badge">
+                  <Calendar size={14} />
+                  <span>Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong></span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex-col gap-sm" style={{ width: '100%' }}>
+            <HorarioConfigurator
+              horarios={empHorarios}
+              onChange={setEmpHorarios}
+              tipoPago={empTipoPago}
+              onDiasCountChange={setDiasHorarioCount}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {empToDelete && (
+        <ConfirmDialog
+          isOpen={showDeleteModal}
+          onClose={() => setShowDeleteModal(false)}
+          onConfirm={onConfirmDelete}
+          title="Eliminar Personal"
+          message={<>¿Está seguro de eliminar al empleado <strong className="text-main">{empToDelete.nombre}</strong>?</>}
+          confirmText="Eliminar Personal"
+        />
+      )}
+
+      {/* Modal Reutilizable de Confirmación: Días sin horas seleccionadas */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmSinHorasState?.isOpen)}
+        onClose={() => setConfirmSinHorasState(null)}
+        onConfirm={async () => {
+          if (confirmSinHorasState?.onConfirm) {
+            confirmSinHorasState.onConfirm();
+          }
+        }}
+        title="Días sin horas seleccionadas"
+        variant="primary"
+        confirmText="Guardar"
+        cancelText="Seleccionar"
+        message={
+          confirmSinHorasState ? (() => {
+            const diasEstablecidosNombres = ['Lunes', 'Martes', 'Miércoles', 'Jueves'];
+            const estSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => diasEstablecidosNombres.includes(d));
+            const extraSinHoras = confirmSinHorasState.diasSinHoras.filter((d) => !diasEstablecidosNombres.includes(d));
+
+            return (
+              <div style={{ textAlign: 'left', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                {estSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-main)' }}>
+                    Los días establecidos de trabajo:{' '}
+                    <strong style={{ color: 'var(--color-primary)' }}>
+                      {estSinHoras.join(' - ')}
+                    </strong>
+                    , no se visualizarán en el horario de asistencia, por el motivo de no haber seleccionado horas de Trabajo.
+                  </p>
+                )}
+
+                {extraSinHoras.length > 0 && (
+                  <p style={{ margin: '0 0 0.75rem 0', color: 'var(--color-text-muted)' }}>
+                    {extraSinHoras.length === 1 ? 'El día añadido' : 'Los días añadidos'}:{' '}
+                    <strong style={{ color: 'var(--color-warning)' }}>
+                      {extraSinHoras.join(' - ')}
+                    </strong>
+                    , no se {extraSinHoras.length === 1 ? 'mostrará' : 'mostrarán'} en el horario laboral al no registrar horas.
+                  </p>
+                )}
+
+                <p style={{ margin: 0, fontWeight: 600, color: 'var(--color-text-main)' }}>
+                  ¿Desea guardar sin esos días, o prefiere seleccionar horas?
+                </p>
+              </div>
+            );
+          })() : null
+        }
+      />
+
+      {selectedDetail && (
+        <DetailModal
+          isOpen={Boolean(selectedDetail)}
+          onClose={() => setSelectedDetail(null)}
+          title="Detalle del Personal"
+          icon={<UserCheck size={20} />}
+          avatarText={selectedDetail.nombre}
+          heroTitle={selectedDetail.nombre.toUpperCase()}
+          heroSubtitle={selectedDetail.cargo.toUpperCase()}
+          statusBadge={
+            <span className={`detail-status-pill ${selectedDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+              <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+            </span>
+          }
+          fields={[
+            {
+              label: 'Cédula de Identidad',
+              value: selectedDetail.cedula,
+              icon: <User size={16} />,
+              isMono: true,
+            },
+            {
+              label: 'Modalidad de Pago',
+              value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
+              icon: <CreditCard size={16} />,
+            },
+            {
+              label: 'Teléfono / Celular',
+              value: selectedDetail.telefono || 'No registrado',
+              icon: <Phone size={16} />,
+            },
+            {
+              label: 'Sueldo Base',
+              value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
+              icon: <DollarSign size={16} />,
+              highlight: 'price',
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+};

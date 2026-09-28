@@ -1,5 +1,5 @@
 import React from 'react';
-import './styles/EmptyState.css';
+import '../styles/components/EmptyState.css';
 
 export interface EmptyStateProps {
   icon: React.ReactNode;

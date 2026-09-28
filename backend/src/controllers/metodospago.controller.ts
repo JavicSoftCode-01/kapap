@@ -2,15 +2,22 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Caché en memoria para estadísticas de métodos de pago
-let cachedMetodosStats: {
-  timestamp: number;
-  stats: { total: number; active: number; inactive: number; total_pos: number; total_nomina: number };
-} | null = null;
-const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
+// Helper para clasificar la familia de método de pago (EFECTIVO, DEPÓSITO, TRANSFERENCIA, CHEQUE, VALE, PAGARÉ, OTRO MEDIO, etc.)
+const getMetodoPagoFamily = (nombre: string): string => {
+  const upper = nombre.trim().toUpperCase();
+  if (/^EFECTIV/i.test(upper) || /^(CASH|CAJA)(\b|_|\s|$)/i.test(upper)) return 'EFECTIVO';
+  if (/^DEP[OÓ]SIT/i.test(upper)) return 'DEPÓSITO';
+  if (/^TRANSF/i.test(upper)) return 'TRANSFERENCIA';
+  if (/^CHEQ/i.test(upper)) return 'CHEQUE';
+  if (/^VALE/i.test(upper)) return 'VALE';
+  if (/^PAGAR[EÉ]/i.test(upper)) return 'PAGARÉ';
+  if (/^OTR[OA]/i.test(upper)) return 'OTRO MEDIO';
+  // Primera palabra para cualquier método personalizado
+  return upper.split(/\s+/)[0];
+};
 
 export const invalidateMetodosPagoStatsCache = () => {
-  cachedMetodosStats = null;
+  // Sin caché estático en memoria
 };
 
 // Obtener métodos de pago con soporte de paginación, filtros o lista completa para selects
@@ -39,6 +46,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
         descripcion: true,
         aplica_pos: true,
         aplica_nomina: true,
+        permite_desembolso: true,
         requiere_comprobante: true,
         requiere_imagen: true,
         requiere_referencia: true,
@@ -55,33 +63,106 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
   const limit = parseInt(req.query.limit as string) || 10;
   const search = (req.query.search as string || '').trim().toLowerCase();
   const statusFilter = req.query.status as string || 'all'; // 'all' | 'active' | 'inactive'
+  const categoria = (req.query.categoria as string || '').toUpperCase();
   const skip = (page - 1) * limit;
 
-  // Estadísticas globales (usando caché si está vigente)
-  let tabStats = { total: 0, active: 0, inactive: 0, total_pos: 0, total_nomina: 0 };
-  if (cachedMetodosStats && Date.now() - cachedMetodosStats.timestamp < STATS_TTL_MS) {
-    tabStats = cachedMetodosStats.stats;
-  } else {
-    const [total, active, inactive, total_pos, total_nomina] = await Promise.all([
-      prisma.metodoPago.count({ where: { eliminado: false } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: false } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_pos: true } }),
-      prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_nomina: true } }),
-    ]);
+  // Estadísticas globales agrupadas por familias dinámicas
+  const [todosMetodos, total, active, inactive, total_pos, total_nomina] = await Promise.all([
+    prisma.metodoPago.findMany({
+      where: { eliminado: false },
+      orderBy: { id: 'asc' },
+      select: { nombre: true, estado: true },
+    }),
+    prisma.metodoPago.count({ where: { eliminado: false } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: false } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_pos: true } }),
+    prisma.metodoPago.count({ where: { eliminado: false, estado: true, aplica_nomina: true } }),
+  ]);
 
-    tabStats = { total, active, inactive, total_pos, total_nomina };
-    cachedMetodosStats = { timestamp: Date.now(), stats: tabStats };
+  const stats: Record<string, number> = {};
+  if (total > 0) {
+    todosMetodos.forEach((m) => {
+      const family = getMetodoPagoFamily(m.nombre);
+      stats[family] = (stats[family] || 0) + 1;
+    });
   }
+
+  const tabStats = { total, active, inactive, total_pos, total_nomina };
 
   // Cláusula de filtrado para la página actual
   const whereClause: any = { eliminado: false };
 
+  if (categoria) {
+    const catUpper = categoria.trim().toUpperCase();
+    if (catUpper === 'EFECTIVO' || catUpper.startsWith('EFECTIV')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'EFECTIV' } },
+        { nombre: { startsWith: 'Efectiv' } },
+        { nombre: { startsWith: 'efectiv' } },
+        { nombre: { startsWith: 'CASH' } },
+        { nombre: { startsWith: 'Cash' } },
+      ];
+    } else if (catUpper === 'DEPÓSITO' || catUpper === 'DEPOSITO' || catUpper.startsWith('DEP')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'DEPÓSIT' } },
+        { nombre: { startsWith: 'DEPOSIT' } },
+        { nombre: { startsWith: 'Depósit' } },
+        { nombre: { startsWith: 'Deposit' } },
+      ];
+    } else if (catUpper === 'TRANSFERENCIA' || catUpper.startsWith('TRANSF')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'TRANSFERENCIA' } },
+        { nombre: { startsWith: 'Transferencia' } },
+        { nombre: { startsWith: 'transferencia' } },
+      ];
+    } else if (catUpper === 'CHEQUE' || catUpper.startsWith('CHEQ')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'CHEQUE' } },
+        { nombre: { startsWith: 'Cheque' } },
+        { nombre: { startsWith: 'cheque' } },
+      ];
+    } else if (catUpper === 'VALE' || catUpper.startsWith('VALE')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'VALE' } },
+        { nombre: { startsWith: 'Vale' } },
+        { nombre: { startsWith: 'vale' } },
+      ];
+    } else if (catUpper === 'PAGARÉ' || catUpper === 'PAGARE' || catUpper.startsWith('PAGAR')) {
+      whereClause.OR = [
+        { nombre: { startsWith: 'PAGARÉ' } },
+        { nombre: { startsWith: 'PAGARE' } },
+        { nombre: { startsWith: 'Pagaré' } },
+        { nombre: { startsWith: 'Pagare' } },
+      ];
+    } else if (catUpper === 'OTRO MEDIO' || catUpper === 'OTRO' || catUpper === 'OTROS') {
+      whereClause.OR = [
+        { nombre: { startsWith: 'OTRO' } },
+        { nombre: { startsWith: 'Otro' } },
+        { nombre: { startsWith: 'OTRA' } },
+        { nombre: { startsWith: 'Otra' } },
+      ];
+    } else {
+      whereClause.nombre = { startsWith: categoria };
+    }
+  }
+
   if (search) {
-    whereClause.OR = [
-      { nombre: { contains: search } },
-      { descripcion: { contains: search } },
-    ];
+    if (whereClause.nombre) {
+      whereClause.AND = [
+        { nombre: whereClause.nombre },
+        { nombre: { contains: search } }
+      ];
+      delete whereClause.nombre;
+    } else if (whereClause.OR) {
+      whereClause.AND = [
+        { OR: whereClause.OR },
+        { nombre: { contains: search } }
+      ];
+      delete whereClause.OR;
+    } else {
+      whereClause.nombre = { contains: search };
+    }
   }
 
   if (statusFilter === 'active') {
@@ -96,7 +177,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
     whereClause.aplica_nomina = true;
   }
 
-  const [data, totalItems] = await Promise.all([
+  const [data, totalItems, filteredActive, filteredInactive] = await Promise.all([
     prisma.metodoPago.findMany({
       where: whereClause,
       orderBy: { fecha_actualizacion: 'desc' },
@@ -108,6 +189,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
         descripcion: true,
         aplica_pos: true,
         aplica_nomina: true,
+        permite_desembolso: true,
         requiere_comprobante: true,
         requiere_imagen: true,
         requiere_referencia: true,
@@ -118,15 +200,9 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
       },
     }),
     prisma.metodoPago.count({ where: whereClause }),
+    prisma.metodoPago.count({ where: { ...whereClause, estado: true } }),
+    prisma.metodoPago.count({ where: { ...whereClause, estado: false } }),
   ]);
-
-  const stats: Record<string, number> = {
-    'Total': tabStats.total,
-    'Activos': tabStats.active,
-    'Inactivos': tabStats.inactive,
-    'Nómina': tabStats.total_nomina,
-    'POS': tabStats.total_pos,
-  };
 
   return res.json({
     data,
@@ -140,7 +216,7 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
         active: tabStats.active,
         inactive: tabStats.inactive,
         assigned: 0,
-        unassigned: 0,
+        unassigned: tabStats.total,
       },
     },
     pagination: {
@@ -175,12 +251,18 @@ export const getMetodoPagoById = catchAsync(async (req: Request, res: Response) 
 
 // Crear un nuevo método de pago
 export const createMetodoPago = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion, aplica_pos, aplica_nomina, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto } = req.body;
+  const { nombre, descripcion, aplica_pos, aplica_nomina, permite_desembolso, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto } = req.body;
 
   const cleanNombre = typeof nombre === 'string' ? nombre.trim() : '';
   if (cleanNombre.length < 3 || cleanNombre.length > 50) {
     return res.status(400).json({
       error: 'El nombre del método de pago debe tener entre 3 y 50 caracteres.',
+    });
+  }
+
+  if (descripcion && typeof descripcion === 'string' && descripcion.trim().length > 150) {
+    return res.status(400).json({
+      error: 'La descripción no puede superar los 150 caracteres.',
     });
   }
 
@@ -199,6 +281,8 @@ export const createMetodoPago = catchAsync(async (req: Request, res: Response) =
   }
 
   const isEfectivo = /efectivo|cash|caja/i.test(cleanNombre);
+  const isPos = aplica_pos !== undefined ? Boolean(aplica_pos) : true;
+  const canRefund = isPos && Boolean(permite_desembolso);
   const requiresImage = Boolean(requiere_imagen !== undefined ? requiere_imagen : requiere_comprobante);
   const requiresRef = Boolean(requiere_referencia);
 
@@ -206,8 +290,9 @@ export const createMetodoPago = catchAsync(async (req: Request, res: Response) =
     data: {
       nombre: cleanNombre,
       descripcion: typeof descripcion === 'string' ? descripcion.trim() : null,
-      aplica_pos: aplica_pos !== undefined ? Boolean(aplica_pos) : true,
+      aplica_pos: isPos,
       aplica_nomina: aplica_nomina !== undefined ? Boolean(aplica_nomina) : true,
+      permite_desembolso: canRefund,
       requiere_comprobante: requiresImage,
       requiere_imagen: requiresImage,
       requiere_referencia: requiresRef,
@@ -238,7 +323,7 @@ export const updateMetodoPago = catchAsync(async (req: Request, res: Response) =
     return res.status(404).json({ error: 'Método de pago no encontrado.' });
   }
 
-  const { nombre, descripcion, aplica_pos, aplica_nomina, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto, estado } = req.body;
+  const { nombre, descripcion, aplica_pos, aplica_nomina, permite_desembolso, requiere_comprobante, requiere_imagen, requiere_referencia, calcula_vuelto, estado } = req.body;
 
   const dataToUpdate: any = {};
   let currentNombre = existente.nombre;
@@ -270,11 +355,25 @@ export const updateMetodoPago = catchAsync(async (req: Request, res: Response) =
   }
 
   if (descripcion !== undefined) {
+    if (descripcion && typeof descripcion === 'string' && descripcion.trim().length > 150) {
+      return res.status(400).json({
+        error: 'La descripción no puede superar los 150 caracteres.',
+      });
+    }
     dataToUpdate.descripcion = typeof descripcion === 'string' ? descripcion.trim() : null;
   }
 
+  const newAplicaPos = aplica_pos !== undefined ? Boolean(aplica_pos) : existente.aplica_pos;
   if (aplica_pos !== undefined) {
-    dataToUpdate.aplica_pos = Boolean(aplica_pos);
+    dataToUpdate.aplica_pos = newAplicaPos;
+  }
+
+  if (permite_desembolso !== undefined) {
+    // Solo puede ser true si aplica_pos está activado
+    dataToUpdate.permite_desembolso = newAplicaPos ? Boolean(permite_desembolso) : false;
+  } else if (aplica_pos !== undefined && !newAplicaPos) {
+    // Si se desactiva aplica_pos y no se pasó permite_desembolso, forzarlo a false
+    dataToUpdate.permite_desembolso = false;
   }
 
   if (aplica_nomina !== undefined) {

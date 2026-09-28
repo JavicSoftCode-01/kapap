@@ -11,6 +11,7 @@
 .align-end { align-items: flex-end; }
 .flex-wrap { flex-wrap: wrap; }
 .grid-2-cols { display: grid; grid-template-columns: 1fr 1fr; }
+.grid-3-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; }
 
 .grid-cards-sm {
   display: grid;

@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Lock, LockOpen } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './styles/CajaStatusBadge.css';
+import '../styles/components/CajaStatusBadge.css';
 
 interface CajaActiva {
   id: number;

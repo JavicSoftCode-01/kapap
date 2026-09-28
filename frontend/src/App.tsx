@@ -19,8 +19,11 @@ const Servicios = React.lazy(() => import('./pages/Servicios').then(m => ({ defa
 const POS = React.lazy(() => import('./pages/POS').then(m => ({ default: m.POS })));
 const Clientes = React.lazy(() => import('./pages/Clientes').then(m => ({ default: m.Clientes })));
 const Marcas = React.lazy(() => import('./pages/Marcas').then(m => ({ default: m.Marcas })));
+const Categorias = React.lazy(() => import('./pages/Categorias').then(m => ({ default: m.Categorias })));
+const Presentaciones = React.lazy(() => import('./pages/Presentaciones').then(m => ({ default: m.Presentaciones })));
 const Empleados = React.lazy(() => import('./pages/Empleados').then(m => ({ default: m.Empleados })));
 const CatalogosRRHH = React.lazy(() => import('./pages/CatalogosRRHH').then(m => ({ default: m.CatalogosRRHH })));
+const Reportes = React.lazy(() => import('./pages/Reportes').then(m => ({ default: m.Reportes })));
 
 // Security & Constants
 import { SEC_ROUTES } from './utils/routeSecurity';
@@ -103,6 +106,8 @@ const App: React.FC = () => {
               <Route path={SEC_ROUTES.CLIENTES} element={<Clientes />} />
               <Route path={SEC_ROUTES.SERVICIOS} element={<Servicios />} />
               <Route path={SEC_ROUTES.PRODUCTOS} element={<Productos />} />
+              <Route path={SEC_ROUTES.CATEGORIAS} element={<Categorias />} />
+              <Route path={SEC_ROUTES.PRESENTACIONES} element={<Presentaciones />} />
               <Route path={SEC_ROUTES.PROVEEDORES} element={<Proveedores />} />
               <Route path={SEC_ROUTES.MARCAS} element={<Marcas />} />
               <Route
@@ -121,6 +126,14 @@ const App: React.FC = () => {
                   </RoleRouteGuard>
                 }
               />
+              <Route
+                path={SEC_ROUTES.REPORTES}
+                element={
+                  <RoleRouteGuard allowedRoles={[USER_ROLES.ADMIN]}>
+                    <Reportes />
+                  </RoleRouteGuard>
+                }
+              />
             </Route>
 
             {/* Aliases de redirección a rutas seguras */}
@@ -129,10 +142,13 @@ const App: React.FC = () => {
             <Route path="/clientes" element={<Navigate to={SEC_ROUTES.CLIENTES} replace />} />
             <Route path="/servicios" element={<Navigate to={SEC_ROUTES.SERVICIOS} replace />} />
             <Route path="/productos" element={<Navigate to={SEC_ROUTES.PRODUCTOS} replace />} />
+            <Route path="/categorias" element={<Navigate to={SEC_ROUTES.CATEGORIAS} replace />} />
+            <Route path="/presentaciones" element={<Navigate to={SEC_ROUTES.PRESENTACIONES} replace />} />
             <Route path="/proveedores" element={<Navigate to={SEC_ROUTES.PROVEEDORES} replace />} />
             <Route path="/marcas" element={<Navigate to={SEC_ROUTES.MARCAS} replace />} />
             <Route path="/empleados" element={<Navigate to={SEC_ROUTES.EMPLEADOS} replace />} />
             <Route path="/parametros-rrhh" element={<Navigate to={SEC_ROUTES.PARAMETROS_RRHH} replace />} />
+            <Route path="/reportes" element={<Navigate to={SEC_ROUTES.REPORTES} replace />} />
 
             {/* Ruta fallback 404 / comodín */}
             <Route path="*" element={<Navigate to={SEC_ROUTES.DASHBOARD} replace />} />

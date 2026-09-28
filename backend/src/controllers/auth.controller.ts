@@ -1,13 +1,13 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { AuthRequest } from '../middlewares/auth.middleware';
+import { AuthRequest, getJwtSecret } from '../middlewares/auth.middleware';
 import { catchAsync } from '../utils/catchAsync';
 import { registerSchema, loginSchema } from '../utils/validators';
 import { normalizeAndValidatePhone } from '../utils/phoneValidator';
 import prisma from '../db';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
+const getExpiresIn = (): any => process.env.JWT_EXPIRES_IN || '24h';
 
 export const register = catchAsync(async (req: Request, res: Response) => {
   const data = registerSchema.parse(req.body);
@@ -52,7 +52,7 @@ export const login = catchAsync(async (req: Request, res: Response) => {
       });
     }
 
-    const token = jwt.sign({ id: superUser.id, rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: superUser.id, rol: 'ADMIN' }, getJwtSecret(), { expiresIn: getExpiresIn() });
     return res.json({ data: { token, user: { id: superUser.id, username: superUser.username, rol: 'ADMIN' } } });
   }
 
@@ -70,7 +70,7 @@ export const login = catchAsync(async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Tu cuenta está registrada pero aún no tiene un rol asignado. Por favor, solicita al Administrador que active tu acceso.' });
   }
 
-  const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '1d' });
+  const token = jwt.sign({ id: user.id, rol: user.rol }, getJwtSecret(), { expiresIn: getExpiresIn() });
 
   res.json({ data: { token, user: { id: user.id, username: user.username, rol: user.rol } } });
 });
@@ -118,7 +118,7 @@ export const updateUsuarioRol = catchAsync(async (req: AuthRequest, res: Respons
   // Si el usuario se modificó a sí mismo, generar nuevo token con su nuevo rol
   let newToken: string | undefined;
   if (req.user?.id === id) {
-    newToken = jwt.sign({ id: updated.id, rol: updated.rol }, JWT_SECRET, { expiresIn: '7d' });
+    newToken = jwt.sign({ id: updated.id, rol: updated.rol }, getJwtSecret(), { expiresIn: getExpiresIn() });
   }
 
   res.json({ data: updated, token: newToken });
@@ -200,7 +200,7 @@ export const getMe = catchAsync(async (req: AuthRequest, res: Response) => {
 
   // Caso especial para SuperAdmin
   if (userId === 0) {
-    const token = jwt.sign({ id: 0, rol: 'ADMIN' }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: 0, rol: 'ADMIN' }, getJwtSecret(), { expiresIn: getExpiresIn() });
     return res.json({ data: { user: { id: 0, username: 'jscAdmin', rol: 'ADMIN' }, token } });
   }
 
@@ -217,6 +217,6 @@ export const getMe = catchAsync(async (req: AuthRequest, res: Response) => {
     return res.status(401).json({ error: 'Tu cuenta está registrada pero aún no tiene un rol asignado.' });
   }
 
-  const token = jwt.sign({ id: user.id, rol: user.rol }, JWT_SECRET, { expiresIn: '7d' });
+  const token = jwt.sign({ id: user.id, rol: user.rol }, getJwtSecret(), { expiresIn: getExpiresIn() });
   res.json({ data: { user: { id: user.id, username: user.username, rol: user.rol }, token } });
 });

@@ -2,12 +2,8 @@ import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 
-// Caché en memoria para estadísticas de cargos (evita escanear 10,000 filas en cada clic de paginación)
-let cachedStats: { timestamp: number; stats: Record<string, number> } | null = null;
-const STATS_TTL_MS = 10 * 60 * 1000; // 10 minutos
-
 export const invalidateCargoStatsCache = () => {
-  cachedStats = null;
+  // Sin caché estático en memoria
 };
 
 // Listar cargos/especialidades con conteo de personal asignado y paginación
@@ -16,7 +12,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     const data = await prisma.cargo.findMany({
       where: { eliminado: false, estado: true },
       orderBy: { nombre: 'asc' },
-      select: { id: true, nombre: true, descripcion: true, estado: true }
+      select: { id: true, nombre: true, descripcion: true, sueldo_base: true, estado: true }
     });
     return res.json({ data });
   }
@@ -55,7 +51,8 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     assignedCount = 0;
   }
 
-  const [totalBase, activeCount, inactiveCount] = await Promise.all([
+  const [totalGlobal, totalBase, activeCount, inactiveCount] = await Promise.all([
+    prisma.cargo.count({ where: { eliminado: false } }),
     prisma.cargo.count({ where: baseWhere }),
     prisma.cargo.count({ where: { ...baseWhere, estado: true } }),
     prisma.cargo.count({ where: { ...baseWhere, estado: false } }),
@@ -110,11 +107,9 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
     total = count;
   }
 
-  // 3. Obtener estadísticas globales desde caché en memoria si están vigentes
-  let stats: Record<string, number> = {};
-  if (cachedStats && (Date.now() - cachedStats.timestamp < STATS_TTL_MS)) {
-    stats = cachedStats.stats;
-  } else {
+  // 3. Obtener estadísticas globales dinámicas
+  const stats: Record<string, number> = {};
+  if (totalGlobal > 0) {
     const allNombres = await prisma.cargo.findMany({
       where: { eliminado: false },
       select: { nombre: true }
@@ -127,8 +122,6 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
         stats[firstWord] = (stats[firstWord] || 0) + 1;
       }
     });
-
-    cachedStats = { timestamp: Date.now(), stats };
   }
 
   // 4. Obtener conteo de empleados activos por cargo (solo para la página actual)
@@ -165,7 +158,7 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
       limit,
       totalPages: Math.ceil(total / limit),
       tabStats: {
-        total: totalBase,
+        total: totalGlobal,
         active: activeCount,
         inactive: inactiveCount,
         assigned: assignedCount,
@@ -178,19 +171,21 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
 
 // Crear nueva disciplina / cargo
 export const createCargo = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, descripcion, estado } = req.body;
+  const { nombre, descripcion, sueldo_base, estado } = req.body;
   if (!nombre || !nombre.trim()) {
     return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
   }
 
-  if (descripcion && descripcion.trim().length > 100) {
-    return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
+  if (descripcion && descripcion.trim().length > 150) {
+    return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
   const cleanNombre = nombre.trim().toLowerCase();
   if (cleanNombre.length < 3 || cleanNombre.length > 40) {
     return res.status(400).json({ error: 'El nombre debe tener entre 3 y 40 caracteres.' });
   }
+
+  const sueldoBaseCents = sueldo_base !== undefined ? Math.max(0, Math.round(Number(sueldo_base))) : 0;
 
   // Validar si ya existe en la base de datos
   const allCargos = await prisma.cargo.findMany();
@@ -208,6 +203,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
       data: {
         nombre: cleanNombre,
         descripcion: descripcion ? descripcion.trim() : null,
+        sueldo_base: sueldoBaseCents,
         estado: estado !== undefined ? Boolean(estado) : true,
         eliminado: false,
       },
@@ -219,6 +215,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
     data: {
       nombre: cleanNombre,
       descripcion: descripcion ? descripcion.trim() : null,
+      sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : true,
     },
   });
@@ -230,7 +227,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
 // Actualizar disciplina / cargo
 export const updateCargo = catchAsync(async (req: Request, res: Response) => {
   const id = Number(req.params.id);
-  const { nombre, descripcion, estado } = req.body;
+  const { nombre, descripcion, sueldo_base, estado } = req.body;
 
   const currentCargo = await prisma.cargo.findUnique({ where: { id } });
   if (!currentCargo) {
@@ -241,8 +238,8 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'El nombre de la disciplina o cargo es obligatorio.' });
   }
 
-  if (descripcion && descripcion.trim().length > 100) {
-    return res.status(400).json({ error: 'La descripción no puede superar los 100 caracteres.' });
+  if (descripcion && descripcion.trim().length > 150) {
+    return res.status(400).json({ error: 'La descripción no puede superar los 150 caracteres.' });
   }
 
   const cleanNombre = nombre.trim().toLowerCase();
@@ -277,11 +274,14 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
     }
   }
 
+  const sueldoBaseCents = sueldo_base !== undefined ? Math.max(0, Math.round(Number(sueldo_base))) : undefined;
+
   const data = await prisma.cargo.update({
     where: { id },
     data: {
       nombre: cleanNombre,
       descripcion: descripcion !== undefined ? (descripcion ? descripcion.trim() : null) : undefined,
+      sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : undefined,
     },
   });

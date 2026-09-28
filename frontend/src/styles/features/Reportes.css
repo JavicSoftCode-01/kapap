@@ -1,0 +1,292 @@
+/* ==========================================================================
+   Reportes & Facturación - Estilos 100% Autónomos e Independientes
+   Tokens globales heredados de tokens.css / utilities.css
+   ========================================================================== */
+
+/* ─── Contenedor Principal de la Página ─── */
+.reportes-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  width: 100%;
+}
+
+/* ─── Header Bar del Módulo Reportes ─── */
+.reportes-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: nowrap;
+  min-height: 44px;
+  width: 100%;
+}
+
+/* ─── Tarjeta Card que Contiene la Tabla y su Header ─── */
+.reportes-table-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ─── Cabecera de la Tarjeta (Título a la izquierda, Píldora a la derecha) ─── */
+.reportes-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.reportes-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.reportes-title-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.reportes-title-icon-box svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.reportes-card-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.25rem;
+  color: var(--color-text-main);
+  letter-spacing: -0.01em;
+}
+
+/* ─── Píldora de Conteo Total en la Cabecera de Tabla ─── */
+.reportes-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-lg);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: default;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.reportes-filter-pill--rose {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #F43F5E;
+}
+
+.reportes-filter-pill--primary {
+  background: var(--color-primary-subtle);
+  border-color: rgba(255, 107, 0, 0.35);
+  color: var(--color-primary);
+}
+
+.reportes-filter-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: 0.775rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.reportes-filter-pill--rose .reportes-filter-pill-badge {
+  background: rgba(244, 63, 94, 0.2);
+  color: #F43F5E;
+}
+
+.reportes-filter-pill--primary .reportes-filter-pill-badge {
+  background: rgba(255, 138, 51, 0.2);
+  color: var(--color-primary);
+}
+
+/* ─── Tabla Personalizada de Reportes ─── */
+.reportes-table.table-container {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  max-height: calc(100vh - 460px);
+  overflow-x: auto;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.reportes-table .table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  min-width: 900px; /* Evita que las columnas se aplasten o se monten textos */
+}
+
+.reportes-table .table th {
+  padding: 0.55rem 0.85rem;
+  background-color: #0F172A;
+  color: var(--color-text-muted);
+  font-weight: 700;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  text-align: left;
+}
+
+.reportes-table .table td {
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  color: var(--color-text-main);
+  vertical-align: middle;
+}
+
+.reportes-table .table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.reportes-table .table tbody tr:hover td {
+  background-color: rgba(56, 189, 248, 0.07) !important;
+}
+
+/* ─── Badge de Ticket ─── */
+.ticket-badge {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--color-primary);
+  background: rgba(255, 107, 0, 0.1);
+  border: 1px solid rgba(255, 107, 0, 0.2);
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  display: inline-block;
+  letter-spacing: 0.03em;
+}
+
+/* ─── Badge / Píldora de Monto (Estilo cápsula con ícono) ─── */
+.amount-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-full);
+  font-weight: 700;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  width: fit-content;
+  white-space: nowrap;
+}
+
+.amount-pill--green {
+  background: rgba(16, 185, 129, 0.1);
+  color: #10B981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.amount-pill--orange {
+  background: rgba(245, 158, 11, 0.1);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.amount-pill--red {
+  background: rgba(244, 63, 94, 0.1);
+  color: #F43F5E;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.amount-badge {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #10B981;
+}
+
+.amount-badge--refund {
+  color: #F43F5E;
+}
+
+/* ─── Badge de Estado del Ítem Devuelto ─── */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-full);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.status-badge--bueno {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10B981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.status-badge--danado {
+  background: rgba(244, 63, 94, 0.12);
+  color: #F43F5E;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+/* ─── Botón Acción de Tabla (Reimprimir) ─── */
+.reportes-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: rgba(30, 41, 59, 0.6);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  white-space: nowrap;
+}
+
+.reportes-action-btn:hover {
+  background: var(--color-primary-subtle);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+/* ─── Spinner animation for refresh button ─── */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 0.75s linear infinite;
+}

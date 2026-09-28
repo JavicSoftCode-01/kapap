@@ -16,10 +16,13 @@ export const SEC_ROUTES = {
   CLIENTES: `/app/${SEC_HASH_PORTAL}/clientes-membresias`,
   SERVICIOS: `/app/${SEC_HASH_PORTAL}/servicios-planes`,
   PRODUCTOS: `/app/${SEC_HASH_PORTAL}/inventario-kardex`,
+  CATEGORIAS: `/app/${SEC_HASH_PORTAL}/categorias`,
+  PRESENTACIONES: `/app/${SEC_HASH_PORTAL}/presentaciones`,
   PROVEEDORES: `/app/${SEC_HASH_PORTAL}/proveedores`,
   MARCAS: `/app/${SEC_HASH_PORTAL}/marcas`,
   EMPLEADOS: `/app/${SEC_HASH_PORTAL}/rrhh-nomina`,
   PARAMETROS_RRHH: `/app/${SEC_HASH_PORTAL}/parametros-rrhh`,
+  REPORTES: `/app/${SEC_HASH_PORTAL}/reportes`,
 } as const;
 
 export type SecRouteKey = keyof typeof SEC_ROUTES;

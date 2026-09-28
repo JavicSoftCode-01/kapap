@@ -12,4 +12,7 @@ router.get('/resumen', reportesController.getResumen);
 // Ventas agrupadas por día (últimos 30 días)
 router.get('/ventas-recientes', reportesController.getVentasRecientes);
 
+// Métricas de facturación y devoluciones (Ganancia neta sin devoluciones, total reembolsado)
+router.get('/metricas', reportesController.getMetricas);
+
 export default router;

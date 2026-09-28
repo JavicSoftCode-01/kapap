@@ -1,10 +1,8 @@
+import 'dotenv/config';
 import './utils/patchExpressRouter';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import path from 'path';
-
-dotenv.config();
 
 // Prevención de caídas fatales del proceso ante excepciones no capturadas
 process.on('uncaughtException', (err: any) => {
@@ -22,7 +20,6 @@ import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middlewares/logger.middleware';
 import { antiSqlInjection } from './middlewares/antiSqlInjection.middleware';
 import { handleApiError } from './utils/errorHandler';
-import { initDatabaseDefaults } from './utils/dbInit';
 
 // Rutas
 import authRoutes from './routes/auth.routes';
@@ -43,6 +40,10 @@ import telemetryRoutes from './routes/telemetry.routes';
 import auditoriaRoutes from './routes/auditoria.routes';
 import uploadRoutes from './routes/upload.routes';
 import modalidadesPagoRoutes from './routes/modalidadesPago.routes';
+import categoriasRoutes from './routes/categorias.routes';
+import presentacionesRoutes from './routes/presentaciones.routes';
+import devolucionesRoutes from './routes/devoluciones.routes';
+import notificacionesRoutes from './routes/notificaciones.routes';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -55,11 +56,11 @@ const ALLOWED_ORIGINS = [
   'http://127.0.0.1:4173',
 ].filter(Boolean);
 
-// CORS — acepta peticiones del frontend dev (5173), preview (4173) y variable de entorno
+// CORS — acepta peticiones del frontend dev (5173), preview (4173), variable de entorno y túneles ngrok
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.ngrok-free.dev') || origin.endsWith('.ngrok-free.app')) {
         callback(null, true);
       } else {
         callback(new Error('Bloqueado por política CORS'));
@@ -68,6 +69,7 @@ app.use(
     credentials: true,
   })
 );
+
 app.use(express.json());
 
 // Seguridad HTTP con Helmet
@@ -112,6 +114,10 @@ app.use('/api/v1/telemetry',   telemetryRoutes);
 app.use('/api/v1/auditoria',   auditoriaRoutes);
 app.use('/api/v1/uploads',     uploadRoutes);
 app.use('/api/v1/modalidades-pago', modalidadesPagoRoutes);
+app.use('/api/v1/categorias',  categoriasRoutes);
+app.use('/api/v1/presentaciones', presentacionesRoutes);
+app.use('/api/v1/devoluciones', devolucionesRoutes);
+app.use('/api/v1/notificaciones', notificacionesRoutes);
 
 // Health Check
 app.get('/api/v1/health', (_req, res) => {
@@ -123,16 +129,19 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
   handleApiError(err, req, res, err.status || 500);
 });
 
-app.listen(PORT, async () => {
-  await initDatabaseDefaults();
-  console.log('\x1b[1m\x1b[36m');
-  console.log('┌─────────────────────────────────────────────┐');
-  console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
-  console.log('├─────────────────────────────────────────────┤');
-  console.log(`│  Backend  →  http://localhost:${PORT}       │`);
-  console.log(`│  Frontend →  ${FRONTEND_URL}                │`);
-  console.log('├─────────────────────────────────────────────┤');
-  console.log('│  Escuchando peticiones entrantes...         │');
-  console.log('└─────────────────────────────────────────────┘');
-  console.log('\x1b[0m');
-});
+export { app };
+
+if (process.env.NODE_ENV !== 'test' && !process.argv.some((a) => a.includes('test'))) {
+  app.listen(PORT, () => {
+    console.log('\x1b[1m\x1b[36m');
+    console.log('┌─────────────────────────────────────────────┐');
+    console.log('│  🥋 KAPAP POS & ACADEMY — Servidor Activo  |');
+    console.log('├─────────────────────────────────────────────┤');
+    console.log(`│  Backend  →  http://localhost:${PORT}       │`);
+    console.log(`│  Frontend →  ${FRONTEND_URL}                │`);
+    console.log('├─────────────────────────────────────────────┤');
+    console.log('│  Escuchando peticiones entrantes...         │');
+    console.log('└─────────────────────────────────────────────┘');
+    console.log('\x1b[0m');
+  });
+}

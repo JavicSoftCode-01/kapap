@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import './styles/ConfirmDialog.css';
+import '../styles/components/ConfirmDialog.css';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -67,9 +67,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       closeOnOverlayClick={!isConfirming}
     >
       <div className="confirm-dialog-body">
-        <p className="confirm-dialog-message">
+        <div className="confirm-dialog-message">
           {message}
-        </p>
+        </div>
       </div>
     </Modal>
   );

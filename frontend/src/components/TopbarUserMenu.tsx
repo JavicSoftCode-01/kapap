@@ -11,7 +11,7 @@ import { useToast } from './ToastContext';
 import { AuditoriaModal } from './AuditoriaModal';
 import { useClickOutside } from '../hooks';
 import { SEC_ROUTES } from '../utils/routeSecurity';
-import './styles/TopbarUserMenu.css';
+import '../styles/components/TopbarUserMenu.css';
 
 export const TopbarUserMenu: React.FC = () => {
   const { user, logout } = useAuthStore();

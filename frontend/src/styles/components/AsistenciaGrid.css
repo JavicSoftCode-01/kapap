@@ -1,0 +1,441 @@
+/* ==========================================================================
+   ASISTENCIA GRID COMPONENT STYLES
+   ========================================================================== */
+
+.asis-grid-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+.asis-grid-header-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 0.6rem 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.asis-grid-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.asis-grid-nav-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--color-text-main, #f1f5f9);
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.asis-grid-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--color-primary, #f97316);
+}
+
+.asis-grid-week-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f1f5f9);
+}
+
+.asis-grid-stats {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.asis-grid-stat-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.asis-grid-stat-badge--normal {
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.asis-grid-stat-badge--extra {
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  font-weight: 700;
+}
+
+/* Scrollable columns wrapper */
+.asis-grid-scroll {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+  scrollbar-width: thin;
+}
+
+.asis-grid-column {
+  min-width: 175px;
+  flex: 1;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.asis-grid-column.today {
+  border-color: var(--color-primary, #f97316);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.15);
+}
+
+.asis-grid-col-header {
+  padding: 0.65rem 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.asis-grid-col-header:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.asis-grid-col-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+}
+
+.asis-grid-col-header-bottom {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.asis-grid-day-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f1f5f9);
+  text-align: center;
+  width: 100%;
+}
+
+.asis-grid-day-date {
+  font-size: 0.88rem;
+  color: var(--color-text-secondary, #94a3b8);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.asis-grid-day-center-hours {
+  font-size: 0.92rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.asis-grid-day-right-extra {
+  font-size: 0.85rem;
+  text-align: right;
+  white-space: nowrap;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Slots list inside each column */
+.asis-grid-slots-list {
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.asis-grid-receso-divider {
+  font-size: 0.955rem;
+  color: rgba(255, 255, 255, 0.45);
+  text-align: center;
+  padding: 0.3rem 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+  margin: 0.3rem 0;
+  font-style: italic;
+}
+
+.asis-grid-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+  font-size: 0.955rem;
+}
+
+.asis-grid-slot-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.asis-grid-slot-row.checked {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #e0f2fe;
+}
+
+.asis-grid-slot-time {
+  font-family: monospace;
+  font-weight: 600;
+  font-size: 0.955rem;
+  white-space: nowrap;
+}
+
+.asis-grid-slot-check {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.asis-grid-slot-row.checked .asis-grid-slot-check {
+  background: #38bdf8;
+  border-color: #38bdf8;
+  color: #0f172a;
+}
+
+/* Extra Hour Mini Card */
+.asis-grid-extra-mini-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem;
+  background: rgba(74, 222, 128, 0.08);
+  border: 1px solid rgba(74, 222, 128, 0.25);
+  border-radius: 6px;
+  margin-top: -0.15rem;
+  margin-bottom: 0.25rem;
+}
+
+.asis-grid-extra-mini-card .extra-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #4ade80;
+  letter-spacing: 0.01em;
+}
+
+.asis-grid-extra-mini-card .extra-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.asis-grid-extra-mini-card .extra-actions .asis-grid-slot-check.checked {
+  background: #4ade80;
+  border-color: #4ade80;
+  color: #052e16;
+}
+
+.asis-grid-delete-extra-btn {
+  background: none;
+  border: none;
+  color: var(--color-error, #ef4444);
+  cursor: pointer;
+  padding: 0.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  border-radius: 4px;
+}
+
+.asis-grid-delete-extra-btn:hover {
+  opacity: 1;
+  background: rgba(239, 68, 68, 0.15);
+  transform: scale(1.1);
+}
+
+/* Full-width button at the bottom of the column to add consecutive extra hour */
+.asis-grid-add-extra-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.6rem;
+  background: rgba(74, 222, 128, 0.06);
+  border: 1px dashed rgba(74, 222, 128, 0.3);
+  border-radius: 6px;
+  color: #4ade80;
+  font-size: 0.955rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-top: 0.3rem;
+}
+
+.asis-grid-add-extra-btn:hover {
+  background: rgba(74, 222, 128, 0.15);
+  border-color: #4ade80;
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   BANNER INFORMATIVO HORIZONTAL DEL EMPLEADO (ALTA JERARQUÍA)
+   ========================================================================== */
+.asis-emp-header-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.9rem 1.25rem;
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.85) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+.asis-emp-main-info {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 220px;
+}
+
+.asis-emp-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(255, 107, 0, 0.15);
+  border: 1px solid rgba(255, 107, 0, 0.4);
+  color: var(--color-primary, #FF6B00);
+  font-size: 1.25rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(255, 107, 0, 0.15);
+}
+
+.asis-emp-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.asis-emp-name-title {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f8fafc);
+  letter-spacing: -0.01em;
+}
+
+.asis-emp-cargo-pill {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-primary, #FF6B00);
+}
+
+.asis-emp-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.asis-meta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.45rem 0.85rem;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  min-width: 120px;
+}
+
+.asis-meta-card--primary {
+  border-color: rgba(255, 107, 0, 0.3);
+  background: rgba(255, 107, 0, 0.06);
+}
+
+.asis-meta-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-text-secondary, #94a3b8);
+  letter-spacing: 0.03em;
+}
+
+.asis-meta-val {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text-main, #f8fafc);
+}
+
+/* ==========================================================================
+   ESTILOS DE CELDAS HORARIAS ADAPTADAS AL DISEÑO DE CLASES
+   ========================================================================== */
+.clase-grid-slot-row.asis-slot-row-override {
+  padding: 0.58rem 0.7rem;
+  margin-bottom: 0.35rem;
+}
+
+.clase-grid-slot-row.asis-slot-row-override.checked {
+  background: rgba(255, 107, 0, 0.2);
+  border-color: var(--color-primary, #FF6B00);
+  box-shadow: 0 2px 10px rgba(255, 107, 0, 0.25);
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override {
+  border-style: dashed;
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override.checked-extra {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: #4ade80;
+  border-style: solid;
+  box-shadow: 0 2px 10px rgba(74, 222, 128, 0.25);
+}
+
+.clase-grid-slot-row.asis-slot-row-override.asis-extra-slot-override.checked-extra .clase-slot-time-primary {
+  color: #4ade80;
+}
+

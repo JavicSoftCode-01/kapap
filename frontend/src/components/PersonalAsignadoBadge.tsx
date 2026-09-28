@@ -1,6 +1,6 @@
 import React from 'react';
 import { Users } from 'lucide-react';
-import './styles/PersonalAsignadoBadge.css';
+import '../styles/components/PersonalAsignadoBadge.css';
 
 export interface PersonalAsignadoBadgeProps {
   count: number;

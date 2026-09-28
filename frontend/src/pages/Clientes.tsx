@@ -1,31 +1,40 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { fetchApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
-
 import {
   Users,
+  User,
   Plus,
   CreditCard,
-  FileText,
   Search,
   Edit2,
   Trash2,
   ArrowRight,
   ShieldCheck,
-  CheckCircle2,
-  Clock,
-
-  LayoutGrid,
-  ListOrdered,
   AlertCircle,
+  Phone,
+  Calendar,
+  Clock,
+  Dumbbell,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '../components/Button';
-import { formatNombreInput, formatCedulaInput } from '../utils/formatters';
+import { FieldHint } from '../components/FieldHint';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput } from '../utils/formatters';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
 import { Modal } from '../components/Modal';
+import { DetailModal } from '../components/DetailModal';
 import { EmptyState } from '../components/EmptyState';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import './styles/Clientes.css';
+import { Table, type Column } from '../components/Table';
+import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
+import { Pagination } from '../components/Pagination';
+import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
+import { Toggle } from '../components/Toggle';
+import '../styles/features/Clientes.css';
+
+const ITEMS_PER_PAGE = 10;
 
 interface Horario {
   id: number;
@@ -58,17 +67,10 @@ interface Cliente {
   nombre: string;
   cedula: string;
   telefono: string;
+  estado?: boolean;
+  fecha_creacion?: string;
+  fecha_actualizacion?: string;
   membresias?: Membresia[];
-  _count?: {
-    ventas: number;
-  };
-}
-
-interface ServicioConPlanes {
-  id: number;
-  nombre: string;
-  planes: Plan[];
-  horarios: Horario[];
 }
 
 export const Clientes: React.FC = () => {
@@ -76,13 +78,24 @@ export const Clientes: React.FC = () => {
 
   // Data states
   const [data, setData] = useState<Cliente[]>([]);
-  const [servicios, setServicios] = useState<ServicioConPlanes[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Filters & Views
+  // Filters
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
-  const [activeView, setActiveView] = useState<'CARDS' | 'TABLE'>('CARDS');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearchTerm, statusFilter]);
 
   // Modal 1: Nuevo / Editar Cliente
   const [showClienteModal, setShowClienteModal] = useState(false);
@@ -91,35 +104,15 @@ export const Clientes: React.FC = () => {
   const [cedula, setCedula] = useState('');
   const [telefono, setTelefono] = useState('');
 
-  // Modal 2: Asignar / Renovar Membresía
-  const [showMembresiaModal, setShowMembresiaModal] = useState(false);
-  const [targetCliente, setTargetCliente] = useState<Cliente | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
-  const [selectedHorarioId, setSelectedHorarioId] = useState<string>('');
-  const [duracionMeses, setDuracionMeses] = useState<string>('1');
+  // Modal 2: Detalle de Alumno / Cliente
+  const [selectedClienteForDetail, setSelectedClienteForDetail] = useState<Cliente | null>(null);
 
   // 1. Cargar datos
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [cliRes, servRes] = await Promise.all([
-        fetchApi('/clientes'),
-        fetchApi('/servicios').catch(() => ({ data: [] })),
-      ]);
-
+      const cliRes = await fetchApi('/clientes');
       setData(cliRes.data || []);
-      setServicios(servRes.data || []);
-
-      // Preseleccionar plan y horario si hay servicios
-      if (servRes.data && servRes.data.length > 0) {
-        const firstServ = servRes.data[0];
-        if (firstServ.planes && firstServ.planes.length > 0 && !selectedPlanId) {
-          setSelectedPlanId(String(firstServ.planes[0].id));
-        }
-        if (firstServ.horarios && firstServ.horarios.length > 0 && !selectedHorarioId) {
-          setSelectedHorarioId(String(firstServ.horarios[0].id));
-        }
-      }
     } catch (err: any) {
       showToast(err.message, 'error');
     } finally {
@@ -139,33 +132,44 @@ export const Clientes: React.FC = () => {
   );
   const sinMembresiaCount = totalAlumnos - membresiasActivasCount;
 
+  const tabStats: TabStats = useMemo(() => {
+    const active = data.filter((c) => c.estado !== false).length;
+    const inactive = data.filter((c) => c.estado === false).length;
+    return {
+      total: data.length,
+      active,
+      inactive,
+      assigned: 0,
+      unassigned: 0,
+    };
+  }, [data]);
+
   // 3. Filtrar clientes
   const filteredClientes = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
     return data.filter((c) => {
-      const matchesSearch =
+      if (statusFilter === 'active' && c.estado === false) return false;
+      if (statusFilter === 'inactive' && c.estado !== false) return false;
+
+      // Filtro de texto
+      const term = debouncedSearchTerm.toLowerCase().trim();
+      const matchSearch =
         !term ||
         c.nombre.toLowerCase().includes(term) ||
-        c.cedula.toLowerCase().includes(term) ||
-        c.telefono.toLowerCase().includes(term);
+        c.cedula.includes(term) ||
+        c.telefono.includes(term);
 
-      const hasActive = c.membresias && c.membresias.some((m) => m.estado === 'ACTIVA');
-      let matchesStatus = true;
-      if (statusFilter === 'ACTIVE') matchesStatus = !!hasActive;
-      else if (statusFilter === 'INACTIVE') matchesStatus = !hasActive;
-
-      return matchesSearch && matchesStatus;
+      return matchSearch;
     });
-  }, [data, searchTerm, statusFilter]);
+  }, [data, debouncedSearchTerm, statusFilter]);
 
-  // 4. Guardar / Editar Cliente
+  const paginatedClientes = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredClientes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredClientes, currentPage]);
+
+  // 4. Crear / Editar Cliente
   const handleSaveCliente = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombre.trim() || !cedula.trim() || !telefono.trim()) {
-      showToast('Por favor completa todos los campos obligatorios', 'warning');
-      return;
-    }
-
     if (!validateNombreCompleto(nombre)) {
       showToast('El nombre debe tener entre 3 y 40 caracteres (solo letras y hasta 4 palabras).', 'warning');
       return;
@@ -176,11 +180,20 @@ export const Clientes: React.FC = () => {
       return;
     }
 
+    // Validar teléfono: debe tener 9 dígitos
+    const phoneDigits = telefono.replace(/\D/g, '');
+    if (phoneDigits.length !== 9) {
+      showToast('El teléfono celular debe tener 9 dígitos numéricos.', 'warning');
+      return;
+    }
+
+    const fullPhone = `+593 ${telefono.trim()}`;
+
     try {
       const payload = {
         nombre: nombre.trim(),
         cedula: cedula.trim(),
-        telefono: telefono.trim(),
+        telefono: fullPhone,
       };
 
       if (editingCliente) {
@@ -219,32 +232,153 @@ export const Clientes: React.FC = () => {
     }
   };
 
-  // 5. Asignar / Renovar Membresía
-  const handleAssignMembresia = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetCliente || !selectedPlanId) {
-      showToast('Selecciona un plan de membresía válido', 'warning');
-      return;
-    }
+  const handleOpenEdit = (c: Cliente) => {
+    setEditingCliente(c);
+    setNombre(c.nombre);
+    setCedula(c.cedula);
+    const rawTel = (c.telefono || '').replace(/^\+?593\s*/, '').trim();
+    setTelefono(formatPhoneInput(rawTel));
+    setShowClienteModal(true);
+  };
 
+  const handleToggleEstado = async (c: Cliente) => {
+    const nuevoEstado = c.estado === false ? true : false;
     try {
-      await fetchApi(`/clientes/${targetCliente.id}/membresias`, {
-        method: 'POST',
-        body: JSON.stringify({
-          plan_id: Number(selectedPlanId),
-          horario_id: selectedHorarioId ? Number(selectedHorarioId) : null,
-          meses_duracion: Number(duracionMeses),
-        }),
+      await fetchApi(`/clientes/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: nuevoEstado }),
       });
-
-      showToast(`¡Membresía asignada con éxito a ${targetCliente.nombre}!`, 'success');
-      setShowMembresiaModal(false);
-      setTargetCliente(null);
-      loadData();
+      showToast(`Alumno ${nuevoEstado ? 'activado' : 'inactivado'} con éxito`, 'success');
+      setData((prev) => prev.map((item) => (item.id === c.id ? { ...item, estado: nuevoEstado } : item)));
     } catch (err: any) {
-      showToast(err.message, 'error');
+      showToast(err.message || 'Error al cambiar estado del alumno', 'error');
     }
   };
+
+  const columns: Column<Cliente>[] = [
+    {
+      key: 'nombre',
+      header: 'Alumno',
+      render: (c) => {
+        const initials = c.nombre
+          .split(' ')
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join('')
+          .toUpperCase();
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem' }}>
+              {initials}
+            </div>
+            <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'cedula',
+      header: 'Cédula',
+      render: (c) => <span className="clientes-table-td--mono">{c.cedula}</span>,
+    },
+    {
+      key: 'telefono',
+      header: 'Teléfono',
+      render: (c) => (
+        <a href={`tel:${c.telefono}`} className="clientes-phone-link" onClick={(e) => e.stopPropagation()}>
+          {c.telefono}
+        </a>
+      ),
+    },
+    {
+      key: 'membresia',
+      header: 'Estado Membresía',
+      render: (c) => {
+        const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
+        return (
+          <span
+            className={`membership-pill ${
+              activeMembresia ? 'membership-pill--active' : 'membership-pill--inactive'
+            }`}
+          >
+            {activeMembresia ? 'ACTIVA' : 'INACTIVA'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'disciplina',
+      header: 'Disciplina & Plan',
+      render: (c) => {
+        const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
+        return (
+          <span className="clientes-table-td--secondary">
+            {activeMembresia?.plan?.servicio?.nombre
+              ? `${activeMembresia.plan.servicio.nombre} (${activeMembresia.plan.tipo_plan})`
+              : '---'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'vencimiento',
+      header: 'Vencimiento',
+      render: (c) => {
+        const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
+        return (
+          <span className="clientes-table-td--dim">
+            {activeMembresia?.fecha_fin
+              ? new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')
+              : '---'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'estado',
+      header: 'Estado',
+      width: '90px',
+      render: (c) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Toggle
+            checked={c.estado !== false}
+            onChange={() => handleToggleEstado(c)}
+            title={c.estado !== false ? 'Alumno Activo' : 'Alumno Inactivo'}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'right',
+      width: '100px',
+      render: (c) => (
+        <div className="clientes-actions-wrapper" style={{ justifyContent: 'flex-end' }}>
+          <button
+            className="btn-card-action"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenEdit(c);
+            }}
+            title="Editar alumno"
+          >
+            <Edit2 size={13} />
+          </button>
+          <button
+            className="btn-card-action btn-card-action--delete"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDeleteCliente(c.id, c.nombre);
+            }}
+            title="Eliminar alumno"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="clientes-page">
@@ -297,7 +431,7 @@ export const Clientes: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. Toolbar: Búsqueda, Filtros y Switcher */}
+      {/* 2. Toolbar: Búsqueda */}
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
@@ -309,274 +443,198 @@ export const Clientes: React.FC = () => {
             className="page-search-input"
           />
         </div>
-
-        <div className="page-filter-pills">
-          <button
-            className={`filter-pill-btn ${statusFilter === 'ALL' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('ALL')}
-          >
-            Todos
-          </button>
-          <button
-            className={`filter-pill-btn ${statusFilter === 'ACTIVE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('ACTIVE')}
-          >
-            Membresía Activa
-          </button>
-          <button
-            className={`filter-pill-btn ${statusFilter === 'INACTIVE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setStatusFilter('INACTIVE')}
-          >
-            Inactivos
-          </button>
-        </div>
-
-        <div className="page-filter-pills">
-          <button
-            className={`filter-pill-btn ${activeView === 'CARDS' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('CARDS')}
-            title="Vista Tarjetas"
-          >
-            <LayoutGrid size={15} />
-            <span>Tarjetas</span>
-          </button>
-          <button
-            className={`filter-pill-btn ${activeView === 'TABLE' ? 'filter-pill-btn--active' : ''}`}
-            onClick={() => setActiveView('TABLE')}
-            title="Vista Directorio"
-          >
-            <ListOrdered size={15} />
-            <span>Directorio</span>
-          </button>
-        </div>
       </div>
 
-      {/* 3. Vista Principal: Tarjetas o Tabla */}
-      {activeView === 'CARDS' ? (
-        filteredClientes.length > 0 ? (
-          <div className="grid-cards-md">
-            {filteredClientes.map((c) => {
-              const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
-              const initials = c.nombre
-                .split(' ')
-                .slice(0, 2)
-                .map((w) => w[0])
-                .join('')
-                .toUpperCase();
-
-              return (
-                <div key={c.id} className="cliente-card">
-                  <div className="cliente-card-header">
-                    <div className="cliente-avatar-group">
-                      <div className="cliente-avatar">{initials}</div>
-                      <div className="cliente-header-info">
-                        <h3 className="cliente-name" title={c.nombre}>
-                          {c.nombre}
-                        </h3>
-                        <span className="cliente-id-code">
-                          <FileText size={12} className="cliente-cedula-icon" />
-                          CI: {c.cedula} · Tel: {c.telefono}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="cliente-actions-group">
-                      <button
-                        className="btn-card-action"
-                        onClick={() => {
-                          setEditingCliente(c);
-                          setNombre(c.nombre);
-                          setCedula(c.cedula);
-                          setTelefono(c.telefono);
-                          setShowClienteModal(true);
-                        }}
-                        title="Editar alumno"
-                      >
-                        <Edit2 size={14} />
-                      </button>
-                      <button
-                        className="btn-card-action btn-card-action--delete"
-                        onClick={() => handleDeleteCliente(c.id, c.nombre)}
-                        title="Eliminar alumno"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="cliente-membership-block">
-                    <div className="membership-status-row">
-                      <span
-                        className={`membership-pill ${
-                          activeMembresia ? 'membership-pill--active' : 'membership-pill--inactive'
-                        }`}
-                      >
-                        {activeMembresia ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                        <span>{activeMembresia ? 'Membresía Activa' : 'Sin Membresía'}</span>
-                      </span>
-
-                      {activeMembresia && (
-                        <span className="cliente-plan-tag">
-                          ${Number(activeMembresia.plan?.precio || 0).toFixed(2)}/mes
-                        </span>
-                      )}
-                    </div>
-
-                    {activeMembresia ? (
-                      <>
-                        <span className="membership-discipline-name">
-                          🥋 {activeMembresia.plan?.servicio?.nombre || 'Disciplina'} ({activeMembresia.plan?.tipo_plan})
-                        </span>
-
-                        {activeMembresia.horario && (
-                          <span className="membership-schedule-text">
-                            <Clock size={12} className="cliente-schedule-icon" />
-                            {activeMembresia.horario.dias} ({activeMembresia.horario.hora_inicio} - {activeMembresia.horario.hora_fin})
-                          </span>
-                        )}
-
-                        <div className="membership-dates-row">
-                          <span>
-                            Vigente desde: {new Date(activeMembresia.fecha_inicio).toLocaleDateString('es-EC')}
-                          </span>
-                          {activeMembresia.fecha_fin && (
-                            <strong className="cliente-membership-bold">
-                              Hasta: {new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')}
-                            </strong>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <span className="cliente-no-membership-msg">
-                        El alumno no tiene un plan activo. Asigna una membresía para habilitar su acceso a clases.
-                      </span>
-                    )}
-                    <div className="cliente-card-footer">
-                      <button
-                        className="btn-assign-membership"
-                        onClick={() => {
-                          setTargetCliente(c);
-                          setShowMembresiaModal(true);
-                        }}
-                      >
-                        <CreditCard size={13} />
-                        <span>{activeMembresia ? 'Renovar / Cambiar Plan' : 'Asignar Membresía'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+      {/* 3. Vista Principal: Tabla Directa */}
+      <div className="kardex-table-card animate-fade-in">
+        <div className="catalogos-card-header mb-sm">
+          <div className="catalogos-card-title-group">
+            <div className="cargo-title-icon-box">
+              <Users size={18} />
+            </div>
+            <h2 className="catalogos-card-title">Directorio de Alumnos / Clientes</h2>
           </div>
-        ) : isLoading ? (
-          <div className="clientes-loading-box">
-            <span className="loader" />
-          </div>
-        ) : (
+          {(totalAlumnos > 0 || statusFilter !== 'all') && (
+            <TableSegmentedFilters
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+              tabStats={tabStats}
+              hideAssigned
+            />
+          )}
+        </div>
+
+        {isLoading ? (
+          <TableSpinnerLoader message="Cargando directorio de alumnos..." />
+        ) : filteredClientes.length === 0 ? (
           <EmptyState
-            icon={<Users size={32} />}
-            title="No hay alumnos registrados"
-            description="Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia."
+            icon={<Users size={40} />}
+            title={debouncedSearchTerm ? 'No se encontraron alumnos' : statusFilter !== 'all' ? 'No hay alumnos con este filtro' : 'No hay alumnos registrados'}
+            description={
+              debouncedSearchTerm
+                ? `No hay coincidencias para "${debouncedSearchTerm}".`
+                : statusFilter !== 'all'
+                ? 'Intenta cambiar el filtro de estado para visualizar otros alumnos.'
+                : 'Lleva el control de inscripciones, disciplinas marciales activas, horarios y vigencia de cuotas de todos los alumnos de la academia.'
+            }
             action={
-              <Button onClick={() => setShowClienteModal(true)}>
-                <Plus size={16} />
-                <span>Registrar Primer Alumno</span>
-              </Button>
+              debouncedSearchTerm || statusFilter !== 'all' ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Restablecer Filtros
+                </Button>
+              ) : (
+                <Button onClick={() => setShowClienteModal(true)}>
+                  <Plus size={16} />
+                  <span>Registrar Primer Alumno</span>
+                </Button>
+              )
             }
           />
-        )
-      ) : isLoading ? (
-        <div className="kardex-table-card animate-fade-in clientes-loading-box">
-          <span className="loader" />
-        </div>
-      ) : (
-        <div className="kardex-table-card">
-          <div className="clientes-table-container">
-            <table className="clientes-table">
-              <thead>
-                <tr className="clientes-table-header-row">
-                  <th className="clientes-table-th">Alumno</th>
-                  <th className="clientes-table-th">Cédula</th>
-                  <th className="clientes-table-th">Teléfono</th>
-                  <th className="clientes-table-th">Estado Membresía</th>
-                  <th className="clientes-table-th">Disciplina & Plan</th>
-                  <th className="clientes-table-th">Vencimiento</th>
-                  <th className="clientes-table-th--right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredClientes.map((c) => {
-                  const activeMembresia = c.membresias?.find((m) => m.estado === 'ACTIVA');
-                  return (
-                    <tr key={c.id} className="clientes-table-row">
-                      <td className="clientes-table-td--name">
-                        {c.nombre}
-                      </td>
-                      <td className="clientes-table-td--mono">{c.cedula}</td>
-                      <td className="clientes-table-td">
-                        <a href={`tel:${c.telefono}`} className="clientes-phone-link">
-                          {c.telefono}
-                        </a>
-                      </td>
-                      <td className="clientes-table-td">
-                        <span
-                          className={`membership-pill ${
-                            activeMembresia ? 'membership-pill--active' : 'membership-pill--inactive'
-                          }`}
-                        >
-                          {activeMembresia ? 'ACTIVA' : 'INACTIVA'}
-                        </span>
-                      </td>
-                      <td className="clientes-table-td--secondary">
-                        {activeMembresia?.plan?.servicio?.nombre
-                          ? `${activeMembresia.plan.servicio.nombre} (${activeMembresia.plan.tipo_plan})`
-                          : '---'}
-                      </td>
-                      <td className="clientes-table-td--dim">
-                        {activeMembresia?.fecha_fin
-                          ? new Date(activeMembresia.fecha_fin).toLocaleDateString('es-EC')
-                          : '---'}
-                      </td>
-                      <td className="clientes-table-td--right">
-                        <div className="clientes-actions-wrapper">
-                          <button
-                            className="btn-card-action"
-                            onClick={() => {
-                              setTargetCliente(c);
-                              setShowMembresiaModal(true);
-                            }}
-                            title="Asignar o renovar membresía"
-                          >
-                            <CreditCard size={13} />
-                          </button>
-                          <button
-                            className="btn-card-action"
-                            onClick={() => {
-                              setEditingCliente(c);
-                              setNombre(c.nombre);
-                              setCedula(c.cedula);
-                              setTelefono(c.telefono);
-                              setShowClienteModal(true);
-                            }}
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            className="btn-card-action btn-card-action--delete"
-                            onClick={() => handleDeleteCliente(c.id, c.nombre)}
-                          >
-                            <Trash2 size={13} />
-                          </button>
+        ) : (
+          <>
+            <Table<Cliente>
+              columns={columns}
+              data={paginatedClientes}
+              onRowClick={(c) => setSelectedClienteForDetail(c)}
+              className="empleados-table"
+            />
+            <Pagination
+              currentPage={currentPage}
+              totalItems={filteredClientes.length}
+              itemsPerPage={ITEMS_PER_PAGE}
+              onPageChange={setCurrentPage}
+              itemLabel="alumnos"
+            />
+          </>
+        )}
+      </div>
+
+      {/* Modal Detalle de Alumno (Lectura) */}
+      {selectedClienteForDetail && (() => {
+        const activeMem = selectedClienteForDetail.membresias?.find((m) => m.estado === 'ACTIVA');
+        const latestMem = activeMem || selectedClienteForDetail.membresias?.[0];
+        const isActivo = Boolean(activeMem);
+
+        return (
+          <DetailModal
+            isOpen={Boolean(selectedClienteForDetail)}
+            onClose={() => setSelectedClienteForDetail(null)}
+            title="Detalle del Alumno / Cliente"
+            icon={<Users size={20} />}
+            avatarText={selectedClienteForDetail.nombre}
+            heroTitle={selectedClienteForDetail.nombre.toUpperCase()}
+            heroSubtitle={
+              latestMem?.plan?.servicio?.nombre
+                ? `Disciplina: ${latestMem.plan.servicio.nombre} • ${latestMem.plan.tipo_plan}`
+                : 'Directorio de Alumnos Registrados'
+            }
+            statusBadge={
+              <span className={`detail-status-pill ${isActivo ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
+                {isActivo ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                <span>{isActivo ? 'Membresía Activa' : 'Sin Membresía / Vencido'}</span>
+              </span>
+            }
+            fields={[
+              {
+                label: 'Cédula de Identidad',
+                value: selectedClienteForDetail.cedula,
+                icon: <ShieldCheck size={16} />,
+                isMono: true,
+              },
+              {
+                label: 'Teléfono / Celular',
+                value: (
+                  <a
+                    href={`tel:${selectedClienteForDetail.telefono}`}
+                    style={{ color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 600 }}
+                  >
+                    {selectedClienteForDetail.telefono}
+                  </a>
+                ),
+                icon: <Phone size={16} />,
+              },
+              {
+                label: 'Plan Actual',
+                value: latestMem?.plan ? (
+                  `${latestMem.plan.tipo_plan} ($${Number(latestMem.plan.precio).toFixed(2)})`
+                ) : (
+                  <em className="text-dim">Ninguno asignado</em>
+                ),
+                icon: <CreditCard size={16} />,
+              },
+              {
+                label: 'Horario Asignado',
+                value: latestMem?.horario ? (
+                  `${latestMem.horario.dias} (${latestMem.horario.hora_inicio} - ${latestMem.horario.hora_fin})`
+                ) : (
+                  <em className="text-dim">Horario Libre / Sin asignar</em>
+                ),
+                icon: <Clock size={16} />,
+              },
+              {
+                label: 'Vigencia de Membresía',
+                value: latestMem?.fecha_fin ? (
+                  `Hasta el ${new Date(latestMem.fecha_fin).toLocaleDateString('es-EC', { dateStyle: 'long' })}`
+                ) : latestMem?.fecha_inicio ? (
+                  `Inició: ${new Date(latestMem.fecha_inicio).toLocaleDateString('es-EC')}`
+                ) : (
+                  'No registra fechas activas'
+                ),
+                icon: <Calendar size={16} />,
+                fullWidth: true,
+              },
+            ]}
+            extraContent={
+              selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 ? (
+                <div style={{ marginTop: '0.5rem' }}>
+                  <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                    <Dumbbell size={16} />
+                    <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
+                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {selectedClienteForDetail.membresias.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '0.6rem 0.85rem',
+                          background: 'rgba(255,255,255,0.02)',
+                          border: '1px solid var(--color-border)',
+                          borderRadius: 'var(--radius-md)',
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                            {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
+                          </span>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                            {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
+                          </span>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                        <span
+                          className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
+                          style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                        >
+                          {m.estado}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : undefined
+            }
+          />
+        );
+      })()}
 
       {/* 4. Modal: Crear / Editar Alumno */}
       <Modal
@@ -584,6 +642,7 @@ export const Clientes: React.FC = () => {
         onClose={() => setShowClienteModal(false)}
         title={editingCliente ? 'Editar Alumno' : 'Nuevo Alumno en Directorio'}
         icon={<Users size={20} />}
+        maxWidth="600px"
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setShowClienteModal(false)}>
@@ -597,124 +656,80 @@ export const Clientes: React.FC = () => {
         }
       >
         <form id="clienteForm" onSubmit={handleSaveCliente} className="flex-col gap-xl">
+          {/* Nombres y Apellidos */}
           <div className="flex-col gap-sm">
-            <label className="fs-xl fw-700">Nombres y Apellidos Completos:</label>
-            <input
-              type="text"
-              className="enterprise-input"
-              placeholder="ej. Mateo Alejandro Vera"
-              value={nombre}
-              onChange={(e) => setNombre(formatNombreInput(e.target.value))}
-              required
-            />
-          </div>
-          <div className="grid-2-cols gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Cédula / Identificación:</label>
+            <label className="fs-xl fw-700">
+              Nombres y Apellidos Completos: <span className="text-error">*</span>
+            </label>
+            <div className="input-icon-wrapper">
+              <div className="input-icon"><User size={18} /></div>
               <input
                 type="text"
-                className="enterprise-input"
-                placeholder="ej. 0928345612"
-                value={cedula}
-                onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
+                className="enterprise-input input-with-icon"
+                placeholder="ej. Mateo Alejandro Vera"
+                value={nombre}
+                onChange={(e) => setNombre(formatNombreInput(e.target.value))}
                 required
+                minLength={3}
+                maxLength={40}
+                autoFocus
               />
             </div>
+            <FieldHint variant="inline">
+              De 3 a 40 caracteres (solo letras y hasta 4 palabras).
+            </FieldHint>
+          </div>
+
+          <div className="grid-2-cols gap-xl">
+            {/* Cédula / Identificación */}
             <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Teléfono / WhatsApp:</label>
-              <input
-                type="tel"
-                className="enterprise-input"
-                placeholder="ej. 0981122334"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                required
-              />
+              <label className="fs-xl fw-700">
+                Cédula / Identificación: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-icon"><CreditCard size={18} /></div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-icon input-mono"
+                  placeholder="ej. 0928345612"
+                  value={cedula}
+                  onChange={(e) => setCedula(formatCedulaInput(e.target.value))}
+                  required
+                  maxLength={10}
+                />
+              </div>
+              <FieldHint variant="inline">
+                10 dígitos numéricos (Cédula ecuatoriana válida).
+              </FieldHint>
+            </div>
+
+            {/* Teléfono / WhatsApp */}
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Teléfono: <span className="text-error">*</span>
+              </label>
+              <div className="input-icon-wrapper">
+                <div className="input-prefix-block">
+                  <Phone size={14} />
+                  <span>+593</span>
+                </div>
+                <input
+                  type="text"
+                  className="enterprise-input input-with-prefix input-mono"
+                  placeholder="## ### ####"
+                  maxLength={11}
+                  value={telefono}
+                  onChange={(e) => setTelefono(formatPhoneInput(e.target.value))}
+                  required
+                />
+              </div>
+              <FieldHint variant="inline">
+                Número celular (ej: 99 999 9999). Prefijo +593 automático.
+              </FieldHint>
             </div>
           </div>
         </form>
       </Modal>
-
-      {/* 5. Modal: Asignar / Renovar Membresía */}
-      {targetCliente && (
-        <Modal
-          isOpen={showMembresiaModal}
-          onClose={() => setShowMembresiaModal(false)}
-          title="Asignar / Renovar Membresía"
-          icon={<CreditCard size={20} />}
-          footer={
-            <>
-              <Button variant="secondary" type="button" onClick={() => setShowMembresiaModal(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" form="membresiaForm">
-                <CreditCard size={16} />
-                <span>Confirmar Membresía</span>
-              </Button>
-            </>
-          }
-        >
-          <div className="mb-md">
-            <span className="fs-sm text-primary">
-              Alumno: {targetCliente.nombre} (CI: {targetCliente.cedula})
-            </span>
-          </div>
-          <form id="membresiaForm" onSubmit={handleAssignMembresia} className="flex-col gap-xl">
-            <div className="flex-col gap-sm">
-              <label className="fs-xl fw-700">Disciplina & Plan de Membresía:</label>
-              <select
-                className="enterprise-input"
-                value={selectedPlanId}
-                onChange={(e) => setSelectedPlanId(e.target.value)}
-                required
-              >
-                {servicios.map((s) => (
-                  <optgroup key={s.id} label={`🥋 ${s.nombre}`}>
-                    {s.planes?.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {s.nombre} — {p.tipo_plan} (${Number(p.precio).toFixed(2)})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div className="grid-2-cols gap-xl">
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Horario de Entrenamiento:</label>
-                <select
-                  className="enterprise-input"
-                  value={selectedHorarioId}
-                  onChange={(e) => setSelectedHorarioId(e.target.value)}
-                >
-                  <option value="">Sin horario fijo / Libre</option>
-                  {servicios.flatMap((s) =>
-                    s.horarios?.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {s.nombre}: {h.dias} ({h.hora_inicio}-{h.hora_fin})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div className="flex-col gap-sm">
-                <label className="fs-xl fw-700">Duración (Meses):</label>
-                <select
-                  className="enterprise-input"
-                  value={duracionMeses}
-                  onChange={(e) => setDuracionMeses(e.target.value)}
-                >
-                  <option value="1">1 Mes</option>
-                  <option value="2">2 Meses (Bimestral)</option>
-                  <option value="3">3 Meses (Trimestral)</option>
-                  <option value="6">6 Meses (Semestral)</option>
-                  <option value="12">12 Meses (Anual)</option>
-                </select>
-              </div>
-            </div>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 };
