@@ -197,6 +197,7 @@ model Plan {
   tipo_plan           String
   precio              Decimal
   matricula           Decimal?
+  kit_incluido        String?  // Ropa o indumentaria entregada con la matrícula (ej. "Camiseta Oficial", "Pantalón")
   estado              Boolean  @default(true) // true: activo, false: inactivo
   eliminado           Boolean  @default(false)
   fecha_creacion      DateTime @default(now())

@@ -698,18 +698,28 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                 onClick={() => !isBefore && handleToggleFullDay(wd.dateStr, isBefore)}
                 title={!isBefore ? 'Clic para marcar o desmarcar todo el día' : `Contratado desde el ${inicioDateStr}`}
               >
-                <div className="asis-grid-col-header-top">
+                <div className="asis-grid-col-header-top" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                   <span className="asis-grid-day-name">
                     {wd.diaNombre}
                   </span>
-                  {isBefore && (
-                    <span className="text-dim italic" style={{ position: 'absolute', right: 0, fontSize: '0.75rem' }}>
-                      Previo
-                    </span>
-                  )}
+                  <span
+                    className="asis-grid-day-date-badge"
+                    style={{
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      color: isToday ? 'var(--color-primary, #60a5fa)' : '#cbd5e1',
+                      background: isToday ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                      border: isToday ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(255, 255, 255, 0.1)',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                    }}
+                    title={`Fecha: ${wd.dayNum}/${wd.monthNum}/${wd.dateStr.split('-')[0]}`}
+                  >
+                    {wd.dayNum}/{wd.monthNum}
+                  </span>
                 </div>
 
-                <div className="horario-col-header-sub" style={{ marginTop: '0.2rem' }}>
+                <div className="horario-col-header-sub" style={{ marginTop: '0.3rem' }}>
                   {!isBefore ? (
                     totalDayHoras > 0 ? (
                       <span className="horario-badge-laboral">
@@ -717,7 +727,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                       </span>
                     ) : (
                       <span className="horario-badge-descanso" style={{ opacity: 0.65 }}>
-                        {wd.dayNum}/{wd.monthNum} {isToday ? '(Hoy)' : ''}
+                        0h {isToday ? '(Hoy)' : 'descanso'}
                       </span>
                     )
                   ) : (

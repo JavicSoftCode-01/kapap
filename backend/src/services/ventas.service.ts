@@ -190,10 +190,9 @@ export class VentasService {
           for (const mActiva of membresiasActivas) {
             if (!mActiva.horario || !mActiva.fecha_inicio || !mActiva.fecha_fin) continue;
 
+            // Si es el mismo servicio/disciplina, se trata de una renovación o extensión acumulativa (Stacking)
             if (mActiva.plan && rangoProyectado.plan && mActiva.plan.servicio_id === rangoProyectado.plan.servicio_id) {
-              if (rangoProyectado.inicio >= new Date(mActiva.fecha_fin)) {
-                continue;
-              }
+              continue;
             }
 
             const inicioMActiva = new Date(mActiva.fecha_inicio);

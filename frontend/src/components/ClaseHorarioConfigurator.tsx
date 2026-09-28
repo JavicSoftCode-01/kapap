@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Calendar, Clock, Check, Layers, RotateCcw, Plus, Trash2 } from 'lucide-react';
+import { Calendar, Clock, Check, Layers, RotateCcw, Plus, Trash2, Users } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import '../styles/components/HorarioConfigurator.css';
 import '../styles/components/AsistenciaGrid.css';
@@ -268,6 +268,11 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
   );
 
   const diasVisibles = useMemo(() => {
+    if (instructor && instructor.horarios && instructor.horarios.length > 0) {
+      const activeDayNumbers = new Set(instructor.horarios.map((h) => h.dia_semana));
+      const filtered = DIAS_CLASE.filter((dia) => activeDayNumbers.has(dia.id));
+      if (filtered.length > 0) return filtered;
+    }
     const list = DIAS_CLASE.slice(0, numDias);
     if (readOnly) {
       // En modo solo lectura / consulta (POS), solo mostrar los días que realmente tienen clases configuradas
@@ -276,10 +281,13 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
       return filtered.length > 0 ? filtered : list;
     }
     return list;
-  }, [numDias, readOnly, value]);
+  }, [numDias, readOnly, value, instructor]);
 
   // Texto del siguiente día a agregar
   const nextDayName = useMemo(() => {
+    if (instructor && instructor.horarios && instructor.horarios.length > 0) {
+      return null; // No añadir días arbitrarios si el instructor tiene jornada fija
+    }
     if (numDias < DIAS_CLASE.length) {
       return DIAS_CLASE[numDias].nombre;
     }
@@ -489,7 +497,8 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
         <div className="horario-cfg-stats">
           {instructor && (
             <div className="horario-cfg-badge" style={{ background: 'rgba(59, 130, 246, 0.12)', borderColor: 'rgba(59, 130, 246, 0.3)', color: '#93c5fd' }}>
-              <span>👤 <strong>Instructor:</strong> {instructor.nombre}</span>
+              <Users size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+              <span><strong>Instructor:</strong> {instructor.nombre}</span>
             </div>
           )}
           <div className="horario-cfg-badge horario-cfg-badge--days">
@@ -503,8 +512,8 @@ export const ClaseHorarioConfigurator: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Barra Rápida de Filtros / Rango Horario con Inputs Dinámicos AM y PM */}
-      {(showVisibleHoursControls || !readOnly) && (
+      {/* Barra Rápida de Filtros / Rango Horario (Oculta si el instructor tiene jornada fija) */}
+      {(!instructor || !instructor.horarios || instructor.horarios.length === 0) && (showVisibleHoursControls || !readOnly) && (
         <div className="horario-cfg-quick-bar">
           {showVisibleHoursControls && (
             <div className="horario-cfg-presets">

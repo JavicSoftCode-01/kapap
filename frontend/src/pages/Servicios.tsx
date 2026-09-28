@@ -13,6 +13,7 @@ import {
   ArrowRight,
   DollarSign,
   Users,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -105,9 +106,10 @@ export const Servicios: React.FC = () => {
 
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [targetServicioId, setTargetServicioId] = useState<number | null>(null);
-  const [planTipo, setPlanTipo] = useState('MENSUAL');
+  const [planTipo, setPlanTipo] = useState('');
   const [planPrecio, setPlanPrecio] = useState('');
   const [planMatricula, setPlanMatricula] = useState('');
+  const [planKit, setPlanKit] = useState('');
 
   const [showHorarioModal, setShowHorarioModal] = useState(false);
   const [bloquesHorario, setBloquesHorario] = useState<BloqueHorarioClase[]>([]);
@@ -292,9 +294,23 @@ export const Servicios: React.FC = () => {
   };
 
   // 5. Gestión de Planes
+  const handleOpenAddPlan = (servicioId: number) => {
+    setTargetServicioId(servicioId);
+    setPlanTipo('');
+    setPlanPrecio('');
+    setPlanMatricula('');
+    setPlanKit('');
+    setShowPlanModal(true);
+  };
+
   const handleAddPlan = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetServicioId) return;
+
+    if (!planTipo) {
+      showToast('Selecciona un tipo de plan para la disciplina', 'warning');
+      return;
+    }
 
     const numPrecio = parseFloat(planPrecio);
     if (planPrecio.trim() === '' || isNaN(numPrecio) || numPrecio < 0) {
@@ -302,8 +318,9 @@ export const Servicios: React.FC = () => {
       return;
     }
 
-    const numMatricula = parseFloat(planMatricula);
-    if (planMatricula.trim() === '' || isNaN(numMatricula) || numMatricula < 0) {
+    const isHourly = planTipo === 'CLASE_INDIVIDUAL' || planTipo === 'CLASE_POR_HORA';
+    const numMatricula = isHourly ? 0 : parseFloat(planMatricula);
+    if (!isHourly && (planMatricula.trim() === '' || isNaN(numMatricula) || numMatricula < 0)) {
       showToast('La matrícula es obligatoria (ingresa 0 si no aplica)', 'warning');
       return;
     }
@@ -315,12 +332,15 @@ export const Servicios: React.FC = () => {
           tipo_plan: planTipo,
           precio: numPrecio,
           matricula: numMatricula,
+          kit_incluido: !isHourly && numMatricula > 0 ? planKit.trim() || null : null,
         }),
       });
-      showToast('Plan de precio añadido', 'success');
+      showToast('Plan de precio añadido exitosamente', 'success');
       setShowPlanModal(false);
+      setPlanTipo('');
       setPlanPrecio('');
       setPlanMatricula('');
+      setPlanKit('');
       loadData();
     } catch (err: any) {
       showToast(err.message, 'error');
@@ -421,14 +441,6 @@ export const Servicios: React.FC = () => {
     setServicioDesc(s.descripcion || '');
     setServicioCupo(String(s.cupo_maximo ?? 0));
     setShowServicioModal(true);
-  };
-
-  const handleOpenAddPlan = (servicioId: number) => {
-    setTargetServicioId(servicioId);
-    setPlanTipo('MENSUAL');
-    setPlanPrecio('');
-    setPlanMatricula('');
-    setShowPlanModal(true);
   };
 
   const handleToggleEstado = async (s: Servicio) => {
@@ -1052,10 +1064,18 @@ export const Servicios: React.FC = () => {
                 { value: 'TRIMESTRAL', label: 'Plan Trimestral', subtitle: 'Suscripción por 3 meses' },
                 { value: 'SEMESTRAL', label: 'Plan Semestral', subtitle: 'Suscripción por 6 meses' },
                 { value: 'ANUAL', label: 'Plan Anual', subtitle: 'Suscripción completa por 1 año' },
-                { value: 'CLASE_SUELTA', label: 'Clase Individual / Suelta', subtitle: 'Pase por sesión única de entrenamiento' },
+                { value: 'CLASE_INDIVIDUAL', label: 'Clase Individual (1 a 1)', subtitle: 'Sesión personalizada directa y única con el instructor' },
+                { value: 'CLASE_POR_HORA', label: 'Clase por Hora (Grupal)', subtitle: 'Pase por hora de clase para múltiples alumnos' },
               ]}
               value={planTipo}
-              onChange={(val) => setPlanTipo(String(val))}
+              onChange={(val) => {
+                const tipo = String(val);
+                setPlanTipo(tipo);
+                if (tipo === 'CLASE_INDIVIDUAL' || tipo === 'CLASE_POR_HORA') {
+                  setPlanMatricula('0');
+                  setPlanKit('');
+                }
+              }}
               placeholder="Seleccionar tipo de plan..."
               searchPlaceholder="Buscar tipo de plan..."
               defaultIcon={<Layers size={18} />}
@@ -1090,38 +1110,69 @@ export const Servicios: React.FC = () => {
                 />
               </div>
               <FieldHint variant="inline">
-                Valor monetario mensual o por ciclo.
+                Valor monetario mensual o por hora de clase.
               </FieldHint>
             </div>
 
-            {/* Matrícula */}
+            {/* Matrícula (solo aplica a membresías periódicas, no a clases por hora) */}
+            {planTipo !== 'CLASE_INDIVIDUAL' && planTipo !== 'CLASE_POR_HORA' ? (
+              <div className="flex-col gap-sm">
+                <label className="fs-xl fw-700">
+                  Matrícula ($): <span className="text-error">*</span>
+                </label>
+                <div className="input-icon-wrapper">
+                  <div className="input-icon"><DollarSign size={18} /></div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="enterprise-input input-with-icon"
+                    placeholder="0.00 (0 si no aplica)"
+                    value={planMatricula}
+                    onChange={(e) => {
+                      let v = e.target.value.replace(/[^0-9.]/g, '');
+                      const parts = v.split('.');
+                      if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
+                      if (parts[1] && parts[1].length > 2) v = parts[0] + '.' + parts[1].substring(0, 2);
+                      setPlanMatricula(v);
+                    }}
+                    required
+                  />
+                </div>
+                <FieldHint variant="inline">
+                  Inscripción inicial (0 si no aplica).
+                </FieldHint>
+              </div>
+            ) : (
+              <div className="flex-col gap-sm justify-center">
+                <span className="fs-sm text-muted">
+                  ℹ️ Las clases por hora no requieren cobro de matrícula.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Kit / Ropa incluida con la matrícula si aplica */}
+          {planTipo !== 'CLASE_INDIVIDUAL' && planTipo !== 'CLASE_POR_HORA' && Number(planMatricula) > 0 && (
             <div className="flex-col gap-sm">
               <label className="fs-xl fw-700">
-                Matrícula ($): <span className="text-error">*</span>
+                Kit / Ropa Incluida con la Matrícula:
               </label>
               <div className="input-icon-wrapper">
-                <div className="input-icon"><DollarSign size={18} /></div>
+                <div className="input-icon"><Sparkles size={18} /></div>
                 <input
                   type="text"
-                  inputMode="decimal"
                   className="enterprise-input input-with-icon"
-                  placeholder="0.00 (0 si no aplica)"
-                  value={planMatricula}
-                  onChange={(e) => {
-                    let v = e.target.value.replace(/[^0-9.]/g, '');
-                    const parts = v.split('.');
-                    if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
-                    if (parts[1] && parts[1].length > 2) v = parts[0] + '.' + parts[1].substring(0, 2);
-                    setPlanMatricula(v);
-                  }}
-                  required
+                  placeholder="ej. Camiseta Oficial Kapap, Pantalón táctico, etc."
+                  value={planKit}
+                  onChange={(e) => setPlanKit(e.target.value)}
+                  maxLength={100}
                 />
               </div>
               <FieldHint variant="inline">
-                Inscripción inicial (0 si no aplica).
+                Indumentaria o accesorios que se entregan al alumno al momento de cancelar su matrícula.
               </FieldHint>
             </div>
-          </div>
+          )}
         </form>
       </Modal>
 
@@ -1165,13 +1216,20 @@ export const Servicios: React.FC = () => {
                 onChange={(val) => {
                   setSelectedInstructorId(val ? Number(val) : null);
                 }}
-                options={[
-                  { value: '', label: '— Sin instructor asignado —' },
-                  ...instructores.map((emp) => ({
-                    value: String(emp.id),
-                    label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
-                  })),
-                ]}
+                options={
+                  selectedInstructorId
+                    ? instructores.map((emp) => ({
+                        value: String(emp.id),
+                        label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
+                      }))
+                    : [
+                        { value: '', label: '— Sin instructor asignado —' },
+                        ...instructores.map((emp) => ({
+                          value: String(emp.id),
+                          label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
+                        })),
+                      ]
+                }
               />
             </div>
 

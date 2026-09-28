@@ -123,17 +123,22 @@ export const getAlertasStock = catchAsync(async (req: Request, res: Response) =>
   const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 20;
   const page = req.query.page ? Math.max(1, Number(req.query.page)) : 1;
   const offset = (page - 1) * limit;
+  const tipoFiltro = (req.query.tipo as string) || 'ALL'; // 'ALL' | 'CADUCIDAD' | 'STOCK'
 
-  const [productosCriticos, totalCriticos] = await Promise.all([
+  let whereFilter = `(stock <= stock_minimo OR (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}'))`;
+  if (tipoFiltro === 'CADUCIDAD') {
+    whereFilter = `(es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')`;
+  } else if (tipoFiltro === 'STOCK') {
+    whereFilter = `(stock <= stock_minimo)`;
+  }
+
+  const [productosCriticos, totalCriticos, totalCaducidadRes, totalStockRes] = await Promise.all([
     prisma.$queryRawUnsafe<any[]>(`
       SELECT id, nombre, stock, stock_minimo, es_perecedero, fecha_vencimiento
       FROM "Producto"
       WHERE eliminado = false 
         AND estado = true
-        AND (
-          stock <= stock_minimo 
-          OR (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')
-        )
+        AND ${whereFilter}
       ORDER BY stock ASC, fecha_vencimiento ASC
       LIMIT ${limit} OFFSET ${offset}
     `),
@@ -142,14 +147,27 @@ export const getAlertasStock = catchAsync(async (req: Request, res: Response) =>
       FROM "Producto"
       WHERE eliminado = false 
         AND estado = true
-        AND (
-          stock <= stock_minimo 
-          OR (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')
-        )
+        AND ${whereFilter}
+    `),
+    prisma.$queryRawUnsafe<any[]>(`
+      SELECT COUNT(*)::int as total
+      FROM "Producto"
+      WHERE eliminado = false 
+        AND estado = true
+        AND (es_perecedero = true AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= '${limiteCaducidad.toISOString()}')
+    `),
+    prisma.$queryRawUnsafe<any[]>(`
+      SELECT COUNT(*)::int as total
+      FROM "Producto"
+      WHERE eliminado = false 
+        AND estado = true
+        AND stock <= stock_minimo
     `)
   ]);
 
   const total = totalCriticos[0]?.total || 0;
+  const total_caducidad = totalCaducidadRes[0]?.total || 0;
+  const total_stock_bajo = totalStockRes[0]?.total || 0;
 
   const data = productosCriticos.map((p) => {
     const alerta_stock = p.stock <= (p.stock_minimo ?? 5);
@@ -184,6 +202,8 @@ export const getAlertasStock = catchAsync(async (req: Request, res: Response) =>
 
   res.json({
     total,
+    total_caducidad,
+    total_stock_bajo,
     data
   });
 });

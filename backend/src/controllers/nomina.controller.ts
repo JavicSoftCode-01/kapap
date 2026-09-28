@@ -281,12 +281,8 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
   });
 
   if (existingPago) {
-    const saldoPend = Number(existingPago.saldo_pendiente);
     return res.status(400).json({
-      error: `Ya existe un pago registrado para este empleado en el período "${existingPago.periodo}" (Estado: ${existingPago.estado}). ` +
-             (saldoPend > 0
-               ? `Tiene un saldo pendiente de $${saldoPend.toFixed(2)}. Por favor utiliza la opción "Abonar" en lugar de generar un pago duplicado.`
-               : `Este período ya se encuentra totalmente cancelado. El siguiente registro debe corresponder al próximo ciclo.`)
+      error: `Ya existe una liquidación registrada para este empleado en el período "${existingPago.periodo}". Cada período debe liquidarse una sola vez al culminar su ciclo correspondiente.`
     });
   }
 
@@ -310,13 +306,23 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
     }
   }
 
-  // Precisión monetaria Decimal garantizada
-  const baseDec = toDecimal(monto_base !== undefined ? monto_base : empleado.salario_base);
+  // Precisión monetaria Decimal garantizada por modalidad
+  const frecuencia = (empleado.frecuencia_pago || 'MENSUAL').toUpperCase();
+  const divisor = getDivisorModalidad(frecuencia);
+
+  let baseCalculada: number;
+  if (monto_base !== undefined && monto_base !== null && monto_base !== '') {
+    baseCalculada = Number(monto_base);
+  } else {
+    const rawSalario = Number(empleado.salario_base || 0);
+    baseCalculada = divisor > 0 ? Number((rawSalario / divisor).toFixed(2)) : rawSalario;
+  }
+  const baseDec = toDecimal(baseCalculada);
   const bonosDec = toDecimal(bonos);
   const deducDec = toDecimal(deducciones);
   const saldoAntDec = toDecimal(saldo_anterior);
 
-  // Total neto devengado = Base + Bonos - Deducciones + Saldo Anterior
+  // Total neto devengado = Base del período + Bonos - Deducciones + Saldo Anterior
   let totalNeto = baseDec.plus(bonosDec).minus(deducDec).plus(saldoAntDec);
   if (totalNeto.isNegative()) {
     totalNeto = new Prisma.Decimal(0);

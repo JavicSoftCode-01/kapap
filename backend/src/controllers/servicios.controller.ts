@@ -230,7 +230,7 @@ export const deleteServicio = servicioCrud.remove;
 
 // Endpoints for nested entities (Planes & Horarios)
 export const createPlan = catchAsync(async (req: Request, res: Response) => {
-  const { tipo_plan, precio, matricula } = req.body;
+  const { tipo_plan, precio, matricula, kit_incluido } = req.body;
   const servicioId = Number(req.params.id);
 
   if (!tipo_plan || precio === undefined || precio === null || precio === '') {
@@ -262,6 +262,7 @@ export const createPlan = catchAsync(async (req: Request, res: Response) => {
         tipo_plan: String(tipo_plan).trim(),
         precio: Number(precio),
         matricula: Number(matricula),
+        kit_incluido: kit_incluido && typeof kit_incluido === 'string' ? kit_incluido.trim() : null,
         servicio_id: servicioId,
       },
     });

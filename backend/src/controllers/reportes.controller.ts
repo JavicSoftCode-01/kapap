@@ -21,7 +21,10 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
     ventasHoy,
     nominaPendienteAgg,
     nominaPagadaAbonosMes,
-    nominaPagadaDirectaMes
+    nominaPagadaDirectaMes,
+    ingresosAcademiaMesAgg,
+    ingresosTiendaMesAgg,
+    ventas6Meses
   ] = await Promise.all([
     prisma.cliente.count({ where: { eliminado: false } }),
     prisma.membresia.count({ where: { estado: 'ACTIVA', eliminado: false } }),
@@ -75,19 +78,122 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
         fecha_pago: { gte: inicioMes },
         abonos: { none: {} }
       }
+    }),
+    // Desglose de ingresos del mes: Academia (Planes/Membresías donde producto_id es null)
+    prisma.detalleVenta.aggregate({
+      _sum: { subtotal: true },
+      where: {
+        producto_id: null,
+        venta: {
+          eliminado: false,
+          fecha_creacion: { gte: inicioMes }
+        }
+      }
+    }),
+    // Desglose de ingresos del mes: Tienda (Artículos de retail donde producto_id no es null)
+    prisma.detalleVenta.aggregate({
+      _sum: { subtotal: true },
+      where: {
+        producto_id: { not: null },
+        venta: {
+          eliminado: false,
+          fecha_creacion: { gte: inicioMes }
+        }
+      }
+    }),
+    // Ventas de los últimos 6 meses para gráfico comparativo gerencial
+    prisma.venta.findMany({
+      where: {
+        eliminado: false,
+        fecha_creacion: { gte: new Date(hoy.getFullYear(), hoy.getMonth() - 5, 1) }
+      },
+      select: {
+        total: true,
+        fecha_creacion: true,
+        tipo_venta: true,
+        detalles: {
+          select: {
+            producto_id: true,
+            subtotal: true
+          }
+        }
+      }
     })
   ]);
 
   const ingresosMes = Number(ventasMes._sum.total ?? 0);
+  let ingresosAcademiaMes = Number(ingresosAcademiaMesAgg._sum.subtotal ?? 0);
+  let ingresosTiendaMes = Number(ingresosTiendaMesAgg._sum.subtotal ?? 0);
+
+  // Fallback si no hay detalles pero sí venta global (retrocompatibilidad)
+  if (ingresosAcademiaMes === 0 && ingresosTiendaMes === 0 && ingresosMes > 0) {
+    ingresosAcademiaMes = ingresosMes;
+  }
+
   const nominaPendiente = Number(nominaPendienteAgg._sum.saldo_pendiente ?? 0);
   const nominaPagadaMes = Number(nominaPagadaAbonosMes._sum.monto ?? 0) + Number(nominaPagadaDirectaMes._sum.monto_pagado ?? 0);
   const balanceOperativo = Number((ingresosMes - nominaPagadaMes).toFixed(2));
+
+  // Agrupación mensual para el gráfico comparativo Academia vs Tienda
+  const mesesNombres = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const comparativaMap = new Map<string, { mes: string; mes_key: string; academia: number; tienda: number; total: number }>();
+
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    comparativaMap.set(key, {
+      mes: `${mesesNombres[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`,
+      mes_key: key,
+      academia: 0,
+      tienda: 0,
+      total: 0
+    });
+  }
+
+  for (const v of ventas6Meses) {
+    const d = new Date(v.fecha_creacion);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const entry = comparativaMap.get(key);
+    if (!entry) continue;
+
+    const totalVenta = Number(v.total);
+    entry.total += totalVenta;
+
+    if (v.detalles && v.detalles.length > 0) {
+      let subAcademia = 0;
+      let subTienda = 0;
+      for (const det of v.detalles) {
+        if (det.producto_id) {
+          subTienda += Number(det.subtotal);
+        } else {
+          subAcademia += Number(det.subtotal);
+        }
+      }
+      entry.academia += subAcademia;
+      entry.tienda += subTienda;
+    } else {
+      if (v.tipo_venta === 'MEMBRESIA') {
+        entry.academia += totalVenta;
+      } else {
+        entry.tienda += totalVenta;
+      }
+    }
+  }
+
+  const comparativa_mensual = Array.from(comparativaMap.values()).map((c) => ({
+    mes: c.mes,
+    academia: Number(c.academia.toFixed(2)),
+    tienda: Number(c.tienda.toFixed(2)),
+    total: Number(c.total.toFixed(2))
+  }));
 
   res.json({
     data: {
       clientes: totalClientes,
       membresias_activas: membresiasActivas,
       ingresos_mes: ingresosMes,
+      ingresos_academia_mes: ingresosAcademiaMes,
+      ingresos_tienda_mes: ingresosTiendaMes,
       ingresos_hoy: Number(ventasHoy._sum.total ?? 0),
       ventas_hoy_count: ventasHoy._count,
       empleados: empleadosActivos,
@@ -95,7 +201,8 @@ export const getResumen = catchAsync(async (_req: Request, res: Response) => {
       total_stock_bajo: totalStockBajo,
       nomina_pendiente: nominaPendiente,
       nomina_pagada_mes: nominaPagadaMes,
-      balance_operativo: balanceOperativo
+      balance_operativo: balanceOperativo,
+      comparativa_mensual
     }
   });
 });

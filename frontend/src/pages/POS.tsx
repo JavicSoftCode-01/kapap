@@ -513,49 +513,37 @@ export const POS: React.FC = () => {
       return;
     }
 
-    // Caso 2: Plan Recurrente para Cliente Nuevo (contador === 0): Se cobra Matrícula + Mensualidad
-    if (contador === 0) {
-      if (matriculaVal > 0) {
-        addItemToCart({
-          key: `${baseKey}-nuevo-con-mat`,
-          tipo: 'MEMBRESIA',
-          id: planItem.id,
-          plan_id: planItem.id,
-          tipo_plan: planItem.tipo_plan,
-          horario_id: horarioId,
-          horario_info: horarioInfo,
-          nombre: `${planItem.nombre} (+ Matrícula)`,
-          precio: planItem.precio + matriculaVal,
-          precioBase: planItem.precio,
-          montoMatricula: matriculaVal,
-          incluyeMatricula: true,
-        });
-      } else {
-        addItemToCart({
-          key: `${baseKey}-nuevo-sin-mat`,
-          tipo: 'MEMBRESIA',
-          id: planItem.id,
-          plan_id: planItem.id,
-          tipo_plan: planItem.tipo_plan,
-          horario_id: horarioId,
-          horario_info: horarioInfo,
-          nombre: planItem.nombre,
-          precio: planItem.precio,
-          precioBase: planItem.precio,
-          montoMatricula: 0,
-          incluyeMatricula: false,
-        });
-      }
+    // Matrícula Única por Alumno:
+    // Solo se cobra si es alumno nuevo Y todavía no hay ningún otro ítem en el carrito que ya incluya matrícula
+    const yaCobroMatriculaEnCarrito = cart.some((i) => i.incluyeMatricula);
+    const esAlumnoNuevo = contador === 0 && (selectedCliente?.membresias || []).length === 0;
+    const debeCobrarMatricula = esAlumnoNuevo && !yaCobroMatriculaEnCarrito && matriculaVal > 0 && !isClaseSuelta;
+
+    if (debeCobrarMatricula) {
+      addItemToCart({
+        key: `${baseKey}-nuevo-con-mat`,
+        tipo: 'MEMBRESIA',
+        id: planItem.id,
+        plan_id: planItem.id,
+        tipo_plan: planItem.tipo_plan,
+        horario_id: horarioId,
+        horario_info: horarioInfo,
+        nombre: `${planItem.nombre} (+ Matrícula)`,
+        precio: planItem.precio + matriculaVal,
+        precioBase: planItem.precio,
+        montoMatricula: matriculaVal,
+        incluyeMatricula: true,
+      });
       showToast(
-        'El usuario se convertirá en miembro activo. Por ser su primera vez, se cobra matrícula + mensualidad.',
+        `El usuario se registrará como miembro activo. Se incluye matrícula única de inscripción ($${matriculaVal.toFixed(2)}).`,
         'info'
       );
       return;
     }
 
-    // Caso 3: Plan Recurrente para Renovación (contador > 0): Solo mensualidad sin matrícula
+    // Sin matrícula (o ya pagada en otro ítem del carrito o es renovación)
     addItemToCart({
-      key: `${baseKey}-renovacion`,
+      key: `${baseKey}-sin-mat`,
       tipo: 'MEMBRESIA',
       id: planItem.id,
       plan_id: planItem.id,
@@ -591,23 +579,24 @@ export const POS: React.FC = () => {
       return;
     }
 
-    // Es membresía / plan: Evaluar si es Clase Suelta o Plan Recurrente
-    const isClaseSuelta = isClaseSueltaPlan(item.tipo_plan);
+    // Es membresía / plan: Evaluar si es Clase Suelta / Por Hora o Plan Recurrente
+    const isClaseSuelta =
+      isClaseSueltaPlan(item.tipo_plan) ||
+      item.tipo_plan === 'CLASE_POR_HORA' ||
+      item.tipo_plan === 'CLASE_INDIVIDUAL';
 
-    // Fase 1: Excepción de Consumidor Final para Clases Sueltas
-    // Si no hay cliente seleccionado y NO es clase suelta, bloquear con toast.error
+    // Fase 1: Excepción de Consumidor Final para Clases Sueltas y Clases por Hora
     if (!selectedCliente || !selectedCliente.id) {
       if (!isClaseSuelta) {
         showToast(
-          `Para adquirir el plan recurrente ${item.nombre}, debe tener un cliente registrado seleccionado. Los planes mensuales, trimestrales, semestrales o anuales no están permitidos para Consumidor Final.`,
+          `Para adquirir el plan recurrente ${item.nombre}, debe tener un cliente registrado seleccionado.`,
           'error'
         );
         return;
       }
     }
 
-    // Fase 2: Regla 1 (Renovación Anticipada / Apilamiento de Fechas)
-    // Solo aplica a clientes registrados y para planes recurrentes
+    // Fase 2: Regla de Renovación Anticipada / Apilamiento de Fechas (Stacking)
     if (selectedCliente && selectedCliente.id && !isClaseSuelta) {
       const targetServicioId = item.servicio_id;
       const membresiasActivas = (selectedCliente.membresias || []).filter(
@@ -632,24 +621,32 @@ export const POS: React.FC = () => {
             }
           }
           showToast(
-            `El cliente posee un mes activo hasta el ${fechaFinStr}. Esta compra se registrará como RENOVACIÓN ANTICIPADA y entrará en vigencia a partir de esa fecha.`,
+            `El cliente posee una membresía activa hasta el ${fechaFinStr}. Esta compra se acumulará automáticamente extendiendo su fecha de vencimiento.`,
             'info'
           );
         }
       }
     }
 
-    // Fase 3: Selección de Horario Obligatoria
-    if (!item.horarios || item.horarios.length === 0) {
-      showToast(
-        `La disciplina "${item.nombre}" no cuenta con horarios de entrenamiento configurados. No está disponible para la venta en el POS.`,
-        'warning'
-      );
+    // Fase 3: Solo abrir modal de selección de horario específico si es clase por hora / individual
+    if (isClaseSuelta) {
+      if (!item.horarios || item.horarios.length === 0) {
+        showToast(
+          `La disciplina "${item.nombre}" no cuenta con horarios de entrenamiento configurados. No está disponible para la venta en el POS.`,
+          'warning'
+        );
+        return;
+      }
+
+      setPendingPlanItem(item);
+      setShowHorarioModal(true);
       return;
     }
 
-    setPendingPlanItem(item);
-    setShowHorarioModal(true);
+    // Para membresías periódicas (Mensual, Bimestral, Trimestral, Semestral, Anual):
+    // Acceso integral a la disciplina sin forzar selección de horas individuales en caja
+    const defaultHorario = item.horarios && item.horarios.length > 0 ? item.horarios[0] : null;
+    processAddPlanToCart(item, defaultHorario);
   };
 
   // Confirmar selección de horario con validación estricta de solapamiento
