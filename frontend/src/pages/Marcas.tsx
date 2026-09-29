@@ -175,12 +175,6 @@ export const Marcas: React.FC = () => {
 
   const columns: Column<Marca>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '100px',
-      render: (m) => <span className="table-td--id">#{m.id}</span>,
-    },
-    {
       key: 'nombre',
       header: 'Nombre de la Marca',
       render: (m) => (

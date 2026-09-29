@@ -174,12 +174,6 @@ export const Categorias: React.FC = () => {
 
   const columns: Column<Categoria>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '100px',
-      render: (c) => <span className="table-td--id">#{c.id}</span>,
-    },
-    {
       key: 'nombre',
       header: 'Nombre de la Categoría',
       render: (c) => (

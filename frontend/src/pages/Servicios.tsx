@@ -459,12 +459,6 @@ export const Servicios: React.FC = () => {
 
   const columns: Column<Servicio>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '70px',
-      render: (s) => <span className="servicios-table-td--id">#{s.id}</span>,
-    },
-    {
       key: 'nombre',
       header: 'Disciplina',
       width: '230px',

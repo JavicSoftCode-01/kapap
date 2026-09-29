@@ -651,16 +651,6 @@ export const Productos: React.FC = () => {
 
   const columns: Column<Producto>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '70px',
-      render: (p) => (
-        <span style={{ fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
-          #{p.id}
-        </span>
-      ),
-    },
-    {
       key: 'nombre',
       header: 'Producto',
       render: (p) => (
