@@ -13,7 +13,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
-  const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || '').trim();
+  const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || (req.query.frecuencia as string) || '').trim();
   const status = ((req.query.status as string) || (req.query.estado as string) || 'all').trim().toLowerCase();
 
   const baseWhere: any = { eliminado: false };
@@ -69,7 +69,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
 
   const totalCurrentFilter = activeCount + inactiveCount;
 
-  // Estadísticas por frecuencia de pago
+  // Estadísticas por frecuencia de pago en orden jerárquico temporal estricto
   const categoryLabels: Record<string, string> = {
     'POR_HORA': 'Por Hora',
     'SEMANAL': 'Semanal',
@@ -77,15 +77,31 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     'MENSUAL': 'Mensual',
   };
   const temporalOrder = ['POR_HORA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
-  const orderedCategories: Record<string, number> = {};
+  const countsByKey: Record<string, number> = {};
   let totalAll = 0;
 
   allFrecuencias.forEach((row: any) => {
     const key = (row.frecuencia_pago || 'MENSUAL').trim().toUpperCase();
     const count = Number(row.count || 0);
     totalAll += count;
-    const label = categoryLabels[key] || key;
-    orderedCategories[label] = (orderedCategories[label] || 0) + count;
+    countsByKey[key] = (countsByKey[key] || 0) + count;
+  });
+
+  const cards: { id: string; key: string; label: string; count: number }[] = [];
+  temporalOrder.forEach((k) => {
+    if (countsByKey[k] && countsByKey[k] > 0) {
+      cards.push({
+        id: k,
+        key: k,
+        label: categoryLabels[k] || k,
+        count: countsByKey[k]
+      });
+    }
+  });
+
+  const orderedCategories: Record<string, number> = {};
+  cards.forEach(c => {
+    orderedCategories[c.label] = c.count;
   });
 
   const mappedData = data.map((emp) => ({
@@ -110,6 +126,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     stats: {
       total: totalAll,
       categorias: orderedCategories,
+      cards,
       tabStats: {
         total: totalCurrentFilter,
         active: activeCount,
@@ -291,6 +308,27 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
         }
       }
     }
+
+    // 4. Validar si es instructor con clases activas en servicios
+    const clasesActivas = await prisma.horario.findMany({
+      where: {
+        instructor_id: empleadoId,
+        eliminado: false,
+        estado: true,
+      },
+      include: { servicio: { select: { nombre: true } } }
+    });
+
+    if (clasesActivas.length > 0 && !req.body.confirm_clases_afectadas) {
+      const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
+      return res.status(409).json({
+        requires_confirmation: true,
+        tipo: 'CLASES_ACTIVAS',
+        clases_count: clasesActivas.length,
+        disciplinas,
+        error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Al suspenderlo, estas clases quedarán sin instructor y no se podrán vender en el POS. ¿Deseas confirmar la suspensión de todas formas?`
+      });
+    }
   }
 
   if (nombre && !validateNombreCompleto(nombre)) {
@@ -404,7 +442,38 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
     });
   }
 
-  // 3. Ejecutar soft-delete
+  // 3. Validar si tiene ciclo laboral en curso posterior a su último pago
+  const isPorHora = (empleado.frecuencia_pago || '').toUpperCase() === 'POR_HORA';
+  if (!isPorHora && ultimoPago) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastFinDate = new Date(ultimoPago.fecha_fin);
+    lastFinDate.setHours(0, 0, 0, 0);
+
+    if (today > lastFinDate) {
+      return res.status(400).json({
+        error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene un ciclo laboral en curso posterior al ${lastFinDate.toLocaleDateString('es-ES')} pendiente de liquidación. Debe saldar sus haberes antes de eliminar su registro.`
+      });
+    }
+  }
+
+  // 4. Validar si es instructor con clases activas asignadas
+  const clasesActivas = await prisma.horario.findMany({
+    where: {
+      instructor_id: empleadoId,
+      eliminado: false,
+      estado: true
+    },
+    include: { servicio: { select: { nombre: true } } }
+  });
+  if (clasesActivas.length > 0) {
+    const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
+    return res.status(400).json({
+      error: `No es posible eliminar al instructor ${empleado.nombre} porque tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Debe reasignar o desvincular sus clases antes de eliminar su registro.`
+    });
+  }
+
+  // 5. Ejecutar soft-delete
   await prisma.empleado.update({
     where: { id: empleadoId },
     data: {

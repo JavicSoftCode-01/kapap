@@ -49,16 +49,24 @@ function toDecimal(val: any): Prisma.Decimal {
  * Listar nómina y liquidaciones con soporte de filtros, paginación y búsqueda
  */
 export const getNomina = catchAsync(async (req: Request, res: Response) => {
-  const { periodo, estado, search, empleado_id } = req.query;
+  const { periodo, estado, search, empleado_id, metodo_pago } = req.query;
 
   const where: any = {};
 
   if (periodo) {
-    where.periodo = { contains: String(periodo) };
+    where.periodo = { contains: String(periodo), mode: 'insensitive' };
   }
 
   if (estado && estado !== 'all') {
     where.estado = String(estado).toUpperCase();
+  }
+
+  if (metodo_pago && metodo_pago !== 'all') {
+    const mp = String(metodo_pago).trim();
+    where.OR = [
+      { metodo_pago: { contains: mp, mode: 'insensitive' } },
+      { abonos: { some: { metodo_pago: { contains: mp, mode: 'insensitive' } } } }
+    ];
   }
 
   if (empleado_id) {
@@ -67,15 +75,27 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
 
   if (search) {
     const q = String(search).trim();
-    where.OR = [
-      { periodo: { contains: q } },
-      { empleado: { nombre: { contains: q } } },
-      { empleado: { cedula: { contains: q } } },
-      { empleado: { cargo: { contains: q } } },
+    const isNum = /^\d+$/.test(q);
+    const numId = isNum ? parseInt(q, 10) : null;
+    const searchConditions: any[] = [
+      ...(numId !== null ? [{ id: numId }] : []),
+      { periodo: { contains: q, mode: 'insensitive' } },
+      { empleado: { nombre: { contains: q, mode: 'insensitive' } } },
+      { empleado: { cedula: { contains: q, mode: 'insensitive' } } },
+      { empleado: { cargo: { contains: q, mode: 'insensitive' } } },
     ];
+    if (where.OR) {
+      where.AND = [
+        { OR: where.OR },
+        { OR: searchConditions }
+      ];
+      delete where.OR;
+    } else {
+      where.OR = searchConditions;
+    }
   }
 
-  const [data, statsAgg, statsCount] = await Promise.all([
+  const [data, statsAgg, statsCount, statsMetodos] = await Promise.all([
     prisma.pagoEmpleado.findMany({
       where,
       include: {
@@ -109,14 +129,30 @@ export const getNomina = catchAsync(async (req: Request, res: Response) => {
     prisma.pagoEmpleado.groupBy({
       by: ['estado'],
       _count: true,
+    }),
+    prisma.pagoEmpleado.groupBy({
+      by: ['metodo_pago'],
+      _count: true,
     })
   ]);
+
+  const metodosCount: Record<string, number> = {};
+  statsMetodos.forEach((m) => {
+    if (m.metodo_pago) {
+      const k = m.metodo_pago.trim();
+      metodosCount[k] = (metodosCount[k] || 0) + m._count;
+    }
+  });
+
+  const metodosList = Object.entries(metodosCount).map(([metodo, count]) => ({ metodo, count }));
 
   const stats = {
     total: 0,
     pendiente: 0,
     parcial: 0,
     pagado: 0,
+    metodos: metodosCount,
+    metodos_list: metodosList,
     monto_total_devengado: Number(statsAgg._sum.total ?? 0),
     monto_total_pagado: Number(statsAgg._sum.monto_pagado ?? 0),
     monto_total_pendiente: Number(statsAgg._sum.saldo_pendiente ?? 0),

@@ -609,7 +609,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
           setShowComprobanteModal(false);
           setSelectedPagoComprobante(null);
         }}
-        title={`Comprobante de Pago #${selectedPagoComprobante?.id || ''}`}
+        title={`Detalle Comprobante de Pago #${selectedPagoComprobante?.id || ''}`}
         icon={<ReceiptText size={20} />}
         maxWidth="720px"
         footer={

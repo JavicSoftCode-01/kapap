@@ -54,7 +54,10 @@ const assertOk = (response: Response, data: any, fallbackMsg: string, endpoint =
     handleAuthFailure(endpoint);
   }
   if (!response.ok) {
-    throw new Error(sanitizeErrorMessage(data.error || fallbackMsg));
+    const errorObj = new Error(sanitizeErrorMessage(data.error || fallbackMsg)) as any;
+    errorObj.status = response.status;
+    errorObj.data = data;
+    throw errorObj;
   }
 };
 
@@ -66,7 +69,11 @@ const handleNetworkError = (err: any): never => {
   if (err.name === 'TypeError' && err.message === 'Failed to fetch') {
     throw new Error('No se pudo establecer conexión con el servidor.');
   }
-  throw new Error(sanitizeErrorMessage(err.message));
+  const cleanMsg = sanitizeErrorMessage(err.message);
+  const errorObj = new Error(cleanMsg) as any;
+  if (err.status) errorObj.status = err.status;
+  if (err.data) errorObj.data = err.data;
+  throw errorObj;
 };
 
 // ─── API pública ──────────────────────────────────────────────────────────────

@@ -756,30 +756,35 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                 <div className="asis-grid-slots-list">
                   {(() => {
                     const dayTurnos = getTurnosForDia(wd.fullDate.getDay() === 0 ? 7 : wd.fullDate.getDay());
-                    return dayTurnos.map((turno, tIdx) => (
-                      <React.Fragment key={turno.id}>
-                        {tIdx > 0 && (
-                          <div className="asis-grid-receso-divider" style={{ fontSize: '0.85rem' }}>
-                            <span>AM / PM</span>
-                          </div>
-                        )}
-                        {turno.slots.map((slot) => {
-                          const isChecked = checkedNormals.includes(slot);
-                          return (
-                            <div
-                              key={slot}
-                              className={`clase-grid-slot-row asis-slot-row-override${isChecked ? ' checked' : ''}`}
-                              onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
-                              title={isChecked ? `Desmarcar ${formatHourSlotLabel(slot)}` : `Marcar ${formatHourSlotLabel(slot)}`}
-                            >
-                              <span className="clase-slot-time-primary">
-                                {formatHourSlotLabel(slot)}
-                              </span>
+                    const allDaySlots: string[] = [];
+                    dayTurnos.forEach(t => allDaySlots.push(...t.slots));
+
+                    return allDaySlots.map((slot, sIdx) => {
+                      const isChecked = checkedNormals.includes(slot);
+                      const startH = parseInt(slot.split(':')[0], 10);
+                      const prevStartH = sIdx > 0 ? parseInt(allDaySlots[sIdx - 1].split(':')[0], 10) : 0;
+                      const isFirstPMSlot = startH >= 12 && (sIdx === 0 ? false : prevStartH < 12);
+                      const hasPriorAMSlots = sIdx > 0 && parseInt(allDaySlots[0].split(':')[0], 10) < 12;
+
+                      return (
+                        <React.Fragment key={slot}>
+                          {isFirstPMSlot && hasPriorAMSlots && (
+                            <div className="asis-grid-receso-divider" style={{ fontSize: '0.85rem' }} title="Separación de turnos Mañana / Tarde">
+                              <span>AM / PM</span>
                             </div>
-                          );
-                        })}
-                      </React.Fragment>
-                    ));
+                          )}
+                          <div
+                            className={`clase-grid-slot-row asis-slot-row-override${isChecked ? ' checked' : ''}`}
+                            onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
+                            title={isChecked ? `Desmarcar ${formatHourSlotLabel(slot)}` : `Marcar ${formatHourSlotLabel(slot)}`}
+                          >
+                            <span className="clase-slot-time-primary">
+                              {formatHourSlotLabel(slot)}
+                            </span>
+                          </div>
+                        </React.Fragment>
+                      );
+                    });
                   })()}
 
                   {/* Filas de Horas Extras Consecutivas */}

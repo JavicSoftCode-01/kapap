@@ -88,7 +88,19 @@ export const getUsuarios = catchAsync(async (req: AuthRequest, res: Response) =>
     },
     orderBy: { fecha_creacion: 'desc' }
   });
-  res.json({ data: usuarios });
+
+  const adminCount = usuarios.filter(u => u.rol === 'ADMIN').length;
+  const recepcionCount = usuarios.filter(u => u.rol === 'RECEPCION').length;
+  const pendienteCount = usuarios.filter(u => u.rol === 'PENDIENTE').length;
+
+  const stats = {
+    total: usuarios.length,
+    admin: adminCount,
+    recepcion: recepcionCount,
+    pendiente: pendienteCount,
+  };
+
+  res.json({ data: usuarios, stats });
 });
 
 export const updateUsuarioRol = catchAsync(async (req: AuthRequest, res: Response) => {

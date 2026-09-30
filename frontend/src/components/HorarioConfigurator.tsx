@@ -145,10 +145,37 @@ export const HorarioConfigurator: React.FC<Props> = ({
   const [numDias, setNumDias] = useState<number>(() => calculateInitialDias(horarios));
 
   // Estados de Horas Visibles dinámicas: Turno Mañana (AM) y Turno Tarde/Noche (PM)
-  const [horaInicioAM, setHoraInicioAM] = useState<string>('06:00');
-  const [horaFinAM, setHoraFinAM] = useState<string>('08:00');
-  const [horaInicioPM, setHoraInicioPM] = useState<string>('16:00');
-  const [horaFinPM, setHoraFinPM] = useState<string>('22:00');
+  // Por defecto abarca la jornada completa (06:00 - 12:00 AM y 12:00 - 22:00 PM) para visibilidad total de horarios configurados
+  const [horaInicioAM, setHoraInicioAM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let minH = 6;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_entrada) {
+          const [h1] = h.hora_entrada.split(':').map(Number);
+          if (!isNaN(h1) && h1 < minH) minH = h1;
+        }
+      });
+      return `${String(minH).padStart(2, '0')}:00`;
+    }
+    return '06:00';
+  });
+
+  const [horaFinAM, setHoraFinAM] = useState<string>('12:00');
+  const [horaInicioPM, setHoraInicioPM] = useState<string>('12:00');
+
+  const [horaFinPM, setHoraFinPM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let maxH = 22;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_salida) {
+          const [h2] = h.hora_salida.split(':').map(Number);
+          if (!isNaN(h2) && h2 > maxH) maxH = Math.min(24, h2);
+        }
+      });
+      return `${String(maxH).padStart(2, '0')}:00`;
+    }
+    return '22:00';
+  });
 
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 

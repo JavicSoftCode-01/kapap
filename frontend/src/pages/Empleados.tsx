@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Users, Plus, Search, KeyRound, ReceiptText, Shield } from 'lucide-react';
+import { Users, Plus, Search, KeyRound, ReceiptText, Shield, Clock, Banknote } from 'lucide-react';
 import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { EmptyState } from '../components/EmptyState';
 import { Button } from '../components/Button';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { formatPhoneInput } from '../utils/formatters';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { StaffTab, type Empleado } from '../features/rrhh-nomina/components/StaffTab';
 import { RolesTab, type UsuarioSistema } from '../features/rrhh-nomina/components/RolesTab';
@@ -36,8 +38,17 @@ export const Empleados: React.FC = () => {
   const [staffTotal, setStaffTotal] = useState(0);
   const [staffStatusFilter, setStaffStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [staffTabStats, setStaffTabStats] = useState({ total: 0, active: 0, inactive: 0 });
+  const [staffFrecuenciaFilter, setStaffFrecuenciaFilter] = useState<string>('all');
+  const [staffCards, setStaffCards] = useState<{ id: string; label: string; count: number }[]>([]);
+
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([]);
+  const [rolesRoleFilter, setRolesRoleFilter] = useState<'all' | 'ADMIN' | 'RECEPCION'>('all');
+  const [rolesStats, setRolesStats] = useState({ total: 0, admin: 0, recepcion: 0, pendiente: 0 });
+
   const [pagosNomina, setPagosNomina] = useState<PagoEmpleado[]>([]);
+  const [nominaMetodoFilter, setNominaMetodoFilter] = useState<string>('all');
+  const [nominaMetodosList, setNominaMetodosList] = useState<{ metodo: string; count: number }[]>([]);
+
   const [cargos, setCargos] = useState<CargoItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -46,6 +57,13 @@ export const Empleados: React.FC = () => {
   const [staffPage, setStaffPage] = useState(1);
   const [rolesPage, setRolesPage] = useState(1);
   const [nominaPage, setNominaPage] = useState(1);
+
+  // Modal advertencia de clases activas al suspender instructor
+  const [suspensionModal, setSuspensionModal] = useState<{
+    open: boolean;
+    emp: Empleado | null;
+    message: string;
+  }>({ open: false, emp: null, message: '' });
 
   // Estados modales Empleado
   const [showEmpleadoModal, setShowEmpleadoModal] = useState(false);
@@ -100,16 +118,28 @@ export const Empleados: React.FC = () => {
     setIsLoading(true);
     try {
       if (activeTab === 'staff') {
-        const res: any = await fetchApi(`/empleados?page=${staffPage}&limit=${ITEMS_PER_PAGE}&search=${searchTerm}&status=${staffStatusFilter}`);
+        const freqQuery = staffFrecuenciaFilter !== 'all' ? `&frecuencia=${encodeURIComponent(staffFrecuenciaFilter)}` : '';
+        const res: any = await fetchApi(`/empleados?page=${staffPage}&limit=${ITEMS_PER_PAGE}&search=${encodeURIComponent(searchTerm)}&status=${staffStatusFilter}${freqQuery}`);
         setEmpleados(res.data || []);
         setStaffTotal(res.meta?.total || 0);
         if (res.meta?.tabStats) setStaffTabStats(res.meta.tabStats);
+        if (res.stats?.cards) setStaffCards(res.stats.cards);
       } else if (activeTab === 'roles') {
         const res: any = await fetchApi('/auth/usuarios');
         setUsuarios(res.data || []);
+        if (res.stats) setRolesStats(res.stats);
       } else {
-        const res: any = await fetchApi('/nomina');
+        const metodoQuery = nominaMetodoFilter !== 'all' ? `&metodo_pago=${encodeURIComponent(nominaMetodoFilter)}` : '';
+        const res: any = await fetchApi(`/nomina?search=${encodeURIComponent(searchTerm)}${metodoQuery}`);
         setPagosNomina(res.data || []);
+        if (res.stats?.metodos_list) {
+          setNominaMetodosList(res.stats.metodos_list);
+        } else if (res.stats?.metodos) {
+          const list = Array.isArray(res.stats.metodos)
+            ? res.stats.metodos
+            : Object.entries(res.stats.metodos).map(([metodo, count]) => ({ metodo, count: Number(count) }));
+          setNominaMetodosList(list);
+        }
       }
       const cargosRes: any = await fetchApi('/cargos?all=true');
       if (cargosRes?.data) setCargos(cargosRes.data);
@@ -118,7 +148,7 @@ export const Empleados: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab, staffPage, searchTerm, staffStatusFilter, showToast]);
+  }, [activeTab, staffPage, searchTerm, staffStatusFilter, staffFrecuenciaFilter, nominaMetodoFilter, showToast]);
 
   useEffect(() => {
     loadData();
@@ -126,6 +156,9 @@ export const Empleados: React.FC = () => {
 
   const filteredUsuarios = useMemo(() => {
     let list = usuarios;
+    if (rolesRoleFilter !== 'all') {
+      list = list.filter(u => u.rol === rolesRoleFilter);
+    }
     if (rolesFilter === 'pendiente') list = list.filter(u => u.rol === 'PENDIENTE');
     else if (rolesFilter === 'activo') list = list.filter(u => u.rol !== 'PENDIENTE');
     if (searchTerm.trim()) {
@@ -133,17 +166,32 @@ export const Empleados: React.FC = () => {
       list = list.filter(u => u.username.toLowerCase().includes(q) || u.rol.toLowerCase().includes(q));
     }
     return list;
-  }, [usuarios, rolesFilter, searchTerm]);
+  }, [usuarios, rolesRoleFilter, rolesFilter, searchTerm]);
 
   const filteredNomina = useMemo(() => {
     let list = pagosNomina;
     if (nominaFilter !== 'all') list = list.filter(p => p.estado.toLowerCase() === nominaFilter);
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();
-      list = list.filter(p => p.periodo.toLowerCase().includes(q) || p.empleado?.nombre?.toLowerCase().includes(q));
+      list = list.filter(p => p.periodo.toLowerCase().includes(q) || p.empleado?.nombre?.toLowerCase().includes(q) || String(p.id).includes(q));
     }
     return list;
   }, [pagosNomina, nominaFilter, searchTerm]);
+
+  const handleConfirmSuspension = async () => {
+    if (!suspensionModal.emp) return;
+    try {
+      await fetchApi(`/empleados/${suspensionModal.emp.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ estado: false, confirm_clases_afectadas: true }),
+      });
+      showToast('Instructor suspendido con confirmación de clases afectadas', 'success');
+      setSuspensionModal({ open: false, emp: null, message: '' });
+      loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Error al suspender instructor', 'error');
+    }
+  };
 
   const handleSaveEmpleado = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,39 +349,146 @@ export const Empleados: React.FC = () => {
     } catch (err: any) {
       showToast(err.message || 'Error al abonar', 'error');
     }
-  };
-
-  return (
+  };  return (
     <div className="empleados-page">
       <div className="empleados-header-bar">
         <StatsScrollContainer>
-          <div className="stat-pill">
-            <div className="stat-pill-icon stat-pill-icon--primary">
-              {activeTab === 'staff' ? (
-                <Users size={18} />
-              ) : activeTab === 'roles' ? (
-                <Shield size={18} />
-              ) : (
-                <ReceiptText size={18} />
-              )}
-            </div>
-            <div className="stat-pill-info">
-              <span className="stat-pill-label">
-                {activeTab === 'staff'
-                  ? 'Total Personal'
-                  : activeTab === 'roles'
-                  ? 'Total de Cuentas'
-                  : 'Total Nómina'}
-              </span>
-              <span className="stat-pill-value">
-                {activeTab === 'staff'
-                  ? staffTabStats.total
-                  : activeTab === 'roles'
-                  ? usuarios.length
-                  : pagosNomina.length}
-              </span>
-            </div>
-          </div>
+          {activeTab === 'staff' ? (
+            <>
+              <div
+                className={`stat-pill stat-pill-clickable ${staffFrecuenciaFilter === 'all' ? 'stat-pill--selected' : ''}`}
+                onClick={() => {
+                  setStaffFrecuenciaFilter('all');
+                  setStaffPage(1);
+                }}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <Users size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Total Personal</span>
+                  <span className="stat-pill-value">{staffTabStats.total}</span>
+                </div>
+              </div>
+              {staffCards.map((c) => {
+                const isSel = staffFrecuenciaFilter === c.id;
+                const iconColorClass = c.id === 'POR_HORA' ? 'stat-pill-icon--cyan'
+                  : c.id === 'SEMANAL' ? 'stat-pill-icon--amber'
+                  : c.id === 'QUINCENAL' ? 'stat-pill-icon--emerald'
+                  : 'stat-pill-icon--purple';
+                return (
+                  <div
+                    key={c.id}
+                    className={`stat-pill stat-pill-clickable ${isSel ? 'stat-pill--selected' : ''}`}
+                    onClick={() => {
+                      setStaffFrecuenciaFilter(isSel ? 'all' : c.id);
+                      setStaffPage(1);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <div className={`stat-pill-icon ${iconColorClass}`}>
+                      <Clock size={16} />
+                    </div>
+                    <div className="stat-pill-info">
+                      <span className="stat-pill-label">{c.label}</span>
+                      <span className="stat-pill-value">{c.count}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          ) : activeTab === 'roles' ? (
+            <>
+              <div
+                className={`stat-pill stat-pill-clickable ${rolesRoleFilter === 'all' ? 'stat-pill--selected' : ''}`}
+                onClick={() => setRolesRoleFilter('all')}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <Users size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Total Cuentas</span>
+                  <span className="stat-pill-value">{rolesStats.total || usuarios.length}</span>
+                </div>
+              </div>
+              <div
+                className={`stat-pill stat-pill-clickable ${rolesRoleFilter === 'ADMIN' ? 'stat-pill--selected' : ''}`}
+                onClick={() => setRolesRoleFilter(rolesRoleFilter === 'ADMIN' ? 'all' : 'ADMIN')}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="stat-pill-icon stat-pill-icon--purple">
+                  <Shield size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Administradores</span>
+                  <span className="stat-pill-value">{rolesStats.admin}</span>
+                </div>
+              </div>
+              <div
+                className={`stat-pill stat-pill-clickable ${rolesRoleFilter === 'RECEPCION' ? 'stat-pill--selected' : ''}`}
+                onClick={() => setRolesRoleFilter(rolesRoleFilter === 'RECEPCION' ? 'all' : 'RECEPCION')}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="stat-pill-icon stat-pill-icon--cyan">
+                  <ReceiptText size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Recepción / POS</span>
+                  <span className="stat-pill-value">{rolesStats.recepcion}</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                className={`stat-pill stat-pill-clickable ${nominaMetodoFilter === 'all' ? 'stat-pill--selected' : ''}`}
+                onClick={() => {
+                  setNominaMetodoFilter('all');
+                  setNominaPage(1);
+                }}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="stat-pill-icon stat-pill-icon--primary">
+                  <ReceiptText size={18} />
+                </div>
+                <div className="stat-pill-info">
+                  <span className="stat-pill-label">Total Nómina</span>
+                  <span className="stat-pill-value">{pagosNomina.length}</span>
+                </div>
+              </div>
+              {nominaMetodosList.map((m) => {
+                const isSel = nominaMetodoFilter === m.metodo;
+                return (
+                  <div
+                    key={m.metodo}
+                    className={`stat-pill stat-pill-clickable ${isSel ? 'stat-pill--selected' : ''}`}
+                    onClick={() => {
+                      setNominaMetodoFilter(isSel ? 'all' : m.metodo);
+                      setNominaPage(1);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <div className="stat-pill-icon stat-pill-icon--emerald">
+                      <Banknote size={16} />
+                    </div>
+                    <div className="stat-pill-info">
+                      <span className="stat-pill-label">{m.metodo}</span>
+                      <span className="stat-pill-value">{m.count}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
         </StatsScrollContainer>
         {activeTab === 'staff' && (
           <button className="btn-primary-action" onClick={() => {
@@ -343,6 +498,7 @@ export const Empleados: React.FC = () => {
             setEmpTelefono('');
             setEmpCargo('');
             setEmpSalarioBase('0.00');
+            setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
             setEmpHorarios([]);
             setShowEmpleadoModal(true);
           }}>
@@ -383,9 +539,24 @@ export const Empleados: React.FC = () => {
           onRowClick={(emp) => setSelectedDetail(emp)}
           onToggleEstado={async (emp) => {
             const nuevo = !emp.estado;
-            setEmpleados(prev => prev.map(x => x.id === emp.id ? { ...x, estado: nuevo } : x));
-            await fetchApi(`/empleados/${emp.id}`, { method: 'PUT', body: JSON.stringify({ estado: nuevo }) });
-            loadData();
+            try {
+              await fetchApi(`/empleados/${emp.id}`, {
+                method: 'PUT',
+                body: JSON.stringify({ estado: nuevo }),
+              });
+              showToast(`Personal ${nuevo ? 'activado' : 'desactivado'} exitosamente`, 'success');
+              loadData();
+            } catch (err: any) {
+              if (err.data?.requires_confirmation || err.message?.includes('clases y servicios activos') || err.message?.includes('horario(s) activo(s)')) {
+                setSuspensionModal({
+                  open: true,
+                  emp,
+                  message: err.message || `El instructor tiene clases activas asignadas. Al suspenderlo, estas clases quedarán sin instructor. ¿Deseas confirmar la suspensión de todas formas?`,
+                });
+              } else {
+                showToast(err.message || 'No se puede cambiar el estado', 'error');
+              }
+            }
           }}
           onOpenAsistencia={async (emp) => {
             setTargetEmpAsistencia(emp);
@@ -434,7 +605,7 @@ export const Empleados: React.FC = () => {
             } else if (freq === 'QUINCENAL') {
               if (refDate.getDate() <= 15) {
                 startD = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
-                endD = new Date(refDate.getFullYear(), refDate.getMonth(), 15);
+                endD = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 15);
                 periodoLabel = `1ª Quincena ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
               } else {
                 startD = new Date(refDate.getFullYear(), refDate.getMonth(), 16);
@@ -490,10 +661,15 @@ export const Empleados: React.FC = () => {
             setEditingEmpleado(emp);
             setEmpNombre(emp.nombre);
             setEmpCedula(emp.cedula);
-            setEmpTelefono(emp.telefono || '');
+            setEmpTelefono(emp.telefono ? formatPhoneInput(emp.telefono) : '');
             setEmpCargo(emp.cargo);
             setEmpTipoPago(emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL');
             setEmpSalarioBase(String(emp.salario_base));
+            setEmpFechaInicioLabores(
+              emp.fecha_inicio_labores
+                ? String(emp.fecha_inicio_labores).split('T')[0]
+                : new Date().toISOString().split('T')[0]
+            );
             setEmpHorarios(emp.horarios || []);
             setShowEmpleadoModal(true);
           }}
@@ -782,6 +958,17 @@ export const Empleados: React.FC = () => {
         setShowComprobanteModal={setShowComprobanteModal}
         selectedPagoComprobante={selectedPagoComprobante}
         setSelectedPagoComprobante={setSelectedPagoComprobante}
+      />
+
+      <ConfirmDialog
+        isOpen={suspensionModal.open}
+        onClose={() => setSuspensionModal({ open: false, emp: null, message: '' })}
+        onConfirm={handleConfirmSuspension}
+        title="Advertencia: Clases Activas Asignadas"
+        message={suspensionModal.message}
+        confirmText="Suspender Instructor"
+        cancelText="Cancelar"
+        variant="warning"
       />
     </div>
   );
