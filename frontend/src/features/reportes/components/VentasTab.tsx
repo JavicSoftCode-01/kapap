@@ -3,13 +3,15 @@ import { ShoppingBag, Layers, Banknote } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
+import { formatCurrency } from '../../../utils/formatters';
 import type { VentaRow } from '../../../pages/Reportes';
+import type { ReportesEstadoFiltro, MetricasData } from './ReportesHeaderBar';
 
 interface VentasTabProps {
   ventas: VentaRow[];
   /** Total real del servidor (para paginación) */
   paginationTotal: number;
-  /** Total de registros mostrados en tabla (descontando devoluciones) */
+  /** Total de registros mostrados en tabla */
   ventasTotal: number;
   ventasPage: number;
   setVentasPage: (page: number) => void;
@@ -19,12 +21,15 @@ interface VentasTabProps {
   onPrintTicket: (venta: VentaRow) => void;
   formatDateTime: (dateStr?: string | null) => string;
   renderEmptyState: () => React.ReactNode;
+  selectedFilter: ReportesEstadoFiltro;
+  onSelectFilter: (filter: ReportesEstadoFiltro) => void;
+  metricas: MetricasData | null;
 }
 
 export const VentasTab: React.FC<VentasTabProps> = ({
   ventas,
   paginationTotal,
-  ventasTotal,
+  ventasTotal: _ventasTotal,
   ventasPage,
   setVentasPage,
   isLoading,
@@ -33,7 +38,15 @@ export const VentasTab: React.FC<VentasTabProps> = ({
   onPrintTicket: _onPrintTicket,
   formatDateTime,
   renderEmptyState,
+  selectedFilter,
+  onSelectFilter,
+  metricas,
 }) => {
+  const devTotalCount = metricas?.ventas_devolucion_total_count ?? 0;
+  const devParcialCount = metricas?.ventas_devolucion_parcial_count ?? 0;
+  const emitidasCount = metricas?.ventas_sin_devolucion_count ?? 0;
+  const totalCount = metricas ? (emitidasCount + devParcialCount + devTotalCount) : paginationTotal;
+
   const columns: Column<VentaRow>[] = [
     {
       key: 'id',
@@ -96,7 +109,7 @@ export const VentasTab: React.FC<VentasTabProps> = ({
                 letterSpacing: '0.04em',
                 whiteSpace: 'nowrap',
               }}
-              title={`Reembolso parcial de -$${totalReemb.toFixed(2)}`}
+              title={`Reembolso parcial de -${formatCurrency(totalReemb)}`}
             >
               DEV. PARCIAL
             </span>
@@ -175,12 +188,12 @@ export const VentasTab: React.FC<VentasTabProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', alignItems: 'flex-start' }}>
             <span className={`amount-pill ${esParcial ? 'amount-pill--orange' : 'amount-pill--green'}`}>
               <Banknote size={15} />
-              <span>${displayTotal.toFixed(2)}</span>
+              <span>{formatCurrency(displayTotal)}</span>
             </span>
             {esParcial && row.total_original !== undefined && (
               <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                Orig: <span style={{ textDecoration: 'line-through' }}>${Number(row.total_original).toFixed(2)}</span>
-                {row.total_reembolsado ? ` (-$${Number(row.total_reembolsado).toFixed(2)})` : ''}
+                Orig: <span style={{ textDecoration: 'line-through' }}>{formatCurrency(row.total_original)}</span>
+                {row.total_reembolsado ? ` (-${formatCurrency(row.total_reembolsado)})` : ''}
               </span>
             )}
           </div>
@@ -218,16 +231,63 @@ export const VentasTab: React.FC<VentasTabProps> = ({
           </div>
           <h2 className="reportes-card-title">Historial de Facturación (Ventas POS)</h2>
         </div>
-        <div className="reportes-filter-pill reportes-filter-pill--primary">
-          <Layers size={14} />
-          <span>Total</span>
-          <span className="reportes-filter-pill-badge">{ventasTotal}</span>
+
+        {/* Filtros segmentados: Dev. Total ; Dev. Parcial ; Emitidas ; Total */}
+        <div className="reportes-header-filters">
+          <button
+            type="button"
+            className={`reportes-filter-pill-btn reportes-filter-pill-btn--rose ${
+              selectedFilter === 'DEV_TOTAL' ? 'reportes-filter-pill-btn--active' : ''
+            }`}
+            onClick={() => onSelectFilter('DEV_TOTAL')}
+            title="Filtrar ventas con devolución total del 100%"
+          >
+            <span>Dev. Total</span>
+            <span className="reportes-filter-pill-badge">{devTotalCount}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`reportes-filter-pill-btn reportes-filter-pill-btn--amber ${
+              selectedFilter === 'DEV_PARCIAL' ? 'reportes-filter-pill-btn--active' : ''
+            }`}
+            onClick={() => onSelectFilter('DEV_PARCIAL')}
+            title="Filtrar ventas con devolución parcial de ítems"
+          >
+            <span>Dev. Parcial</span>
+            <span className="reportes-filter-pill-badge">{devParcialCount}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`reportes-filter-pill-btn reportes-filter-pill-btn--emerald ${
+              selectedFilter === 'EMITIDAS' ? 'reportes-filter-pill-btn--active' : ''
+            }`}
+            onClick={() => onSelectFilter('EMITIDAS')}
+            title="Filtrar facturas emitidas vigentes (sin devoluciones)"
+          >
+            <span>Emitidas</span>
+            <span className="reportes-filter-pill-badge">{emitidasCount}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`reportes-filter-pill-btn reportes-filter-pill-btn--primary ${
+              selectedFilter === 'TODAS' ? 'reportes-filter-pill-btn--active' : ''
+            }`}
+            onClick={() => onSelectFilter('TODAS')}
+            title="Ver todas las ventas registradas"
+          >
+            <Layers size={14} />
+            <span>Total</span>
+            <span className="reportes-filter-pill-badge">{totalCount}</span>
+          </button>
         </div>
       </div>
 
       {isLoading ? (
         <TableSpinnerLoader message="Consultando facturas y ventas..." />
-      ) : ventasTotal > 0 ? (
+      ) : paginationTotal > 0 ? (
         <>
           <Table<VentaRow>
             columns={columns}

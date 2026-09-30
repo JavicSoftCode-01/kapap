@@ -367,15 +367,18 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
   const whereClause: any = { eliminado: false };
 
   if (search) {
-    const isNum = !isNaN(Number(search));
+    const rawSearch = (search as string || '').trim();
+    const cleanSearch = rawSearch.replace(/^[#№]\s*/, '').trim();
+    const isNum = cleanSearch !== '' && !isNaN(Number(cleanSearch));
+
     whereClause.OR = [
-      ...(isNum ? [{ venta_id: Number(search) }, { id: Number(search) }] : []),
-      { motivo: { contains: search } },
-      { estado_producto: { contains: search } },
-      { venta: { cliente: { nombre: { contains: search } } } },
-      { venta: { cliente: { cedula: { contains: search } } } },
-      { metodo_pago: { nombre: { contains: search } } },
-      { detalle_venta: { producto: { nombre: { contains: search } } } },
+      ...(isNum ? [{ venta_id: Number(cleanSearch) }, { id: Number(cleanSearch) }] : []),
+      { motivo: { contains: rawSearch, mode: 'insensitive' } },
+      { estado_producto: { contains: rawSearch, mode: 'insensitive' } },
+      { venta: { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
+      { venta: { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } } },
+      { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+      { detalle_venta: { producto: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
     ];
   }
 

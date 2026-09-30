@@ -4,7 +4,7 @@ import { fetchApi } from '../services/api';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/ToastContext';
 import { generateTicketPdf, type TicketItem } from '../utils/generatePdfTicket';
-import { ReportesHeaderBar } from '../features/reportes/components/ReportesHeaderBar';
+import { ReportesHeaderBar, type ReportesEstadoFiltro } from '../features/reportes/components/ReportesHeaderBar';
 import { VentasTab } from '../features/reportes/components/VentasTab';
 import { DevolucionesTab } from '../features/reportes/components/DevolucionesTab';
 import { ReporteModals } from '../features/reportes/components/ReporteModals';
@@ -172,6 +172,7 @@ export const Reportes: React.FC = () => {
   const [ventasPage, setVentasPage] = useState(1);
   const [ventasTotal, setVentasTotal] = useState(0);
   const [ventasSearch, setVentasSearch] = useState('');
+  const [selectedFilter, setSelectedFilter] = useState<ReportesEstadoFiltro>('TODAS');
 
   // Devoluciones state
   const [devoluciones, setDevoluciones] = useState<DevolucionRow[]>([]);
@@ -186,6 +187,8 @@ export const Reportes: React.FC = () => {
     total_devuelto: number;
     ventas_sin_devolucion_count: number;
     ventas_con_devolucion_count: number;
+    ventas_devolucion_parcial_count?: number;
+    ventas_devolucion_total_count?: number;
     devoluciones_count: number;
   } | null>(null);
 
@@ -207,6 +210,8 @@ export const Reportes: React.FC = () => {
           total_devuelto: number;
           ventas_sin_devolucion_count: number;
           ventas_con_devolucion_count: number;
+          ventas_devolucion_parcial_count?: number;
+          ventas_devolucion_total_count?: number;
           devoluciones_count: number;
         };
       }>('/reportes/metricas');
@@ -218,13 +223,16 @@ export const Reportes: React.FC = () => {
     }
   }, []);
 
-  const loadVentas = useCallback(async (page: number, search: string) => {
+  const loadVentas = useCallback(async (page: number, search: string, filterStatus: ReportesEstadoFiltro) => {
     try {
       setVentasLoading(true);
       const params = new URLSearchParams();
       params.append('page', String(page));
       params.append('limit', String(ITEMS_PER_PAGE));
       if (search.trim()) params.append('search', search.trim());
+      if (filterStatus && filterStatus !== 'TODAS') {
+        params.append('estado_devolucion', filterStatus);
+      }
 
       const res = await fetchApi<{
         success?: boolean;
@@ -281,11 +289,11 @@ export const Reportes: React.FC = () => {
     loadMetricas();
   }, [loadMetricas]);
 
-  // Debounce search
+  // Debounce search y filtros
   useEffect(() => {
-    const handler = setTimeout(() => loadVentas(ventasPage, ventasSearch), 300);
+    const handler = setTimeout(() => loadVentas(ventasPage, ventasSearch, selectedFilter), 300);
     return () => clearTimeout(handler);
-  }, [ventasPage, ventasSearch, loadVentas]);
+  }, [ventasPage, ventasSearch, selectedFilter, loadVentas]);
 
   useEffect(() => {
     const handler = setTimeout(() => loadDevoluciones(devPage, devSearch), 300);
@@ -482,11 +490,16 @@ export const Reportes: React.FC = () => {
     loadMetricas();
     if (activeTab === 'ventas') {
       setVentasPage(1);
-      loadVentas(1, ventasSearch);
+      loadVentas(1, ventasSearch, selectedFilter);
     } else {
       setDevPage(1);
       loadDevoluciones(1, devSearch);
     }
+  };
+
+  const handleSelectFilter = (filter: ReportesEstadoFiltro) => {
+    setSelectedFilter(filter);
+    setVentasPage(1);
   };
 
   const formatDateTime = (dateStr?: string | null): string => {
@@ -518,6 +531,8 @@ export const Reportes: React.FC = () => {
         metricas={metricas}
         onRefresh={handleRefresh}
         isLoading={isLoading}
+        selectedFilter={selectedFilter}
+        onSelectFilter={handleSelectFilter}
       />
 
       {/* Toolbar: buscador + pestañas tipo pastilla */}
@@ -572,6 +587,9 @@ export const Reportes: React.FC = () => {
           setVentasPage={setVentasPage}
           isLoading={ventasLoading}
           itemsPerPage={ITEMS_PER_PAGE}
+          selectedFilter={selectedFilter}
+          onSelectFilter={handleSelectFilter}
+          metricas={metricas}
           onRowClick={async (row) => {
             if (!row.detalles || row.detalles.length === 0) {
               try {

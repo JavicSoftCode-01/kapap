@@ -3,6 +3,7 @@ import { RotateCcw, Banknote, Layers } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
+import { formatCurrency } from '../../../utils/formatters';
 import type { DevolucionRow } from '../../../pages/Reportes';
 
 interface DevolucionesTabProps {
@@ -113,7 +114,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
       render: (row) => (
         <span className="amount-pill amount-pill--red">
           <Banknote size={15} />
-          <span>-${(row.monto_reembolsado / 100).toFixed(2)}</span>
+          <span>-{formatCurrency(row.monto_reembolsado / 100)}</span>
         </span>
       ),
     },

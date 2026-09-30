@@ -434,28 +434,40 @@ export class VentasService {
   static async getVentasList(queryParams: any) {
     const page = parseInt(queryParams.page as string) || 1;
     const limit = parseInt(queryParams.limit as string) || 10;
-    const search = (queryParams.search as string || '').trim();
-    const excluirTotalmenteDevueltas = queryParams.excluir_con_devolucion === 'true' || queryParams.sin_devolucion === 'true';
+    const rawSearch = (queryParams.search as string || '').trim();
+    const cleanSearch = rawSearch.replace(/^[#№]\s*/, '').trim();
+    const isNum = cleanSearch !== '' && !isNaN(Number(cleanSearch));
     const skip = (page - 1) * limit;
+
+    const estadoFiltro = (queryParams.estado_devolucion as string || '').toUpperCase();
+    const excluirTotalmenteDevueltas = queryParams.excluir_con_devolucion === 'true' || queryParams.sin_devolucion === 'true';
 
     const whereClause: any = { eliminado: false };
 
-    if (search) {
-      const isNum = !isNaN(Number(search));
+    if (rawSearch) {
       whereClause.OR = [
-        ...(isNum ? [{ id: Number(search) }] : []),
-        { cliente: { nombre: { contains: search } } },
-        { cliente: { cedula: { contains: search } } },
-        { tipo_venta: { contains: search } },
+        ...(isNum ? [{ id: Number(cleanSearch) }] : []),
+        { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+        { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } },
+        { tipo_venta: { contains: rawSearch, mode: 'insensitive' } },
+        { pagos: { some: { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } } } },
       ];
     }
+
+    // Filtros de base de datos directos cuando aplique
+    if (estadoFiltro === 'EMITIDAS' || estadoFiltro === 'NINGUNA') {
+      whereClause.devoluciones = { none: { eliminado: false } };
+    } else if (estadoFiltro === 'CON_DEVOLUCION' || estadoFiltro === 'DEV_TOTAL' || estadoFiltro === 'DEV_PARCIAL') {
+      whereClause.devoluciones = { some: { eliminado: false } };
+    }
+
+    const isCustomGranular = estadoFiltro === 'DEV_TOTAL' || estadoFiltro === 'DEV_PARCIAL';
 
     const [rawVentas, totalCount] = await Promise.all([
       prisma.venta.findMany({
         where: whereClause,
         orderBy: { fecha_creacion: 'desc' },
-        skip,
-        take: limit,
+        ...(isCustomGranular ? {} : { skip, take: limit }),
         include: {
           cliente: true,
           caja: {
@@ -505,7 +517,7 @@ export class VentasService {
           },
         },
       }),
-      prisma.venta.count({ where: whereClause }),
+      isCustomGranular ? Promise.resolve(0) : prisma.venta.count({ where: whereClause }),
     ]);
 
     const processedData = (rawVentas as any[]).map((venta) => {
@@ -544,23 +556,34 @@ export class VentasService {
       };
     });
 
-    const filteredData = excluirTotalmenteDevueltas
-      ? processedData.filter((v) => v.estado_devolucion !== 'TOTAL')
-      : processedData;
+    let finalData = processedData;
+    let finalTotal = totalCount;
+
+    if (estadoFiltro === 'DEV_TOTAL') {
+      const filtered = processedData.filter((v) => v.estado_devolucion === 'TOTAL');
+      finalTotal = filtered.length;
+      finalData = filtered.slice(skip, skip + limit);
+    } else if (estadoFiltro === 'DEV_PARCIAL') {
+      const filtered = processedData.filter((v) => v.estado_devolucion === 'PARCIAL');
+      finalTotal = filtered.length;
+      finalData = filtered.slice(skip, skip + limit);
+    } else if (excluirTotalmenteDevueltas) {
+      finalData = processedData.filter((v) => v.estado_devolucion !== 'TOTAL');
+    }
 
     return {
-      data: filteredData,
+      data: finalData,
       meta: {
-        total: totalCount,
+        total: finalTotal,
         page,
         limit,
-        totalPages: Math.ceil(totalCount / limit) || 1,
+        totalPages: Math.ceil(finalTotal / limit) || 1,
       },
       pagination: {
-        total: totalCount,
+        total: finalTotal,
         page,
         limit,
-        totalPages: Math.ceil(totalCount / limit) || 1,
+        totalPages: Math.ceil(finalTotal / limit) || 1,
       },
     };
   }

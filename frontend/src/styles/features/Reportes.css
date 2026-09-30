@@ -80,7 +80,126 @@
   letter-spacing: -0.01em;
 }
 
+/* ─── Tarjetas KPI Clickables (Filtros Rápidos) ─── */
+.stat-pill--clickable {
+  cursor: pointer !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  user-select: none;
+}
+
+.stat-pill--clickable:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.stat-pill--active {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 12px rgba(255, 107, 0, 0.25);
+}
+
+.stat-pill--active-amber {
+  border-color: #F59E0B !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
 /* ─── Píldora de Conteo Total en la Cabecera de Tabla ─── */
+.reportes-header-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.reportes-filter-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-lg);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--color-text-secondary);
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.reportes-filter-pill-btn:hover {
+  transform: translateY(-1px);
+}
+
+/* Botón Dev. Total (Rose) */
+.reportes-filter-pill-btn--rose {
+  background: rgba(244, 63, 94, 0.08);
+  border-color: rgba(244, 63, 94, 0.25);
+  color: #F43F5E;
+}
+.reportes-filter-pill-btn--rose:hover,
+.reportes-filter-pill-btn--rose.reportes-filter-pill-btn--active {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.6);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.2);
+}
+.reportes-filter-pill-btn--rose .reportes-filter-pill-badge {
+  background: rgba(244, 63, 94, 0.25);
+  color: #F43F5E;
+}
+
+/* Botón Dev. Parcial (Amber) */
+.reportes-filter-pill-btn--amber {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.25);
+  color: #F59E0B;
+}
+.reportes-filter-pill-btn--amber:hover,
+.reportes-filter-pill-btn--amber.reportes-filter-pill-btn--active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.6);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+}
+.reportes-filter-pill-btn--amber .reportes-filter-pill-badge {
+  background: rgba(245, 158, 11, 0.25);
+  color: #F59E0B;
+}
+
+/* Botón Emitidas (Emerald) */
+.reportes-filter-pill-btn--emerald {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.25);
+  color: #10B981;
+}
+.reportes-filter-pill-btn--emerald:hover,
+.reportes-filter-pill-btn--emerald.reportes-filter-pill-btn--active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.6);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
+}
+.reportes-filter-pill-btn--emerald .reportes-filter-pill-badge {
+  background: rgba(16, 185, 129, 0.25);
+  color: #10B981;
+}
+
+/* Botón Total (Primary) */
+.reportes-filter-pill-btn--primary {
+  background: var(--color-primary-subtle);
+  border-color: rgba(255, 107, 0, 0.3);
+  color: var(--color-primary);
+}
+.reportes-filter-pill-btn--primary:hover,
+.reportes-filter-pill-btn--primary.reportes-filter-pill-btn--active {
+  background: rgba(255, 107, 0, 0.22);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 10px rgba(255, 107, 0, 0.25);
+}
+.reportes-filter-pill-btn--primary .reportes-filter-pill-badge {
+  background: rgba(255, 138, 51, 0.25);
+  color: var(--color-primary);
+}
+
 .reportes-filter-pill {
   display: inline-flex;
   align-items: center;
