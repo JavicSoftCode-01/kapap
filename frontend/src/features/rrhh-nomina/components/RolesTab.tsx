@@ -56,7 +56,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'telefono',
       header: 'Teléfono',
-      width: '18%',
+      width: '20%',
       render: (u) => (
         <span className="text-mono fs-md">
           {u.telefono ? (
@@ -79,16 +79,16 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'estado',
       header: 'Estado de Acceso',
-      width: '22%',
+      width: '25%',
       render: (u) =>
         u.rol === 'PENDIENTE' ? (
           <div className="flex-align-center gap-sm text-warning">
-            <Clock size={14} />
+            <Clock size={22} />
             <span className="fw-600 fs-md">Pendiente de Aprobación</span>
           </div>
         ) : (
           <div className="flex-align-center gap-sm text-success">
-            <ShieldCheck size={14} />
+            <ShieldCheck size={22} />
             <span className="fw-600 fs-md">Con Acceso Activo</span>
           </div>
         ),
@@ -96,7 +96,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'rol',
       header: 'Rol Asignado (Permisos)',
-      width: '20%',
+      width: '35%',
       render: (u) => (
         <div onClick={(e) => e.stopPropagation()}>
           <RoleSelector
@@ -111,7 +111,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'fecha_creacion',
       header: 'Fecha de Registro',
-      width: '14%',
+      width: '25%',
       align: 'center',
       render: (u) => (
         <div className="flex-justify-center">
@@ -124,7 +124,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'acciones',
       header: 'Acciones',
-      width: '6%',
+      width: '20%',
       align: 'right',
       render: (u) => (
         <ActionButtons

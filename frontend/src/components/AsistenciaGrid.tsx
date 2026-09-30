@@ -400,9 +400,26 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       }
     });
 
-    setCheckedNormalSlots((prev) => ({ ...prev, ...normalMap }));
-    setExtraHoursByDay((prev) => ({ ...prev, ...extraMap }));
-  }, [existingHistory]);
+    setCheckedNormalSlots((prev) => {
+      const next = { ...prev };
+      Object.entries(normalMap).forEach(([dateKey, slots]) => {
+        if (!dirtyDays[dateKey]) {
+          next[dateKey] = slots;
+        }
+      });
+      return next;
+    });
+
+    setExtraHoursByDay((prev) => {
+      const next = { ...prev };
+      Object.entries(extraMap).forEach(([dateKey, extras]) => {
+        if (!dirtyDays[dateKey]) {
+          next[dateKey] = extras;
+        }
+      });
+      return next;
+    });
+  }, [existingHistory, dirtyDays]);
 
   // Toggle de un slot regular
   const handleToggleNormalSlot = (dateStr: string, slot: string, isBeforeContract: boolean) => {
@@ -613,8 +630,55 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     if (onAttendanceUpdated) onAttendanceUpdated();
   };
 
+  const [isSavingAll, setIsSavingAll] = useState(false);
+
+  const handleSaveAllDirtyDays = async () => {
+    if (!onSaveDay) return;
+    const dirtyDates = Object.keys(dirtyDays).filter((d) => dirtyDays[d]);
+    if (dirtyDates.length === 0) return;
+
+    setIsSavingAll(true);
+    try {
+      for (const dateStr of dirtyDates) {
+        const normal = checkedNormalSlots[dateStr] || [];
+        const extras = (extraHoursByDay[dateStr] || []).filter((e) => e.checked);
+        const totalHoras = normal.length + extras.length;
+
+        const detalles: string[] = [...normal];
+        extras.forEach((e) => {
+          detalles.push(`Hora Extra (${e.entrada} - ${e.salida})`);
+        });
+
+        let minEntrada: string | null = null;
+        let maxSalida: string | null = null;
+
+        if (normal.length > 0) {
+          minEntrada = normal[0].split(' - ')[0];
+          maxSalida = normal[normal.length - 1].split(' - ')[1];
+        }
+        if (extras.length > 0) {
+          if (!minEntrada) minEntrada = extras[0].entrada;
+          maxSalida = extras[extras.length - 1].salida;
+        }
+
+        await onSaveDay({
+          fecha: dateStr,
+          hora_entrada: minEntrada,
+          hora_salida: maxSalida,
+          horas_trabajadas: totalHoras,
+          detalles_horas: detalles,
+        });
+      }
+      setDirtyDays({});
+      if (onAttendanceUpdated) onAttendanceUpdated();
+    } finally {
+      setIsSavingAll(false);
+    }
+  };
+
   // Fecha local de hoy sin desfase UTC (Ecuador es UTC-5)
   const todayStr = toLocalDateStr(new Date());
+  const dirtyDaysCount = Object.values(dirtyDays).filter(Boolean).length;
 
   return (
     <div className="asis-grid-container">
@@ -659,6 +723,18 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         </div>
 
         <div className="asis-grid-stats">
+          {dirtyDaysCount >= 2 && (
+            <button
+              type="button"
+              className="btn-primary-action btn-sm"
+              onClick={handleSaveAllDirtyDays}
+              disabled={isSavingAll}
+              style={{ padding: '0.35rem 0.85rem', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <Check size={14} />
+              <span>{isSavingAll ? 'Guardando...' : `Guardar Cambios (${dirtyDaysCount})`}</span>
+            </button>
+          )}
           <div className="asis-grid-stat-badge asis-grid-stat-badge--normal" style={{ fontSize: '0.95rem' }}>
             <Clock size={18} />
             <span>Asistidas: <strong>{weekTotals.normales}h</strong></span>

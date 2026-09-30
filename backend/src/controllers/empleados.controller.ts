@@ -53,12 +53,21 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     prisma.empleado.findMany({
       where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
-      include: { horarios: true },
+      include: {
+        horarios: true,
+        _count: {
+          select: {
+            clases_asignadas: {
+              where: { eliminado: false, estado: true }
+            }
+          }
+        }
+      },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
     prisma.empleado.count({ where: whereWithStatus }),
-    prisma.empleado.count({ where: { ...baseWhere, estado: true } }),
-    prisma.empleado.count({ where: { ...baseWhere, estado: false } }),
+    prisma.empleado.count({ where: { eliminado: false, estado: true } }),
+    prisma.empleado.count({ where: { eliminado: false, estado: false } }),
     prisma.$queryRawUnsafe(`
       SELECT frecuencia_pago, COUNT(*)::int as count 
       FROM "Empleado" 
@@ -67,7 +76,12 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     `)
   ]);
 
-  const totalCurrentFilter = activeCount + inactiveCount;
+  const totalAll = activeCount + inactiveCount;
+  const tabStats = {
+    total: totalAll,
+    active: activeCount,
+    inactive: inactiveCount,
+  };
 
   // Estadísticas por frecuencia de pago en orden jerárquico temporal estricto
   const categoryLabels: Record<string, string> = {
@@ -78,12 +92,9 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   };
   const temporalOrder = ['POR_HORA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
   const countsByKey: Record<string, number> = {};
-  let totalAll = 0;
-
   allFrecuencias.forEach((row: any) => {
     const key = (row.frecuencia_pago || 'MENSUAL').trim().toUpperCase();
     const count = Number(row.count || 0);
-    totalAll += count;
     countsByKey[key] = (countsByKey[key] || 0) + count;
   });
 
@@ -107,6 +118,8 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const mappedData = data.map((emp) => ({
     ...emp,
     tipo_pago: emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL',
+    clases_activas_count: emp._count?.clases_asignadas || 0,
+    es_instructor: (emp._count?.clases_asignadas || 0) > 0,
   }));
 
   res.json({
@@ -117,21 +130,13 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
     meta: {
       total,
-      tabStats: {
-        total: totalCurrentFilter,
-        active: activeCount,
-        inactive: inactiveCount,
-      }
+      tabStats,
     },
     stats: {
       total: totalAll,
       categorias: orderedCategories,
       cards,
-      tabStats: {
-        total: totalCurrentFilter,
-        active: activeCount,
-        inactive: inactiveCount,
-      }
+      tabStats,
     },
   });
 });
@@ -251,7 +256,7 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
 
   // Protección al trabajador: Validación al intentar inactivar (estado: false)
   if (estado !== undefined && estado === false && empleado.estado !== false) {
-    // 1. Validar si tiene saldos pendientes por cobrar
+    // 1. Validar si tiene comprobantes con saldo pendiente por cobrar en nómina
     const pagosPendientes = await prisma.pagoEmpleado.findMany({
       where: {
         empleado_id: empleadoId,
@@ -263,53 +268,11 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     if (pagosPendientes.length > 0) {
       const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
       return res.status(400).json({
-        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un saldo pendiente por cobrar de $${totalDeuda.toFixed(2)} en nómina. Debe liquidar o saldar sus haberes antes de suspender su estado.`
+        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un comprobante de nómina con saldo pendiente por cobrar de $${totalDeuda.toFixed(2)}. Debe saldar o cancelar dicho pago antes de suspender su estado.`
       });
     }
 
-    // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
-    const ultimoPago = await prisma.pagoEmpleado.findFirst({
-      where: { empleado_id: empleadoId },
-      orderBy: { fecha_fin: 'desc' }
-    });
-
-    const asistenciasPendientes = await prisma.asistencia.findMany({
-      where: {
-        empleado_id: empleadoId,
-        ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
-      }
-    });
-
-    if (asistenciasPendientes.length > 0) {
-      return res.status(400).json({
-        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso que aún no han sido liquidadas. Debe generar y cancelar el pago correspondiente antes de inactivar.`
-      });
-    }
-
-    // 3. Validar si tiene un ciclo laboral activo o haberes en curso sin liquidar/pagar
-    const isPorHora = (empleado.frecuencia_pago || '').toUpperCase() === 'POR_HORA';
-
-    if (!isPorHora) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      if (!ultimoPago) {
-        return res.status(400).json({
-          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un ciclo laboral activo (${empleado.frecuencia_pago}) que aún no ha sido liquidado ni pagado. Debe liquidar sus haberes antes de suspender su estado.`
-        });
-      } else {
-        const lastFinDate = new Date(ultimoPago.fecha_fin);
-        lastFinDate.setHours(0, 0, 0, 0);
-
-        if (today > lastFinDate) {
-          return res.status(400).json({
-            error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un nuevo ciclo laboral en curso posterior al ${lastFinDate.toLocaleDateString('es-ES')} que aún no ha sido liquidado. Debe liquidar sus haberes antes de suspender su estado.`
-          });
-        }
-      }
-    }
-
-    // 4. Validar si es instructor con clases activas en servicios
+    // 2. Validar si es instructor con clases activas en servicios
     const clasesActivas = await prisma.horario.findMany({
       where: {
         instructor_id: empleadoId,
@@ -423,39 +386,7 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
     });
   }
 
-  // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
-  const ultimoPago = await prisma.pagoEmpleado.findFirst({
-    where: { empleado_id: empleadoId },
-    orderBy: { fecha_fin: 'desc' }
-  });
-
-  const asistenciasPendientes = await prisma.asistencia.findMany({
-    where: {
-      empleado_id: empleadoId,
-      ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
-    }
-  });
-
-  if (asistenciasPendientes.length > 0) {
-    return res.status(400).json({
-      error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso sin liquidar. Debe procesar y cancelar la nómina correspondiente antes de eliminar su registro.`
-    });
-  }
-
-  // 3. Validar si tiene ciclo laboral en curso posterior a su último pago
-  const isPorHora = (empleado.frecuencia_pago || '').toUpperCase() === 'POR_HORA';
-  if (!isPorHora && ultimoPago) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const lastFinDate = new Date(ultimoPago.fecha_fin);
-    lastFinDate.setHours(0, 0, 0, 0);
-
-    if (today > lastFinDate) {
-      return res.status(400).json({
-        error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene un ciclo laboral en curso posterior al ${lastFinDate.toLocaleDateString('es-ES')} pendiente de liquidación. Debe saldar sus haberes antes de eliminar su registro.`
-      });
-    }
-  }
+  // 2. Validar si tiene saldos pendientes formalmente registrados en nómina
 
   // 4. Validar si es instructor con clases activas asignadas
   const clasesActivas = await prisma.horario.findMany({

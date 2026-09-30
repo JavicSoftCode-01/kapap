@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar, Award } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -8,7 +8,7 @@ import { FieldHint } from '../../../components/FieldHint';
 import { CargoSelector, type CargoItem } from '../../../components/CargoSelector';
 import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
-import { formatNombreInput, formatCedulaInput, formatPhoneInput } from '../../../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone } from '../../../utils/formatters';
 import type { Empleado } from './StaffTab';
 import { getPagoBadgeLabel } from './StaffTab';
 
@@ -398,46 +398,70 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
         }
       />
 
-      {selectedDetail && (
-        <DetailModal
-          isOpen={Boolean(selectedDetail)}
-          onClose={() => setSelectedDetail(null)}
-          title="Detalle del Personal"
-          icon={<UserCheck size={20} />}
-          avatarText={selectedDetail.nombre}
-          heroTitle={selectedDetail.nombre.toUpperCase()}
-          heroSubtitle={selectedDetail.cargo.toUpperCase()}
-          statusBadge={
-            <span className={`detail-status-pill ${selectedDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-              <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
-            </span>
-          }
-          fields={[
-            {
-              label: 'Cédula de Identidad',
-              value: selectedDetail.cedula,
-              icon: <User size={16} />,
-              isMono: true,
-            },
-            {
-              label: 'Modalidad de Pago',
-              value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Teléfono / Celular',
-              value: selectedDetail.telefono || 'No registrado',
-              icon: <Phone size={16} />,
-            },
-            {
-              label: 'Sueldo Base',
-              value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'price',
-            },
-          ]}
-        />
-      )}
+      {selectedDetail && (() => {
+        const isDocente = Boolean(
+          selectedDetail.es_instructor ||
+          (selectedDetail.clases_activas_count && selectedDetail.clases_activas_count > 0)
+        );
+
+        return (
+          <DetailModal
+            isOpen={Boolean(selectedDetail)}
+            onClose={() => setSelectedDetail(null)}
+            title="Detalle del Personal"
+            icon={<UserCheck size={20} />}
+            avatarText={selectedDetail.nombre}
+            heroTitle={selectedDetail.nombre.toUpperCase()}
+            heroSubtitle={selectedDetail.cargo.toUpperCase()}
+            statusBadge={
+              <span
+                className={`detail-status-pill ${
+                  selectedDetail.estado !== false
+                    ? 'detail-status-pill--active'
+                    : 'detail-status-pill--inactive'
+                }`}
+              >
+                <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+              </span>
+            }
+            fields={[
+              {
+                label: 'Cédula de Identidad',
+                value: selectedDetail.cedula,
+                icon: <User size={16} />,
+                isMono: true,
+              },
+              {
+                label: 'Modalidad de Pago',
+                value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
+                icon: <CreditCard size={16} />,
+              },
+              {
+                label: 'Teléfono / WhatsApp',
+                value: selectedDetail.telefono ? formatPhone(selectedDetail.telefono) : 'No registrado',
+                icon: <Phone size={16} />,
+              },
+              {
+                label: 'Sueldo Base',
+                value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
+                icon: <DollarSign size={16} />,
+                highlight: 'price',
+              },
+              ...(isDocente
+                ? [
+                    {
+                      label: 'Docencia / Clases Asignadas',
+                      value: `Docente asignado a ${selectedDetail.clases_activas_count || 0} clase(s) programadas en el catálogo de servicios`,
+                      icon: <Award size={16} />,
+                      fullWidth: true,
+                      highlight: 'success' as const,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        );
+      })()}
     </>
   );
 };

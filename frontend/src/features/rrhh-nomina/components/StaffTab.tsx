@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, CheckCircle2, XCircle, Layers, Phone, Clock, DollarSign, Edit2, Trash2 } from 'lucide-react';
+import { Users, CheckCircle2, XCircle, Layers, Phone, Clock, DollarSign, Edit2, Trash2, Award } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { Toggle } from '../../../components/Toggle';
@@ -22,9 +22,12 @@ export interface Empleado {
   horarios?: HorarioDia[];
   fecha_creacion?: string;
   fecha_actualizacion?: string;
+  clases_activas_count?: number;
+  es_instructor?: boolean;
   _count?: {
     asistencias: number;
     pagos: number;
+    clases_asignadas?: number;
   };
 }
 
@@ -117,11 +120,37 @@ export const StaffTab: React.FC<StaffTabProps> = ({
       key: 'cargo',
       header: 'Disciplina / Cargo',
       width: '21%',
-      render: (e) => (
-        <span className="cargo-desc-text text-uppercase" title={e.cargo}>
-          {e.cargo}
-        </span>
-      ),
+      render: (e) => {
+        const hasClasses = Boolean(e.es_instructor || (e.clases_activas_count && e.clases_activas_count > 0));
+        return (
+          <div className="flex-col gap-xs">
+            <span className="cargo-desc-text text-uppercase" title={e.cargo}>
+              {e.cargo}
+            </span>
+            {hasClasses && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  width: 'fit-content',
+                  fontSize: '0.855rem',
+                  fontWeight: 700,
+                  padding: '1px 7px',
+                  borderRadius: '10px',
+                  background: 'rgba(255, 138, 51, 0.12)',
+                  color: 'var(--color-primary)',
+                  border: '1px solid rgba(255, 138, 51, 0.25)',
+                }}
+                title={`Dicta ${e.clases_activas_count} clase(s) en servicios`}
+              >
+                <Award size={16} />
+                <span>({e.clases_activas_count} clases)</span>
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'tipo_pago',

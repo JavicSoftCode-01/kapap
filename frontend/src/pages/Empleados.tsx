@@ -6,7 +6,6 @@ import { useToast } from '../components/ToastContext';
 import { EmptyState } from '../components/EmptyState';
 import { Button } from '../components/Button';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatPhoneInput } from '../utils/formatters';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { StaffTab, type Empleado } from '../features/rrhh-nomina/components/StaffTab';
@@ -16,6 +15,7 @@ import { EmpleadoModals } from '../features/rrhh-nomina/components/EmpleadoModal
 import { UsuarioModals } from '../features/rrhh-nomina/components/UsuarioModals';
 import { AsistenciaModal } from '../features/rrhh-nomina/components/AsistenciaModal';
 import { PagoModals } from '../features/rrhh-nomina/components/PagoModals';
+import { DesactivacionEmpleadoModal } from '../features/rrhh-nomina/components/DesactivacionEmpleadoModal';
 import type { CargoItem } from '../components/CargoSelector';
 import type { HorarioDia } from '../components/HorarioConfigurator';
 import '../styles/features/Empleados.css';
@@ -58,12 +58,9 @@ export const Empleados: React.FC = () => {
   const [rolesPage, setRolesPage] = useState(1);
   const [nominaPage, setNominaPage] = useState(1);
 
-  // Modal advertencia de clases activas al suspender instructor
-  const [suspensionModal, setSuspensionModal] = useState<{
-    open: boolean;
-    emp: Empleado | null;
-    message: string;
-  }>({ open: false, emp: null, message: '' });
+  // Modal de desactivación y suspensión laboral con selección de motivo
+  const [deactivatingEmp, setDeactivatingEmp] = useState<Empleado | null>(null);
+  const [isSubmittingDeactivation, setIsSubmittingDeactivation] = useState(false);
 
   // Estados modales Empleado
   const [showEmpleadoModal, setShowEmpleadoModal] = useState(false);
@@ -178,18 +175,26 @@ export const Empleados: React.FC = () => {
     return list;
   }, [pagosNomina, nominaFilter, searchTerm]);
 
-  const handleConfirmSuspension = async () => {
-    if (!suspensionModal.emp) return;
+  const handleConfirmDeactivation = async (motivo: string, observacion: string) => {
+    if (!deactivatingEmp) return;
+    setIsSubmittingDeactivation(true);
     try {
-      await fetchApi(`/empleados/${suspensionModal.emp.id}`, {
+      await fetchApi(`/empleados/${deactivatingEmp.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ estado: false, confirm_clases_afectadas: true }),
+        body: JSON.stringify({
+          estado: false,
+          confirm_clases_afectadas: true,
+          motivo_suspension: motivo,
+          observacion_suspension: observacion,
+        }),
       });
-      showToast('Instructor suspendido con confirmación de clases afectadas', 'success');
-      setSuspensionModal({ open: false, emp: null, message: '' });
+      showToast(`Personal ${deactivatingEmp.nombre} desactivado exitosamente`, 'success');
+      setDeactivatingEmp(null);
       loadData();
     } catch (err: any) {
-      showToast(err.message || 'Error al suspender instructor', 'error');
+      showToast(err.message || 'Error al desactivar el personal', 'error');
+    } finally {
+      setIsSubmittingDeactivation(false);
     }
   };
 
@@ -538,23 +543,18 @@ export const Empleados: React.FC = () => {
           itemsPerPage={ITEMS_PER_PAGE}
           onRowClick={(emp) => setSelectedDetail(emp)}
           onToggleEstado={async (emp) => {
-            const nuevo = !emp.estado;
-            try {
-              await fetchApi(`/empleados/${emp.id}`, {
-                method: 'PUT',
-                body: JSON.stringify({ estado: nuevo }),
-              });
-              showToast(`Personal ${nuevo ? 'activado' : 'desactivado'} exitosamente`, 'success');
-              loadData();
-            } catch (err: any) {
-              if (err.data?.requires_confirmation || err.message?.includes('clases y servicios activos') || err.message?.includes('horario(s) activo(s)')) {
-                setSuspensionModal({
-                  open: true,
-                  emp,
-                  message: err.message || `El instructor tiene clases activas asignadas. Al suspenderlo, estas clases quedarán sin instructor. ¿Deseas confirmar la suspensión de todas formas?`,
+            if (emp.estado) {
+              setDeactivatingEmp(emp);
+            } else {
+              try {
+                await fetchApi(`/empleados/${emp.id}`, {
+                  method: 'PUT',
+                  body: JSON.stringify({ estado: true }),
                 });
-              } else {
-                showToast(err.message || 'No se puede cambiar el estado', 'error');
+                showToast(`Personal ${emp.nombre} activado exitosamente`, 'success');
+                loadData();
+              } catch (err: any) {
+                showToast(err.message || 'No se pudo reactivar el personal', 'error');
               }
             }
           }}
@@ -960,15 +960,12 @@ export const Empleados: React.FC = () => {
         setSelectedPagoComprobante={setSelectedPagoComprobante}
       />
 
-      <ConfirmDialog
-        isOpen={suspensionModal.open}
-        onClose={() => setSuspensionModal({ open: false, emp: null, message: '' })}
-        onConfirm={handleConfirmSuspension}
-        title="Advertencia: Clases Activas Asignadas"
-        message={suspensionModal.message}
-        confirmText="Suspender Instructor"
-        cancelText="Cancelar"
-        variant="warning"
+      <DesactivacionEmpleadoModal
+        isOpen={Boolean(deactivatingEmp)}
+        onClose={() => setDeactivatingEmp(null)}
+        empleado={deactivatingEmp}
+        onConfirm={handleConfirmDeactivation}
+        isSubmitting={isSubmittingDeactivation}
       />
     </div>
   );
