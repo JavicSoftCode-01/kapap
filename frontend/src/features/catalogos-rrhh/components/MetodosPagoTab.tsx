@@ -80,30 +80,32 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'nowrap' }}>
           {row.aplica_nomina && (
-            <span className="pago-tarifa-badge" title="Disponible para pagos de personal" style={{ whiteSpace: 'nowrap' }}>
+            <span className="pago-tarifa-badge" title="Disponible para pagos de personal" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
               <Users size={13} />
               <span>Nómina</span>
             </span>
           )}
           {row.aplica_pos && (
-            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas" style={{ whiteSpace: 'nowrap' }}>
+            <span className="pago-tarifa-badge" title="Disponible para cobros en ventas" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
               <Store size={13} />
               <span>POS</span>
             </span>
           )}
           {row.aplica_pos && row.permite_desembolso && (
             <span
-              className="pago-tarifa-badge"
+              className="pago-tarifa-badge ambito-badge-devoluciones"
               style={{
                 color: 'var(--color-success, #10b981)',
                 borderColor: 'rgba(16, 185, 129, 0.35)',
                 background: 'rgba(16, 185, 129, 0.08)',
                 whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
               title="Autorizado para devoluciones y desembolsos a clientes en el POS"
             >
               <RotateCcw size={12} />
-              <span>Devoluciones</span>
+              <span className="devoluciones-pill-text-full">Devoluciones</span>
+              <span className="devoluciones-pill-text-short">Dev...</span>
             </span>
           )}
         </div>
