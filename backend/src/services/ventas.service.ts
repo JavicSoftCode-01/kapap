@@ -445,13 +445,26 @@ export class VentasService {
     const whereClause: any = { eliminado: false };
 
     if (rawSearch) {
-      whereClause.OR = [
-        ...(isNum ? [{ id: Number(cleanSearch) }] : []),
-        { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
-        { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } },
-        { tipo_venta: { contains: rawSearch, mode: 'insensitive' } },
-        { pagos: { some: { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } } } },
-      ];
+      const isExplicitTicket = /^([#№]|ticket|tk)\s*\d+$/i.test(rawSearch);
+      const isPureNum = /^\d+$/.test(cleanSearch);
+
+      if (isExplicitTicket) {
+        whereClause.id = Number(cleanSearch);
+      } else if (isPureNum) {
+        whereClause.OR = [
+          { id: Number(cleanSearch) },
+          ...(cleanSearch.length >= 6
+            ? [{ cliente: { cedula: { contains: cleanSearch, mode: 'insensitive' } } }]
+            : [{ cliente: { cedula: { startsWith: cleanSearch } } }]),
+        ];
+      } else {
+        whereClause.OR = [
+          { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+          { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } },
+          { tipo_venta: { contains: rawSearch, mode: 'insensitive' } },
+          { pagos: { some: { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } } } },
+        ];
+      }
     }
 
     // Filtros de base de datos directos cuando aplique

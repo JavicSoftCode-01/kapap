@@ -369,17 +369,29 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
   if (search) {
     const rawSearch = (search as string || '').trim();
     const cleanSearch = rawSearch.replace(/^[#№]\s*/, '').trim();
-    const isNum = cleanSearch !== '' && !isNaN(Number(cleanSearch));
+    const isExplicitTicket = /^([#№]|ticket|tk)\s*\d+$/i.test(rawSearch);
+    const isPureNum = /^\d+$/.test(cleanSearch);
 
-    whereClause.OR = [
-      ...(isNum ? [{ venta_id: Number(cleanSearch) }, { id: Number(cleanSearch) }] : []),
-      { motivo: { contains: rawSearch, mode: 'insensitive' } },
-      { estado_producto: { contains: rawSearch, mode: 'insensitive' } },
-      { venta: { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
-      { venta: { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } } },
-      { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
-      { detalle_venta: { producto: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
-    ];
+    if (isExplicitTicket) {
+      whereClause.OR = [{ venta_id: Number(cleanSearch) }, { id: Number(cleanSearch) }];
+    } else if (isPureNum) {
+      whereClause.OR = [
+        { venta_id: Number(cleanSearch) },
+        { id: Number(cleanSearch) },
+        ...(cleanSearch.length >= 6
+          ? [{ venta: { cliente: { cedula: { contains: cleanSearch, mode: 'insensitive' } } } }]
+          : [{ venta: { cliente: { cedula: { startsWith: cleanSearch } } } }]),
+      ];
+    } else {
+      whereClause.OR = [
+        { motivo: { contains: rawSearch, mode: 'insensitive' } },
+        { estado_producto: { contains: rawSearch, mode: 'insensitive' } },
+        { venta: { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
+        { venta: { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } } },
+        { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+        { detalle_venta: { producto: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
+      ];
+    }
   }
 
   // Obtenemos todas las devoluciones para consolidar por venta / lote de auditoría
