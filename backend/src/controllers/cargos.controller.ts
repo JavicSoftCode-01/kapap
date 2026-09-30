@@ -27,85 +27,58 @@ export const getCargos = catchAsync(async (req: Request, res: Response) => {
 
   // Construir clausula baseWhere (sin statusFilter) para calcular tabStats exactos
   const baseWhere: any = { eliminado: false };
-  if (search) {
-    baseWhere.nombre = { contains: search };
-  }
-  if (categoria) {
-    baseWhere.nombre = Object.assign(baseWhere.nombre || {}, {
-      startsWith: categoria
-    });
-  }
-
-  // Calcular conteos de tabStats para la vista actual de forma optimizada
-  let assignedCount = 0;
-  try {
-    const rawAssigned: any = await prisma.$queryRawUnsafe(`
-      SELECT COUNT(*) as count FROM Cargo 
-      WHERE eliminado = 0 
-        ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
-        ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
-        AND nombre IN (SELECT DISTINCT cargo FROM Empleado WHERE eliminado = 0)
-    `);
-    assignedCount = Number(rawAssigned[0]?.count || 0);
-  } catch (e) {
-    assignedCount = 0;
+  if (search && categoria) {
+    baseWhere.AND = [
+      { nombre: { contains: search, mode: 'insensitive' } },
+      { nombre: { startsWith: categoria, mode: 'insensitive' } },
+    ];
+  } else if (search) {
+    baseWhere.nombre = { contains: search, mode: 'insensitive' };
+  } else if (categoria) {
+    baseWhere.nombre = { startsWith: categoria, mode: 'insensitive' };
   }
 
-  const [totalGlobal, totalBase, activeCount, inactiveCount] = await Promise.all([
+  // Obtener nombres de cargos que tienen empleados asignados activos
+  const empleadosCargos = (
+    await prisma.empleado.findMany({
+      where: { eliminado: false },
+      select: { cargo: true },
+      distinct: ['cargo'],
+    })
+  )
+    .map((e) => e.cargo?.trim())
+    .filter(Boolean) as string[];
+
+  const [totalGlobal, totalBase, activeCount, inactiveCount, assignedCount] = await Promise.all([
     prisma.cargo.count({ where: { eliminado: false } }),
     prisma.cargo.count({ where: baseWhere }),
     prisma.cargo.count({ where: { ...baseWhere, estado: true } }),
     prisma.cargo.count({ where: { ...baseWhere, estado: false } }),
+    prisma.cargo.count({ where: { ...baseWhere, nombre: { in: empleadosCargos } } }),
   ]);
   const unassignedCount = Math.max(0, totalBase - assignedCount);
 
   // 1. Obtener la página de datos y total
-  let cargos: any[] = [];
-  let total = 0;
-
-  if (statusFilter === 'assigned' || statusFilter === 'unassigned') {
-    const operator = statusFilter === 'assigned' ? 'IN' : 'NOT IN';
-    const whereSql = `
-      eliminado = 0
-      ${search ? `AND LOWER(nombre) LIKE '%${search.replace(/'/g, "''")}%'` : ''}
-      ${categoria ? `AND UPPER(nombre) LIKE '${categoria.replace(/'/g, "''")}%'` : ''}
-      AND nombre ${operator} (SELECT DISTINCT cargo FROM Empleado WHERE eliminado = 0)
-    `;
-    const [rawRows, rawTotal]: [any, any] = await Promise.all([
-      prisma.$queryRawUnsafe(`
-        SELECT * FROM Cargo 
-        WHERE ${whereSql}
-        ORDER BY fecha_actualizacion DESC
-        LIMIT ${limit} OFFSET ${skip}
-      `),
-      prisma.$queryRawUnsafe(`
-        SELECT COUNT(*) as count FROM Cargo 
-        WHERE ${whereSql}
-      `)
-    ]);
-    cargos = rawRows.map((r: any) => ({
-      ...r,
-      estado: Boolean(r.estado),
-      eliminado: Boolean(r.eliminado),
-    }));
-    total = Number(rawTotal[0]?.count || 0);
-  } else {
-    const whereClause: any = { ...baseWhere };
-    if (statusFilter === 'active') whereClause.estado = true;
-    if (statusFilter === 'inactive') whereClause.estado = false;
-
-    const [rows, count] = await Promise.all([
-      prisma.cargo.findMany({
-        where: whereClause,
-        orderBy: { fecha_actualizacion: 'desc' },
-        skip,
-        take: limit,
-      }),
-      prisma.cargo.count({ where: whereClause })
-    ]);
-    cargos = rows;
-    total = count;
+  const whereClause: any = { ...baseWhere };
+  if (statusFilter === 'active') {
+    whereClause.estado = true;
+  } else if (statusFilter === 'inactive') {
+    whereClause.estado = false;
+  } else if (statusFilter === 'assigned') {
+    whereClause.nombre = Object.assign(whereClause.nombre || {}, { in: empleadosCargos });
+  } else if (statusFilter === 'unassigned') {
+    whereClause.nombre = Object.assign(whereClause.nombre || {}, { notIn: empleadosCargos });
   }
+
+  const [cargos, total] = await Promise.all([
+    prisma.cargo.findMany({
+      where: whereClause,
+      orderBy: { fecha_actualizacion: 'desc' },
+      skip,
+      take: limit,
+    }),
+    prisma.cargo.count({ where: whereClause }),
+  ]);
 
   // 3. Obtener estadísticas globales dinámicas
   const stats: Record<string, number> = {};
@@ -201,7 +174,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
     const reactivated = await prisma.cargo.update({
       where: { id: existing.id },
       data: {
-        nombre: cleanNombre,
+        nombre: nombre.trim(),
         descripcion: descripcion ? descripcion.trim() : null,
         sueldo_base: sueldoBaseCents,
         estado: estado !== undefined ? Boolean(estado) : true,
@@ -213,7 +186,7 @@ export const createCargo = catchAsync(async (req: Request, res: Response) => {
 
   const data = await prisma.cargo.create({
     data: {
-      nombre: cleanNombre,
+      nombre: nombre.trim(),
       descripcion: descripcion ? descripcion.trim() : null,
       sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : true,
@@ -279,7 +252,7 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
   const data = await prisma.cargo.update({
     where: { id },
     data: {
-      nombre: cleanNombre,
+      nombre: nombre.trim(),
       descripcion: descripcion !== undefined ? (descripcion ? descripcion.trim() : null) : undefined,
       sueldo_base: sueldoBaseCents,
       estado: estado !== undefined ? Boolean(estado) : undefined,
@@ -287,10 +260,10 @@ export const updateCargo = catchAsync(async (req: Request, res: Response) => {
   });
 
   // Si el nombre del cargo cambió, actualizar en cascada a los empleados que tenían el nombre antiguo
-  if (currentCargo && currentCargo.nombre !== cleanNombre) {
+  if (currentCargo && currentCargo.nombre.trim() !== nombre.trim()) {
     await prisma.empleado.updateMany({
       where: { cargo: currentCargo.nombre },
-      data: { cargo: cleanNombre },
+      data: { cargo: nombre.trim() },
     });
   }
 

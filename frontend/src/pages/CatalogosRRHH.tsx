@@ -120,6 +120,12 @@ export const CatalogosRRHH: React.FC = () => {
     }
   };
 
+  const flushSearchImmediately = () => {
+    if (debouncedSearchTerm !== searchTerm) {
+      setDebouncedSearchTerm(searchTerm);
+    }
+  };
+
   const applyResponse = (targetTab: string, res: any) => {
     if (targetTab === 'disciplinas') {
       setCargos(res.data || []);
@@ -141,8 +147,8 @@ export const CatalogosRRHH: React.FC = () => {
         total: res.tabStats.total || 0,
         active: res.tabStats.active || 0,
         inactive: res.tabStats.inactive || 0,
-        assigned: 0,
-        unassigned: res.tabStats.total || 0,
+        assigned: res.tabStats.assigned ?? 0,
+        unassigned: res.tabStats.unassigned ?? 0,
       });
     }
   };
@@ -152,6 +158,7 @@ export const CatalogosRRHH: React.FC = () => {
     setActiveTab(newTab);
     localStorage.setItem('catalogos_active_tab', newTab);
     setSearchTerm('');
+    setDebouncedSearchTerm('');
     setSelectedCard(null);
     setStatusFilter('all');
     setDynamicStats([]);
@@ -279,7 +286,19 @@ export const CatalogosRRHH: React.FC = () => {
       <div className="page-toolbar-glass">
         <div className="page-search-box">
           <Search size={18} className="search-icon" />
-          <input type="text" placeholder={activeTab === 'disciplinas' ? 'Buscar disciplina o cargo...' : 'Buscar método de pago...'} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="page-search-input" />
+          <input
+            type="text"
+            placeholder={activeTab === 'disciplinas' ? 'Buscar disciplina o cargo...' : 'Buscar método de pago...'}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                flushSearchImmediately();
+              }
+            }}
+            onBlur={flushSearchImmediately}
+            className="page-search-input"
+          />
         </div>
         <div className="page-filter-pills">
           <button className={`filter-pill-btn ${activeTab === 'disciplinas' ? 'filter-pill-btn--active' : ''}`} onClick={() => handleTabChange('disciplinas')}>

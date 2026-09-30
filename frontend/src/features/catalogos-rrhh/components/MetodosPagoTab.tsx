@@ -53,7 +53,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'nombre',
       header: 'Método de Pago',
-      width: '20%',
+      width: '22%',
       render: (row) => (
         <div className="cargo-name-wrapper">
           <div className="cargo-avatar-box">
@@ -66,7 +66,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'descripcion',
       header: 'Descripción',
-      width: '24%',
+      width: '35%',
       render: (row) => (
         <span className="cargo-desc-text">
           {row.descripcion || <span className="cargo-desc-empty">Sin descripción</span>}
@@ -76,7 +76,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'ambito',
       header: 'Ámbito de Uso',
-      width: '32%',
+      width: '23%',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'nowrap' }}>
           {row.aplica_nomina && (
@@ -112,7 +112,7 @@ export const MetodosPagoTab: React.FC<MetodosPagoTabProps> = ({
     {
       key: 'estado',
       header: 'Estado',
-      width: '10%',
+      width: '5%',
       render: (row) => (
         <Toggle
           checked={row.estado !== false}

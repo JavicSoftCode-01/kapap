@@ -73,7 +73,7 @@ export const DisciplinasTab: React.FC<DisciplinasTabProps> = ({
     {
       key: 'sueldo_base',
       header: 'Sueldo Base',
-      width: '14%',
+      width: '10%',
       render: (c) => (
         <span className="pago-tarifa-badge" title="Sueldo base mensual del cargo">
           <Banknote size={16} />
@@ -84,7 +84,7 @@ export const DisciplinasTab: React.FC<DisciplinasTabProps> = ({
     {
       key: 'empleados_count',
       header: 'Personal Asignado',
-      width: '15%',
+      width: '13%',
       render: (c) => (
         <PersonalAsignadoBadge
           count={c.empleados_count || 0}
@@ -96,7 +96,7 @@ export const DisciplinasTab: React.FC<DisciplinasTabProps> = ({
     {
       key: 'estado',
       header: 'Estado',
-      width: '7%',
+      width: '5%',
       render: (c) => {
         const isLinked = (c.empleados_count || 0) > 0;
         const isBlocked = isLinked && c.estado !== false;
