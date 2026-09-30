@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Users, Plus, Search, KeyRound, ReceiptText, Shield, Clock, Banknote } from 'lucide-react';
+import { Users, Plus, Search, KeyRound, ReceiptText, Shield, Clock, Banknote, Award, Briefcase } from 'lucide-react';
 import { fetchApi, uploadFileApi } from '../services/api';
 import { useToast } from '../components/ToastContext';
 import { EmptyState } from '../components/EmptyState';
@@ -36,8 +36,16 @@ export const Empleados: React.FC = () => {
 
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [staffTotal, setStaffTotal] = useState(0);
-  const [staffStatusFilter, setStaffStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [staffTabStats, setStaffTabStats] = useState({ total: 0, active: 0, inactive: 0 });
+  const [staffStatusFilter, setStaffStatusFilter] = useState<'all' | 'active' | 'inactive' | 'assigned' | 'unassigned'>('all');
+  const [staffTabStats, setStaffTabStats] = useState({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    assigned: 0,
+    unassigned: 0,
+    disciplinas: 0,
+    cargos: 0,
+  });
   const [staffFrecuenciaFilter, setStaffFrecuenciaFilter] = useState<string>('all');
   const [staffCards, setStaffCards] = useState<{ id: string; label: string; count: number }[]>([]);
 
@@ -382,7 +390,14 @@ export const Empleados: React.FC = () => {
                 const iconColorClass = c.id === 'POR_HORA' ? 'stat-pill-icon--cyan'
                   : c.id === 'SEMANAL' ? 'stat-pill-icon--amber'
                   : c.id === 'QUINCENAL' ? 'stat-pill-icon--emerald'
-                  : 'stat-pill-icon--purple';
+                  : c.id === 'MENSUAL' ? 'stat-pill-icon--purple'
+                  : c.id === 'DISCIPLINA' ? 'stat-pill-icon--primary'
+                  : 'stat-pill-icon--cyan';
+
+                const CardIcon = c.id === 'DISCIPLINA' ? Award
+                  : c.id === 'CARGO' ? Briefcase
+                  : Clock;
+
                 return (
                   <div
                     key={c.id}
@@ -395,7 +410,7 @@ export const Empleados: React.FC = () => {
                     tabIndex={0}
                   >
                     <div className={`stat-pill-icon ${iconColorClass}`}>
-                      <Clock size={16} />
+                      <CardIcon size={16} />
                     </div>
                     <div className="stat-pill-info">
                       <span className="stat-pill-label">{c.label}</span>

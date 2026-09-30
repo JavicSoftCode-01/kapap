@@ -13,6 +13,8 @@ export interface Empleado {
   cedula: string;
   telefono?: string | null;
   cargo: string;
+  cargo_id?: number | null;
+  cargo_descripcion?: string | null;
   tipo_pago?: string;
   frecuencia_pago?: string;
   salario_base: number | string;
@@ -57,9 +59,17 @@ interface StaffTabProps {
   staffPage: number;
   setStaffPage: (page: number) => void;
   isLoading: boolean;
-  staffStatusFilter: 'all' | 'active' | 'inactive';
-  setStaffStatusFilter: (filter: 'all' | 'active' | 'inactive') => void;
-  staffTabStats: { total: number; active: number; inactive: number };
+  staffStatusFilter: 'all' | 'active' | 'inactive' | 'assigned' | 'unassigned';
+  setStaffStatusFilter: (filter: 'all' | 'active' | 'inactive' | 'assigned' | 'unassigned') => void;
+  staffTabStats: {
+    total: number;
+    active: number;
+    inactive: number;
+    assigned?: number;
+    unassigned?: number;
+    disciplinas?: number;
+    cargos?: number;
+  };
   itemsPerPage: number;
   onRowClick: (emp: Empleado) => void;
   onToggleEstado: (emp: Empleado) => void;
@@ -252,6 +262,32 @@ export const StaffTab: React.FC<StaffTabProps> = ({
 
         {(staffTabStats.total > 0 || staffStatusFilter !== 'all') && (
           <div className="table-segmented-filters">
+            <button
+              type="button"
+              className={`table-filter-btn ${staffStatusFilter === 'unassigned' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => {
+                setStaffStatusFilter(staffStatusFilter === 'unassigned' ? 'all' : 'unassigned');
+                setStaffPage(1);
+              }}
+              title="Instructores sin clases asignadas en catálogo de servicios"
+            >
+              <Clock size={16} />
+              <span>Instr. No Asignados</span>
+              <span className="table-filter-badge">{staffTabStats.unassigned ?? 0}</span>
+            </button>
+            <button
+              type="button"
+              className={`table-filter-btn ${staffStatusFilter === 'assigned' ? 'table-filter-btn--active' : ''}`}
+              onClick={() => {
+                setStaffStatusFilter(staffStatusFilter === 'assigned' ? 'all' : 'assigned');
+                setStaffPage(1);
+              }}
+              title="Instructores con clases asignadas en catálogo de servicios"
+            >
+              <Award size={16} />
+              <span>Instr. Asignados</span>
+              <span className="table-filter-badge">{staffTabStats.assigned ?? 0}</span>
+            </button>
             <button
               type="button"
               className={`table-filter-btn ${staffStatusFilter === 'inactive' ? 'table-filter-btn--active' : ''}`}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar, Award } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar, FileText, Clock } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -404,6 +404,19 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
           (selectedDetail.clases_activas_count && selectedDetail.clases_activas_count > 0)
         );
 
+        const matchedCargo = cargos.find(
+          (c) =>
+            (selectedDetail.cargo_id && c.id === selectedDetail.cargo_id) ||
+            (c.nombre &&
+              selectedDetail.cargo &&
+              c.nombre.trim().toLowerCase() === selectedDetail.cargo.trim().toLowerCase())
+        );
+
+        const cargoDescripcion =
+          selectedDetail.cargo_descripcion ||
+          matchedCargo?.descripcion ||
+          'Sin descripción registrada';
+
         return (
           <DetailModal
             isOpen={Boolean(selectedDetail)}
@@ -432,14 +445,14 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 isMono: true,
               },
               {
-                label: 'Modalidad de Pago',
-                value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
-                icon: <CreditCard size={16} />,
-              },
-              {
                 label: 'Teléfono / WhatsApp',
                 value: selectedDetail.telefono ? formatPhone(selectedDetail.telefono) : 'No registrado',
                 icon: <Phone size={16} />,
+              },
+              {
+                label: 'Modalidad de Pago',
+                value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
+                icon: <CreditCard size={16} />,
               },
               {
                 label: 'Sueldo Base',
@@ -447,14 +460,19 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 icon: <DollarSign size={16} />,
                 highlight: 'price',
               },
+              {
+                label: 'Descripción Disciplina / Cargo',
+                value: cargoDescripcion,
+                icon: <FileText size={16} />,
+                fullWidth: !isDocente,
+              },
               ...(isDocente
                 ? [
                     {
-                      label: 'Docencia / Clases Asignadas',
-                      value: `Docente asignado a ${selectedDetail.clases_activas_count || 0} clase(s) programadas en el catálogo de servicios`,
-                      icon: <Award size={16} />,
-                      fullWidth: true,
-                      highlight: 'success' as const,
+                      label: 'Horas de Clase',
+                      value: selectedDetail.clases_activas_count || 0,
+                      icon: <Clock size={16} />,
+                      isMono: true,
                     },
                   ]
                 : []),

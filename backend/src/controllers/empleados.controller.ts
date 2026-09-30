@@ -14,47 +14,97 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
   const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || (req.query.frecuencia as string) || '').trim();
+  const tipoPersonal = ((req.query.tipo_personal as string) || (req.query.tipo as string) || '').trim().toLowerCase();
   const status = ((req.query.status as string) || (req.query.estado as string) || 'all').trim().toLowerCase();
 
-  const baseWhere: any = { eliminado: false };
+  const instructorCargoOr = [
+    { cargo: { startsWith: 'Instructor', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Entrenador', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Coach', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Profesor', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Sensei', mode: 'insensitive' as const } },
+  ];
+
+  const andConditions: any[] = [];
 
   if (search) {
-    baseWhere.OR = [
-      { nombre: { contains: search } },
-      { cedula: { contains: search } },
-      { cargo: { contains: search } },
-      { frecuencia_pago: { contains: search } },
-    ];
+    andConditions.push({
+      OR: [
+        { nombre: { contains: search, mode: 'insensitive' as const } },
+        { cedula: { contains: search } },
+        { cargo: { contains: search, mode: 'insensitive' as const } },
+        { frecuencia_pago: { contains: search, mode: 'insensitive' as const } },
+      ],
+    });
   }
 
-  if (frecuenciaPago && frecuenciaPago !== 'all') {
-    const upper = frecuenciaPago.toUpperCase();
-    if (upper === 'POR_HORA' || upper === 'HORA') {
-      baseWhere.frecuencia_pago = 'POR_HORA';
-    } else if (upper === 'SEMANAL') {
-      baseWhere.frecuencia_pago = 'SEMANAL';
-    } else if (upper === 'QUINCENAL') {
-      baseWhere.frecuencia_pago = 'QUINCENAL';
-    } else if (upper === 'MENSUAL') {
-      baseWhere.frecuencia_pago = 'MENSUAL';
+  const freqUpper = frecuenciaPago.toUpperCase();
+  if (freqUpper === 'DISCIPLINA' || tipoPersonal === 'disciplina') {
+    andConditions.push({
+      OR: [
+        { clases_asignadas: { some: { eliminado: false, estado: true } } },
+        ...instructorCargoOr,
+      ],
+    });
+  } else if (freqUpper === 'CARGO' || tipoPersonal === 'cargo') {
+    andConditions.push({
+      clases_asignadas: { none: { eliminado: false, estado: true } },
+      NOT: instructorCargoOr,
+    });
+  } else if (freqUpper && freqUpper !== 'ALL') {
+    if (freqUpper === 'POR_HORA' || freqUpper === 'HORA') {
+      andConditions.push({ frecuencia_pago: 'POR_HORA' });
+    } else if (freqUpper === 'SEMANAL') {
+      andConditions.push({ frecuencia_pago: 'SEMANAL' });
+    } else if (freqUpper === 'QUINCENAL') {
+      andConditions.push({ frecuencia_pago: 'QUINCENAL' });
+    } else if (freqUpper === 'MENSUAL') {
+      andConditions.push({ frecuencia_pago: 'MENSUAL' });
     } else {
-      baseWhere.frecuencia_pago = { contains: frecuenciaPago };
+      andConditions.push({ frecuencia_pago: { contains: frecuenciaPago } });
     }
   }
 
-  const whereWithStatus: any = { ...baseWhere };
+  const baseWhere: any = {
+    eliminado: false,
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+  };
+
+  const statusConditions: any[] = andConditions.length > 0 ? [...andConditions] : [];
   if (status === 'active') {
-    whereWithStatus.estado = true;
+    statusConditions.push({ estado: true });
   } else if (status === 'inactive') {
-    whereWithStatus.estado = false;
+    statusConditions.push({ estado: false });
+  } else if (status === 'assigned') {
+    statusConditions.push({ clases_asignadas: { some: { eliminado: false, estado: true } } });
+  } else if (status === 'unassigned') {
+    statusConditions.push({
+      clases_asignadas: { none: { eliminado: false, estado: true } },
+      OR: instructorCargoOr,
+    });
   }
 
-  const [data, total, activeCount, inactiveCount, allFrecuencias]: [any[], number, number, number, any] = await Promise.all([
+  const whereWithStatus: any = {
+    eliminado: false,
+    ...(statusConditions.length > 0 ? { AND: statusConditions } : {}),
+  };
+
+  const [
+    data,
+    total,
+    activeCount,
+    inactiveCount,
+    assignedCount,
+    unassignedCount,
+    allFrecuencias,
+    allCargos
+  ] = await Promise.all([
     prisma.empleado.findMany({
       where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
       include: {
         horarios: true,
+        cargo_rel: true,
         _count: {
           select: {
             clases_asignadas: {
@@ -68,19 +118,40 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     prisma.empleado.count({ where: whereWithStatus }),
     prisma.empleado.count({ where: { eliminado: false, estado: true } }),
     prisma.empleado.count({ where: { eliminado: false, estado: false } }),
+    prisma.empleado.count({
+      where: {
+        eliminado: false,
+        clases_asignadas: { some: { eliminado: false, estado: true } },
+      },
+    }),
+    prisma.empleado.count({
+      where: {
+        eliminado: false,
+        clases_asignadas: { none: { eliminado: false, estado: true } },
+        OR: instructorCargoOr,
+      },
+    }),
     prisma.$queryRawUnsafe(`
       SELECT frecuencia_pago, COUNT(*)::int as count 
       FROM "Empleado" 
       WHERE eliminado = false 
       GROUP BY frecuencia_pago
-    `)
+    `),
+    prisma.cargo.findMany({ where: { eliminado: false } })
   ]);
 
   const totalAll = activeCount + inactiveCount;
+  const disciplinasCount = assignedCount + unassignedCount;
+  const cargosCount = Math.max(0, totalAll - disciplinasCount);
+
   const tabStats = {
     total: totalAll,
     active: activeCount,
     inactive: inactiveCount,
+    assigned: assignedCount,
+    unassigned: unassignedCount,
+    disciplinas: disciplinasCount,
+    cargos: cargosCount,
   };
 
   // Estadísticas por frecuencia de pago en orden jerárquico temporal estricto
@@ -92,7 +163,7 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   };
   const temporalOrder = ['POR_HORA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
   const countsByKey: Record<string, number> = {};
-  allFrecuencias.forEach((row: any) => {
+  (allFrecuencias as any[]).forEach((row: any) => {
     const key = (row.frecuencia_pago || 'MENSUAL').trim().toUpperCase();
     const count = Number(row.count || 0);
     countsByKey[key] = (countsByKey[key] || 0) + count;
@@ -110,17 +181,46 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     }
   });
 
+  // Agregar las dos tarjetas a continuación de Mensual
+  cards.push({
+    id: 'DISCIPLINA',
+    key: 'DISCIPLINA',
+    label: 'Disciplinas',
+    count: disciplinasCount,
+  });
+
+  cards.push({
+    id: 'CARGO',
+    key: 'CARGO',
+    label: 'Cargos',
+    count: cargosCount,
+  });
+
   const orderedCategories: Record<string, number> = {};
   cards.forEach(c => {
     orderedCategories[c.label] = c.count;
   });
 
-  const mappedData = data.map((emp) => ({
-    ...emp,
-    tipo_pago: emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL',
-    clases_activas_count: emp._count?.clases_asignadas || 0,
-    es_instructor: (emp._count?.clases_asignadas || 0) > 0,
-  }));
+  const cargoDescByName = new Map<string, string>();
+  (allCargos as any[]).forEach((c: any) => {
+    if (c.descripcion && c.nombre) {
+      cargoDescByName.set(c.nombre.toLowerCase().trim(), c.descripcion);
+    }
+  });
+
+  const mappedData = data.map((emp) => {
+    const desc = emp.cargo_rel?.descripcion 
+      || (emp.cargo ? cargoDescByName.get(emp.cargo.toLowerCase().trim()) : null) 
+      || null;
+
+    return {
+      ...emp,
+      tipo_pago: emp.frecuencia_pago || (emp as any).tipo_pago || 'MENSUAL',
+      clases_activas_count: emp._count?.clases_asignadas || 0,
+      es_instructor: (emp._count?.clases_asignadas || 0) > 0,
+      cargo_descripcion: desc,
+    };
+  });
 
   res.json({
     data: mappedData,
@@ -159,13 +259,21 @@ const validateFrecuenciaPago = (frecuencia?: string | null): string | null => {
 export const getEmpleadoById = catchAsync(async (req: Request, res: Response) => {
   const data = await prisma.empleado.findUnique({
     where: { id: Number(req.params.id) },
-    include: { horarios: true }
+    include: { horarios: true, cargo_rel: true }
   });
   if (!data || data.eliminado) return res.status(404).json({ error: 'Registro no encontrado' });
+  let cargoDesc = data.cargo_rel?.descripcion;
+  if (!cargoDesc && data.cargo) {
+    const foundCargo = await prisma.cargo.findFirst({
+      where: { nombre: { equals: data.cargo.trim(), mode: 'insensitive' }, eliminado: false }
+    });
+    cargoDesc = foundCargo?.descripcion || null;
+  }
   res.json({
     data: {
       ...data,
       tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+      cargo_descripcion: cargoDesc,
     },
   });
 });
