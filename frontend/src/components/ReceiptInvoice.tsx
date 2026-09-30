@@ -59,6 +59,7 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
     fecha,
     hora,
     cajaTerminal = 'POS-CAJA #01',
+    cajero = 'Caja Principal',
     cliente,
     metodoPago,
     items,
@@ -168,8 +169,12 @@ export const ReceiptInvoice: React.FC<ReceiptInvoiceProps> = ({ data }) => {
           <span className="receipt-meta-val">{hora}</span>
         </div>
         <div className="receipt-meta-col">
-          <span className="receipt-meta-label">Caja / Terminal</span>
+          <span className="receipt-meta-label">Terminal</span>
           <span className="receipt-meta-val">{cajaTerminal}</span>
+        </div>
+        <div className="receipt-meta-col">
+          <span className="receipt-meta-label">Cajero</span>
+          <span className="receipt-meta-val">{cajero || 'Caja Principal'}</span>
         </div>
       </div>
 

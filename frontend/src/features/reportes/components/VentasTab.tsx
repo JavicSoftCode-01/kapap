@@ -1,11 +1,12 @@
 import React from 'react';
-import { ShoppingBag, Layers, Banknote } from 'lucide-react';
+import { ShoppingBag, Layers, Banknote, RotateCcw, CheckCircle2, XCircle } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
 import { formatCurrency } from '../../../utils/formatters';
 import type { VentaRow } from '../../../pages/Reportes';
 import type { ReportesEstadoFiltro, MetricasData } from './ReportesHeaderBar';
+import '../../../styles/components/TableSegmentedFilters.css';
 
 interface VentasTabProps {
   ventas: VentaRow[];
@@ -232,55 +233,58 @@ export const VentasTab: React.FC<VentasTabProps> = ({
           <h2 className="reportes-card-title">Historial de Facturación (Ventas POS)</h2>
         </div>
 
-        {/* Filtros segmentados: Dev. Total ; Dev. Parcial ; Emitidas ; Total */}
-        <div className="reportes-header-filters">
+        {/* Filtros segmentados estándar con fondo oscuro y badges circulares de color */}
+        <div className="table-segmented-filters">
           <button
             type="button"
-            className={`reportes-filter-pill-btn reportes-filter-pill-btn--rose ${
-              selectedFilter === 'DEV_TOTAL' ? 'reportes-filter-pill-btn--active' : ''
+            className={`table-filter-btn ${
+              selectedFilter === 'DEV_TOTAL' ? 'table-filter-btn--active-rose' : ''
             }`}
-            onClick={() => onSelectFilter('DEV_TOTAL')}
+            onClick={() => onSelectFilter(selectedFilter === 'DEV_TOTAL' ? 'TODAS' : 'DEV_TOTAL')}
             title="Filtrar ventas con devolución total del 100%"
           >
+            <XCircle size={15} />
             <span>Dev. Total</span>
-            <span className="reportes-filter-pill-badge">{devTotalCount}</span>
+            <span className="table-filter-badge table-filter-badge--rose">{devTotalCount}</span>
           </button>
 
           <button
             type="button"
-            className={`reportes-filter-pill-btn reportes-filter-pill-btn--amber ${
-              selectedFilter === 'DEV_PARCIAL' ? 'reportes-filter-pill-btn--active' : ''
+            className={`table-filter-btn ${
+              selectedFilter === 'DEV_PARCIAL' ? 'table-filter-btn--active-amber' : ''
             }`}
-            onClick={() => onSelectFilter('DEV_PARCIAL')}
+            onClick={() => onSelectFilter(selectedFilter === 'DEV_PARCIAL' ? 'TODAS' : 'DEV_PARCIAL')}
             title="Filtrar ventas con devolución parcial de ítems"
           >
+            <RotateCcw size={15} />
             <span>Dev. Parcial</span>
-            <span className="reportes-filter-pill-badge">{devParcialCount}</span>
+            <span className="table-filter-badge table-filter-badge--amber">{devParcialCount}</span>
           </button>
 
           <button
             type="button"
-            className={`reportes-filter-pill-btn reportes-filter-pill-btn--emerald ${
-              selectedFilter === 'EMITIDAS' ? 'reportes-filter-pill-btn--active' : ''
+            className={`table-filter-btn ${
+              selectedFilter === 'EMITIDAS' ? 'table-filter-btn--active-emerald' : ''
             }`}
-            onClick={() => onSelectFilter('EMITIDAS')}
+            onClick={() => onSelectFilter(selectedFilter === 'EMITIDAS' ? 'TODAS' : 'EMITIDAS')}
             title="Filtrar facturas emitidas vigentes (sin devoluciones)"
           >
+            <CheckCircle2 size={15} />
             <span>Emitidas</span>
-            <span className="reportes-filter-pill-badge">{emitidasCount}</span>
+            <span className="table-filter-badge table-filter-badge--emerald">{emitidasCount}</span>
           </button>
 
           <button
             type="button"
-            className={`reportes-filter-pill-btn reportes-filter-pill-btn--primary ${
-              selectedFilter === 'TODAS' ? 'reportes-filter-pill-btn--active' : ''
+            className={`table-filter-btn ${
+              selectedFilter === 'TODAS' ? 'table-filter-btn--total-orange' : ''
             }`}
             onClick={() => onSelectFilter('TODAS')}
             title="Ver todas las ventas registradas"
           >
-            <Layers size={14} />
+            <Layers size={15} />
             <span>Total</span>
-            <span className="reportes-filter-pill-badge">{totalCount}</span>
+            <span className="table-filter-badge table-filter-badge--total">{totalCount}</span>
           </button>
         </div>
       </div>

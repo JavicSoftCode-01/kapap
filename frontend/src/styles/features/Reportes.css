@@ -102,102 +102,135 @@
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
 }
 
-/* ─── Píldora de Conteo Total en la Cabecera de Tabla ─── */
-.reportes-header-filters {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+/* ─── Segmented Filters de Reportes (Estándar Idéntico a Parámetros RRHH) ─── */
+.table-filter-badge--rose {
+  background: rgba(244, 63, 94, 0.18) !important;
+  color: #F43F5E !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
 }
 
-.reportes-filter-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-lg);
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--color-text-secondary);
-  transition: all 0.2s ease;
-  font-family: inherit;
+.table-filter-badge--amber {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #F59E0B !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
 }
 
-.reportes-filter-pill-btn:hover {
-  transform: translateY(-1px);
+.table-filter-badge--emerald {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #10B981 !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
 }
 
-/* Botón Dev. Total (Rose) */
-.reportes-filter-pill-btn--rose {
-  background: rgba(244, 63, 94, 0.08);
-  border-color: rgba(244, 63, 94, 0.25);
-  color: #F43F5E;
-}
-.reportes-filter-pill-btn--rose:hover,
-.reportes-filter-pill-btn--rose.reportes-filter-pill-btn--active {
-  background: rgba(244, 63, 94, 0.18);
-  border-color: rgba(244, 63, 94, 0.6);
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.2);
-}
-.reportes-filter-pill-btn--rose .reportes-filter-pill-badge {
-  background: rgba(244, 63, 94, 0.25);
-  color: #F43F5E;
+/* Total: contenedor naranja medio translúcido con borde naranja notorio, texto e icono naranja, y círculo de número en naranja puro con texto blanco */
+.table-filter-btn--total-orange {
+  background: rgba(255, 107, 0, 0.12) !important;
+  border: 1px solid rgba(255, 107, 0, 0.45) !important;
+  color: #FF6B00 !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
 }
 
-/* Botón Dev. Parcial (Amber) */
-.reportes-filter-pill-btn--amber {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.25);
-  color: #F59E0B;
-}
-.reportes-filter-pill-btn--amber:hover,
-.reportes-filter-pill-btn--amber.reportes-filter-pill-btn--active {
-  background: rgba(245, 158, 11, 0.18);
-  border-color: rgba(245, 158, 11, 0.6);
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
-}
-.reportes-filter-pill-btn--amber .reportes-filter-pill-badge {
-  background: rgba(245, 158, 11, 0.25);
-  color: #F59E0B;
+.table-filter-btn--total-orange:hover {
+  background: rgba(255, 107, 0, 0.18) !important;
+  border-color: rgba(255, 107, 0, 0.6) !important;
 }
 
-/* Botón Emitidas (Emerald) */
-.reportes-filter-pill-btn--emerald {
-  background: rgba(16, 185, 129, 0.08);
-  border-color: rgba(16, 185, 129, 0.25);
-  color: #10B981;
-}
-.reportes-filter-pill-btn--emerald:hover,
-.reportes-filter-pill-btn--emerald.reportes-filter-pill-btn--active {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: rgba(16, 185, 129, 0.6);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
-}
-.reportes-filter-pill-btn--emerald .reportes-filter-pill-badge {
-  background: rgba(16, 185, 129, 0.25);
-  color: #10B981;
+.table-filter-btn--total-orange .table-filter-badge--total {
+  background: #FF6B00 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
 }
 
-/* Botón Total (Primary) */
-.reportes-filter-pill-btn--primary {
-  background: var(--color-primary-subtle);
-  border-color: rgba(255, 107, 0, 0.3);
-  color: var(--color-primary);
+/* Badge de Total cuando el botón no está en estado activo */
+.table-filter-btn:not(.table-filter-btn--total-orange) .table-filter-badge--total {
+  background: rgba(255, 107, 0, 0.18) !important;
+  color: #FF6B00 !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
 }
-.reportes-filter-pill-btn--primary:hover,
-.reportes-filter-pill-btn--primary.reportes-filter-pill-btn--active {
-  background: rgba(255, 107, 0, 0.22);
-  border-color: var(--color-primary);
-  box-shadow: 0 0 10px rgba(255, 107, 0, 0.25);
+
+/* Estados activos cuando se selecciona Dev. Total, Dev. Parcial o Emitidas */
+.table-filter-btn--active-rose {
+  background: rgba(244, 63, 94, 0.12) !important;
+  border: 1px solid rgba(244, 63, 94, 0.45) !important;
+  color: #F43F5E !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
 }
-.reportes-filter-pill-btn--primary .reportes-filter-pill-badge {
-  background: rgba(255, 138, 51, 0.25);
-  color: var(--color-primary);
+
+.table-filter-btn--active-rose .table-filter-badge--rose {
+  background: #F43F5E !important;
+  color: #FFFFFF !important;
+}
+
+.table-filter-btn--active-amber {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border: 1px solid rgba(245, 158, 11, 0.45) !important;
+  color: #F59E0B !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--active-amber .table-filter-badge--amber {
+  background: #F59E0B !important;
+  color: #FFFFFF !important;
+}
+
+.table-filter-btn--active-emerald {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  color: #10B981 !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--active-emerald .table-filter-badge--emerald {
+  background: #10B981 !important;
+  color: #FFFFFF !important;
 }
 
 .reportes-filter-pill {

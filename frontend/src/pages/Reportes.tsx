@@ -544,8 +544,8 @@ export const Reportes: React.FC = () => {
             className="page-search-input"
             placeholder={
               activeTab === 'ventas'
-                ? 'Buscar por ticket # o nombre del cliente...'
-                : 'Buscar devoluciones por cliente o ticket...'
+                ? 'Buscar factura por N. de ticket o nombre del cliente o cédula...'
+                : 'Buscar devoluciones por N. de ticket o nombre del cliente o cédula...'
             }
             value={activeTab === 'ventas' ? ventasSearch : devSearch}
             onChange={(e) => {

@@ -5,6 +5,7 @@ import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
 import { formatCurrency } from '../../../utils/formatters';
 import type { DevolucionRow } from '../../../pages/Reportes';
+import '../../../styles/components/TableSegmentedFilters.css';
 
 interface DevolucionesTabProps {
   devoluciones: DevolucionRow[];
@@ -149,12 +150,16 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
           </div>
           <h2 className="reportes-card-title">Auditoría de Reembolsos y Devoluciones</h2>
         </div>
-        <div className="reportes-filter-pill reportes-filter-pill--rose">
-          <Layers size={14} />
-          <span>Total</span>
-          <span className="reportes-filter-pill-badge">
-            {devTotal}
-          </span>
+        <div className="table-segmented-filters">
+          <div
+            className="table-filter-btn table-filter-btn--total-orange"
+            style={{ cursor: 'default' }}
+            title="Total de devoluciones registradas"
+          >
+            <Layers size={15} />
+            <span>Total</span>
+            <span className="table-filter-badge table-filter-badge--total">{devTotal}</span>
+          </div>
         </div>
       </div>
 
