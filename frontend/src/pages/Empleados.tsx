@@ -766,7 +766,7 @@ export const Empleados: React.FC = () => {
             await fetchApi(`/auth/usuarios/${userId}/rol`, { method: 'PUT', body: JSON.stringify({ rol: newRole }) });
             loadData();
           }}
-          onEditUser={(u) => { setEditingUser(u); setUserUsername(u.username); setUserTelefono(u.telefono || ''); setShowUserModal(true); }}
+          onEditUser={(u) => { setEditingUser(u); setUserUsername(u.username); setUserTelefono(u.telefono ? formatPhoneInput(u.telefono) : ''); setShowUserModal(true); }}
           onDeleteUser={(u) => { setUserToDelete(u); setShowDeleteUserModal(true); }}
           renderEmptyState={() => {
             const isFiltered = Boolean(searchTerm.trim()) || rolesFilter !== 'all';

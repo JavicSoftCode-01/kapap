@@ -30,6 +30,7 @@ export interface UsuarioSistema {
   empleado_id?: number | null;
   empleado?: { id: number; nombre: string; cargo: string } | null;
   fecha_creacion?: string;
+  fecha_actualizacion?: string;
 }
 
 export interface DetallePago {

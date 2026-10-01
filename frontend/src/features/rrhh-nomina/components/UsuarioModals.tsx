@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserCheck, User, Phone, Shield, ShieldCheck, Calendar } from 'lucide-react';
+import { UserCheck, User, Phone, Shield, ShieldCheck, Calendar, Clock } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -28,7 +28,7 @@ interface UsuarioModalsProps {
 export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
   showUserModal,
   setShowUserModal,
-  editingUser,
+  editingUser: _editingUser,
   userUsername,
   setUserUsername,
   userTelefono,
@@ -46,7 +46,7 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
       <Modal
         isOpen={showUserModal}
         onClose={() => setShowUserModal(false)}
-        title={`Editar Usuario @${editingUser?.username || ''}`}
+        title="Editar Usuario"
         icon={<UserCheck size={20} />}
         footer={
           <>
@@ -166,11 +166,17 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
                 : 'No registrado',
               icon: <Phone size={16} />,
               isMono: Boolean(selectedDetail.telefono),
+              fullWidth: true,
             },
             {
               label: 'Fecha de Registro',
               value: formatDateTime(selectedDetail.fecha_creacion),
               icon: <Calendar size={16} />,
+            },
+            {
+              label: 'Actualización',
+              value: formatDateTime(selectedDetail.fecha_actualizacion || selectedDetail.fecha_creacion),
+              icon: <Clock size={16} />,
             },
           ]}
         />

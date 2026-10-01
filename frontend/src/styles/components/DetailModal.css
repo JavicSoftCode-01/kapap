@@ -70,17 +70,13 @@
 
 .detail-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 0.85rem;
 }
 
-@media (max-width: 440px) {
-  .detail-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .detail-card-item {
+  grid-column: span 5;
+  min-width: 0;
   background: rgba(15, 23, 42, 0.6);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -96,7 +92,27 @@
 }
 
 .detail-card-item--full {
-  grid-column: 1 / -1;
+  grid-column: span 10;
+}
+
+.detail-card-item--70 {
+  grid-column: span 7;
+}
+
+.detail-card-item--30 {
+  grid-column: span 3;
+}
+
+@media (max-width: 440px) {
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .detail-card-item,
+  .detail-card-item--full,
+  .detail-card-item--70,
+  .detail-card-item--30 {
+    grid-column: 1 / -1;
+  }
 }
 
 .detail-card-label {
@@ -125,7 +141,7 @@
 
 .detail-card-value--price {
   font-family: var(--font-mono, monospace);
-  color: var(--color-primary);
+  color: var(--color-accent-emerald);
   font-weight: 700;
   font-size: 1.05rem;
 }

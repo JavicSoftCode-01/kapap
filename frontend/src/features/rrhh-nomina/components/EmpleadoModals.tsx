@@ -8,7 +8,7 @@ import { FieldHint } from '../../../components/FieldHint';
 import { CargoSelector, type CargoItem } from '../../../components/CargoSelector';
 import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
-import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone } from '../../../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDateTime } from '../../../utils/formatters';
 import type { Empleado } from './StaffTab';
 import { getPagoBadgeLabel } from './StaffTab';
 
@@ -465,17 +465,31 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 value: cargoDescripcion,
                 icon: <FileText size={16} />,
                 fullWidth: !isDocente,
+                colSpan: isDocente ? 7 : 10,
               },
               ...(isDocente
                 ? [
                     {
-                      label: 'Horas de Clase',
-                      value: selectedDetail.clases_activas_count || 0,
+                      label: 'Horas de',
+                      value: "Clases " + selectedDetail.clases_activas_count || 0,
                       icon: <Clock size={16} />,
+                      colSpan: 3 as const,
                       isMono: true,
                     },
                   ]
                 : []),
+              {
+                label: 'Fecha de Registro',
+                value: formatDateTime(selectedDetail.fecha_creacion),
+                icon: <Calendar size={16} />,
+                colSpan: 5 as const,
+              },
+              {
+                label: 'Actualización',
+                value: formatDateTime(selectedDetail.fecha_actualizacion || selectedDetail.fecha_creacion),
+                icon: <Clock size={16} />,
+                colSpan: 5 as const,
+              },
             ]}
           />
         );

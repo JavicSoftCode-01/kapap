@@ -28,6 +28,7 @@ import {
 import type { PagoEmpleado } from './NominaTab';
 import type { Empleado } from './StaffTab';
 import type { CargoItem } from '../../../components/CargoSelector';
+import { formatDateTime } from '../../../utils/formatters';
 
 interface PagoModalsProps {
   showPagoModal: boolean;
@@ -703,6 +704,26 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
                     <span>Descripción / Referencia Bancaria</span>
                   </span>
                   <span className="detail-card-value">{refUsada}</span>
+                </div>
+
+                <div className="detail-card-item">
+                  <span className="detail-card-label">
+                    <Calendar size={15} className="text-primary" />
+                    <span>Fecha de Creación</span>
+                  </span>
+                  <span className="detail-card-value fw-700">
+                    {formatDateTime(selectedPagoComprobante.fecha_creacion)}
+                  </span>
+                </div>
+
+                <div className="detail-card-item">
+                  <span className="detail-card-label">
+                    <Clock size={15} className="text-primary" />
+                    <span>Actualización</span>
+                  </span>
+                  <span className="detail-card-value fw-700">
+                    {formatDateTime(selectedPagoComprobante.fecha_actualizacion || selectedPagoComprobante.fecha_creacion)}
+                  </span>
                 </div>
               </div>
 

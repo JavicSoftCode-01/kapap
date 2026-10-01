@@ -8,6 +8,7 @@ export interface DetailCardField {
   value: React.ReactNode;
   icon?: React.ReactNode;
   fullWidth?: boolean;
+  colSpan?: 3 | 5 | 7 | 10;
   highlight?: boolean | 'price' | 'success' | 'warning' | 'error';
   isMono?: boolean;
 }
@@ -91,10 +92,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               valueClass += ' text-mono';
             }
 
+            const colSpanClass = field.fullWidth || field.colSpan === 10
+              ? 'detail-card-item--full'
+              : field.colSpan === 7
+              ? 'detail-card-item--70'
+              : field.colSpan === 3
+              ? 'detail-card-item--30'
+              : '';
+
             return (
               <div
                 key={`${field.label}-${idx}`}
-                className={`detail-card-item ${field.fullWidth ? 'detail-card-item--full' : ''}`}
+                className={`detail-card-item ${colSpanClass}`}
               >
                 <span className="detail-card-label">
                   {field.icon}

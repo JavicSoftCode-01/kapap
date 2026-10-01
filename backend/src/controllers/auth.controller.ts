@@ -84,7 +84,8 @@ export const getUsuarios = catchAsync(async (req: AuthRequest, res: Response) =>
       username: true,
       rol: true,
       telefono: true,
-      fecha_creacion: true
+      fecha_creacion: true,
+      fecha_actualizacion: true
     },
     orderBy: { fecha_creacion: 'desc' }
   });
@@ -177,7 +178,7 @@ export const updateUsuario = catchAsync(async (req: AuthRequest, res: Response) 
   const updated = await prisma.usuario.update({
     where: { id },
     data: updateData,
-    select: { id: true, username: true, rol: true, telefono: true }
+    select: { id: true, username: true, rol: true, telefono: true, fecha_creacion: true, fecha_actualizacion: true }
   });
 
   res.json({ data: updated });

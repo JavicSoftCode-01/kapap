@@ -44,6 +44,7 @@ export interface PagoEmpleado {
   notas?: string | null;
   fecha_pago?: string | null;
   fecha_creacion: string;
+  fecha_actualizacion?: string;
   empleado?: { id?: number; nombre: string; cargo: string; tipo_pago: string; cedula?: string; telefono?: string | null };
   detalles?: DetallePago[];
   abonos?: AbonoPago[];

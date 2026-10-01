@@ -79,6 +79,7 @@ export const formatPhoneObfuscated = (phone: string | null | undefined): string 
 
 export const formatPhoneInput = (val: string): string => {
   let digits = val.replace(/\D/g, '');
+  if (digits.startsWith('593')) digits = digits.substring(3);
   if (digits.startsWith('0')) digits = digits.substring(1);
   if (digits.length > 9) digits = digits.substring(0, 9);
   
