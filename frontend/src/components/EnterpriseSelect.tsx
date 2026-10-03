@@ -182,14 +182,14 @@ export function EnterpriseSelect<T = any>({
         </div>
 
         <div className="enterprise-select-trigger-right">
-          {selectedOption?.badge && (
-            <span className="enterprise-select-trigger-badge">
-              {selectedOption.badge}
-            </span>
-          )}
           {selectedOption?.badgeSuffix && (
             <span className="enterprise-select-trigger-badge-suffix">
               {selectedOption.badgeSuffix}
+            </span>
+          )}
+          {selectedOption?.badge && (
+            <span className="enterprise-select-trigger-badge">
+              {selectedOption.badge}
             </span>
           )}
 
@@ -276,6 +276,11 @@ export function EnterpriseSelect<T = any>({
                         )}
                       </div>
 
+                      {opt.badgeSuffix && (
+                        <span className="enterprise-select-option-badge-suffix">
+                          {opt.badgeSuffix}
+                        </span>
+                      )}
                       {opt.badge && (
                         <span
                           className={`enterprise-select-option-badge ${
@@ -283,11 +288,6 @@ export function EnterpriseSelect<T = any>({
                           }`}
                         >
                           {opt.badge}
-                        </span>
-                      )}
-                      {opt.badgeSuffix && (
-                        <span className="enterprise-select-option-badge-suffix">
-                          {opt.badgeSuffix}
                         </span>
                       )}
 

@@ -333,6 +333,58 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     finalHorarioLaboral = Array.from(turnosSet).sort().join(' / ') || null;
   }
 
+  // Comprobar si ya existe un empleado con esta cédula
+  const existingByCedula = await prisma.empleado.findUnique({
+    where: { cedula: cedula.trim() },
+    include: { horarios: true }
+  });
+
+  if (existingByCedula) {
+    if (!existingByCedula.eliminado) {
+      return res.status(400).json({
+        error: `Ya existe un personal activo registrado con la cédula ${cedula.trim()}.`
+      });
+    }
+
+    // Reincorporación transparente de personal previamente desvinculado (Re-hire)
+    await prisma.horarioEmpleado.deleteMany({
+      where: { empleado_id: existingByCedula.id }
+    });
+
+    const reactivated = await prisma.empleado.update({
+      where: { id: existingByCedula.id },
+      data: {
+        nombre: nombre.trim(),
+        telefono: normalizedPhone,
+        cargo: cargo.trim(),
+        frecuencia_pago: frecuencia,
+        salario_base: Number(salario_base),
+        estado: true,
+        eliminado: false,
+        fecha_inicio_labores: inicioLaboresDate,
+        fecha_cese: null,
+        motivo_cese: null,
+        horario_laboral: finalHorarioLaboral,
+        horarios: horarios && horarios.length > 0 ? {
+          create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
+            dia_semana: Number(h.dia_semana),
+            hora_entrada: h.hora_entrada,
+            hora_salida: h.hora_salida
+          }))
+        } : undefined,
+      },
+      include: { horarios: true }
+    });
+
+    return res.status(201).json({
+      data: {
+        ...reactivated,
+        tipo_pago: reactivated.frecuencia_pago || (reactivated as any).tipo_pago || 'MENSUAL',
+      },
+      message: 'Personal reincorporado exitosamente en catálogo.',
+    });
+  }
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
@@ -439,6 +491,17 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
 
   if (cedula && !validateCedulaEcuador(cedula)) {
     return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
+  }
+
+  if (cedula && cedula.trim() !== empleado.cedula) {
+    const existingWithCedula = await prisma.empleado.findUnique({
+      where: { cedula: cedula.trim() }
+    });
+    if (existingWithCedula && existingWithCedula.id !== empleadoId) {
+      return res.status(400).json({
+        error: `El número de cédula ${cedula.trim()} ya pertenece a otro registro de personal en el sistema.`
+      });
+    }
   }
   
   let normalizedPhone: string | null | undefined = undefined;
@@ -563,16 +626,41 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
     });
   }
 
-  // 5. Ejecutar soft-delete
+  // 5. Comprobar historial contable/operativo (asistencias o nóminas)
+  const empCounts = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    select: {
+      _count: {
+        select: {
+          asistencias: true,
+          pagos: true,
+        }
+      }
+    }
+  });
+
+  const totalHistorial = (empCounts?._count.asistencias || 0) + (empCounts?._count.pagos || 0);
+
+  if (totalHistorial === 0) {
+    // Hard Delete: Registro sin historial (prueba / error de registro) -> Eliminación física completa
+    await prisma.horarioEmpleado.deleteMany({ where: { empleado_id: empleadoId } });
+    await prisma.empleado.delete({ where: { id: empleadoId } });
+    return res.json({ message: `Empleado "${empleado.nombre}" eliminado definitivamente del sistema`, data: empleado });
+  }
+
+  // Soft Delete: Registro con historial contable previo -> Preservar auditoría
+  const now = new Date();
   await prisma.empleado.update({
     where: { id: empleadoId },
     data: {
       eliminado: true,
-      estado: false
+      estado: false,
+      fecha_cese: now,
+      motivo_cese: 'Desvinculación del catálogo de personal',
     }
   });
 
-  res.json({ message: `Empleado "${empleado.nombre}" eliminado correctamente`, data: empleado });
+  res.json({ message: `Empleado "${empleado.nombre}" desvinculado correctamente`, data: empleado });
 });
 
 // Registrar o Actualizar asistencia diaria (UPSERT por empleado y fecha)
