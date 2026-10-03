@@ -371,6 +371,8 @@ model Empleado {
   estado               Boolean           @default(true)
   eliminado            Boolean           @default(false)
   fecha_inicio_labores DateTime          @default(now())
+  fecha_cese           DateTime?
+  motivo_cese          String?
   horario_laboral      String?
   fecha_creacion       DateTime          @default(now())
   fecha_actualizacion  DateTime          @updatedAt

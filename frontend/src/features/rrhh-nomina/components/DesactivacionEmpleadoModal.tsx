@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { UserX, AlertTriangle } from 'lucide-react';
+import { UserX, AlertTriangle, FileText } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
+import { Textarea } from '../../../components/Textarea';
 import type { Empleado } from './StaffTab';
 
 export interface DesactivacionEmpleadoModalProps {
@@ -179,19 +180,17 @@ export const DesactivacionEmpleadoModal: React.FC<DesactivacionEmpleadoModalProp
         </div>
 
         {/* Justificación u Observaciones */}
-        <div className="flex-col gap-xs">
-          <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-            Observaciones o Justificación (Opcional):
-          </label>
-          <textarea
-            rows={3}
-            className="enterprise-input"
-            placeholder="Ej. El colaborador no laboró la última semana del mes por retiro voluntario..."
-            value={observacion}
-            onChange={(e) => setObservacion(e.target.value)}
-            style={{ resize: 'none', fontSize: '0.88rem' }}
-          />
-        </div>
+        <Textarea
+          label="Observaciones o Justificación"
+          optional={true}
+          icon={<FileText size={18} />}
+          rows={3}
+          placeholder="Ej. El colaborador no laboró la última semana del mes por retiro voluntario..."
+          value={observacion}
+          onChange={(e) => setObservacion(e.target.value)}
+          maxLength={250}
+          showCount={true}
+        />
       </div>
     </Modal>
   );

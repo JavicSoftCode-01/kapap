@@ -62,6 +62,16 @@ interface Membresia {
   horario?: Horario | null;
 }
 
+export interface DevolucionDocente {
+  instructor_id: number;
+  instructor_nombre: string;
+  servicio_nombre: string;
+  semanas_no_impartidas: number;
+  monto_devolucion: number;
+  motivo: string;
+  fecha_cese: string;
+}
+
 interface Cliente {
   id: number;
   nombre: string;
@@ -71,6 +81,7 @@ interface Cliente {
   fecha_creacion?: string;
   fecha_actualizacion?: string;
   membresias?: Membresia[];
+  devolucion_pendiente?: DevolucionDocente | null;
 }
 
 export const Clientes: React.FC = () => {
@@ -267,11 +278,33 @@ export const Clientes: React.FC = () => {
           .join('')
           .toUpperCase();
         return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem', flexShrink: 0 }}>
               {initials}
             </div>
-            <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+              {c.devolucion_pendiente && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '2px 7px',
+                    borderRadius: '5px',
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#EF4444',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    width: 'fit-content',
+                  }}
+                  title={`Docente ${c.devolucion_pendiente.instructor_nombre} retirado. Reembolso pendiente de $${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)} por ${c.devolucion_pendiente.semanas_no_impartidas} semana(s) restantes`}
+                >
+                  💰 Reembolso: ${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)}
+                </span>
+              )}
+            </div>
           </div>
         );
       },
@@ -591,44 +624,75 @@ export const Clientes: React.FC = () => {
               },
             ]}
             extraContent={
-              selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 ? (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
-                    <Dumbbell size={16} />
-                    <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
-                  </span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    {selectedClienteForDetail.membresias.map((m) => (
-                      <div
-                        key={m.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '0.6rem 0.85rem',
-                          background: 'rgba(255,255,255,0.02)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: 'var(--radius-md)',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
-                            {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
-                          </span>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
-                            {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
-                          </span>
-                        </div>
-                        <span
-                          className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
-                          style={{ padding: '2px 8px', fontSize: '0.7rem' }}
-                        >
-                          {m.estado}
-                        </span>
-                      </div>
-                    ))}
+              (selectedClienteForDetail.devolucion_pendiente || (selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0)) ? (
+                <div>
+                {selectedClienteForDetail.devolucion_pendiente && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '0.85rem',
+                      padding: '0.85rem 1rem',
+                      borderRadius: '10px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: '#EF4444',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <AlertCircle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.86rem' }}>
+                      <strong style={{ color: '#F87171' }}>Devolución Pendiente por Retiro de Docente</strong>
+                      <span>
+                        El docente titular <strong>{selectedClienteForDetail.devolucion_pendiente.instructor_nombre}</strong> se retiró de la disciplina <strong>{selectedClienteForDetail.devolucion_pendiente.servicio_nombre}</strong>.
+                      </span>
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                        Corresponde reembolso a favor del alumno de <strong>${Number(selectedClienteForDetail.devolucion_pendiente.monto_devolucion).toFixed(2)}</strong> por {selectedClienteForDetail.devolucion_pendiente.semanas_no_impartidas} semana(s) no dictadas.
+                      </span>
+                    </div>
                   </div>
+                )}
+
+                  {selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 && (
+                    <div style={{ marginTop: '0.5rem' }}>
+                      <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                        <Dumbbell size={16} />
+                        <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
+                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        {selectedClienteForDetail.membresias.map((m) => (
+                          <div
+                            key={m.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '0.6rem 0.85rem',
+                              background: 'rgba(255,255,255,0.02)',
+                              border: '1px solid var(--color-border)',
+                              borderRadius: 'var(--radius-md)',
+                              fontSize: '0.85rem',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                                {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
+                              </span>
+                              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                                {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
+                              </span>
+                            </div>
+                            <span
+                              className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
+                              style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                            >
+                              {m.estado}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : undefined
             }

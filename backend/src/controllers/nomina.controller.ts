@@ -940,10 +940,8 @@ export async function procesarCalculoNominaCentavos(
   // Si no tiene cargo_rel, el salario_base guardado en empleado corresponde a su cuota según frecuencia.
   // Por tanto, en SEMANAL se mensualiza multiplicando por 4, y en QUINCENAL por 2.
   let salarioBaseMensualNum = 0;
-  if (empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0) {
-    salarioBaseMensualNum = Number(empleado.cargo_rel.sueldo_base) / 100;
-  } else {
-    const rawSalario = Number(empleado.salario_base || 0);
+  const rawSalario = Number(empleado.salario_base || 0);
+  if (rawSalario > 0) {
     if (frecuencia === 'SEMANAL') {
       salarioBaseMensualNum = rawSalario * 4;
     } else if (frecuencia === 'QUINCENAL') {
@@ -951,6 +949,8 @@ export async function procesarCalculoNominaCentavos(
     } else {
       salarioBaseMensualNum = rawSalario;
     }
+  } else if (empleado.cargo_rel && empleado.cargo_rel.sueldo_base > 0) {
+    salarioBaseMensualNum = Number(empleado.cargo_rel.sueldo_base) / 100;
   }
   const salarioBaseCents = Math.round(salarioBaseMensualNum * 100);
 
@@ -1009,14 +1009,27 @@ export async function procesarCalculoNominaCentavos(
     ? empleado.fecha_inicio_labores.toISOString().split('T')[0]
     : null;
 
+  const ceseLaboresStr = empleado.fecha_cese
+    ? empleado.fecha_cese.toISOString().split('T')[0]
+    : null;
+
   const nowEc = getNowEcuador();
   const nowIso = getEcuadorDateString(nowEc);
   const nowMinutesFromMidnight = nowEc.getHours() * 60 + nowEc.getMinutes();
+
+  let diasLaborablesPeriodo = 0;
+  let diasLaborablesActivos = 0;
 
   const curDate = new Date(fechaInicio);
   while (curDate <= fechaFin) {
     const dateIso = curDate.toISOString().split('T')[0];
     const dayOfWeek = curDate.getDay() === 0 ? 7 : curDate.getDay(); // 1=Lun, 7=Dom
+
+    // Horario configurado para este día
+    const horariosDia = empleado.horarios.filter((h) => h.dia_semana === dayOfWeek);
+    if (horariosDia.length > 0) {
+      diasLaborablesPeriodo++;
+    }
 
     // Si la fecha evaluada es anterior al inicio de labores del trabajador, no computar como ausencia
     if (inicioLaboresStr && dateIso < inicioLaboresStr) {
@@ -1024,8 +1037,17 @@ export async function procesarCalculoNominaCentavos(
       continue;
     }
 
-    // Horario configurado para este día: sumar todos los turnos/bloques del día (ej. mañana + tarde)
-    const horariosDia = empleado.horarios.filter((h) => h.dia_semana === dayOfWeek);
+    // Si la fecha evaluada es posterior al cese de labores del trabajador, no computar como ausencia
+    if (ceseLaboresStr && dateIso > ceseLaboresStr) {
+      curDate.setDate(curDate.getDate() + 1);
+      continue;
+    }
+
+    if (horariosDia.length > 0) {
+      diasLaborablesActivos++;
+    }
+
+    // Horas esperadas del día: sumar todos los turnos/bloques del día (ej. mañana + tarde)
     let horasEsperadasDia = 0;
     let latestHoraSalidaMins = 0;
     for (const h of horariosDia) {
@@ -1121,7 +1143,16 @@ export async function procesarCalculoNominaCentavos(
   }
 
   // 5. Total Neto en Centavos (Cero pérdidas por coma flotante)
-  const baseCalculadaCents = esPorHora ? bonosCents : montoBaseFraccionCents;
+  let baseCalculadaCents = esPorHora ? bonosCents : montoBaseFraccionCents;
+  if (!esPorHora && ceseLaboresStr && ceseLaboresStr < fechaFinStr) {
+    const ceseDate = parseCalendarDate(ceseLaboresStr)!;
+    const diffDias = Math.max(0, Math.floor((ceseDate.getTime() - fechaInicio.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    const semanasActivas = Math.min(4, Math.ceil(diffDias / 7));
+    baseCalculadaCents = Math.round((montoBaseFraccionCents / 4) * semanasActivas);
+  } else if (!esPorHora && diasLaborablesPeriodo > 0 && diasLaborablesActivos < diasLaborablesPeriodo) {
+    // Proporcional a días activos cuando el colaborador cesó o suspendió labores durante el período
+    baseCalculadaCents = Math.round(montoBaseFraccionCents * (diasLaborablesActivos / diasLaborablesPeriodo));
+  }
   const bonosAdicionalesCents = esPorHora ? 0 : bonosCents;
   const totalNetoCents = Math.max(0, baseCalculadaCents + bonosAdicionalesCents - deduccionesCents);
 

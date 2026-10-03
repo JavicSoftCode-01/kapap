@@ -65,46 +65,78 @@ export const getClientes = catchAsync(async (req: Request, res: Response) => {
       m.id as m_id, m.estado as m_estado, m.fecha_inicio as m_inicio, m.fecha_fin as m_fin,
       p.id as p_id, p.tipo_plan as p_tipo, p.precio as p_precio,
       s.id as s_id, s.nombre as s_nombre,
-      h.id as h_id, h.dias as h_dias, h.hora_inicio as h_inicio, h.hora_fin as h_fin
+      h.id as h_id, h.dias as h_dias, h.hora_inicio as h_inicio, h.hora_fin as h_fin,
+      emp.id as emp_id, emp.nombre as emp_nombre, emp.estado as emp_estado, emp.fecha_cese as emp_cese, emp.motivo_cese as emp_motivo
     FROM "Cliente" c
     LEFT JOIN "Membresia" m ON m.cliente_id = c.id AND m.estado IN ('ACTIVO', 'ACTIVA') AND m.eliminado = false
     LEFT JOIN "Plan" p ON m.plan_id = p.id
     LEFT JOIN "Servicio" s ON p.servicio_id = s.id
     LEFT JOIN "Horario" h ON m.horario_id = h.id
+    LEFT JOIN "Empleado" emp ON h.instructor_id = emp.id
     WHERE c.eliminado = false
     ORDER BY c.fecha_creacion DESC
     ${paginationSql}
   `);
 
-  const data = rows.map((r) => ({
-    id: r.id,
-    nombre: r.nombre,
-    cedula: r.cedula,
-    telefono: r.telefono,
-    contador_membresias: r.contador_membresias,
-    estado: Boolean(r.estado),
-    fecha_creacion: r.fecha_creacion,
-    fecha_actualizacion: r.fecha_actualizacion,
-    membresias: r.m_id ? [{
-      id: r.m_id,
-      estado: r.m_estado,
-      fecha_inicio: r.m_inicio,
-      fecha_fin: r.m_fin,
-      plan: r.p_id ? {
-        id: r.p_id,
-        tipo_plan: r.p_tipo,
-        precio: r.p_precio,
-        servicio: r.s_id ? { id: r.s_id, nombre: r.s_nombre } : undefined,
-      } : undefined,
-      horario: r.h_id ? {
-        id: r.h_id,
-        dias: r.h_dias,
-        hora_inicio: r.h_inicio,
-        hora_fin: r.h_fin,
-      } : null,
-    }] : [],
-    _count: { ventas: 0 }
-  }));
+  const data = rows.map((r) => {
+    let devolucion_pendiente: any = null;
+    if (r.m_id && r.m_fin && r.emp_id && (r.emp_estado === false || r.emp_cese)) {
+      const fInicio = new Date(r.m_inicio);
+      const fFin = new Date(r.m_fin);
+      const fCese = r.emp_cese ? new Date(r.emp_cese) : new Date();
+      if (fCese < fFin) {
+        const totalDias = Math.max(1, Math.round((fFin.getTime() - fInicio.getTime()) / (1000 * 60 * 60 * 24)));
+        const totalSemanas = Math.max(1, Math.round(totalDias / 7));
+        const diasRestantes = Math.max(0, Math.round((fFin.getTime() - Math.max(fInicio.getTime(), fCese.getTime())) / (1000 * 60 * 60 * 24)));
+        const semanasRestantes = Math.min(totalSemanas, Math.max(1, Math.round(diasRestantes / 7)));
+        const precioPlan = Number(r.p_precio || 0);
+        const cuotaSemanal = totalSemanas > 0 ? precioPlan / totalSemanas : 0;
+        const montoReembolso = Number((cuotaSemanal * semanasRestantes).toFixed(2));
+        if (montoReembolso > 0) {
+          devolucion_pendiente = {
+            instructor_id: r.emp_id,
+            instructor_nombre: r.emp_nombre,
+            servicio_nombre: r.s_nombre,
+            semanas_no_impartidas: semanasRestantes,
+            monto_devolucion: montoReembolso,
+            motivo: r.emp_motivo || 'Retiro de docente titular',
+            fecha_cese: fCese.toISOString(),
+          };
+        }
+      }
+    }
+
+    return {
+      id: r.id,
+      nombre: r.nombre,
+      cedula: r.cedula,
+      telefono: r.telefono,
+      contador_membresias: r.contador_membresias,
+      estado: Boolean(r.estado),
+      fecha_creacion: r.fecha_creacion,
+      fecha_actualizacion: r.fecha_actualizacion,
+      devolucion_pendiente,
+      membresias: r.m_id ? [{
+        id: r.m_id,
+        estado: r.m_estado,
+        fecha_inicio: r.m_inicio,
+        fecha_fin: r.m_fin,
+        plan: r.p_id ? {
+          id: r.p_id,
+          tipo_plan: r.p_tipo,
+          precio: r.p_precio,
+          servicio: r.s_id ? { id: r.s_id, nombre: r.s_nombre } : undefined,
+        } : undefined,
+        horario: r.h_id ? {
+          id: r.h_id,
+          dias: r.h_dias,
+          hora_inicio: r.h_inicio,
+          hora_fin: r.h_fin,
+        } : null,
+      }] : [],
+      _count: { ventas: 0 }
+    };
+  });
 
   res.json({ data });
 });
@@ -143,7 +175,9 @@ export const getClienteById = catchAsync(async (req: Request, res: Response) => 
           plan: {
             include: { servicio: true }
           },
-          horario: true
+          horario: {
+            include: { instructor: true }
+          }
         },
         orderBy: { fecha_creacion: 'desc' }
       },
@@ -153,7 +187,37 @@ export const getClienteById = catchAsync(async (req: Request, res: Response) => 
     }
   });
   if (!data || data.eliminado) return res.status(404).json({ error: 'Cliente no encontrado' });
-  res.json({ data });
+
+  let devolucion_pendiente: any = null;
+  const activeM = data.membresias?.[0];
+  const inst = activeM?.horario?.instructor;
+  if (activeM && activeM.fecha_fin && inst && (inst.estado === false || inst.fecha_cese)) {
+    const fInicio = new Date(activeM.fecha_inicio);
+    const fFin = new Date(activeM.fecha_fin);
+    const fCese = inst.fecha_cese ? new Date(inst.fecha_cese) : new Date(inst.fecha_actualizacion);
+    if (fCese < fFin) {
+      const totalDias = Math.max(1, Math.round((fFin.getTime() - fInicio.getTime()) / (1000 * 60 * 60 * 24)));
+      const totalSemanas = Math.max(1, Math.round(totalDias / 7));
+      const diasRestantes = Math.max(0, Math.round((fFin.getTime() - Math.max(fInicio.getTime(), fCese.getTime())) / (1000 * 60 * 60 * 24)));
+      const semanasRestantes = Math.min(totalSemanas, Math.max(1, Math.round(diasRestantes / 7)));
+      const precioPlan = Number(activeM.plan?.precio || 0);
+      const cuotaSemanal = totalSemanas > 0 ? precioPlan / totalSemanas : 0;
+      const montoReembolso = Number((cuotaSemanal * semanasRestantes).toFixed(2));
+      if (montoReembolso > 0) {
+        devolucion_pendiente = {
+          instructor_id: inst.id,
+          instructor_nombre: inst.nombre,
+          servicio_nombre: activeM.plan?.servicio?.nombre || 'Servicio',
+          semanas_no_impartidas: semanasRestantes,
+          monto_devolucion: montoReembolso,
+          motivo: inst.motivo_cese || 'Retiro de docente titular',
+          fecha_cese: fCese.toISOString(),
+        };
+      }
+    }
+  }
+
+  res.json({ data: { ...data, devolucion_pendiente } });
 });
 
 export const createCliente = catchAsync(async (req: Request, res: Response) => {

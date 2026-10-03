@@ -555,7 +555,7 @@ async function main() {
   for (const serv of serviciosCreados) {
     const planesDelServicio = [
       { tipo_plan: 'Clase Suelta / Por Hora', precio: new Prisma.Decimal('10.00'), matricula: null, kit_incluido: null },
-      { tipo_plan: 'Plan Mensual Estándar', precio: new Prisma.Decimal('60.00'), matricula: new Prisma.Decimal('20.00'), kit_incluido: 'Camiseta Oficial KAPAP' },
+      { tipo_plan: 'Plan Mensual Estándar', precio: new Prisma.Decimal('30.00'), matricula: new Prisma.Decimal('0.00'), kit_incluido: 'Camiseta Oficial KAPAP' },
       { tipo_plan: 'Plan Trimestral (3 Meses)', precio: new Prisma.Decimal('160.00'), matricula: new Prisma.Decimal('15.00'), kit_incluido: 'Camiseta + Vendas Elásticas' },
       { tipo_plan: 'Plan Semestral (6 Meses)', precio: new Prisma.Decimal('300.00'), matricula: new Prisma.Decimal('10.00'), kit_incluido: 'Kit Camiseta + Guantes de Sparring' },
       { tipo_plan: 'Plan Anual Black Belt', precio: new Prisma.Decimal('550.00'), matricula: new Prisma.Decimal('0.00'), kit_incluido: 'Kit Táctico Completo Oficial' },
@@ -578,37 +578,137 @@ async function main() {
   // --------------------------------------------------------------------------
   // PASO 8: EMPLEADOS, HORARIOS LABORALES Y ASIGNACIÓN DE CLASES
   // --------------------------------------------------------------------------
-  console.log('\n👥 Poblando Personal y Horarios Laborales...');
+  console.log('\n👥 Poblando Personal y Horarios Laborales (con casos de cese laboral y horarios 06-08 / 16-22)...');
   const empleadosCreados: any[] = [];
-  const frecuencias = ['MENSUAL', 'QUINCENAL', 'SEMANAL', 'MENSUAL'];
+  const cargoRecepcion = cargosCreados.find(c => c.nombre.includes('Recepcionista')) || cargosCreados[5];
+  const cargoInstructor = cargosCreados.find(c => c.nombre.includes('Cinturón Negro')) || cargosCreados[0];
 
-  for (let i = 1; i <= 15; i++) {
+  // 1. Lorena Bravo Gaibor: Cese voluntario 20 Septiembre (3 semanas laboradas, 4 días a la semana)
+  const lorena = await prisma.empleado.create({
+    data: {
+      nombre: 'Lorena Bravo Gaibor',
+      cedula: '2012962987',
+      telefono: '0983344556',
+      cargo: cargoRecepcion.nombre,
+      cargo_id: cargoRecepcion.id,
+      frecuencia_pago: 'MENSUAL',
+      salario_base: new Prisma.Decimal('400.00'),
+      estado: false,
+      fecha_inicio_labores: new Date('2026-09-01T08:00:00Z'),
+      fecha_cese: new Date('2026-09-20T23:59:59Z'),
+      motivo_cese: 'RENUNCIA_VOLUNTARIA',
+      horario_laboral: 'Lunes a Jueves 06:00 - 08:00, 16:00 - 22:00',
+    }
+  });
+  empleadosCreados.push(lorena);
+
+  for (let dia = 1; dia <= 4; dia++) {
+    await prisma.horarioEmpleado.create({
+      data: {
+        empleado_id: lorena.id,
+        dia_semana: dia,
+        hora_entrada: '06:00',
+        hora_salida: '08:00',
+      }
+    });
+    await prisma.horarioEmpleado.create({
+      data: {
+        empleado_id: lorena.id,
+        dia_semana: dia,
+        hora_entrada: '16:00',
+        hora_salida: '22:00',
+      }
+    });
+  }
+
+  // 2. Sensei David Morales: Instructor con salida de viaje y membresías activas asignadas
+  const davidSensei = await prisma.empleado.create({
+    data: {
+      nombre: 'David Morales Paredes',
+      cedula: generarCedulaValida(250),
+      telefono: '0939900112',
+      cargo: cargoInstructor.nombre,
+      cargo_id: cargoInstructor.id,
+      frecuencia_pago: 'MENSUAL',
+      salario_base: new Prisma.Decimal('800.00'),
+      estado: false,
+      fecha_inicio_labores: new Date('2026-01-15T08:00:00Z'),
+      fecha_cese: new Date('2026-09-23T23:59:59Z'),
+      motivo_cese: 'SALIDA_POR_VIAJE',
+      horario_laboral: 'Lunes a Viernes 06:00 - 08:00, 16:00 - 22:00',
+    }
+  });
+  empleadosCreados.push(davidSensei);
+
+  for (let dia = 1; dia <= 5; dia++) {
+    await prisma.horarioEmpleado.create({
+      data: {
+        empleado_id: davidSensei.id,
+        dia_semana: dia,
+        hora_entrada: '06:00',
+        hora_salida: '08:00',
+      }
+    });
+    await prisma.horarioEmpleado.create({
+      data: {
+        empleado_id: davidSensei.id,
+        dia_semana: dia,
+        hora_entrada: '16:00',
+        hora_salida: '22:00',
+      }
+    });
+  }
+
+  // 3 a 15: 13 Empleados activos adicionales
+  const frecuencias = ['MENSUAL', 'QUINCENAL', 'SEMANAL', 'MENSUAL'];
+  for (let i = 3; i <= 15; i++) {
     const cargo = cargosCreados[(i - 1) % cargosCreados.length];
+    const horarioEspecial = (i % 2 === 0);
     const emp = await prisma.empleado.create({
       data: {
-        nombre: generarNombreCompleto(i + 200),
-        cedula: generarCedulaValida(i + 300),
-        telefono: generarTelefono(i + 300),
+        nombre: generarNombreCompleto(i + 220),
+        cedula: generarCedulaValida(i + 400),
+        telefono: generarTelefono(i + 400),
         cargo: cargo.nombre,
         cargo_id: cargo.id,
         frecuencia_pago: frecuencias[(i - 1) % frecuencias.length],
         salario_base: new Prisma.Decimal((cargo.sueldo_base / 100).toFixed(2)),
         estado: true,
         fecha_inicio_labores: new Date('2026-01-15T08:00:00Z'),
-        horario_laboral: 'Lunes a Viernes 07:00 - 16:00',
+        horario_laboral: horarioEspecial ? 'Lunes a Jueves 06:00 - 08:00, 16:00 - 22:00' : 'Lunes a Viernes 07:00 - 16:00',
       }
     });
     empleadosCreados.push(emp);
 
-    for (let dia = 1; dia <= 5; dia++) {
-      await prisma.horarioEmpleado.create({
-        data: {
-          empleado_id: emp.id,
-          dia_semana: dia,
-          hora_entrada: '07:00',
-          hora_salida: '16:00',
-        }
-      });
+    const maxDia = horarioEspecial ? 4 : 5;
+    for (let dia = 1; dia <= maxDia; dia++) {
+      if (horarioEspecial) {
+        await prisma.horarioEmpleado.create({
+          data: {
+            empleado_id: emp.id,
+            dia_semana: dia,
+            hora_entrada: '06:00',
+            hora_salida: '08:00',
+          }
+        });
+        await prisma.horarioEmpleado.create({
+          data: {
+            empleado_id: emp.id,
+            dia_semana: dia,
+            hora_entrada: '16:00',
+            hora_salida: '22:00',
+          }
+        });
+      } else {
+        await prisma.horarioEmpleado.create({
+          data: {
+            empleado_id: emp.id,
+            dia_semana: dia,
+            hora_entrada: '07:00',
+            hora_salida: '16:00',
+          }
+        });
+      }
     }
   }
   console.log(`✅ ${empleadosCreados.length} Empleados con sus horarios laborales semanales asignados.`);
@@ -629,7 +729,8 @@ async function main() {
   for (const serv of serviciosCreados) {
     for (let f = 0; f < 3; f++) {
       const franja = franjas[(horarioCounter++) % franjas.length];
-      const instructor = empleadosCreados[horarioCounter % 4];
+      // Asignar Sensei David explícitamente a clases del servicio 0 (KAPAP) y 1 (Krav Maga)
+      const instructor = (horarioCounter % 4 === 1) ? davidSensei : empleadosCreados[horarioCounter % empleadosCreados.length];
       const h = await prisma.horario.create({
         data: {
           servicio_id: serv.id,
@@ -726,11 +827,29 @@ async function main() {
   // --------------------------------------------------------------------------
   console.log('\n🎟️ Poblando 100 Membresías con Stacking Temporal y Cancelaciones...');
   const membresiasCreadas: any[] = [];
+  const horarioSenseiDavid = horariosClaseCreados.find(h => h.instructor_id === davidSensei.id) || horariosClaseCreados[0];
+  const planMensual30 = planesCreados.find(p => p.tipo_plan === 'Plan Mensual Estándar') || planesCreados[1];
 
   for (let i = 1; i <= 100; i++) {
     const cliente = clientesCreados[(i - 1) % clientesCreados.length];
     const plan = planesCreados[(i - 1) % planesCreados.length];
     const horario = horariosClaseCreados[(i - 1) % horariosClaseCreados.length];
+
+    // Primeros 4 alumnos asignados a clase de Sensei David con plan mensual de $30 (activa reembolso docente de $7.50)
+    if (i <= 4) {
+      const mem = await prisma.membresia.create({
+        data: {
+          cliente_id: cliente.id,
+          plan_id: planMensual30.id,
+          horario_id: horarioSenseiDavid.id,
+          fecha_inicio: new Date('2026-09-01T08:00:00Z'),
+          fecha_fin: new Date('2026-09-30T23:59:59Z'),
+          estado: 'ACTIVA',
+        }
+      });
+      membresiasCreadas.push(mem);
+      continue;
+    }
 
     let estadoMembresia = 'ACTIVA';
     let fechaInicio = new Date('2026-09-01T08:00:00Z');
@@ -1031,17 +1150,68 @@ async function main() {
 
   for (let empIdx = 0; empIdx < empleadosCreados.length; empIdx++) {
     const emp = empleadosCreados[empIdx];
+
+    // Caso especial 1: Lorena Bravo Gaibor (Laboró completo del 1 al 20 de Septiembre, Mon-Thu)
+    if (emp.nombre.includes('Lorena Bravo')) {
+      const fechasLorena = [
+        '2026-09-01', '2026-09-02', '2026-09-03',
+        '2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10',
+        '2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17'
+      ];
+      for (const dStr of fechasLorena) {
+        const asist = await prisma.asistencia.create({
+          data: {
+            empleado_id: emp.id,
+            fecha: new Date(`${dStr}T10:00:00Z`),
+            hora_entrada: '06:00',
+            hora_salida: '22:00',
+            horas_trabajadas: new Prisma.Decimal('8.00'),
+            detalles_horas: JSON.stringify(['06:00-08:00', '16:00-22:00']),
+            observacion: 'Jornada matutina y vespertina completada con normalidad',
+          }
+        });
+        asistenciasCreadas.push(asist);
+      }
+      continue;
+    }
+
+    // Caso especial 2: Sensei David Morales (Laboró completo del 1 al 23 de Septiembre, Mon-Fri)
+    if (emp.nombre.includes('David Morales')) {
+      const fechasDavid = [
+        '2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04',
+        '2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11',
+        '2026-09-14', '2026-09-15', '2026-09-16', '2026-09-17', '2026-09-18',
+        '2026-09-21', '2026-09-22', '2026-09-23'
+      ];
+      for (const dStr of fechasDavid) {
+        const asist = await prisma.asistencia.create({
+          data: {
+            empleado_id: emp.id,
+            fecha: new Date(`${dStr}T10:00:00Z`),
+            hora_entrada: '06:00',
+            hora_salida: '22:00',
+            horas_trabajadas: new Prisma.Decimal('8.00'),
+            detalles_horas: JSON.stringify(['06:00-08:00', '16:00-22:00']),
+            observacion: 'Jornadas de clases e instrucción completadas',
+          }
+        });
+        asistenciasCreadas.push(asist);
+      }
+      continue;
+    }
+
+    // Empleados activos restantes
     for (let d = 1; d <= 12; d++) {
       const fechaAsist = new Date(hoy.getTime() - ((14 - d) * 24 * 60 * 60 * 1000));
       if (fechaAsist.getDay() === 0) continue;
 
       let horasTrabajadas = 8.0;
-      let detalleHorasJson: string | null = JSON.stringify(['07:00-08:00', '08:00-09:00', '09:00-10:00', '10:00-11:00', '11:00-12:00', '13:00-14:00', '14:00-15:00', '15:00-16:00']);
+      let detalleHorasJson: string | null = JSON.stringify(['06:00-08:00', '16:00-22:00']);
       let obs: string | null = 'Jornada completada con normalidad';
 
       if ((empIdx + d) % 5 === 0) {
         horasTrabajadas = 10.5;
-        detalleHorasJson = JSON.stringify(['07:00-16:00', '16:00-17:00', '17:00-18:30 (Extra 1.5x)']);
+        detalleHorasJson = JSON.stringify(['06:00-08:00', '16:00-22:00', '22:00-23:30 (Extra 1.5x)']);
         obs = 'Horas extras autorizadas por torneo y guardia vespertina';
       } else if ((empIdx + d) % 9 === 0) {
         horasTrabajadas = 0;
@@ -1053,8 +1223,8 @@ async function main() {
         data: {
           empleado_id: emp.id,
           fecha: fechaAsist,
-          hora_entrada: horasTrabajadas > 0 ? '07:00' : null,
-          hora_salida: horasTrabajadas > 0 ? (horasTrabajadas > 8 ? '18:30' : '16:00') : null,
+          hora_entrada: horasTrabajadas > 0 ? '06:00' : null,
+          hora_salida: horasTrabajadas > 0 ? (horasTrabajadas > 8 ? '23:30' : '22:00') : null,
           horas_trabajadas: new Prisma.Decimal(horasTrabajadas.toFixed(2)),
           detalles_horas: detalleHorasJson,
           observacion: obs,
@@ -1078,6 +1248,43 @@ async function main() {
 
     for (let pIdx = 0; pIdx < periodos.length; pIdx++) {
       const periodo = periodos[pIdx];
+
+      // Caso especial: Lorena Bravo Gaibor en Septiembre (retiro voluntario al 20/09, 3 semanas laboradas = $300)
+      if (emp.nombre.includes('Lorena Bravo') && pIdx === 2) {
+        const pagoLorena = await prisma.pagoEmpleado.create({
+          data: {
+            empleado_id: emp.id,
+            periodo: periodo,
+            tipo_periodo: emp.frecuencia_pago,
+            fecha_inicio: new Date('2026-09-01T08:00:00Z'),
+            fecha_fin: new Date('2026-09-30T23:59:59Z'),
+            horas: new Prisma.Decimal('96.00'),
+            monto_base: new Prisma.Decimal('300.00'),
+            bonos: new Prisma.Decimal('0.00'),
+            deducciones: new Prisma.Decimal('0.00'),
+            total: new Prisma.Decimal('300.00'),
+            monto_pagado: new Prisma.Decimal('0.00'),
+            saldo_pendiente: new Prisma.Decimal('300.00'),
+            estado: 'PENDIENTE',
+            metodo_pago: 'TRANSFERENCIA',
+            referencia_pago: null,
+            fecha_pago: null,
+            notas: 'Liquidación proporcional por retiro voluntario al 20/09/2026 (3 semanas laboradas, semana 4 cese sin penalizaciones)',
+          }
+        });
+        nominasCreadas.push(pagoLorena);
+
+        await prisma.detallePagoEmpleado.create({
+          data: {
+            pago_empleado_id: pagoLorena.id,
+            tipo: 'INGRESO',
+            concepto: 'Liquidación Proporcional (3 Semanas Efectivas)',
+            monto: new Prisma.Decimal('300.00'),
+          }
+        });
+        continue;
+      }
+
       let estadoNomina = 'PAGADO';
       let bonos = 0;
       let deducciones = 0;

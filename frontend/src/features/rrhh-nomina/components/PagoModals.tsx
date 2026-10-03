@@ -153,28 +153,45 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     }
   }, [showPagoModal, fraccionCalculada, pagoMontoBase, pagoDetalles, setPagoMontoADesembolsar]);
 
-  // Desglose semanal o quincenal de ejemplo para información
+  // Desglose semanal o quincenal dinámico con detección de semanas laboradas
   const desgloseFracciones = useMemo(() => {
-    if (frecuencia === 'SEMANAL') {
+    const fCeseStr = targetEmpPago?.fecha_cese ? String(targetEmpPago.fecha_cese).split('T')[0] : null;
+    const fInicioStr = targetEmpPago?.fecha_inicio_labores ? String(targetEmpPago.fecha_inicio_labores).split('T')[0] : '2026-09-01';
+
+    if (frecuencia === 'SEMANAL' || frecuencia === 'MENSUAL') {
       const cuota = sueldoMensualBase / 4;
-      return [
-        { label: 'Semana 1', monto: cuota, actual: true },
-        { label: 'Semana 2', monto: cuota, actual: false },
-        { label: 'Semana 3', monto: cuota, actual: false },
-        { label: 'Semana 4', monto: cuota, actual: false },
+      const semanas = [
+        { label: 'Semana 1 (01/09 - 07/09)', ini: '2026-09-01', fin: '2026-09-07' },
+        { label: 'Semana 2 (08/09 - 14/09)', ini: '2026-09-08', fin: '2026-09-14' },
+        { label: 'Semana 3 (15/09 - 21/09)', ini: '2026-09-15', fin: '2026-09-21' },
+        { label: 'Semana 4 (22/09 - 28/09)', ini: '2026-09-22', fin: '2026-09-28' },
       ];
+
+      return semanas.map((s, idx) => {
+        // La semana es laborada si el rango cae dentro del período activo del empleado
+        const laborada = (!fInicioStr || s.fin >= fInicioStr) && (!fCeseStr || s.ini <= fCeseStr);
+        const sublabel = laborada ? 'Laborada' : (fCeseStr && s.ini > fCeseStr ? 'Cese laboral' : 'No laborada');
+        return {
+          label: `Semana ${idx + 1}`,
+          sublabel,
+          monto: cuota,
+          actual: laborada,
+        };
+      });
     }
     if (frecuencia === 'QUINCENAL') {
       const cuota = sueldoMensualBase / 2;
+      const q1Laborada = !fCeseStr || fCeseStr >= '2026-09-01';
+      const q2Laborada = !fCeseStr || fCeseStr >= '2026-09-16';
       return [
-        { label: '1ª Quincena (Día 1-15)', monto: cuota, actual: true },
-        { label: '2ª Quincena (Día 16-Fin de mes)', monto: cuota, actual: false },
+        { label: '1ª Quincena (Día 1-15)', sublabel: q1Laborada ? 'Laborada' : 'Cese laboral', monto: cuota, actual: q1Laborada },
+        { label: '2ª Quincena (Día 16-Fin de mes)', sublabel: q2Laborada ? 'Laborada' : 'Cese laboral', monto: cuota, actual: q2Laborada },
       ];
     }
     return [
-      { label: 'Mensual Completo (Fin de Mes)', monto: sueldoMensualBase, actual: true },
+      { label: 'Mensual Completo (Fin de Mes)', sublabel: 'Laborado', monto: sueldoMensualBase, actual: true },
     ];
-  }, [frecuencia, sueldoMensualBase]);
+  }, [frecuencia, sueldoMensualBase, targetEmpPago]);
 
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -219,10 +236,21 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
   const baseV = Number(pagoMontoBase) || fraccionCalculada;
   const totalDevengado = Math.max(0, baseV + bonos - deduc);
 
-  // Desglose de incumplimientos de horario / ausencias
+  // Desglose de incumplimientos de horario / ausencias (filtrando fechas posteriores a cese)
   const detallesIncumplimiento = useMemo(() => {
-    return pagoDetalles.filter(x => x.tipo === 'DEDUCCION');
-  }, [pagoDetalles]);
+    return pagoDetalles.filter(x => {
+      if (x.tipo !== 'DEDUCCION') return false;
+      if (targetEmpPago?.fecha_cese) {
+        const ceseDateStr = String(targetEmpPago.fecha_cese).split('T')[0];
+        const match = x.concepto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        if (match) {
+          const itemDateStr = `${match[3]}-${match[2]}-${match[1]}`;
+          if (itemDateStr > ceseDateStr) return false;
+        }
+      }
+      return true;
+    });
+  }, [pagoDetalles, targetEmpPago]);
 
   const totalDeduccionIncumplimiento = useMemo(() => {
     return detallesIncumplimiento.reduce((acc, curr) => acc + (Number(curr.monto) || 0), 0);
@@ -322,10 +350,14 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
               {desgloseFracciones.map((frac, idx) => (
                 <div
                   key={idx}
-                  className={`pago-fraction-chip ${frac.actual ? 'is-active' : ''}`}
+                  className={`pago-fraction-chip ${frac.actual ? 'is-active' : 'is-inactive'}`}
+                  style={{
+                    opacity: frac.actual ? 1 : 0.65,
+                    borderStyle: frac.actual ? 'solid' : 'dashed',
+                  }}
                 >
                   <span className="chip-dot" />
-                  <span>{frac.label}:</span>
+                  <span>{frac.label} <small style={{ fontWeight: 600, color: frac.actual ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>({(frac as any).sublabel || (frac.actual ? 'Laborada' : 'Pendiente')})</small>:</span>
                   <strong className="text-mono">${frac.monto.toFixed(2)}</strong>
                 </div>
               ))}

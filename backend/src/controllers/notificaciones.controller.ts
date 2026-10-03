@@ -208,3 +208,115 @@ export const getAlertasStock = catchAsync(async (req: Request, res: Response) =>
   });
 });
 
+/**
+ * GET /api/v1/notificaciones/alertas-devoluciones-docentes
+ * Detecta alumnos con membresías activas en servicios o clases cuyo docente titular se retiró
+ * o fue suspendido, calculando el valor proporcional a reembolsar por clases no impartidas.
+ */
+export const getAlertasDevolucionesDocentes = catchAsync(async (_req: Request, res: Response) => {
+  // 1. Docentes cesados o inactivos que tengan clases asignadas
+  const docentesInactivos = await prisma.empleado.findMany({
+    where: {
+      OR: [
+        { estado: false },
+        { fecha_cese: { not: null } }
+      ],
+      eliminado: false,
+    },
+    select: {
+      id: true,
+      nombre: true,
+      fecha_cese: true,
+      motivo_cese: true,
+      fecha_actualizacion: true,
+      clases_asignadas: {
+        where: { eliminado: false },
+        select: {
+          id: true,
+          servicio_id: true,
+          servicio: {
+            select: { id: true, nombre: true }
+          }
+        }
+      }
+    }
+  });
+
+  const alertas: any[] = [];
+
+  for (const doc of docentesInactivos) {
+    if (!doc.clases_asignadas || doc.clases_asignadas.length === 0) continue;
+
+    const horarioIds = doc.clases_asignadas.map(c => c.id);
+    const servicioIds = Array.from(new Set(doc.clases_asignadas.map(c => c.servicio_id)));
+    const fechaCese = doc.fecha_cese || doc.fecha_actualizacion;
+
+    // Buscar membresías activas que dependen de este docente o su servicio
+    const membresiasAfectadas = await prisma.membresia.findMany({
+      where: {
+        estado: { in: ['ACTIVO', 'ACTIVA'] },
+        eliminado: false,
+        OR: [
+          { horario_id: { in: horarioIds } },
+          { plan: { servicio_id: { in: servicioIds } } }
+        ]
+      },
+      include: {
+        cliente: {
+          select: { id: true, nombre: true, cedula: true, telefono: true }
+        },
+        plan: {
+          include: {
+            servicio: { select: { id: true, nombre: true } }
+          }
+        }
+      }
+    });
+
+    for (const m of membresiasAfectadas) {
+      if (!m.fecha_fin) continue;
+      const fInicio = new Date(m.fecha_inicio);
+      const fFin = new Date(m.fecha_fin);
+      const fCese = new Date(fechaCese);
+
+      // Si la fecha de cese es posterior a la culminación de la membresía, no hay clases pendientes
+      if (fCese >= fFin) continue;
+
+      const totalDias = Math.max(1, Math.round((fFin.getTime() - fInicio.getTime()) / (1000 * 60 * 60 * 24)));
+      const totalSemanas = Math.max(1, Math.round(totalDias / 7));
+      const diasRestantes = Math.max(0, Math.round((fFin.getTime() - Math.max(fInicio.getTime(), fCese.getTime())) / (1000 * 60 * 60 * 24)));
+      const semanasRestantes = Math.min(totalSemanas, Math.max(1, Math.round(diasRestantes / 7)));
+
+      const precioPlan = Number(m.plan.precio || 0);
+      const cuotaSemanal = totalSemanas > 0 ? precioPlan / totalSemanas : 0;
+      const montoReembolso = Number((cuotaSemanal * semanasRestantes).toFixed(2));
+
+      if (montoReembolso > 0) {
+        alertas.push({
+          id: `reembolso-${m.id}`,
+          membresia_id: m.id,
+          cliente_id: m.cliente.id,
+          cliente_nombre: m.cliente.nombre,
+          cliente_cedula: m.cliente.cedula,
+          cliente_telefono: m.cliente.telefono,
+          servicio_nombre: m.plan.servicio?.nombre || 'Servicio',
+          tipo_plan: m.plan.tipo_plan,
+          docente_nombre: doc.nombre,
+          fecha_cese: fechaCese.toISOString(),
+          motivo_cese: doc.motivo_cese || 'Retiro de docente titular',
+          semanas_no_impartidas: semanasRestantes,
+          total_semanas: totalSemanas,
+          precio_plan: precioPlan,
+          monto_reembolso: montoReembolso,
+          mensaje: `Docente ${doc.nombre} retirado de ${m.plan.servicio?.nombre}. Reembolso de $${montoReembolso.toFixed(2)} por ${semanasRestantes} semana(s) no impartida(s).`
+        });
+      }
+    }
+  }
+
+  res.json({
+    total: alertas.length,
+    data: alertas
+  });
+});
+

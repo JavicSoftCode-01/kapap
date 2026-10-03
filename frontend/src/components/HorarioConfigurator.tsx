@@ -160,8 +160,33 @@ export const HorarioConfigurator: React.FC<Props> = ({
     return '06:00';
   });
 
-  const [horaFinAM, setHoraFinAM] = useState<string>('12:00');
-  const [horaInicioPM, setHoraInicioPM] = useState<string>('12:00');
+  const [horaFinAM, setHoraFinAM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let maxAM = 8;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_salida) {
+          const [h2] = h.hora_salida.split(':').map(Number);
+          if (!isNaN(h2) && h2 <= 12 && h2 > maxAM) maxAM = h2;
+        }
+      });
+      return `${String(maxAM).padStart(2, '0')}:00`;
+    }
+    return '08:00';
+  });
+
+  const [horaInicioPM, setHoraInicioPM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let minPM = 16;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_entrada) {
+          const [h1] = h.hora_entrada.split(':').map(Number);
+          if (!isNaN(h1) && h1 >= 12 && h1 < minPM) minPM = h1;
+        }
+      });
+      return `${String(minPM).padStart(2, '0')}:00`;
+    }
+    return '16:00';
+  });
 
   const [horaFinPM, setHoraFinPM] = useState<string>(() => {
     if (Array.isArray(horarios) && horarios.length > 0) {

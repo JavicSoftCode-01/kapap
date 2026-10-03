@@ -20,6 +20,8 @@ export interface Empleado {
   salario_base: number | string;
   estado?: boolean;
   fecha_inicio_labores?: string;
+  fecha_cese?: string | null;
+  motivo_cese?: string | null;
   horario_laboral?: string | null;
   horarios?: HorarioDia[];
   fecha_creacion?: string;

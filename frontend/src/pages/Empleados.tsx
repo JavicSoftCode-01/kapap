@@ -592,9 +592,13 @@ export const Empleados: React.FC = () => {
             const freq = (emp.frecuencia_pago || (emp as any).tipo_pago || 'MENSUAL').toUpperCase().trim();
             const now = new Date();
             
-            // Si el empleado tiene fecha de inicio de labores pactada a futuro, el ciclo arranca en esa fecha
+            // Si el empleado tiene fecha de cese o retiro, el período se ancla a sus labores efectivas
             let refDate = now;
-            if (emp.fecha_inicio_labores) {
+            if (emp.fecha_cese) {
+              const ceseClean = String(emp.fecha_cese).split('T')[0];
+              const [cy, cmo, cd] = ceseClean.split('-').map(Number);
+              refDate = new Date(cy, cmo - 1, cd);
+            } else if (emp.fecha_inicio_labores) {
               const inicioClean = String(emp.fecha_inicio_labores).split('T')[0];
               const todayClean = now.toISOString().split('T')[0];
               if (inicioClean > todayClean) {
@@ -607,16 +611,31 @@ export const Empleados: React.FC = () => {
             let endD = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0);
             let periodoLabel = `Mes ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
 
+            if (emp.fecha_cese) {
+              const ceseClean = String(emp.fecha_cese).split('T')[0];
+              const [cy, cmo, cd] = ceseClean.split('-').map(Number);
+              const ceseD = new Date(cy, cmo - 1, cd, 23, 59, 59);
+              if (ceseD < endD) {
+                endD = ceseD;
+              }
+            }
+
             if (freq === 'SEMANAL') {
-              const day = refDate.getDay();
-              const diffToMon = day === 0 ? -6 : 1 - day;
-              startD = new Date(refDate);
-              startD.setDate(refDate.getDate() + diffToMon);
-              endD = new Date(startD);
-              endD.setDate(startD.getDate() + 6);
-              const sStr = `${String(startD.getMonth() + 1).padStart(2, '0')}-${String(startD.getDate()).padStart(2, '0')}`;
-              const eStr = `${String(endD.getMonth() + 1).padStart(2, '0')}-${String(endD.getDate()).padStart(2, '0')}`;
-              periodoLabel = `Semana (${sStr} - ${eStr})`;
+              if (emp.fecha_cese) {
+                const sStr = `${String(startD.getMonth() + 1).padStart(2, '0')}-${String(startD.getDate()).padStart(2, '0')}`;
+                const eStr = `${String(endD.getMonth() + 1).padStart(2, '0')}-${String(endD.getDate()).padStart(2, '0')}`;
+                periodoLabel = `Semanas laboradas (${sStr} - ${eStr})`;
+              } else {
+                const day = refDate.getDay();
+                const diffToMon = day === 0 ? -6 : 1 - day;
+                startD = new Date(refDate);
+                startD.setDate(refDate.getDate() + diffToMon);
+                endD = new Date(startD);
+                endD.setDate(startD.getDate() + 6);
+                const sStr = `${String(startD.getMonth() + 1).padStart(2, '0')}-${String(startD.getDate()).padStart(2, '0')}`;
+                const eStr = `${String(endD.getMonth() + 1).padStart(2, '0')}-${String(endD.getDate()).padStart(2, '0')}`;
+                periodoLabel = `Semana (${sStr} - ${eStr})`;
+              }
             } else if (freq === 'QUINCENAL') {
               if (refDate.getDate() <= 15) {
                 startD = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
@@ -625,6 +644,9 @@ export const Empleados: React.FC = () => {
               } else {
                 startD = new Date(refDate.getFullYear(), refDate.getMonth(), 16);
                 endD = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0);
+                if (emp.fecha_cese && new Date(emp.fecha_cese) < endD) {
+                  endD = new Date(emp.fecha_cese);
+                }
                 periodoLabel = `2ª Quincena ${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
               }
             }

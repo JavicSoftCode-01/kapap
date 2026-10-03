@@ -363,42 +363,54 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
   }
 
   // Protección al trabajador: Validación al intentar inactivar (estado: false)
-  if (estado !== undefined && estado === false && empleado.estado !== false) {
-    // 1. Validar si tiene comprobantes con saldo pendiente por cobrar en nómina
-    const pagosPendientes = await prisma.pagoEmpleado.findMany({
-      where: {
-        empleado_id: empleadoId,
-        estado: { in: ['PENDIENTE', 'PARCIAL'] },
-        saldo_pendiente: { gt: 0 }
+  let fechaCeseUpdate: Date | null | undefined = undefined;
+  let motivoCeseUpdate: string | null | undefined = undefined;
+
+  if (estado !== undefined) {
+    if (estado === false && empleado.estado !== false) {
+      // 1. Validar si tiene comprobantes con saldo pendiente por cobrar en nómina
+      const pagosPendientes = await prisma.pagoEmpleado.findMany({
+        where: {
+          empleado_id: empleadoId,
+          estado: { in: ['PENDIENTE', 'PARCIAL'] },
+          saldo_pendiente: { gt: 0 }
+        }
+      });
+
+      if (pagosPendientes.length > 0) {
+        const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
+        return res.status(400).json({
+          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un comprobante de nómina con saldo pendiente por cobrar de $${totalDeuda.toFixed(2)}. Debe saldar o cancelar dicho pago antes de suspender su estado.`
+        });
       }
-    });
 
-    if (pagosPendientes.length > 0) {
-      const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
-      return res.status(400).json({
-        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un comprobante de nómina con saldo pendiente por cobrar de $${totalDeuda.toFixed(2)}. Debe saldar o cancelar dicho pago antes de suspender su estado.`
+      // 2. Validar si es instructor con clases activas en servicios
+      const clasesActivas = await prisma.horario.findMany({
+        where: {
+          instructor_id: empleadoId,
+          eliminado: false,
+          estado: true,
+        },
+        include: { servicio: { select: { nombre: true } } }
       });
-    }
 
-    // 2. Validar si es instructor con clases activas en servicios
-    const clasesActivas = await prisma.horario.findMany({
-      where: {
-        instructor_id: empleadoId,
-        eliminado: false,
-        estado: true,
-      },
-      include: { servicio: { select: { nombre: true } } }
-    });
+      if (clasesActivas.length > 0 && !req.body.confirm_clases_afectadas) {
+        const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
+        return res.status(409).json({
+          requires_confirmation: true,
+          tipo: 'CLASES_ACTIVAS',
+          clases_count: clasesActivas.length,
+          disciplinas,
+          error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Al suspenderlo, estas clases quedarán sin instructor y no se podrán vender en el POS. ¿Deseas confirmar la suspensión de todas formas?`
+        });
+      }
 
-    if (clasesActivas.length > 0 && !req.body.confirm_clases_afectadas) {
-      const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
-      return res.status(409).json({
-        requires_confirmation: true,
-        tipo: 'CLASES_ACTIVAS',
-        clases_count: clasesActivas.length,
-        disciplinas,
-        error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Al suspenderlo, estas clases quedarán sin instructor y no se podrán vender en el POS. ¿Deseas confirmar la suspensión de todas formas?`
-      });
+      fechaCeseUpdate = req.body.fecha_cese ? new Date(req.body.fecha_cese) : new Date();
+      motivoCeseUpdate = req.body.motivo_suspension || req.body.motivo || req.body.observacion_suspension || 'SUSPENSION_LABORAL';
+    } else if (estado === true && empleado.estado === false) {
+      // Reactivación de labores
+      fechaCeseUpdate = null;
+      motivoCeseUpdate = null;
     }
   }
 
@@ -448,6 +460,8 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(frecuencia ? { frecuencia_pago: frecuencia } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
+      ...(fechaCeseUpdate !== undefined ? { fecha_cese: fechaCeseUpdate } : {}),
+      ...(motivoCeseUpdate !== undefined ? { motivo_cese: motivoCeseUpdate } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
       ...(finalHorarioLaboralUpdate !== undefined ? { horario_laboral: finalHorarioLaboralUpdate } : {}),
       ...(horarios ? {
@@ -586,9 +600,10 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
     return res.status(400).json({ error: 'fechas requeridas' });
   }
 
-  const inicio = new Date(String(fecha_inicio));
-  const fin = new Date(String(fecha_fin));
-  fin.setHours(23, 59, 59, 999);
+  const inicioParts = String(fecha_inicio).split('T')[0].split('-').map(Number);
+  const finParts = String(fecha_fin).split('T')[0].split('-').map(Number);
+  const inicio = new Date(inicioParts[0], inicioParts[1] - 1, inicioParts[2], 0, 0, 0);
+  const fin = new Date(finParts[0], finParts[1] - 1, finParts[2], 23, 59, 59, 999);
 
   const empleado = await prisma.empleado.findUnique({
     where: { id: empleadoId },
@@ -597,18 +612,29 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
 
   if (!empleado) return res.status(404).json({ error: 'Empleado no encontrado' });
 
+  // Delimitar el cálculo al cese laboral si el empleado fue suspendido o retirado
+  let effectiveFin = fin;
+  const fechaCeseEmpleado = (empleado as any).fecha_cese as Date | null;
+  if (fechaCeseEmpleado) {
+    const ceseParts = new Date(fechaCeseEmpleado).toISOString().split('T')[0].split('-').map(Number);
+    const ceseDate = new Date(ceseParts[0], ceseParts[1] - 1, ceseParts[2], 23, 59, 59, 999);
+    effectiveFin = new Date(Math.min(fin.getTime(), ceseDate.getTime()));
+  }
+
   // Horas trabajadas reales
   const asistencias = await prisma.asistencia.findMany({
     where: {
       empleado_id: empleadoId,
-      fecha: { gte: inicio, lte: fin }
+      fecha: { gte: inicio, lte: effectiveFin }
     }
   });
 
   const horasTrabajadas = asistencias.reduce((acc, curr) => acc + Number(curr.horas_trabajadas), 0);
 
-  // Horas esperadas
+  // Horas esperadas activas (hasta cese) y horas esperadas del período completo
   let horasEsperadas = 0;
+  let totalHorasPeriodoCompleto = 0;
+
   if (empleado.horarios && empleado.horarios.length > 0) {
     let current = new Date(inicio);
     while (current <= fin) {
@@ -617,44 +643,56 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
       for (const hor of hors) {
         const [h1, m1] = hor.hora_entrada.split(':').map(Number);
         const [h2, m2] = hor.hora_salida.split(':').map(Number);
-        horasEsperadas += (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+        const duracion = (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+        totalHorasPeriodoCompleto += duracion;
+        if (current <= effectiveFin) {
+          horasEsperadas += duracion;
+        }
       }
       current.setDate(current.getDate() + 1);
     }
   }
 
   // Fallback si no tiene horarios configurados: estándar semanal de 40h (o proporcional a los días)
-  if (horasEsperadas === 0) {
-    let diasHabiles = 0;
+  if (totalHorasPeriodoCompleto === 0) {
+    let diasHabilesTotal = 0;
+    let diasHabilesActivos = 0;
     let cur = new Date(inicio);
     while (cur <= fin) {
-      if (cur.getDay() !== 0) diasHabiles++;
+      if (cur.getDay() !== 0) {
+        diasHabilesTotal++;
+        if (cur <= effectiveFin) diasHabilesActivos++;
+      }
       cur.setDate(cur.getDate() + 1);
     }
-    // 8 horas por día hábil o 40 horas estándar semanales
-    horasEsperadas = diasHabiles > 0 ? diasHabiles * 8 : 40;
+    totalHorasPeriodoCompleto = diasHabilesTotal > 0 ? diasHabilesTotal * 8 : 40;
+    horasEsperadas = diasHabilesActivos > 0 ? diasHabilesActivos * 8 : totalHorasPeriodoCompleto;
   }
 
-  let tarifaHora = 0;
+  const factorProporcional = totalHorasPeriodoCompleto > 0 ? (horasEsperadas / totalHorasPeriodoCompleto) : 1;
+  const salarioBaseEfectivo = Number((Number(empleado.salario_base) * factorProporcional).toFixed(2));
+  const tarifaHora = totalHorasPeriodoCompleto > 0
+    ? Number((Number(empleado.salario_base) / totalHorasPeriodoCompleto).toFixed(2))
+    : (horasEsperadas > 0 ? Number((Number(empleado.salario_base) / horasEsperadas).toFixed(2)) : 0);
+
   let horasFaltantes = 0;
   let horasExtras = 0;
   let descuentoFaltantes = 0;
   let bonoHorasExtras = 0;
-  let montoCalculado = Number(empleado.salario_base);
+  let montoCalculado = salarioBaseEfectivo;
 
   if (horasEsperadas > 0) {
-    tarifaHora = Number(empleado.salario_base) / horasEsperadas;
     if (horasTrabajadas < horasEsperadas) {
       horasFaltantes = Number((horasEsperadas - horasTrabajadas).toFixed(2));
       descuentoFaltantes = Number((horasFaltantes * tarifaHora).toFixed(2));
-      montoCalculado = Math.max(0, Number((Number(empleado.salario_base) - descuentoFaltantes).toFixed(2)));
+      montoCalculado = Math.max(0, Number((salarioBaseEfectivo - descuentoFaltantes).toFixed(2)));
     } else if (horasTrabajadas > horasEsperadas) {
       horasExtras = Number((horasTrabajadas - horasEsperadas).toFixed(2));
       // Ley laboral Ecuador Art. 55: Recargo del 50% fijo (1.5x tarifa ordinaria)
       bonoHorasExtras = Number((horasExtras * tarifaHora * 1.5).toFixed(2));
-      montoCalculado = Number((Number(empleado.salario_base) + bonoHorasExtras).toFixed(2));
+      montoCalculado = Number((salarioBaseEfectivo + bonoHorasExtras).toFixed(2));
     } else {
-      montoCalculado = Number(Number(empleado.salario_base).toFixed(2));
+      montoCalculado = salarioBaseEfectivo;
     }
   }
 

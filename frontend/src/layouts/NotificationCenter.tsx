@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Calendar,
   Award,
+  RotateCcw,
 } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -68,9 +69,28 @@ interface AlertaMembresiaNotif {
   mensaje: string;
 }
 
+interface AlertaDevolucionDocenteNotif {
+  id: string;
+  membresia_id: number;
+  cliente_id: number;
+  cliente_nombre: string;
+  cliente_cedula: string;
+  cliente_telefono: string;
+  servicio_nombre: string;
+  tipo_plan: string;
+  docente_nombre: string;
+  fecha_cese: string;
+  motivo_cese: string;
+  semanas_no_impartidas: number;
+  total_semanas: number;
+  precio_plan: number;
+  monto_reembolso: number;
+  mensaje: string;
+}
+
 interface UnifiedNotification {
   id: string;
-  type: 'USUARIO' | 'NOMINA' | 'STOCK' | 'CADUCIDAD' | 'MEMBRESIA';
+  type: 'USUARIO' | 'NOMINA' | 'STOCK' | 'CADUCIDAD' | 'MEMBRESIA' | 'DEVOLUCION_DOCENTE';
   title: string;
   subtitle: string;
   badgeText?: string;
@@ -91,6 +111,7 @@ export const NotificationCenter: React.FC = () => {
   const [alertasNomina, setAlertasNomina] = useState<AlertaNominaNotif[]>([]);
   const [productosAlerta, setProductosAlerta] = useState<ProductoNotif[]>([]);
   const [alertasMembresias, setAlertasMembresias] = useState<AlertaMembresiaNotif[]>([]);
+  const [alertasDevoluciones, setAlertasDevoluciones] = useState<AlertaDevolucionDocenteNotif[]>([]);
   const [readIds, setReadIds] = useLocalStorage<string[]>('kapack_read_notifs', DEFAULT_READ_NOTIFS);
   const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -102,11 +123,12 @@ export const NotificationCenter: React.FC = () => {
   const loadNotifications = async () => {
     setIsLoading(true);
     try {
-      const [resUsers, resNomina, resProd, resMemb] = await Promise.allSettled([
+      const [resUsers, resNomina, resProd, resMemb, resDev] = await Promise.allSettled([
         fetchApi('/auth/usuarios'),
         fetchApi('/nomina/alertas-pendientes'),
         fetchApi('/notificaciones/alertas-stock'),
         fetchApi('/notificaciones/alertas-membresias'),
+        fetchApi('/notificaciones/alertas-devoluciones-docentes'),
       ]);
 
       if (resUsers.status === 'fulfilled' && resUsers.value?.data) {
@@ -121,6 +143,9 @@ export const NotificationCenter: React.FC = () => {
       }
       if (resMemb.status === 'fulfilled' && resMemb.value?.data) {
         setAlertasMembresias(resMemb.value.data);
+      }
+      if (resDev.status === 'fulfilled' && resDev.value?.data) {
+        setAlertasDevoluciones(resDev.value.data);
       }
     } catch (err) {
       console.error('Error cargando notificaciones:', err);
@@ -279,6 +304,28 @@ export const NotificationCenter: React.FC = () => {
         },
       };
     }),
+    ...alertasDevoluciones.map((d) => {
+      const notifId = `devolucion-${d.id}`;
+      return {
+        id: notifId,
+        type: 'DEVOLUCION_DOCENTE' as const,
+        title: `Reembolso por Retiro: ${d.cliente_nombre}`,
+        subtitle: d.mensaje,
+        badgeText: `-$${Number(d.monto_reembolso).toFixed(2)}`,
+        badgeClass: 'badge-danger',
+        timestamp: `${d.semanas_no_impartidas} sem. sin clases`,
+        rawDate: new Date(d.fecha_cese || Date.now()),
+        ctaText: 'Ver en Clientes',
+        ctaClass: 'notification-cta--danger',
+        onClick: () => {
+          if (!readIds.includes(notifId)) {
+            setReadIds((prev) => [...prev, notifId]);
+          }
+          setIsOpen(false);
+          navigate('/clientes');
+        },
+      };
+    }),
   ];
 
   // Ordenar por fecha descendente
@@ -387,6 +434,8 @@ export const NotificationCenter: React.FC = () => {
                     >
                       {item.type === 'NOMINA' ? (
                         <DollarSign size={16} />
+                      ) : item.type === 'DEVOLUCION_DOCENTE' ? (
+                        <RotateCcw size={16} color="#EF4444" />
                       ) : item.type === 'MEMBRESIA' ? (
                         <Award size={16} color="#F59E0B" />
                       ) : item.type === 'STOCK' ? (
