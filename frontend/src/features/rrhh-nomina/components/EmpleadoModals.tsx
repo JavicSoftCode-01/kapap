@@ -359,8 +359,6 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               onChange={setEmpHorarios}
               tipoPago={empTipoPago}
               onDiasCountChange={setDiasHorarioCount}
-              fechaInicio={empFechaInicioLabores}
-              isNewRecord={!editingEmpleado}
             />
           </div>
         </form>

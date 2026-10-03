@@ -311,12 +311,6 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
 
   const now = new Date();
   const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(now);
-  const currentTimeStr = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'America/Guayaquil',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(now);
 
   if (fecha_inicio_labores) {
     const inputDateStr = String(fecha_inicio_labores).split('T')[0];
@@ -324,22 +318,6 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       return res.status(400).json({
         error: `La fecha de inicio de labores (${inputDateStr}) no puede ser anterior a la fecha actual (${todayStr}).`,
       });
-    }
-
-    if (inputDateStr === todayStr && horarios && Array.isArray(horarios)) {
-      const jsDay = now.getDay();
-      const currentDayOfWeek = jsDay === 0 ? 7 : jsDay;
-
-      const horarioPasadoHoy = horarios.find((h: any) => {
-        if (h.activo === false) return false;
-        return Number(h.dia_semana) === currentDayOfWeek && h.hora_salida <= currentTimeStr;
-      });
-
-      if (horarioPasadoHoy) {
-        return res.status(400).json({
-          error: `No es posible asignar el horario ${horarioPasadoHoy.hora_entrada} - ${horarioPasadoHoy.hora_salida} para hoy, debido a que esa franja ya concluyó (Hora actual: ${currentTimeStr}).`,
-        });
-      }
     }
   }
 
