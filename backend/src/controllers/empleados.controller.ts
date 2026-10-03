@@ -309,6 +309,40 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     normalizedPhone = phoneValidation.phone;
   }
 
+  const now = new Date();
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(now);
+  const currentTimeStr = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Guayaquil',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+
+  if (fecha_inicio_labores) {
+    const inputDateStr = String(fecha_inicio_labores).split('T')[0];
+    if (inputDateStr < todayStr) {
+      return res.status(400).json({
+        error: `La fecha de inicio de labores (${inputDateStr}) no puede ser anterior a la fecha actual (${todayStr}).`,
+      });
+    }
+
+    if (inputDateStr === todayStr && horarios && Array.isArray(horarios)) {
+      const jsDay = now.getDay();
+      const currentDayOfWeek = jsDay === 0 ? 7 : jsDay;
+
+      const horarioPasadoHoy = horarios.find((h: any) => {
+        if (h.activo === false) return false;
+        return Number(h.dia_semana) === currentDayOfWeek && h.hora_salida <= currentTimeStr;
+      });
+
+      if (horarioPasadoHoy) {
+        return res.status(400).json({
+          error: `No es posible asignar el horario ${horarioPasadoHoy.hora_entrada} - ${horarioPasadoHoy.hora_salida} para hoy, debido a que esa franja ya concluyó (Hora actual: ${currentTimeStr}).`,
+        });
+      }
+    }
+  }
+
   const inicioLaboresDate = fecha_inicio_labores
     ? new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`)
     : new Date();
@@ -391,17 +425,24 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
           eliminado: false,
           estado: true,
         },
-        include: { servicio: { select: { nombre: true } } }
+        include: {
+          servicio: { select: { nombre: true } },
+          membresias: {
+            where: { estado: { in: ['ACTIVO', 'ACTIVA'] }, eliminado: false },
+          },
+        }
       });
 
       if (clasesActivas.length > 0 && !req.body.confirm_clases_afectadas) {
         const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
+        const totalAlumnos = clasesActivas.reduce((acc, c) => acc + c.membresias.length, 0);
         return res.status(409).json({
           requires_confirmation: true,
           tipo: 'CLASES_ACTIVAS',
           clases_count: clasesActivas.length,
+          alumnos_count: totalAlumnos,
           disciplinas,
-          error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Al suspenderlo, estas clases quedarán sin instructor y no se podrán vender en el POS. ¿Deseas confirmar la suspensión de todas formas?`
+          error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas} con ${totalAlumnos} alumno(s) inscritos. Al suspenderlo, estas clases quedarán sin instructor disponible para el POS y los alumnos requerirán traspaso a otro horario o reembolso en caja. ¿Deseas confirmar la suspensión de todas formas?`
         });
       }
 
@@ -439,6 +480,24 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     const frecuenciaErr = validateFrecuenciaPago(frecuencia);
     if (frecuenciaErr) {
       return res.status(400).json({ error: frecuenciaErr });
+    }
+  }
+
+  if (fecha_inicio_labores !== undefined && fecha_inicio_labores !== null) {
+    const inputDateStr = String(fecha_inicio_labores).split('T')[0];
+    const prevDateStr = empleado.fecha_inicio_labores
+      ? new Date(empleado.fecha_inicio_labores).toISOString().split('T')[0]
+      : null;
+
+    // Si se modifica la fecha respecto a la histórica original, no permitir fechas pasadas a hoy
+    if (inputDateStr !== prevDateStr) {
+      const now = new Date();
+      const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(now);
+      if (inputDateStr < todayStr) {
+        return res.status(400).json({
+          error: `La nueva fecha de inicio de labores (${inputDateStr}) no puede ser anterior a la fecha actual (${todayStr}).`,
+        });
+      }
     }
   }
 

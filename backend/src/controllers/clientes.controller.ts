@@ -62,7 +62,7 @@ export const getClientes = catchAsync(async (req: Request, res: Response) => {
   const rows: any[] = await prisma.$queryRawUnsafe(`
     SELECT 
       c.id, c.nombre, c.cedula, c.telefono, c.contador_membresias, c.estado, c.fecha_creacion, c.fecha_actualizacion,
-      m.id as m_id, m.estado as m_estado, m.fecha_inicio as m_inicio, m.fecha_fin as m_fin,
+      m.id as m_id, m.estado as m_estado, m.fecha_inicio as m_inicio, m.fecha_fin as m_fin, m.reembolso_ejecutado as m_reembolsado,
       p.id as p_id, p.tipo_plan as p_tipo, p.precio as p_precio,
       s.id as s_id, s.nombre as s_nombre,
       h.id as h_id, h.dias as h_dias, h.hora_inicio as h_inicio, h.hora_fin as h_fin,
@@ -80,7 +80,7 @@ export const getClientes = catchAsync(async (req: Request, res: Response) => {
 
   const data = rows.map((r) => {
     let devolucion_pendiente: any = null;
-    if (r.m_id && r.m_fin && r.emp_id && (r.emp_estado === false || r.emp_cese)) {
+    if (r.m_id && r.m_fin && r.emp_id && !r.m_reembolsado && (r.emp_estado === false || r.emp_cese)) {
       const fInicio = new Date(r.m_inicio);
       const fFin = new Date(r.m_fin);
       const fCese = r.emp_cese ? new Date(r.emp_cese) : new Date();
@@ -94,10 +94,12 @@ export const getClientes = catchAsync(async (req: Request, res: Response) => {
         const montoReembolso = Number((cuotaSemanal * semanasRestantes).toFixed(2));
         if (montoReembolso > 0) {
           devolucion_pendiente = {
+            membresia_id: r.m_id,
             instructor_id: r.emp_id,
             instructor_nombre: r.emp_nombre,
             servicio_nombre: r.s_nombre,
             semanas_no_impartidas: semanasRestantes,
+            dias_restantes: diasRestantes,
             monto_devolucion: montoReembolso,
             motivo: r.emp_motivo || 'Retiro de docente titular',
             fecha_cese: fCese.toISOString(),

@@ -154,6 +154,16 @@ export interface DevolucionRow {
     precio_unitario: string | number;
     producto?: { id: number; nombre: string } | null;
   } | null;
+  membresia_id?: number | null;
+  membresia?: {
+    id: number;
+    cliente?: Cliente | null;
+    plan?: {
+      id: number;
+      tipo_plan: string;
+      servicio?: { id: number; nombre: string } | null;
+    } | null;
+  } | null;
   metodo_pago?: { id: number; nombre: string } | null;
 }
 

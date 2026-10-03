@@ -16,6 +16,8 @@ interface Props {
   onChange: (horarios: HorarioDia[]) => void;
   tipoPago?: string;
   onDiasCountChange?: (count: number) => void;
+  fechaInicio?: string;
+  isNewRecord?: boolean;
 }
 
 interface ConfirmState {
@@ -126,7 +128,34 @@ export const HorarioConfigurator: React.FC<Props> = ({
   horarios,
   onChange,
   onDiasCountChange,
+  fechaInicio,
+  isNewRecord = false,
 }) => {
+  // Comprueba si la fecha de inicio laboral corresponde exactamente al día de hoy
+  const isStartDateToday = useMemo(() => {
+    if (!fechaInicio) return false;
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${y}-${m}-${d}`;
+    return fechaInicio === todayStr;
+  }, [fechaInicio]);
+
+  // Día de la semana actual (1=Lunes, ..., 7=Domingo)
+  const currentDayOfWeek = useMemo(() => {
+    const jsDay = new Date().getDay();
+    return jsDay === 0 ? 7 : jsDay;
+  }, []);
+
+  // Hora actual en formato 24h "HH:mm" para comparar franjas
+  const currentHour24 = useMemo(() => {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
+  }, []);
+
   // Inicializa en mínimo 4 días (Lunes a Jueves), o el día máximo que tenga activo
   const calculateInitialDias = useCallback((items: HorarioDia[]) => {
     let maxDay = 4;
@@ -432,6 +461,14 @@ export const HorarioConfigurator: React.FC<Props> = ({
   // Toggle de celda individual de 1h
   const handleToggleSlot = useCallback(
     (diaId: number, slotRaw24: string) => {
+      // Si el personal inicia hoy, bloquear franjas horarias que ya concluyeron hoy
+      if (isNewRecord && isStartDateToday && diaId === currentDayOfWeek) {
+        const slotObj = ALL_DAY_SLOTS.find((s) => s.raw24 === slotRaw24);
+        if (slotObj && slotObj.fin24 <= currentHour24) {
+          return;
+        }
+      }
+
       const newMap: Record<number, Set<string>> = {};
       Object.keys(checkedSlotsByDay).forEach((k) => {
         const id = Number(k);
@@ -451,7 +488,7 @@ export const HorarioConfigurator: React.FC<Props> = ({
       setCheckedSlotsByDay(newMap);
       emitScheduleChanges(newMap);
     },
-    [checkedSlotsByDay, emitScheduleChanges]
+    [checkedSlotsByDay, emitScheduleChanges, isNewRecord, isStartDateToday, currentDayOfWeek, currentHour24]
   );
 
   // Modal para limpiar horas de un día específico
@@ -481,7 +518,7 @@ export const HorarioConfigurator: React.FC<Props> = ({
     [checkedSlotsByDay, emitScheduleChanges]
   );
 
-  // Clic en la cabecera del día: Si tiene horas, pide confirmación; si no, marca todas las horas visibles
+  // Clic en la cabecera del día: Si tiene horas, pide confirmación; si no, marca todas las horas visibles no-pasadas
   const handleToggleColumn = useCallback(
     (diaId: number, diaNombre: string) => {
       const currentSet = checkedSlotsByDay[diaId] || new Set();
@@ -495,13 +532,18 @@ export const HorarioConfigurator: React.FC<Props> = ({
           newMap[id] = new Set(checkedSlotsByDay[id]);
         });
         const updated = new Set(currentSet);
-        allSlots.forEach((s) => updated.add(s.raw24));
+        allSlots.forEach((s) => {
+          const isSlotPast = isNewRecord && isStartDateToday && diaId === currentDayOfWeek && s.fin24 <= currentHour24;
+          if (!isSlotPast) {
+            updated.add(s.raw24);
+          }
+        });
         newMap[diaId] = updated;
         setCheckedSlotsByDay(newMap);
         emitScheduleChanges(newMap);
       }
     },
-    [checkedSlotsByDay, allSlots, promptClearDay, emitScheduleChanges]
+    [checkedSlotsByDay, allSlots, promptClearDay, emitScheduleChanges, isNewRecord, isStartDateToday, currentDayOfWeek, currentHour24]
   );
 
   // Métricas reactivas
@@ -694,6 +736,8 @@ export const HorarioConfigurator: React.FC<Props> = ({
                   const isFirstPMSlot = slot.horaNumero >= 12 && (index === 0 || allSlots[index - 1].horaNumero < 12);
                   const hasPriorAMSlots = index > 0 && allSlots[0].horaNumero < 12;
 
+                  const isPastSlot = isNewRecord && isStartDateToday && dia.id === currentDayOfWeek && slot.fin24 <= currentHour24;
+
                   return (
                     <React.Fragment key={slot.raw24}>
                       {isFirstPMSlot && hasPriorAMSlots && (
@@ -702,12 +746,20 @@ export const HorarioConfigurator: React.FC<Props> = ({
                         </div>
                       )}
                       <div
-                        className={`clase-grid-slot-row${isChecked ? ' checked' : ''}`}
+                        className={`clase-grid-slot-row${isChecked ? ' checked' : ''}${isPastSlot ? ' clase-grid-slot-row--disabled' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (isPastSlot) return;
                           handleToggleSlot(dia.id, slot.raw24);
                         }}
-                        title={isChecked ? `Desmarcar ${dia.nombre} ${slot.label}` : `Seleccionar ${dia.nombre} ${slot.label}`}
+                        style={isPastSlot ? { opacity: 0.35, cursor: 'not-allowed', filter: 'grayscale(1)' } : undefined}
+                        title={
+                          isPastSlot
+                            ? `Franja horaria ya concluida en la fecha de inicio actual (Hora actual: ${currentHour24})`
+                            : isChecked
+                            ? `Desmarcar ${dia.nombre} ${slot.label}`
+                            : `Seleccionar ${dia.nombre} ${slot.label}`
+                        }
                       >
                         <span className="clase-slot-time-primary">
                           {slot.label}

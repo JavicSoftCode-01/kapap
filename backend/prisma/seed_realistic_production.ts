@@ -592,7 +592,7 @@ async function main() {
       cargo: cargoRecepcion.nombre,
       cargo_id: cargoRecepcion.id,
       frecuencia_pago: 'MENSUAL',
-      salario_base: new Prisma.Decimal('400.00'),
+      salario_base: new Prisma.Decimal('460.00'),
       estado: false,
       fecha_inicio_labores: new Date('2026-09-01T08:00:00Z'),
       fecha_cese: new Date('2026-09-20T23:59:59Z'),
@@ -713,6 +713,16 @@ async function main() {
   }
   console.log(`✅ ${empleadosCreados.length} Empleados con sus horarios laborales semanales asignados.`);
 
+  const esCargoInstructor = (nombreCargo: string) => {
+    const c = (nombreCargo || '').trim().toLowerCase();
+    return c.startsWith('instructor') || c.startsWith('entrenador');
+  };
+
+  const instructoresActivos = empleadosCreados.filter(e => 
+    e.estado === true && esCargoInstructor(e.cargo)
+  );
+  console.log(`👨‍🏫 Instructores activos identificados: ${instructoresActivos.length} (excluye personal administrativo y de soporte)`);
+
   const horariosClaseCreados: any[] = [];
   const franjas = [
     { dias: 'Lunes, Miercoles, Viernes', ini: '06:00', fin: '07:30' },
@@ -726,15 +736,28 @@ async function main() {
   ];
 
   let horarioCounter = 0;
-  for (const serv of serviciosCreados) {
+  for (let sIdx = 0; sIdx < serviciosCreados.length; sIdx++) {
+    const serv = serviciosCreados[sIdx];
     for (let f = 0; f < 3; f++) {
       const franja = franjas[(horarioCounter++) % franjas.length];
-      // Asignar Sensei David explícitamente a clases del servicio 0 (KAPAP) y 1 (Krav Maga)
-      const instructor = (horarioCounter % 4 === 1) ? davidSensei : empleadosCreados[horarioCounter % empleadosCreados.length];
+
+      let instructorId: number | null = null;
+      if (sIdx === 0 && f === 0) {
+        // Asignar Sensei David en la primera clase de KAPAP para disparar caso de cese laboral con alumnos
+        instructorId = davidSensei.id;
+      } else if (sIdx === serviciosCreados.length - 1 && f === 2) {
+        // Una clase deliberadamente sin docente para probar el bloqueo en POS
+        instructorId = null;
+      } else {
+        // Exclusivamente instructores/entrenadores activos
+        const inst = instructoresActivos[horarioCounter % instructoresActivos.length];
+        instructorId = inst.id;
+      }
+
       const h = await prisma.horario.create({
         data: {
           servicio_id: serv.id,
-          instructor_id: instructor.id,
+          instructor_id: instructorId,
           dias: franja.dias,
           hora_inicio: franja.ini,
           hora_fin: franja.fin,
@@ -745,7 +768,7 @@ async function main() {
       horariosClaseCreados.push(h);
     }
   }
-  console.log(`✅ ${horariosClaseCreados.length} Horarios de Clases asignados a los dojos.`);
+  console.log(`✅ ${horariosClaseCreados.length} Horarios de Clases asignados a los dojos (exclusivo a instructores).`);
 
   // --------------------------------------------------------------------------
   // PASO 9: 100 CLIENTES (ALUMNOS CON CÉDULA MÓDULO 10 REAL)
@@ -828,12 +851,13 @@ async function main() {
   console.log('\n🎟️ Poblando 100 Membresías con Stacking Temporal y Cancelaciones...');
   const membresiasCreadas: any[] = [];
   const horarioSenseiDavid = horariosClaseCreados.find(h => h.instructor_id === davidSensei.id) || horariosClaseCreados[0];
+  const horariosValidosConDocente = horariosClaseCreados.filter(h => h.instructor_id !== null && h.instructor_id !== davidSensei.id);
   const planMensual30 = planesCreados.find(p => p.tipo_plan === 'Plan Mensual Estándar') || planesCreados[1];
 
   for (let i = 1; i <= 100; i++) {
     const cliente = clientesCreados[(i - 1) % clientesCreados.length];
     const plan = planesCreados[(i - 1) % planesCreados.length];
-    const horario = horariosClaseCreados[(i - 1) % horariosClaseCreados.length];
+    const horario = horariosValidosConDocente[(i - 1) % horariosValidosConDocente.length];
 
     // Primeros 4 alumnos asignados a clase de Sensei David con plan mensual de $30 (activa reembolso docente de $7.50)
     if (i <= 4) {

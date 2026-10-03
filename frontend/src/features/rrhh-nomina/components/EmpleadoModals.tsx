@@ -100,8 +100,23 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
 
   const DIAS_LABORALES_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
+  const todayStr = React.useMemo(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, []);
+
+  const isFechaPasada = !editingEmpleado && Boolean(empFechaInicioLabores) && empFechaInicioLabores < todayStr;
+
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Bloqueo estricto de fecha retroactiva para nuevos registros
+    if (!editingEmpleado && empFechaInicioLabores && empFechaInicioLabores < todayStr) {
+      return;
+    }
 
     // Obtener días actualmente visibles en la cuadrícula (mínimo 4: Lun-Jue, o hasta 7)
     const diasVisibles = DIAS_LABORALES_NOMBRES.slice(0, diasHorarioCount);
@@ -255,6 +270,9 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                   computeSalario(val, empTipoPago);
                 }}
               />
+              <FieldHint variant="inline">
+                Cargos que inicien con <strong>&quot;Instructor&quot;</strong> son los únicos habilitados para dictar clases en dojo.
+              </FieldHint>
             </div>
 
             <div className="staff-frecuencia-col form-field-z-mid flex-col gap-sm">
@@ -314,7 +332,16 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               <label className="fs-xl fw-700">
                 Fecha de Inicio de Labores: <span className="text-error">*</span>
               </label>
-              <EnterpriseDatePicker value={empFechaInicioLabores} onChange={(d) => setEmpFechaInicioLabores(d)} />
+              <EnterpriseDatePicker
+                value={empFechaInicioLabores}
+                minDate={editingEmpleado ? undefined : todayStr}
+                onChange={(d) => setEmpFechaInicioLabores(d)}
+              />
+              <FieldHint variant="inline" className={isFechaPasada ? 'text-error' : undefined}>
+                {isFechaPasada
+                  ? 'Fecha retroactiva no permitida. Seleccione hoy o una fecha posterior.'
+                  : 'Fecha a partir de hoy (no se permiten fechas retroactivas en nuevos registros).'}
+              </FieldHint>
             </div>
             {previewPrimerCiclo && (
               <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
@@ -332,6 +359,8 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               onChange={setEmpHorarios}
               tipoPago={empTipoPago}
               onDiasCountChange={setDiasHorarioCount}
+              fechaInicio={empFechaInicioLabores}
+              isNewRecord={!editingEmpleado}
             />
           </div>
         </form>

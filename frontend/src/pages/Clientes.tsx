@@ -18,6 +18,7 @@ import {
   Dumbbell,
   CheckCircle2,
   XCircle,
+  DollarSign,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { FieldHint } from '../components/FieldHint';
@@ -32,6 +33,7 @@ import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Pagination } from '../components/Pagination';
 import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
+import { ReembolsoMembresiaModal } from '../features/servicios/components/ReembolsoMembresiaModal';
 import '../styles/features/Clientes.css';
 
 const ITEMS_PER_PAGE = 10;
@@ -63,10 +65,12 @@ interface Membresia {
 }
 
 export interface DevolucionDocente {
+  membresia_id: number;
   instructor_id: number;
   instructor_nombre: string;
   servicio_nombre: string;
   semanas_no_impartidas: number;
+  dias_restantes?: number;
   monto_devolucion: number;
   motivo: string;
   fecha_cese: string;
@@ -96,6 +100,18 @@ export const Clientes: React.FC = () => {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Reembolso por cese docente / contingencia modal
+  const [showReembolsoModal, setShowReembolsoModal] = useState(false);
+  const [devolucionTarget, setDevolucionTarget] = useState<{
+    membresia_id: number;
+    cliente_nombre: string;
+    servicio_nombre: string;
+    semanas_no_impartidas?: number;
+    dias_restantes?: number;
+    monto_devolucion: number;
+    motivo?: string;
+  } | null>(null);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -285,24 +301,41 @@ export const Clientes: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
               <span style={{ fontWeight: 600 }}>{c.nombre}</span>
               {c.devolucion_pendiente && (
-                <span
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDevolucionTarget({
+                      membresia_id: c.devolucion_pendiente!.membresia_id,
+                      cliente_nombre: c.nombre,
+                      servicio_nombre: c.devolucion_pendiente!.servicio_nombre,
+                      semanas_no_impartidas: c.devolucion_pendiente!.semanas_no_impartidas,
+                      dias_restantes: c.devolucion_pendiente!.dias_restantes,
+                      monto_devolucion: c.devolucion_pendiente!.monto_devolucion,
+                      motivo: c.devolucion_pendiente!.motivo,
+                    });
+                    setShowReembolsoModal(true);
+                  }}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
-                    padding: '2px 7px',
-                    borderRadius: '5px',
-                    background: 'rgba(239, 68, 68, 0.12)',
-                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
                     color: '#EF4444',
                     fontSize: '0.72rem',
                     fontWeight: 700,
                     width: 'fit-content',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
                   }}
-                  title={`Docente ${c.devolucion_pendiente.instructor_nombre} retirado. Reembolso pendiente de $${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)} por ${c.devolucion_pendiente.semanas_no_impartidas} semana(s) restantes`}
+                  title={`Docente ${c.devolucion_pendiente.instructor_nombre} retirado. Clic para procesar reembolso de $${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)} en caja`}
                 >
-                  💰 Reembolso: ${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)}
-                </span>
+                  <DollarSign size={12} />
+                  <span>Reembolso Pendiente: ${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)}</span>
+                </button>
               )}
             </div>
           </div>
@@ -641,7 +674,7 @@ export const Clientes: React.FC = () => {
                     }}
                   >
                     <AlertCircle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.86rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.86rem', width: '100%' }}>
                       <strong style={{ color: '#F87171' }}>Devolución Pendiente por Retiro de Docente</strong>
                       <span>
                         El docente titular <strong>{selectedClienteForDetail.devolucion_pendiente.instructor_nombre}</strong> se retiró de la disciplina <strong>{selectedClienteForDetail.devolucion_pendiente.servicio_nombre}</strong>.
@@ -649,6 +682,28 @@ export const Clientes: React.FC = () => {
                       <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
                         Corresponde reembolso a favor del alumno de <strong>${Number(selectedClienteForDetail.devolucion_pendiente.monto_devolucion).toFixed(2)}</strong> por {selectedClienteForDetail.devolucion_pendiente.semanas_no_impartidas} semana(s) no dictadas.
                       </span>
+                      <div style={{ marginTop: '0.4rem' }}>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          type="button"
+                          onClick={() => {
+                            setDevolucionTarget({
+                              membresia_id: selectedClienteForDetail.devolucion_pendiente!.membresia_id,
+                              cliente_nombre: selectedClienteForDetail.nombre,
+                              servicio_nombre: selectedClienteForDetail.devolucion_pendiente!.servicio_nombre,
+                              semanas_no_impartidas: selectedClienteForDetail.devolucion_pendiente!.semanas_no_impartidas,
+                              dias_restantes: selectedClienteForDetail.devolucion_pendiente!.dias_restantes,
+                              monto_devolucion: selectedClienteForDetail.devolucion_pendiente!.monto_devolucion,
+                              motivo: selectedClienteForDetail.devolucion_pendiente!.motivo,
+                            });
+                            setShowReembolsoModal(true);
+                          }}
+                        >
+                          <DollarSign size={14} />
+                          <span>Efectuar Reembolso en Caja</span>
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -794,6 +849,22 @@ export const Clientes: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* 5. Modal: Reembolso Formal en Caja por Retiro de Docente */}
+      <ReembolsoMembresiaModal
+        isOpen={showReembolsoModal}
+        onClose={() => {
+          setShowReembolsoModal(false);
+          setDevolucionTarget(null);
+        }}
+        onSuccess={() => {
+          setShowReembolsoModal(false);
+          setDevolucionTarget(null);
+          setSelectedClienteForDetail(null);
+          loadData();
+        }}
+        devolucionData={devolucionTarget}
+      />
     </div>
   );
 };

@@ -628,6 +628,19 @@ export const POS: React.FC = () => {
       }
     }
 
+    // Fase 2.5: Validar que la disciplina cuente con al menos un docente activo asignado
+    const tieneDocenteActivo = (item.horarios || []).some(
+      (h) => Boolean(h.instructor && h.instructor.estado !== false && !h.instructor.fecha_cese)
+    );
+
+    if (!tieneDocenteActivo) {
+      showToast(
+        `No es posible vender "${item.nombre}": La disciplina no cuenta con docentes activos disponibles. Asigne un instructor en Servicios antes de vender este plan.`,
+        'error'
+      );
+      return;
+    }
+
     // Fase 3: Solo abrir modal de selección de horario específico si es clase por hora / individual
     if (isClaseSuelta) {
       if (!item.horarios || item.horarios.length === 0) {
@@ -1080,13 +1093,29 @@ export const POS: React.FC = () => {
             <div className="pos-products-grid">
               {filteredCatalog.map((item) => {
                 const isOut = item.tipo === 'PRODUCTO' && item.stock !== undefined && item.stock <= 0;
+                const isSinDocente =
+                  item.tipo === 'MEMBRESIA' &&
+                  (!item.horarios ||
+                    item.horarios.length === 0 ||
+                    !item.horarios.some(
+                      (h) => Boolean(h.instructor && h.instructor.estado !== false && !h.instructor.fecha_cese)
+                    ));
+                const isDisabled = isOut || isSinDocente;
                 const tieneMatricula = item.tipo === 'MEMBRESIA' && item.matricula !== undefined && item.matricula > 0;
                 return (
                   <div
                     key={item.key}
-                    className={`pos-item-card ${isOut ? 'pos-item-card--out-stock' : ''}`}
-                    onClick={() => !isOut && handleCardClick(item)}
-                    title={isOut ? 'Sin stock' : 'Clic para agregar al carrito'}
+                    className={`pos-item-card ${isOut ? 'pos-item-card--out-stock' : ''} ${
+                      isSinDocente ? 'pos-item-card--no-docente' : ''
+                    }`}
+                    onClick={() => !isDisabled && handleCardClick(item)}
+                    title={
+                      isOut
+                        ? 'Sin stock'
+                        : isSinDocente
+                        ? 'No disponible: sin docente activo asignado'
+                        : 'Clic para agregar al carrito'
+                    }
                   >
                     <div className="pos-item-badge-row">
                       <div className="pos-item-badge-left">
@@ -1128,7 +1157,13 @@ export const POS: React.FC = () => {
                         </span>
                       )}
 
-                      {item.tipo === 'MEMBRESIA' && (
+                      {isSinDocente && (
+                        <span className="pos-item-no-docente-pill" title="Disciplina sin instructor activo disponible">
+                          ⚠️ Sin Docente
+                        </span>
+                      )}
+
+                      {item.tipo === 'MEMBRESIA' && !isSinDocente && (
                         <div
                           className={`pos-item-cupo-pill ${item.sin_cupo ? 'pos-item-cupo-pill--full' : ''}`}
                           title={`Cupo: ${item.cupos_ocupados ?? 0} ocupados / ${item.cupo_maximo ?? 0} total (${item.cupos_disponibles ?? 0} disponibles)`}
@@ -1154,7 +1189,12 @@ export const POS: React.FC = () => {
                           </span>
                         )}
                       </div>
-                      <button className="pos-item-add-btn" aria-label="Agregar">
+                      <button
+                        className="pos-item-add-btn"
+                        aria-label="Agregar"
+                        disabled={isDisabled}
+                        style={isDisabled ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                      >
                         <Plus size={16} />
                       </button>
                     </div>

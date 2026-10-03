@@ -272,7 +272,11 @@ model Membresia {
   cliente Cliente  @relation(fields: [cliente_id], references: [id])
   plan    Plan     @relation(fields: [plan_id], references: [id])
   horario Horario? @relation(fields: [horario_id], references: [id])
-  ventas  Venta[]
+  reembolso_ejecutado Boolean   @default(false)
+  monto_reembolsado   Decimal?
+  fecha_reembolso     DateTime?
+  devoluciones        Devolucion[]
+  ventas              Venta[]
 
   @@index([cliente_id, estado, eliminado])
   @@index([fecha_fin])
@@ -320,24 +324,27 @@ model DetalleVenta {
 }
 
 model Devolucion {
-  id                 Int          @id @default(autoincrement())
+  id                 Int           @id @default(autoincrement())
   venta_id           Int
-  detalle_venta_id   Int
-  cantidad_devuelta  Int
-  monto_reembolsado  Int          // En centavos enteros o subtotal proporcional
+  detalle_venta_id   Int?
+  membresia_id       Int?
+  cantidad_devuelta  Int           @default(1)
+  monto_reembolsado  Int           // En centavos enteros o subtotal proporcional
   metodo_pago_id     Int
   motivo             String
-  estado_producto    String       // BUENO o DANADO
+  estado_producto    String?       // BUENO, DANADO o REEMBOLSO_SERVICIO
   usuario_id         Int?
-  eliminado          Boolean      @default(false)
-  fecha_creacion     DateTime     @default(now())
+  eliminado          Boolean       @default(false)
+  fecha_creacion     DateTime      @default(now())
 
-  venta         Venta        @relation(fields: [venta_id], references: [id])
-  detalle_venta DetalleVenta @relation(fields: [detalle_venta_id], references: [id])
-  metodo_pago   MetodoPago   @relation(fields: [metodo_pago_id], references: [id])
+  venta         Venta         @relation(fields: [venta_id], references: [id])
+  detalle_venta DetalleVenta? @relation(fields: [detalle_venta_id], references: [id])
+  membresia     Membresia?    @relation(fields: [membresia_id], references: [id])
+  metodo_pago   MetodoPago    @relation(fields: [metodo_pago_id], references: [id])
 
   @@index([venta_id])
   @@index([detalle_venta_id])
+  @@index([membresia_id])
   @@index([metodo_pago_id])
 }
 

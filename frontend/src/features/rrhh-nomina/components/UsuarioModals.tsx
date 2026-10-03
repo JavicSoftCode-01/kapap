@@ -172,11 +172,13 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
               label: 'Fecha de Registro',
               value: formatDateTime(selectedDetail.fecha_creacion),
               icon: <Calendar size={16} />,
+              colSpan: 5 as const,
             },
             {
               label: 'Actualización',
               value: formatDateTime(selectedDetail.fecha_actualizacion || selectedDetail.fecha_creacion),
               icon: <Clock size={16} />,
+              colSpan: 5 as const,
             },
           ]}
         />
