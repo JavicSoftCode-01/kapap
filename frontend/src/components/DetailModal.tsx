@@ -4,9 +4,10 @@ import { Button } from './Button';
 import '../styles/components/DetailModal.css';
 
 export interface DetailCardField {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   icon?: React.ReactNode;
+  headerAction?: React.ReactNode;
   fullWidth?: boolean;
   colSpan?: 3 | 5 | 7 | 10;
   highlight?: boolean | 'price' | 'success' | 'warning' | 'error';
@@ -102,13 +103,20 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
             return (
               <div
-                key={`${field.label}-${idx}`}
+                key={`detail-field-${idx}`}
                 className={`detail-card-item ${colSpanClass}`}
               >
-                <span className="detail-card-label">
-                  {field.icon}
-                  <span>{field.label}</span>
-                </span>
+                <div className="detail-card-header-row">
+                  <span className="detail-card-label">
+                    {field.icon}
+                    <span>{field.label}</span>
+                  </span>
+                  {field.headerAction && (
+                    <div className="detail-card-header-action">
+                      {field.headerAction}
+                    </div>
+                  )}
+                </div>
                 <span className={valueClass}>
                   {field.value !== undefined && field.value !== null && field.value !== '' ? (
                     field.value

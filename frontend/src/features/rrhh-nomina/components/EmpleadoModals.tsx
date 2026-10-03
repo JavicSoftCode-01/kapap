@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock, Copy } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -8,9 +8,10 @@ import { FieldHint } from '../../../components/FieldHint';
 import { CargoSelector, type CargoItem } from '../../../components/CargoSelector';
 import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
+import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { useToast } from '../../../components/ToastContext';
 import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDateTime } from '../../../utils/formatters';
-import type { Empleado } from './StaffTab';
-import { getPagoBadgeLabel } from './StaffTab';
+import { getPagoBadgeLabel, type Empleado } from './StaffTab';
 
 interface EmpleadoModalsProps {
   showEmpleadoModal: boolean;
@@ -75,6 +76,8 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   selectedDetail,
   setSelectedDetail,
 }) => {
+  const toast = useToast();
+
   const computeSalario = (cargoNombre: string, frecuencia: string) => {
     if (!cargoNombre) return;
     const matched = cargos.find(
@@ -458,6 +461,12 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
           matchedCargo?.descripcion ||
           'Sin descripción registrada';
 
+        const handleCopyField = (text: string, label: string) => {
+          if (!text) return;
+          navigator.clipboard.writeText(text);
+          toast.showToast(`${label} copiado al portapapeles`, 'info');
+        };
+
         return (
           <DetailModal
             isOpen={Boolean(selectedDetail)}
@@ -481,13 +490,46 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             fields={[
               {
                 label: 'Cédula de Identidad',
-                value: selectedDetail.cedula,
+                value: (
+                  <button
+                    type="button"
+                    className="detail-copy-value-btn"
+                    onClick={() => handleCopyField(selectedDetail.cedula, 'Cédula de identidad')}
+                    title="Copiar cédula al portapapeles"
+                  >
+                    <span>{selectedDetail.cedula}</span>
+                    <Copy size={14} className="detail-copy-value-icon" />
+                  </button>
+                ),
                 icon: <User size={16} />,
                 isMono: true,
               },
               {
                 label: 'Teléfono / WhatsApp',
-                value: selectedDetail.telefono ? formatPhone(selectedDetail.telefono) : 'No registrado',
+                headerAction: selectedDetail.telefono ? (
+                  <a
+                    href={`https://wa.me/${selectedDetail.telefono.replace('+', '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="detail-header-whatsapp-btn"
+                    title={`Abrir chat directo de WhatsApp (${formatPhone(selectedDetail.telefono)})`}
+                  >
+                    <WhatsAppIcon size={14} />
+                  </a>
+                ) : undefined,
+                value: selectedDetail.telefono ? (
+                  <button
+                    type="button"
+                    className="detail-copy-value-btn"
+                    onClick={() => handleCopyField(formatPhone(selectedDetail.telefono!), 'Número de teléfono')}
+                    title="Copiar número de teléfono al portapapeles"
+                  >
+                    <span>{formatPhone(selectedDetail.telefono)}</span>
+                    <Copy size={14} className="detail-copy-value-icon" />
+                  </button>
+                ) : (
+                  'No registrado'
+                ),
                 icon: <Phone size={16} />,
               },
               {

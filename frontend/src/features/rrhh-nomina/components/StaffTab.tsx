@@ -1,9 +1,11 @@
 import React from 'react';
-import { Users, CheckCircle2, XCircle, Layers, Phone, Clock, DollarSign, Edit2, Trash2, Award } from 'lucide-react';
+import { Users, CheckCircle2, XCircle, Layers, Clock, DollarSign, Edit2, Trash2, Award, Copy } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { Toggle } from '../../../components/Toggle';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
+import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { useToast } from '../../../components/ToastContext';
 import { formatPhone } from '../../../utils/formatters';
 import type { HorarioDia } from '../../../components/HorarioConfigurator';
 
@@ -100,6 +102,15 @@ export const StaffTab: React.FC<StaffTabProps> = ({
   onDelete,
   renderEmptyState,
 }) => {
+  const toast = useToast();
+
+  const handleCopyCedula = (e: React.MouseEvent, cedula: string, nombre: string) => {
+    e.stopPropagation();
+    if (!cedula) return;
+    navigator.clipboard.writeText(cedula);
+    toast.showToast(`Cédula de ${nombre} copiada al portapapeles`, 'info');
+  };
+
   const staffColumns: Column<Empleado>[] = [
     {
       key: 'nombre',
@@ -120,9 +131,15 @@ export const StaffTab: React.FC<StaffTabProps> = ({
               <span className="cargo-name-text text-uppercase" title={e.nombre}>
                 {e.nombre}
               </span>
-              <span className="cargo-sub-text">
-                CI: {e.cedula}
-              </span>
+              <button
+                type="button"
+                className="cargo-cedula-copy-btn"
+                onClick={(ev) => handleCopyCedula(ev, e.cedula, e.nombre)}
+                title="Copiar cédula al portapapeles"
+              >
+                <span>CI: {e.cedula}</span>
+                <Copy size={13} className="cedula-copy-icon" />
+              </button>
             </div>
           </div>
         );
@@ -177,11 +194,11 @@ export const StaffTab: React.FC<StaffTabProps> = ({
     },
     {
       key: 'telefono',
-      header: 'Teléfono',
+      header: 'WhatsApp',
       width: '14%',
       align: 'center',
       render: (e) => (
-        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
+        <div className="flex-justify-center">
           {e.telefono ? (
             <a
               href={`https://wa.me/${e.telefono.replace('+', '')}`}
@@ -189,8 +206,9 @@ export const StaffTab: React.FC<StaffTabProps> = ({
               rel="noopener noreferrer"
               className="btn-whatsapp-action"
               title={`Contactar vía WhatsApp (${formatPhone(e.telefono)})`}
+              onClick={(ev) => ev.stopPropagation()}
             >
-              <Phone size={14} />
+              <WhatsAppIcon size={16} />
             </a>
           ) : (
             <span className="text-dim">---</span>
@@ -204,11 +222,13 @@ export const StaffTab: React.FC<StaffTabProps> = ({
       width: '10%',
       align: 'center',
       render: (e) => (
-        <div className="flex-justify-center" onClick={(ev) => ev.stopPropagation()}>
-          <Toggle
-            checked={e.estado !== false}
-            onChange={() => onToggleEstado(e)}
-          />
+        <div className="flex-justify-center">
+          <span style={{ display: 'inline-flex' }} onClick={(ev) => ev.stopPropagation()}>
+            <Toggle
+              checked={e.estado !== false}
+              onChange={() => onToggleEstado(e)}
+            />
+          </span>
         </div>
       ),
     },
