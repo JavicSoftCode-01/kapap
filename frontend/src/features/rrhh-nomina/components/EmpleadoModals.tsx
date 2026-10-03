@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar, FileText, Clock } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -109,6 +109,21 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   }, []);
 
   const isFechaPasada = !editingEmpleado && Boolean(empFechaInicioLabores) && empFechaInicioLabores < todayStr;
+
+  const freqLetter = React.useMemo(() => {
+    if (!empCargo || !empCargo.trim()) return '';
+    switch (empTipoPago) {
+      case 'QUINCENAL':
+        return ' (Q)';
+      case 'SEMANAL':
+        return ' (S)';
+      case 'POR_HORA':
+        return ' (H)';
+      case 'MENSUAL':
+      default:
+        return ' (M)';
+    }
+  }, [empCargo, empTipoPago]);
 
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,7 +282,8 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 selectedCargo={empCargo}
                 onSelectCargo={(val) => {
                   setEmpCargo(val);
-                  computeSalario(val, empTipoPago);
+                  setEmpTipoPago('MENSUAL');
+                  computeSalario(val, 'MENSUAL');
                 }}
               />
               <FieldHint variant="inline">
@@ -304,14 +320,9 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             </div>
 
             <div className="staff-sueldo-col flex-col gap-sm">
-              <div className="flex-justify-between flex-align-center">
-                <label className="fs-xl fw-700">
-                  Sueldo: <span className="text-error">*</span>
-                </label>
-                <span className="badge-locked-info">
-                  <Lock size={16} /> Auto
-                </span>
-              </div>
+              <label className="fs-xl fw-700">
+                Sueldo{freqLetter}: <span className="text-error">*</span>
+              </label>
               <div className="input-icon-wrapper input-icon-wrapper--locked">
                 <div className="input-icon"><DollarSign size={18} /></div>
                 <input
@@ -324,6 +335,9 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                   tabIndex={-1}
                 />
               </div>
+              <FieldHint variant="inline">
+                Cálculo automático, según la modalidad de pago.
+              </FieldHint>
             </div>
           </div>
 

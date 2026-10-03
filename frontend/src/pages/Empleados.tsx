@@ -206,6 +206,19 @@ export const Empleados: React.FC = () => {
     }
   };
 
+  const handleOpenCreateEmpleado = () => {
+    setEditingEmpleado(null);
+    setEmpNombre('');
+    setEmpCedula('');
+    setEmpTelefono('');
+    setEmpCargo('');
+    setEmpTipoPago('MENSUAL');
+    setEmpSalarioBase('0.00');
+    setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
+    setEmpHorarios([]);
+    setShowEmpleadoModal(true);
+  };
+
   const handleSaveEmpleado = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -230,6 +243,15 @@ export const Empleados: React.FC = () => {
       else await fetchApi('/empleados', { method: 'POST', body: JSON.stringify(payload) });
       showToast('Personal guardado exitosamente', 'success');
       setShowEmpleadoModal(false);
+      setEditingEmpleado(null);
+      setEmpNombre('');
+      setEmpCedula('');
+      setEmpTelefono('');
+      setEmpCargo('');
+      setEmpTipoPago('MENSUAL');
+      setEmpSalarioBase('0.00');
+      setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
+      setEmpHorarios([]);
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al guardar personal', 'error');
@@ -511,17 +533,7 @@ export const Empleados: React.FC = () => {
           )}
         </StatsScrollContainer>
         {activeTab === 'staff' && (
-          <button className="btn-primary-action" onClick={() => {
-            setEditingEmpleado(null);
-            setEmpNombre('');
-            setEmpCedula('');
-            setEmpTelefono('');
-            setEmpCargo('');
-            setEmpSalarioBase('0.00');
-            setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
-            setEmpHorarios([]);
-            setShowEmpleadoModal(true);
-          }}>
+          <button className="btn-primary-action" onClick={handleOpenCreateEmpleado}>
             <Plus size={18} /><span>Nuevo Personal</span>
           </button>
         )}
@@ -753,16 +765,7 @@ export const Empleados: React.FC = () => {
                   ) : (
                     <Button
                       variant="primary"
-                      onClick={() => {
-                        setEditingEmpleado(null);
-                        setEmpNombre('');
-                        setEmpCedula('');
-                        setEmpTelefono('');
-                        setEmpCargo('');
-                        setEmpSalarioBase('0.00');
-                        setEmpHorarios([]);
-                        setShowEmpleadoModal(true);
-                      }}
+                      onClick={handleOpenCreateEmpleado}
                     >
                       <Plus size={16} />
                       <span>{buttonText}</span>

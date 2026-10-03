@@ -122,6 +122,19 @@
   flex-shrink: 0;
 }
 
+.enterprise-select-trigger-badge-suffix {
+  font-size: 0.78rem;
+  font-weight: 400;
+  font-style: italic;
+  color: #FFFFFF;
+  margin-left: 0.25rem;
+  margin-right: 0.15rem;
+  letter-spacing: 0.01em;
+  opacity: 0.9;
+  user-select: none;
+  white-space: nowrap;
+}
+
 .enterprise-select-chevron {
   color: var(--color-text-dim, #94A3B8);
   transition: transform var(--duration-fast, 150ms) var(--ease-out, ease-out);
@@ -306,6 +319,18 @@
   color: var(--color-primary, #FF6B00);
   background: var(--color-primary-subtle, rgba(255, 107, 0, 0.15));
   border-color: rgba(255, 107, 0, 0.3);
+}
+
+.enterprise-select-option-badge-suffix {
+  font-size: 0.78rem;
+  font-weight: 400;
+  font-style: italic;
+  color: #FFFFFF;
+  margin-left: 0.25rem;
+  letter-spacing: 0.01em;
+  opacity: 0.85;
+  user-select: none;
+  white-space: nowrap;
 }
 
 .enterprise-select-check-icon {

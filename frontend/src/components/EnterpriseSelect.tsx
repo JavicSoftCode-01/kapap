@@ -8,6 +8,7 @@ export interface SelectOption<T = any> {
   label: string;
   subtitle?: string;
   badge?: string;
+  badgeSuffix?: string;
   icon?: React.ReactNode;
   data?: T;
   disabled?: boolean;
@@ -186,6 +187,11 @@ export function EnterpriseSelect<T = any>({
               {selectedOption.badge}
             </span>
           )}
+          {selectedOption?.badgeSuffix && (
+            <span className="enterprise-select-trigger-badge-suffix">
+              {selectedOption.badgeSuffix}
+            </span>
+          )}
 
           {clearable && selectedOption && !disabled && (
             <span
@@ -277,6 +283,11 @@ export function EnterpriseSelect<T = any>({
                           }`}
                         >
                           {opt.badge}
+                        </span>
+                      )}
+                      {opt.badgeSuffix && (
+                        <span className="enterprise-select-option-badge-suffix">
+                          {opt.badgeSuffix}
                         </span>
                       )}
 
