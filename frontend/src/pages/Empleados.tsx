@@ -100,6 +100,7 @@ export const Empleados: React.FC = () => {
   const [pagoMetodo, setPagoMetodo] = useState('');
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
+  const [pagoHorasTrabajadas, setPagoHorasTrabajadas] = useState<number>(0);
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const [showAbonoModal, setShowAbonoModal] = useState(false);
@@ -667,6 +668,7 @@ export const Empleados: React.FC = () => {
             setPagoMontoBase(String(emp.salario_base || '0.00'));
             setPagoMontoADesembolsar(String(emp.salario_base || '0.00'));
             setPagoDetalles([]);
+            setPagoHorasTrabajadas(0);
 
             setShowPagoModal(true);
 
@@ -691,6 +693,7 @@ export const Empleados: React.FC = () => {
 
               if (res?.data) {
                 const preview = res.data;
+                setPagoHorasTrabajadas(Number(preview.horas_trabajadas_total || 0));
                 const itemsMapped = (preview.detalles_usd || []).map((item: any, idx: number) => ({
                   id: idx + 1,
                   tipo: item.tipo as 'INGRESO' | 'DEDUCCION',
@@ -977,6 +980,7 @@ export const Empleados: React.FC = () => {
         pagoReferencia={pagoReferencia}
         setPagoReferencia={setPagoReferencia}
         pagoDetalles={pagoDetalles}
+        pagoHorasTrabajadas={pagoHorasTrabajadas}
         isTooEarlyForPayment={{ tooEarly: false, minDate: '' }}
         onSavePago={handleSavePago}
         cargos={cargos}

@@ -118,8 +118,8 @@
 .detail-card-header-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  justify-content: flex-start;
+  gap: 0.45rem;
   width: 100%;
 }
 
@@ -132,8 +132,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-full);
   background: rgba(16, 185, 129, 0.15);
   color: #10b981;
@@ -176,14 +176,14 @@
 }
 
 .detail-copy-value-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.2rem 0.45rem;
-  margin: -0.2rem -0.45rem;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  width: fit-content;
+  padding: 0;
+  margin: 0;
+  border: none;
   background: transparent;
   color: inherit;
   font-family: inherit;
@@ -191,24 +191,26 @@
   font-weight: inherit;
   text-align: left;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: color var(--duration-fast) var(--ease-out);
 }
 
 .detail-copy-value-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+  border: none;
+  color: var(--color-primary);
 }
 
 .detail-copy-value-btn .detail-copy-value-icon {
   opacity: 0.5;
-  transition: opacity var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+  transition: opacity var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
   flex-shrink: 0;
-  margin-left: 0.5rem;
+  margin-left: 0;
 }
 
 .detail-copy-value-btn:hover .detail-copy-value-icon {
   opacity: 1;
   color: var(--color-primary);
+  transform: scale(1.1);
 }
 
 .detail-card-value--price {

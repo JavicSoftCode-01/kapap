@@ -5,6 +5,7 @@ import {
   Camera,
   Upload,
   CheckCircle2,
+  XCircle,
   X,
   FileText,
   Calendar,
@@ -43,6 +44,7 @@ interface PagoModalsProps {
   pagoReferencia: string;
   setPagoReferencia: (val: string) => void;
   pagoDetalles: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[];
+  pagoHorasTrabajadas?: number;
   isTooEarlyForPayment: { tooEarly: boolean; minDate: string };
   onSavePago: (e: React.FormEvent) => void;
   cargos?: CargoItem[];
@@ -79,6 +81,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
   pagoReferencia,
   setPagoReferencia,
   pagoDetalles,
+  pagoHorasTrabajadas = 0,
   isTooEarlyForPayment,
   onSavePago,
   cargos = [],
@@ -156,42 +159,69 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
   // Desglose semanal o quincenal dinámico con detección de semanas laboradas
   const desgloseFracciones = useMemo(() => {
     const fCeseStr = targetEmpPago?.fecha_cese ? String(targetEmpPago.fecha_cese).split('T')[0] : null;
-    const fInicioStr = targetEmpPago?.fecha_inicio_labores ? String(targetEmpPago.fecha_inicio_labores).split('T')[0] : '2026-09-01';
+    const fInicioStr = targetEmpPago?.fecha_inicio_labores ? String(targetEmpPago.fecha_inicio_labores).split('T')[0] : '';
+
+    // Extraer año y mes del período o fecha de inicio
+    let refYear = new Date().getFullYear();
+    let refMonth = new Date().getMonth();
+
+    const matchYear = (pagoPeriodo || '').match(/(20\d{2})/);
+    if (matchYear) refYear = Number(matchYear[1]);
+
+    const matchMonth = (pagoPeriodo || '').match(/\b(0[1-9]|1[0-2])\b/);
+    if (matchMonth) {
+      refMonth = Number(matchMonth[1]) - 1;
+    } else if (fInicioStr) {
+      const parts = fInicioStr.split('-');
+      if (parts[0] && parts[1]) {
+        refYear = Number(parts[0]);
+        refMonth = Number(parts[1]) - 1;
+      }
+    }
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const y = refYear;
+    const m = refMonth;
+    const maxDays = new Date(y, m + 1, 0).getDate();
+    const todayStr = new Date().toISOString().split('T')[0];
 
     if (frecuencia === 'SEMANAL' || frecuencia === 'MENSUAL') {
       const cuota = sueldoMensualBase / 4;
       const semanas = [
-        { label: 'Semana 1 (01/09 - 07/09)', ini: '2026-09-01', fin: '2026-09-07' },
-        { label: 'Semana 2 (08/09 - 14/09)', ini: '2026-09-08', fin: '2026-09-14' },
-        { label: 'Semana 3 (15/09 - 21/09)', ini: '2026-09-15', fin: '2026-09-21' },
-        { label: 'Semana 4 (22/09 - 28/09)', ini: '2026-09-22', fin: '2026-09-28' },
+        { label: 'Semana 1', ini: `${y}-${pad(m + 1)}-01`, fin: `${y}-${pad(m + 1)}-07` },
+        { label: 'Semana 2', ini: `${y}-${pad(m + 1)}-08`, fin: `${y}-${pad(m + 1)}-14` },
+        { label: 'Semana 3', ini: `${y}-${pad(m + 1)}-15`, fin: `${y}-${pad(m + 1)}-21` },
+        { label: 'Semana 4', ini: `${y}-${pad(m + 1)}-22`, fin: `${y}-${pad(m + 1)}-${pad(maxDays)}` },
       ];
 
       return semanas.map((s, idx) => {
-        // La semana es laborada si el rango cae dentro del período activo del empleado
-        const laborada = (!fInicioStr || s.fin >= fInicioStr) && (!fCeseStr || s.ini <= fCeseStr);
-        const sublabel = laborada ? 'Laborada' : (fCeseStr && s.ini > fCeseStr ? 'Cese laboral' : 'No laborada');
+        const contratoActivo = (!fInicioStr || s.fin >= fInicioStr) && (!fCeseStr || s.ini <= fCeseStr);
+        const enRangoPasado = s.ini <= todayStr;
+        const laborada = contratoActivo && enRangoPasado && pagoHorasTrabajadas > 0;
+
         return {
           label: `Semana ${idx + 1}`,
-          sublabel,
           monto: cuota,
           actual: laborada,
         };
       });
     }
+
     if (frecuencia === 'QUINCENAL') {
       const cuota = sueldoMensualBase / 2;
-      const q1Laborada = !fCeseStr || fCeseStr >= '2026-09-01';
-      const q2Laborada = !fCeseStr || fCeseStr >= '2026-09-16';
+      const q1Fin = `${y}-${pad(m + 1)}-15`;
+      const q1Laborada = (!fInicioStr || q1Fin >= fInicioStr) && (!fCeseStr || `${y}-${pad(m + 1)}-01` <= fCeseStr) && pagoHorasTrabajadas > 0;
+      const q2Laborada = (!fInicioStr || `${y}-${pad(m + 1)}-${pad(maxDays)}` >= fInicioStr) && (!fCeseStr || `${y}-${pad(m + 1)}-16` <= fCeseStr) && pagoHorasTrabajadas > 0;
       return [
-        { label: '1ª Quincena (Día 1-15)', sublabel: q1Laborada ? 'Laborada' : 'Cese laboral', monto: cuota, actual: q1Laborada },
-        { label: '2ª Quincena (Día 16-Fin de mes)', sublabel: q2Laborada ? 'Laborada' : 'Cese laboral', monto: cuota, actual: q2Laborada },
+        { label: '1ª Quincena', monto: cuota, actual: q1Laborada },
+        { label: '2ª Quincena', monto: cuota, actual: q2Laborada },
       ];
     }
+
     return [
-      { label: 'Mensual Completo (Fin de Mes)', sublabel: 'Laborado', monto: sueldoMensualBase, actual: true },
+      { label: 'Mes Completo', monto: sueldoMensualBase, actual: pagoHorasTrabajadas > 0 },
     ];
-  }, [frecuencia, sueldoMensualBase, targetEmpPago]);
+  }, [frecuencia, sueldoMensualBase, targetEmpPago, pagoPeriodo, pagoHorasTrabajadas]);
 
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -305,7 +335,12 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
             <Button
               type="submit"
               form="pagoForm"
-              disabled={isTooEarlyForPayment.tooEarly || !pagoMetodo.trim() || (requiereFotoComprobante && !comprobanteFile)}
+              disabled={
+                isTooEarlyForPayment.tooEarly ||
+                pagoHorasTrabajadas <= 0 ||
+                !pagoMetodo.trim() ||
+                (requiereFotoComprobante && !comprobanteFile)
+              }
             >
               Confirmar y Registrar Pago
             </Button>
@@ -313,6 +348,19 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
         }
       >
         <form id="pagoForm" onSubmit={onSavePago} className="flex-col gap-xl">
+          {/* Alerta de bloqueo si no registra asistencia en el período */}
+          {pagoHorasTrabajadas <= 0 && (
+            <div className="pago-sin-asistencia-alert">
+              <AlertTriangle size={18} className="text-warning flex-shrink-0" />
+              <div className="flex-col gap-2xs">
+                <strong className="text-warning fs-sm">Sin registro de labor en este período</strong>
+                <span className="fs-xs text-secondary">
+                  El colaborador no registra horas laboradas (0.00 hrs) en el período evaluado. Se requiere al menos una jornada o turno con asistencia registrada para habilitar el pago de nómina.
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Tarjeta de Información de Sueldo y Modalidad */}
           <div className="pago-info-grid">
             <div className="pago-info-card">
@@ -343,22 +391,22 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
           {/* Desglose de Calendario del Período / Mes */}
           <div className="pago-desglose-box">
             <div className="pago-desglose-header">
-              <span>Desglose y Calendario ({pagoPeriodo || 'Mes Comercial: 4 semanas + días adicionales'}):</span>
-              <span className="pago-cuota-base-badge text-mono">Cuota base: ${fraccionCalculada.toFixed(2)}</span>
+              <span>Desglose y Calendario ({pagoPeriodo || 'Mes Comercial: 4 semanas'}):</span>
             </div>
             <div className="pago-fraction-chips">
               {desgloseFracciones.map((frac, idx) => (
                 <div
                   key={idx}
                   className={`pago-fraction-chip ${frac.actual ? 'is-active' : 'is-inactive'}`}
-                  style={{
-                    opacity: frac.actual ? 1 : 0.65,
-                    borderStyle: frac.actual ? 'solid' : 'dashed',
-                  }}
+                  title={frac.actual ? `${frac.label}: laborada con asistencia` : `${frac.label}: no laborada / sin asistencia`}
                 >
-                  <span className="chip-dot" />
-                  <span>{frac.label} <small style={{ fontWeight: 600, color: frac.actual ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>({(frac as any).sublabel || (frac.actual ? 'Laborada' : 'Pendiente')})</small>:</span>
-                  <strong className="text-mono">${frac.monto.toFixed(2)}</strong>
+                  {frac.actual ? (
+                    <CheckCircle2 size={13} className="text-success chip-status-icon" />
+                  ) : (
+                    <XCircle size={13} className="text-dim chip-status-icon" />
+                  )}
+                  <span className="pago-fraction-chip-title">{frac.label}:</span>
+                  <strong className="text-mono pago-fraction-chip-amount">${frac.monto.toFixed(2)}</strong>
                 </div>
               ))}
             </div>
@@ -391,7 +439,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
                     {detallesIncumplimiento.map((item, idx) => (
                       <div key={idx} className="pago-incumplimiento-item">
                         <div className="flex-row items-center gap-xs">
-                          <Clock size={14} className="text-error" />
+                          <Clock size={16} className="text-error" />
                           <span> {item.concepto}</span>
                         </div>
                         <strong className="text-mono text-error">-${Number(item.monto).toFixed(2)}</strong>
@@ -430,7 +478,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
                     {detallesHorasExtras.map((item, idx) => (
                       <div key={idx} className="pago-extras-item">
                         <div className="flex-row items-center gap-xs">
-                          <Clock size={14} className="text-success" />
+                          <Clock size={16} className="text-success" />
                           <span> {item.concepto}</span>
                         </div>
                         <strong className="text-mono text-success">+${Number(item.monto).toFixed(2)}</strong>
@@ -778,7 +826,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
                       rel="noopener noreferrer"
                       className="comprobante-image-download-link"
                     >
-                      <ExternalLink size={14} />
+                      <ExternalLink size={16} />
                       <span>Abrir imagen en tamaño completo</span>
                     </a>
                   </div>

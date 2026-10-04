@@ -1214,6 +1214,8 @@ export const previewNominaAutomatica = catchAsync(async (req: Request, res: Resp
   res.json({
     data: {
       ...resultado,
+      puede_liquidar: resultado.horas_trabajadas_total > 0,
+      horas_trabajadas_total: resultado.horas_trabajadas_total,
       // Conversión amigable a decimales para renderizado frontend
       monto_base_usd: Number((resultado.monto_base_cents / 100).toFixed(2)),
       bonos_usd: Number((resultado.bonos_cents / 100).toFixed(2)),
@@ -1286,6 +1288,13 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
     String(fecha_fin),
     periodo ? String(periodo) : undefined
   );
+
+  // Validación estricta de negocio: Requiere al menos 1 hora o jornada laborada
+  if (calculo.horas_trabajadas_total <= 0) {
+    return res.status(400).json({
+      error: 'No se puede procesar el pago: el empleado no registra asistencias u horas laboradas en el período evaluado.'
+    });
+  }
 
   // 3. Montos en Decimal para Prisma (derivados estrictamente de los centavos enteros)
   const baseDec = new Prisma.Decimal((calculo.monto_base_cents / 100).toFixed(2));

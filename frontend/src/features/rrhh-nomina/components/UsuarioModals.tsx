@@ -79,7 +79,7 @@ export const UsuarioModals: React.FC<UsuarioModalsProps> = ({
             <label className="fs-xl fw-700">Teléfono (WhatsApp):</label>
             <div className="input-icon-wrapper">
               <div className="input-prefix-block">
-                <Phone size={14} />
+                <Phone size={16} />
                 <span>+593</span>
               </div>
               <input

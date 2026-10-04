@@ -254,7 +254,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               </label>
               <div className="input-icon-wrapper">
                 <div className="input-prefix-block">
-                  <Phone size={14} />
+                  <Phone size={16} />
                   <span>+593</span>
                 </div>
                 <input
@@ -363,7 +363,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             {previewPrimerCiclo && (
               <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
                 <div className="ciclo-preview-badge">
-                  <Calendar size={14} />
+                  <Calendar size={16} />
                   <span>Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong></span>
                 </div>
               </div>
@@ -498,7 +498,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                     title="Copiar cédula al portapapeles"
                   >
                     <span>{selectedDetail.cedula}</span>
-                    <Copy size={14} className="detail-copy-value-icon" />
+                    <Copy size={16} className="detail-copy-value-icon" />
                   </button>
                 ),
                 icon: <User size={16} />,
@@ -514,7 +514,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                     className="detail-header-whatsapp-btn"
                     title={`Abrir chat directo de WhatsApp (${formatPhone(selectedDetail.telefono)})`}
                   >
-                    <WhatsAppIcon size={14} />
+                    <WhatsAppIcon size={16} />
                   </a>
                 ) : undefined,
                 value: selectedDetail.telefono ? (
@@ -525,7 +525,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                     title="Copiar número de teléfono al portapapeles"
                   >
                     <span>{formatPhone(selectedDetail.telefono)}</span>
-                    <Copy size={14} className="detail-copy-value-icon" />
+                    <Copy size={16} className="detail-copy-value-icon" />
                   </button>
                 ) : (
                   'No registrado'
