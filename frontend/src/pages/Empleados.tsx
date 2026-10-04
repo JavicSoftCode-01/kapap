@@ -101,6 +101,7 @@ export const Empleados: React.FC = () => {
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoDetalles, setPagoDetalles] = useState<{ id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[]>([]);
   const [pagoHorasTrabajadas, setPagoHorasTrabajadas] = useState<number>(0);
+  const [pagoIsTooEarly, setPagoIsTooEarly] = useState<{ tooEarly: boolean; minDate: string }>({ tooEarly: false, minDate: '' });
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [comprobantePreview, setComprobantePreview] = useState<string | null>(null);
   const [showAbonoModal, setShowAbonoModal] = useState(false);
@@ -664,22 +665,33 @@ export const Empleados: React.FC = () => {
               }
             }
 
+            const toLocalIso = (dt: Date) => {
+              const y = dt.getFullYear();
+              const m = String(dt.getMonth() + 1).padStart(2, '0');
+              const d = String(dt.getDate()).padStart(2, '0');
+              return `${y}-${m}-${d}`;
+            };
+
+            const todayStr = toLocalIso(now);
+            const endIso = toLocalIso(endD);
+            const ceseClean = emp.fecha_cese ? String(emp.fecha_cese).split('T')[0] : null;
+            const isTooEarly = todayStr < endIso && (!ceseClean || todayStr < ceseClean);
+            const minDateFormatted = `${String(endD.getDate()).padStart(2, '0')}/${String(endD.getMonth() + 1).padStart(2, '0')}/${endD.getFullYear()}`;
+
             setPagoPeriodo(periodoLabel);
             setPagoMontoBase(String(emp.salario_base || '0.00'));
             setPagoMontoADesembolsar(String(emp.salario_base || '0.00'));
             setPagoDetalles([]);
             setPagoHorasTrabajadas(0);
+            setPagoIsTooEarly({
+              tooEarly: isTooEarly,
+              minDate: minDateFormatted,
+            });
 
             setShowPagoModal(true);
 
             // Consultar preview automatizada de asistencia vs jornada configurada
             try {
-              const toLocalIso = (dt: Date) => {
-                const y = dt.getFullYear();
-                const m = String(dt.getMonth() + 1).padStart(2, '0');
-                const d = String(dt.getDate()).padStart(2, '0');
-                return `${y}-${m}-${d}`;
-              };
 
               const res: any = await fetchApi('/nomina/preview-automatica', {
                 method: 'POST',
@@ -981,7 +993,7 @@ export const Empleados: React.FC = () => {
         setPagoReferencia={setPagoReferencia}
         pagoDetalles={pagoDetalles}
         pagoHorasTrabajadas={pagoHorasTrabajadas}
-        isTooEarlyForPayment={{ tooEarly: false, minDate: '' }}
+        isTooEarlyForPayment={pagoIsTooEarly}
         onSavePago={handleSavePago}
         cargos={cargos}
         comprobanteFile={comprobanteFile}

@@ -1210,11 +1210,18 @@ export const previewNominaAutomatica = catchAsync(async (req: Request, res: Resp
     periodo ? String(periodo) : undefined
   );
 
+  const nowIso = new Date().toISOString().split('T')[0];
+  const finIso = String(fecha_fin);
+  const empDb = await prisma.empleado.findUnique({ where: { id: Number(empleado_id) }, select: { fecha_cese: true } });
+  const ceseIso = empDb?.fecha_cese ? empDb.fecha_cese.toISOString().split('T')[0] : null;
+  const isTooEarly = nowIso < finIso && (!ceseIso || nowIso < ceseIso);
+
   // Retornar en centavos (para auditoría y frontend) y su equivalente decimal
   res.json({
     data: {
       ...resultado,
-      puede_liquidar: resultado.horas_trabajadas_total > 0,
+      is_too_early: isTooEarly,
+      puede_liquidar: !isTooEarly && resultado.horas_trabajadas_total > 0,
       horas_trabajadas_total: resultado.horas_trabajadas_total,
       // Conversión amigable a decimales para renderizado frontend
       monto_base_usd: Number((resultado.monto_base_cents / 100).toFixed(2)),
@@ -1259,7 +1266,18 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
     return res.status(400).json({ error: 'Formato de fechas inválido' });
   }
 
-  // 1. Validar duplicidad de período antes de calcular
+  // 1. Validar que la fecha actual haya alcanzado la fecha de corte del período pactado
+  const nowIso = new Date().toISOString().split('T')[0];
+  const finIso = fechaFinDate.toISOString().split('T')[0];
+  const empDb = await prisma.empleado.findUnique({ where: { id: empId }, select: { fecha_cese: true } });
+  const ceseIso = empDb?.fecha_cese ? empDb.fecha_cese.toISOString().split('T')[0] : null;
+  if (nowIso < finIso && (!ceseIso || nowIso < ceseIso)) {
+    return res.status(400).json({
+      error: `No se puede liquidar un período en curso antes de su fecha de corte (${finIso}). La liquidación se habilita al término del período laboral pactado.`
+    });
+  }
+
+  // 2. Validar duplicidad de período antes de calcular
   const duplicate = await prisma.pagoEmpleado.findFirst({
     where: {
       empleado_id: empId,
@@ -1281,7 +1299,7 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
     });
   }
 
-  // 2. Ejecutar cálculo matemático exacto en centavos
+  // 3. Ejecutar cálculo matemático exacto en centavos
   const calculo = await procesarCalculoNominaCentavos(
     empId,
     String(fecha_inicio),
@@ -1296,7 +1314,7 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
     });
   }
 
-  // 3. Montos en Decimal para Prisma (derivados estrictamente de los centavos enteros)
+  // 4. Montos en Decimal para Prisma (derivados estrictamente de los centavos enteros)
   const baseDec = new Prisma.Decimal((calculo.monto_base_cents / 100).toFixed(2));
   const bonosDec = new Prisma.Decimal((calculo.bonos_cents / 100).toFixed(2));
   const deducDec = new Prisma.Decimal((calculo.deducciones_cents / 100).toFixed(2));

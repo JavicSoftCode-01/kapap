@@ -185,7 +185,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     const maxDays = new Date(y, m + 1, 0).getDate();
     const todayStr = new Date().toISOString().split('T')[0];
 
-    if (frecuencia === 'SEMANAL' || frecuencia === 'MENSUAL') {
+    if (frecuencia === 'SEMANAL') {
       const cuota = sueldoMensualBase / 4;
       const semanas = [
         { label: 'Semana 1', ini: `${y}-${pad(m + 1)}-01`, fin: `${y}-${pad(m + 1)}-07` },
@@ -218,10 +218,24 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
       ];
     }
 
+    if (frecuencia === 'POR_HORA') {
+      return [
+        {
+          label: `Horas Acumuladas (${pagoHorasTrabajadas.toFixed(1)} hrs)`,
+          monto: Number(pagoMontoADesembolsar) || 0,
+          actual: pagoHorasTrabajadas > 0,
+        },
+      ];
+    }
+
     return [
-      { label: 'Mes Completo', monto: sueldoMensualBase, actual: pagoHorasTrabajadas > 0 },
+      {
+        label: `Mes Completo (${pagoPeriodo || `${y}-${pad(m + 1)}`})`,
+        monto: sueldoMensualBase,
+        actual: pagoHorasTrabajadas > 0,
+      },
     ];
-  }, [frecuencia, sueldoMensualBase, targetEmpPago, pagoPeriodo, pagoHorasTrabajadas]);
+  }, [frecuencia, sueldoMensualBase, targetEmpPago, pagoPeriodo, pagoHorasTrabajadas, pagoMontoADesembolsar]);
 
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -348,6 +362,19 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
         }
       >
         <form id="pagoForm" onSubmit={onSavePago} className="flex-col gap-xl">
+          {/* Alerta de bloqueo si el período pactado sigue en curso */}
+          {isTooEarlyForPayment?.tooEarly && (
+            <div className="pago-too-early-alert">
+              <Clock size={18} className="text-warning flex-shrink-0" />
+              <div className="flex-col gap-2xs">
+                <strong className="text-warning fs-sm">Período en curso ({pagoPeriodo})</strong>
+                <span className="fs-xs text-secondary">
+                  Este ciclo laboral concluye el <strong>{isTooEarlyForPayment.minDate}</strong>. La liquidación de nómina se habilitará al cumplir la fecha de corte del período pactado.
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Alerta de bloqueo si no registra asistencia en el período */}
           {pagoHorasTrabajadas <= 0 && (
             <div className="pago-sin-asistencia-alert">
@@ -391,9 +418,9 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
           {/* Desglose de Calendario del Período / Mes */}
           <div className="pago-desglose-box">
             <div className="pago-desglose-header">
-              <span>Desglose y Calendario ({pagoPeriodo || 'Mes Comercial: 4 semanas'}):</span>
+              <span>Desglose y Calendario ({pagoPeriodo || 'Período Laboral'}):</span>
             </div>
-            <div className="pago-fraction-chips">
+            <div className={`pago-fraction-chips pago-fraction-chips--${frecuencia.toLowerCase()}`}>
               {desgloseFracciones.map((frac, idx) => (
                 <div
                   key={idx}
