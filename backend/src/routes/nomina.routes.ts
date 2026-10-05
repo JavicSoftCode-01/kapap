@@ -12,6 +12,9 @@ router.get('/alertas-pendientes', nominaController.getAlertasPendientesNomina);
 // Consultar deuda pendiente de un empleado antes de liquidar
 router.get('/empleado/:id/deuda', nominaController.getDeudaPendienteEmpleado);
 
+// Detectar el siguiente ciclo laboral pendiente a liquidar (regla secuencial de fecha a fecha)
+router.get('/siguiente-ciclo/:empleadoId', nominaController.getSiguienteCicloEmpleado);
+
 // Previsualizar liquidación automatizada con cruce de asistencia (sin persistir)
 router.post('/preview-automatica', nominaController.previewNominaAutomatica);
 

@@ -17,6 +17,7 @@
     "test:l4": "tsx --test src/test/l4-contract/*.test.ts",
     "test:l5": "tsx --test src/test/l5-system/*.test.ts",
     "test:l6": "tsx --test src/test/l6-performance/*.test.ts",
+    "test:l7": "tsx --test src/test/l7-acceptance/*.test.ts",
     "seed:realistic": "tsx prisma/seed_realistic_production.ts"
   },
   "keywords": [],

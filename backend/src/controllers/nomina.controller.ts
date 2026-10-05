@@ -15,7 +15,8 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
-import { getNowEcuador, getEcuadorDateString } from '../utils/dateUtils';
+import { getNowEcuador, getEcuadorDateString, calculateCicloNomina } from '../utils/dateUtils';
+import { addDays, format } from 'date-fns';
 
 /**
  * Helper para convertir fechas de calendario (YYYY-MM-DD) a mediodía UTC evitando desfasajes de zona horaria
@@ -339,6 +340,27 @@ export const createPago = catchAsync(async (req: Request, res: Response) => {
       });
       return res.status(400).json({
         error: `El ciclo laboral aún está en curso. La nómina solo puede liquidarse a partir de la fecha de corte (${formattedFin}).`
+      });
+    }
+  }
+
+  // 3. Validar que registre al menos una jornada de asistencia u horas laboradas en este período
+  if (fechaInicioDate && fechaFinDate) {
+    const asisRegistros = await prisma.asistencia.findMany({
+      where: {
+        empleado_id: Number(empleado_id),
+        fecha: {
+          gte: fechaInicioDate,
+          lte: fechaFinDate
+        },
+        horas_trabajadas: { gt: 0 }
+      },
+      select: { horas_trabajadas: true }
+    });
+    const totalHoras = asisRegistros.reduce((acc, a) => acc + Number(a.horas_trabajadas || 0), 0);
+    if (totalHoras <= 0 && Number(montoDesembolsoEfectivo) > 0) {
+      return res.status(400).json({
+        error: 'No se puede registrar el pago: el colaborador no registra asistencia ni horas laboradas en este período.'
       });
     }
   }
@@ -777,19 +799,8 @@ export const getAlertasPendientesNomina = catchAsync(async (_req: Request, res: 
       }
       startDate.setHours(0, 0, 0, 0);
 
-      if (tipoPago === 'SEMANAL') {
-        endDate = new Date(startDate);
-        endDate.setDate(startDate.getDate() + 6);
-      } else if (tipoPago === 'QUINCENAL') {
-        if (startDate.getDate() <= 15) {
-          endDate = new Date(startDate.getFullYear(), startDate.getMonth(), 15);
-        } else {
-          endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
-        }
-      } else {
-        // MENSUAL
-        endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
-      }
+      const ciclo = calculateCicloNomina(startDate, tipoPago as any);
+      endDate = ciclo.fechaFin;
       endDate.setHours(23, 59, 59, 999);
 
       // Si la fecha fin ya culminó (es anterior al día de hoy) y no está pagada
@@ -1411,6 +1422,126 @@ export const liquidarNominaAutomatica = catchAsync(async (req: Request, res: Res
   res.status(201).json({
     message: 'Nómina liquidada exitosamente con estructura tipo factura',
     data: resultadoTransaccion
+  });
+});
+
+/**
+ * Detectar el siguiente ciclo laboral pendiente a liquidar para un colaborador (regla secuencial de fecha a fecha).
+ * Garantiza que la nómina se liquide estrictamente en orden cronológico, sin saltos de períodos ni adelantos prematuros.
+ * GET /api/v1/nomina/siguiente-ciclo/:empleadoId
+ */
+export const getSiguienteCicloEmpleado = catchAsync(async (req: Request, res: Response) => {
+  const empleadoId = Number(req.params.empleadoId);
+  if (!empleadoId || isNaN(empleadoId)) {
+    return res.status(400).json({ error: 'ID de empleado inválido' });
+  }
+
+  const empleado = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    select: {
+      id: true,
+      nombre: true,
+      cedula: true,
+      cargo: true,
+      frecuencia_pago: true,
+      salario_base: true,
+      fecha_inicio_labores: true,
+      fecha_cese: true,
+      cargo_rel: { select: { nombre: true, sueldo_base: true } },
+      horarios: true
+    }
+  });
+
+  if (!empleado) {
+    return res.status(404).json({ error: 'Empleado no encontrado' });
+  }
+
+  // 1. Buscar el último pago registrado para determinar la fecha inicial del siguiente ciclo
+  const ultimoPago = await prisma.pagoEmpleado.findFirst({
+    where: { empleado_id: empleadoId },
+    orderBy: { fecha_fin: 'desc' }
+  });
+
+  let fechaInicioCiclo: Date;
+  if (ultimoPago && ultimoPago.fecha_fin) {
+    // Siguiente día inmediato a la fecha de fin del último ciclo pagado
+    fechaInicioCiclo = addDays(ultimoPago.fecha_fin, 1);
+  } else {
+    // Primer ciclo: inicia en su fecha de inicio laboral
+    fechaInicioCiclo = empleado.fecha_inicio_labores || new Date();
+  }
+
+  // 2. Calcular fecha de fin según frecuencia de pago (Semanal: +6 días, Quincenal: +14 días, Mensual: +1 mes - 1 día)
+  const cicloCalculado = calculateCicloNomina(fechaInicioCiclo, empleado.frecuencia_pago);
+  let fechaFinCiclo = cicloCalculado.fechaFin;
+
+  // Si el colaborador cesó labores y su fecha de cese cae antes del fin del ciclo, se ancla al cese
+  if (empleado.fecha_cese && empleado.fecha_cese < fechaFinCiclo) {
+    fechaFinCiclo = empleado.fecha_cese;
+  }
+
+  // 3. Numeración del ciclo secuencial
+  const totalPagosPrevios = await prisma.pagoEmpleado.count({
+    where: { empleado_id: empleadoId }
+  });
+  const numeroCiclo = totalPagosPrevios + 1;
+
+  const freq = (empleado.frecuencia_pago || 'MENSUAL').toUpperCase().trim();
+  const startStr = format(fechaInicioCiclo, 'yyyy-MM-dd');
+  const endStr = format(fechaFinCiclo, 'yyyy-MM-dd');
+  const sLegible = format(fechaInicioCiclo, 'dd/MM/yyyy');
+  const eLegible = format(fechaFinCiclo, 'dd/MM/yyyy');
+
+  let labelCiclo = `Ciclo ${numeroCiclo} (${format(fechaInicioCiclo, 'dd/MM')} - ${format(fechaFinCiclo, 'dd/MM')})`;
+  if (freq === 'SEMANAL') {
+    labelCiclo = `Semana ${numeroCiclo} (${format(fechaInicioCiclo, 'dd/MM')} - ${format(fechaFinCiclo, 'dd/MM')})`;
+  } else if (freq === 'QUINCENAL') {
+    labelCiclo = `${numeroCiclo}ª Quincena (${format(fechaInicioCiclo, 'dd/MM')} - ${format(fechaFinCiclo, 'dd/MM')})`;
+  } else if (freq === 'MENSUAL') {
+    labelCiclo = `Mes ${numeroCiclo} (${format(fechaInicioCiclo, 'dd/MM')} - ${format(fechaFinCiclo, 'dd/MM')})`;
+  } else if (freq === 'POR_HORA') {
+    labelCiclo = `Horas Acumuladas (${format(fechaInicioCiclo, 'dd/MM')} - ${format(fechaFinCiclo, 'dd/MM')})`;
+  }
+
+  // 4. Evaluar si el período sigue en curso (hoy < fecha_fin)
+  const nowIso = getEcuadorDateString();
+  const ceseIso = empleado.fecha_cese ? format(empleado.fecha_cese, 'yyyy-MM-dd') : null;
+  const isTooEarly = nowIso < endStr && (!ceseIso || nowIso < ceseIso);
+  const minDateFormatted = format(fechaFinCiclo, 'dd/MM/yyyy');
+
+  // 5. Previsualización automatizada de horas laboradas y deducciones en el rango del ciclo
+  const calculo = await procesarCalculoNominaCentavos(
+    empleadoId,
+    startStr,
+    endStr,
+    labelCiclo
+  );
+
+  res.json({
+    data: {
+      empleado_id: empleado.id,
+      empleado_nombre: empleado.nombre,
+      frecuencia_pago: freq,
+      numero_ciclo: numeroCiclo,
+      periodo: labelCiclo,
+      rango_legible: `${sLegible} al ${eLegible}`,
+      fecha_inicio: startStr,
+      fecha_fin: endStr,
+      fecha_corte_legible: minDateFormatted,
+      is_too_early: isTooEarly,
+      puede_liquidar: !isTooEarly && calculo.horas_trabajadas_total > 0,
+      horas_trabajadas_total: calculo.horas_trabajadas_total,
+      monto_base_usd: Number((calculo.monto_base_cents / 100).toFixed(2)),
+      bonos_usd: Number((calculo.bonos_cents / 100).toFixed(2)),
+      deducciones_usd: Number((calculo.deducciones_cents / 100).toFixed(2)),
+      total_neto_usd: Number((calculo.total_neto_cents / 100).toFixed(2)),
+      tarifa_hora_usd: Number((calculo.tarifa_hora_cents / 100).toFixed(2)),
+      detalles_usd: calculo.detalles.map((d) => ({
+        tipo: d.tipo,
+        concepto: d.concepto,
+        monto_usd: Number((d.montoCents / 100).toFixed(2))
+      }))
+    }
   });
 });
 

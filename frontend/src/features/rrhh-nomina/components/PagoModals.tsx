@@ -46,6 +46,10 @@ interface PagoModalsProps {
   pagoDetalles: { id: number; tipo: 'INGRESO' | 'DEDUCCION'; concepto: string; monto: string }[];
   pagoHorasTrabajadas?: number;
   isTooEarlyForPayment: { tooEarly: boolean; minDate: string };
+  pagoFechaInicio?: string;
+  pagoFechaFin?: string;
+  pagoRangoLegible?: string;
+  pagoNumeroCiclo?: number;
   onSavePago: (e: React.FormEvent) => void;
   cargos?: CargoItem[];
   comprobanteFile?: File | null;
@@ -83,6 +87,10 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
   pagoDetalles,
   pagoHorasTrabajadas = 0,
   isTooEarlyForPayment,
+  pagoFechaInicio,
+  pagoFechaFin,
+  pagoRangoLegible,
+  pagoNumeroCiclo,
   onSavePago,
   cargos = [],
   comprobanteFile: propComprobanteFile,
@@ -156,86 +164,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     }
   }, [showPagoModal, fraccionCalculada, pagoMontoBase, pagoDetalles, setPagoMontoADesembolsar]);
 
-  // Desglose semanal o quincenal dinámico con detección de semanas laboradas
-  const desgloseFracciones = useMemo(() => {
-    const fCeseStr = targetEmpPago?.fecha_cese ? String(targetEmpPago.fecha_cese).split('T')[0] : null;
-    const fInicioStr = targetEmpPago?.fecha_inicio_labores ? String(targetEmpPago.fecha_inicio_labores).split('T')[0] : '';
 
-    // Extraer año y mes del período o fecha de inicio
-    let refYear = new Date().getFullYear();
-    let refMonth = new Date().getMonth();
-
-    const matchYear = (pagoPeriodo || '').match(/(20\d{2})/);
-    if (matchYear) refYear = Number(matchYear[1]);
-
-    const matchMonth = (pagoPeriodo || '').match(/\b(0[1-9]|1[0-2])\b/);
-    if (matchMonth) {
-      refMonth = Number(matchMonth[1]) - 1;
-    } else if (fInicioStr) {
-      const parts = fInicioStr.split('-');
-      if (parts[0] && parts[1]) {
-        refYear = Number(parts[0]);
-        refMonth = Number(parts[1]) - 1;
-      }
-    }
-
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const y = refYear;
-    const m = refMonth;
-    const maxDays = new Date(y, m + 1, 0).getDate();
-    const todayStr = getTodayEcuadorString();
-
-    if (frecuencia === 'SEMANAL') {
-      const cuota = sueldoMensualBase / 4;
-      const semanas = [
-        { label: 'Semana 1', ini: `${y}-${pad(m + 1)}-01`, fin: `${y}-${pad(m + 1)}-07` },
-        { label: 'Semana 2', ini: `${y}-${pad(m + 1)}-08`, fin: `${y}-${pad(m + 1)}-14` },
-        { label: 'Semana 3', ini: `${y}-${pad(m + 1)}-15`, fin: `${y}-${pad(m + 1)}-21` },
-        { label: 'Semana 4', ini: `${y}-${pad(m + 1)}-22`, fin: `${y}-${pad(m + 1)}-${pad(maxDays)}` },
-      ];
-
-      return semanas.map((s, idx) => {
-        const contratoActivo = (!fInicioStr || s.fin >= fInicioStr) && (!fCeseStr || s.ini <= fCeseStr);
-        const enRangoPasado = s.ini <= todayStr;
-        const laborada = contratoActivo && enRangoPasado && pagoHorasTrabajadas > 0;
-
-        return {
-          label: `Semana ${idx + 1}`,
-          monto: cuota,
-          actual: laborada,
-        };
-      });
-    }
-
-    if (frecuencia === 'QUINCENAL') {
-      const cuota = sueldoMensualBase / 2;
-      const q1Fin = `${y}-${pad(m + 1)}-15`;
-      const q1Laborada = (!fInicioStr || q1Fin >= fInicioStr) && (!fCeseStr || `${y}-${pad(m + 1)}-01` <= fCeseStr) && pagoHorasTrabajadas > 0;
-      const q2Laborada = (!fInicioStr || `${y}-${pad(m + 1)}-${pad(maxDays)}` >= fInicioStr) && (!fCeseStr || `${y}-${pad(m + 1)}-16` <= fCeseStr) && pagoHorasTrabajadas > 0;
-      return [
-        { label: '1ª Quincena', monto: cuota, actual: q1Laborada },
-        { label: '2ª Quincena', monto: cuota, actual: q2Laborada },
-      ];
-    }
-
-    if (frecuencia === 'POR_HORA') {
-      return [
-        {
-          label: `Horas Acumuladas (${pagoHorasTrabajadas.toFixed(1)} hrs)`,
-          monto: Number(pagoMontoADesembolsar) || 0,
-          actual: pagoHorasTrabajadas > 0,
-        },
-      ];
-    }
-
-    return [
-      {
-        label: `Mes Completo (${pagoPeriodo || `${y}-${pad(m + 1)}`})`,
-        monto: sueldoMensualBase,
-        actual: pagoHorasTrabajadas > 0,
-      },
-    ];
-  }, [frecuencia, sueldoMensualBase, targetEmpPago, pagoPeriodo, pagoHorasTrabajadas, pagoMontoADesembolsar]);
 
   const handleComprobanteChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -415,27 +344,51 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
             </div>
           </div>
 
-          {/* Desglose de Calendario del Período / Mes */}
+          {/* Ciclo Laboral Activo y Período Secuencial */}
           <div className="pago-desglose-box">
             <div className="pago-desglose-header">
-              <span>Desglose y Calendario ({pagoPeriodo || 'Período Laboral'}):</span>
+              <span>Período Laboral Secuencial a Liquidar:</span>
+              <span className="text-secondary fs-xs">
+                {pagoRangoLegible || (pagoFechaInicio && pagoFechaFin ? `${pagoFechaInicio} al ${pagoFechaFin}` : '')}
+              </span>
             </div>
-            <div className={`pago-fraction-chips pago-fraction-chips--${frecuencia.toLowerCase()}`}>
-              {desgloseFracciones.map((frac, idx) => (
-                <div
-                  key={idx}
-                  className={`pago-fraction-chip ${frac.actual ? 'is-active' : 'is-inactive'}`}
-                  title={frac.actual ? `${frac.label}: laborada con asistencia` : `${frac.label}: no laborada / sin asistencia`}
-                >
-                  {frac.actual ? (
-                    <CheckCircle2 size={13} className="text-success chip-status-icon" />
+            <div className="pago-fraction-chips">
+              <div
+                className={`pago-fraction-chip ${
+                  isTooEarlyForPayment?.tooEarly
+                    ? 'is-too-early'
+                    : pagoHorasTrabajadas > 0
+                    ? 'is-active'
+                    : 'is-inactive'
+                }`}
+                style={{ width: '100%', justifyContent: 'space-between', padding: '10px 14px' }}
+              >
+                <div className="flex-row items-center gap-xs">
+                  {isTooEarlyForPayment?.tooEarly ? (
+                    <Clock size={16} className="text-warning chip-status-icon" />
+                  ) : pagoHorasTrabajadas > 0 ? (
+                    <CheckCircle2 size={16} className="text-success chip-status-icon" />
                   ) : (
-                    <XCircle size={13} className="text-dim chip-status-icon" />
+                    <XCircle size={16} className="text-dim chip-status-icon" />
                   )}
-                  <span className="pago-fraction-chip-title">{frac.label}:</span>
-                  <strong className="text-mono pago-fraction-chip-amount">${frac.monto.toFixed(2)}</strong>
+                  <span className="pago-fraction-chip-title fw-600">
+                    {pagoPeriodo || 'Ciclo Laboral'}
+                  </span>
+                  <span className="fs-xs text-secondary">
+                    {isTooEarlyForPayment?.tooEarly
+                      ? `(En curso · Corte: ${isTooEarlyForPayment.minDate})`
+                      : pagoHorasTrabajadas > 0
+                      ? `(Con asistencia: ${pagoHorasTrabajadas.toFixed(1)} hrs)`
+                      : '(Sin horas registradas)'}
+                  </span>
                 </div>
-              ))}
+                <div className="flex-row items-center gap-sm">
+                  <span className="fs-xs text-dim">Cuota base:</span>
+                  <strong className="text-mono pago-fraction-chip-amount fs-md">
+                    ${Number(pagoMontoBase || fraccionCalculada).toFixed(2)}
+                  </strong>
+                </div>
+              </div>
             </div>
           </div>
 
