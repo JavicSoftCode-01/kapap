@@ -6,7 +6,7 @@ import { useToast } from '../components/ToastContext';
 import { EmptyState } from '../components/EmptyState';
 import { Button } from '../components/Button';
 import { StatsScrollContainer } from '../components/StatsScrollContainer';
-import { formatPhoneInput } from '../utils/formatters';
+import { formatPhoneInput, getTodayEcuadorString } from '../utils/formatters';
 import { SEC_ROUTES } from '../utils/routeSecurity';
 import { StaffTab, type Empleado } from '../features/rrhh-nomina/components/StaffTab';
 import { RolesTab, type UsuarioSistema } from '../features/rrhh-nomina/components/RolesTab';
@@ -79,7 +79,7 @@ export const Empleados: React.FC = () => {
   const [empCargo, setEmpCargo] = useState('');
   const [empTipoPago, setEmpTipoPago] = useState('MENSUAL');
   const [empSalarioBase, setEmpSalarioBase] = useState('0.00');
-  const [empFechaInicioLabores, setEmpFechaInicioLabores] = useState(() => new Date().toISOString().split('T')[0]);
+  const [empFechaInicioLabores, setEmpFechaInicioLabores] = useState(() => getTodayEcuadorString());
 
   const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>([]);
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
@@ -216,7 +216,7 @@ export const Empleados: React.FC = () => {
     setEmpCargo('');
     setEmpTipoPago('MENSUAL');
     setEmpSalarioBase('0.00');
-    setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
+    setEmpFechaInicioLabores(getTodayEcuadorString());
     setEmpHorarios([]);
     setShowEmpleadoModal(true);
   };
@@ -252,7 +252,7 @@ export const Empleados: React.FC = () => {
       setEmpCargo('');
       setEmpTipoPago('MENSUAL');
       setEmpSalarioBase('0.00');
-      setEmpFechaInicioLabores(new Date().toISOString().split('T')[0]);
+      setEmpFechaInicioLabores(getTodayEcuadorString());
       setEmpHorarios([]);
       loadData();
     } catch (err: any) {
@@ -614,7 +614,7 @@ export const Empleados: React.FC = () => {
               refDate = new Date(cy, cmo - 1, cd);
             } else if (emp.fecha_inicio_labores) {
               const inicioClean = String(emp.fecha_inicio_labores).split('T')[0];
-              const todayClean = now.toISOString().split('T')[0];
+              const todayClean = getTodayEcuadorString();
               if (inicioClean > todayClean) {
                 const [y, mo, day] = inicioClean.split('-').map(Number);
                 refDate = new Date(y, mo - 1, day);
@@ -672,7 +672,7 @@ export const Empleados: React.FC = () => {
               return `${y}-${m}-${d}`;
             };
 
-            const todayStr = toLocalIso(now);
+            const todayStr = getTodayEcuadorString();
             const endIso = toLocalIso(endD);
             const ceseClean = emp.fecha_cese ? String(emp.fecha_cese).split('T')[0] : null;
             const isTooEarly = todayStr < endIso && (!ceseClean || todayStr < ceseClean);
@@ -732,7 +732,7 @@ export const Empleados: React.FC = () => {
             setEmpFechaInicioLabores(
               emp.fecha_inicio_labores
                 ? String(emp.fecha_inicio_labores).split('T')[0]
-                : new Date().toISOString().split('T')[0]
+                : getTodayEcuadorString()
             );
             setEmpHorarios(emp.horarios || []);
             setShowEmpleadoModal(true);
@@ -967,7 +967,7 @@ export const Empleados: React.FC = () => {
         isOpen={showAsistenciaModal}
         onClose={() => setShowAsistenciaModal(false)}
         targetEmpleado={targetEmpAsistencia}
-        asisFecha={new Date().toISOString().split('T')[0]}
+        asisFecha={getTodayEcuadorString()}
         asisHistory={asisHistory}
         onSaveDay={async (dayData) => {
           if (!targetEmpAsistencia) return;

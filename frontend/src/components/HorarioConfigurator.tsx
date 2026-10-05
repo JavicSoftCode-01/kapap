@@ -270,13 +270,6 @@ export const HorarioConfigurator: React.FC<Props> = ({
     return Array.from(slotsMap.values()).sort((a, b) => a.horaNumero - b.horaNumero);
   }, [horaInicioAM, horaFinAM, horaInicioPM, horaFinPM]);
 
-  // Actualizar días visibles cuando cambien los horarios entrantes
-  useEffect(() => {
-    const needed = calculateInitialDias(horarios);
-    setNumDias(needed);
-    if (onDiasCountChange) onDiasCountChange(needed);
-  }, [horarios, calculateInitialDias, onDiasCountChange]);
-
   const updateNumDias = useCallback(
     (newCount: number) => {
       setNumDias(newCount);
@@ -302,12 +295,13 @@ export const HorarioConfigurator: React.FC<Props> = ({
   );
 
   // Ref para rastrear la última versión emitida y evitar bucles de sobreescritura
-  const lastEmittedJsonRef = useRef<string>('');
+  const lastEmittedJsonRef = useRef<string>(JSON.stringify(horarios || []));
 
   // Sincronizar si cambian los horarios externos (ej: al abrir modal de edición o nuevo personal)
   useEffect(() => {
-    const currentSerialized = JSON.stringify(horarios);
+    const currentSerialized = JSON.stringify(horarios || []);
     if (currentSerialized !== lastEmittedJsonRef.current) {
+      lastEmittedJsonRef.current = currentSerialized;
       setCheckedSlotsByDay(initCheckedFromHorarios(horarios));
 
       const hasActiveDays = Array.isArray(horarios) && horarios.some((h) => h.activo !== false && h.hora_entrada && h.hora_salida);
@@ -320,7 +314,7 @@ export const HorarioConfigurator: React.FC<Props> = ({
         if (onDiasCountChange) onDiasCountChange(4);
       } else {
         const needed = calculateInitialDias(horarios);
-        setNumDias(needed);
+        setNumDias((prev) => Math.max(prev, needed));
         if (onDiasCountChange) onDiasCountChange(needed);
       }
     }

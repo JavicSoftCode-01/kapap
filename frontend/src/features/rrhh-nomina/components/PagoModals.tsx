@@ -29,7 +29,7 @@ import {
 import type { PagoEmpleado } from './NominaTab';
 import type { Empleado } from './StaffTab';
 import type { CargoItem } from '../../../components/CargoSelector';
-import { formatDateTime } from '../../../utils/formatters';
+import { formatDateTime, getTodayEcuadorString } from '../../../utils/formatters';
 
 interface PagoModalsProps {
   showPagoModal: boolean;
@@ -183,7 +183,7 @@ export const PagoModals: React.FC<PagoModalsProps> = ({
     const y = refYear;
     const m = refMonth;
     const maxDays = new Date(y, m + 1, 0).getDate();
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayEcuadorString();
 
     if (frecuencia === 'SEMANAL') {
       const cuota = sueldoMensualBase / 4;

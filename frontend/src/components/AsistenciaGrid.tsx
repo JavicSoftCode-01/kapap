@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { getTodayEcuadorString } from '../utils/formatters';
 import '../styles/components/AsistenciaGrid.css';
 
 export interface ExtraHourSlot {
@@ -161,7 +162,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     // Si la fecha actual de hoy es previa a la fecha de inicio laboral, abrir directamente en la semana de inicio laboral
     if (fechaInicioLabores) {
       const inicioClean = String(fechaInicioLabores).split('T')[0];
-      const todayClean = new Date().toISOString().split('T')[0];
+      const todayClean = getTodayEcuadorString();
       if (todayClean < inicioClean) {
         const [y, mo, day] = inicioClean.split('-').map(Number);
         d = new Date(y, mo - 1, day);
@@ -220,7 +221,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
   useEffect(() => {
     if (!fechaInicioLabores) return;
     const inicioClean = String(fechaInicioLabores).split('T')[0];
-    const todayClean = new Date().toISOString().split('T')[0];
+    const todayClean = getTodayEcuadorString();
     let d: Date;
     if (todayClean < inicioClean) {
       const [y, mo, day] = inicioClean.split('-').map(Number);

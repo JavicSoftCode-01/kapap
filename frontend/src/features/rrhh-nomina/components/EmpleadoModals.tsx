@@ -10,7 +10,7 @@ import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useToast } from '../../../components/ToastContext';
-import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDateTime } from '../../../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDateTime, getTodayEcuadorString } from '../../../utils/formatters';
 import { getPagoBadgeLabel, type Empleado } from './StaffTab';
 
 interface EmpleadoModalsProps {
@@ -104,11 +104,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   const DIAS_LABORALES_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
   const todayStr = React.useMemo(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return getTodayEcuadorString();
   }, []);
 
   const isFechaPasada = !editingEmpleado && Boolean(empFechaInicioLabores) && empFechaInicioLabores < todayStr;

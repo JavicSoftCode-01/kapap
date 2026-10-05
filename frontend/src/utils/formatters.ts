@@ -190,3 +190,23 @@ export const formatLoteInput = (val: string): string => {
   // Solo letras mayúsculas, dígitos y símbolos - o _ (hasta 30 caracteres)
   return val.toUpperCase().replace(/[^A-Z0-9\-_]/g, '').slice(0, 30);
 };
+
+/**
+ * Retorna la fecha actual o especificada en formato 'YYYY-MM-DD' calibrada a la zona horaria de Ecuador (America/Guayaquil, UTC-5).
+ * Neutraliza el desfase de medianoche causado por .toISOString() (UTC) después de las 19:00 hora local ecuatoriana.
+ */
+export const getTodayEcuadorString = (d: Date = new Date()): string => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Guayaquil',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+};

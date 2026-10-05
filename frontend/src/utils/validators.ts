@@ -1,3 +1,5 @@
+import { getTodayEcuadorString } from './formatters';
+
 export interface PasswordValidationResult {
   isValid: boolean;
   score: number; // 0 to 4
@@ -277,7 +279,7 @@ export const validateLoteEstructurado = (lote?: string | null): { isValid: boole
 
 export const validateFechaNoPasada = (fechaStr?: string | null): { isValid: boolean; error: string | null } => {
   if (!fechaStr) return { isValid: false, error: 'La fecha de caducidad es obligatoria para productos perecederos.' };
-  const hoyStr = new Date().toISOString().split('T')[0];
+  const hoyStr = getTodayEcuadorString();
   if (fechaStr < hoyStr) {
     return { isValid: false, error: 'La fecha de caducidad no puede ser anterior a la fecha actual.' };
   }
