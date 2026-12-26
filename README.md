@@ -13,16 +13,16 @@ Sistema de gestión empresarial integral diseñado para academias de artes marci
 | Capa | Tecnología | Descripción / Rol |
 |---|---|---|
 | **Backend Runtime** | **Node.js (LTS v20+)** | Entorno de ejecución en servidor de alto rendimiento |
-| **Backend Framework** | **Express + TypeScript** | Servidor HTTP RESTful estructurado con tipado estático estricto |
-| **ORM / Base de Datos** | **Prisma v7 + Better-SQLite3 / PostgreSQL** | Modelado relacional con adaptador nativo SQLite en desarrollo y compatibilidad productiva con PostgreSQL |
+| **Backend Framework** | **Express 5 + TypeScript** | Servidor HTTP RESTful estructurado con tipado estático estricto |
+| **ORM / Base de Datos** | **Prisma v7 + PostgreSQL (`@prisma/adapter-pg` + `pg`)** | Modelado relacional sobre PostgreSQL con pool de conexiones nativo `pg` |
 | **Idempotencia & Concurrencia** | **Custom Idempotency Store (`requireIdempotency`)** | Control estricto anti doble-registro para cobros y reembolsos concurrentes |
 | **Seguridad HTTP** | **Helmet + Rate Limiting** | Cabeceras HTTP seguras, política CORS restringida y limitación de 20k peticiones/min |
 | **Validación de Esquemas** | **Zod / Custom Validators** | Validación estricta, sanitización de payloads y algoritmo módulo 10 de cédulas ecuatorianas |
 | **Seguridad & Tokens** | **JWT (`jsonwebtoken`) + Bcrypt** | Autenticación criptográfica con expiración controlada y hash salteado de contraseñas |
 | **Anti-Inyección SQL** | **Custom Middleware (`antiSqlInjection`)** | Inspección en tiempo real de payloads contra vectores de inyección SQL |
-| **Frontend Framework** | **React 18 + TypeScript + Vite** | SPA reactiva con arquitectura orientada a características (`features/`) y code-splitting vía `React.lazy` |
-| **Gestión de Estado** | **Zustand** | Estado global atómico y reactivo para autenticación y sesiones |
-| **Enrutamiento** | **React Router DOM v6** | Enrutamiento protegido y ofuscado con hashes criptográficos (`SEC_ROUTES`) |
+| **Frontend Framework** | **React 19 + TypeScript + Vite 8** | SPA reactiva con arquitectura orientada a características (`features/`) y code-splitting vía `React.lazy` |
+| **Gestión de Estado** | **Zustand + TanStack React Query** | Estado global atómico para autenticación/sesiones y gestión de caché asíncrona |
+| **Enrutamiento** | **React Router DOM v7** | Enrutamiento protegido y ofuscado con hashes criptográficos (`SEC_ROUTES`) |
 | **Estilos & UI** | **Vanilla CSS + Design Tokens** | Sistema de diseño dark enterprise personalizado con tokens CSS, resplandores glow y cero dependencias de Tailwind |
 | **Iconografía** | **Lucide React** | Iconografía SVG estandarizada y coherente en todos los módulos |
 | **Generación PDF & Térmica** | **jsPDF** | Motor de renderizado vectorial de alta precisión para tickets térmicos de 80mm y comprobantes oficiales |
@@ -329,12 +329,14 @@ flowchart LR
 kapap/
 ├── backend/
 │   ├── prisma/
-│   │   ├── schema.prisma              # 26 Modelos relacionales normalizados
-│   │   ├── prisma.config.ts           # Configuración de Prisma v7
-│   │   └── dev.db                     # Base de datos SQLite local
+│   │   ├── schema.prisma              # 26 Modelos relacionales normalizados (PostgreSQL)
+│   │   ├── migrations/                # Historial de migraciones Prisma
+│   │   ├── seed.ts                    # Seed mínimo (solo usuario admin jscAdmin)
+│   │   └── seed_realistic_production.ts # Seeder demo realista completo (26 tablas)
+│   ├── prisma.config.ts               # Configuración de Prisma v7
 │   ├── src/
 │   │   ├── index.ts                   # Servidor Express, CORS, Helmet y Rate Limiting
-│   │   ├── db.ts                      # Instancia PrismaClient con driver Better-SQLite3
+│   │   ├── db.ts                      # Instancia PrismaClient con @prisma/adapter-pg y pool pg
 │   │   ├── controllers/               # 22 Controladores de lógica de negocio
 │   │   │   ├── auditoria.controller.ts
 │   │   │   ├── auth.controller.ts
@@ -428,7 +430,7 @@ kapap/
 │   │   │   ├── auth/                  # Formularios y tarjetas de autenticación
 │   │   │   ├── catalogos-rrhh/        # Disciplinas y Métodos de Pago
 │   │   │   ├── reportes/              # Pestañas de Facturación y Devoluciones
-│   │   │   └── rrhh-nomina/           # Personal, Roles, Asistencia y Nómina
+│   │   │   └── rrhh-nomina/           # Personal, Roles, Asistencia, Nómina y RolDePagosModal.tsx
 │   │   ├── pages/                     # 13 Páginas de vistas protegidas
 │   │   │   ├── Dashboard.tsx
 │   │   │   ├── POS.tsx                # Punto de venta con calendario readOnly y compras
@@ -466,40 +468,133 @@ kapap/
 
 ## ⚡ 5. Puesta en Marcha (Instalación & Desarrollo)
 
-### Requisitos Previos
-* Node.js v20+ LTS instalado.
-* Gestor de paquetes `npm` v10+.
+Guía paso a paso para clonar y ejecutar el proyecto desde cero en un equipo recién formateado.
 
-### Paso 1: Configurar e Iniciar el Backend
+### Requisitos Previos
+* **Node.js v20+ LTS** y **npm v10+**.
+* **PostgreSQL 16+** (probado en v18) instalado con el servicio activo en el puerto `5432`.
+* **Git** instalado.
+
+### Paso 1: Clonar el Repositorio y Seleccionar Rama
+```bash
+git clone https://github.com/JavicSoftCode-01/kapap.git
+cd kapap
+git checkout JavicSoftCode
+```
+> La rama `JavicSoftCode` contiene los últimos avances activos del proyecto.
+
+### Paso 2: Crear la Base de Datos en PostgreSQL
+Asegúrate de que el servicio de PostgreSQL esté corriendo y crea la base de datos `kapap`:
+
+```bash
+psql -U postgres -c "CREATE DATABASE kapap;"
+```
+> Alternativa visual: abre **pgAdmin**, conéctate a tu servidor local y crea una base de datos llamada `kapap`.
+
+### Paso 3: Configurar Variables de Entorno (`.env`)
+
+#### Backend (`backend/.env`)
+**PowerShell (Windows):**
+```powershell
+Copy-Item backend\.env.example backend\.env
+```
+**Bash (Linux/macOS/Git Bash):**
+```bash
+cp backend/.env.example backend/.env
+```
+
+Edita `backend/.env` con tus credenciales reales de PostgreSQL y una clave JWT segura:
+
+| Variable | Descripción | Ejemplo |
+|---|---|---|
+| `DATABASE_URL` | Cadena de conexión PostgreSQL | `postgresql://postgres:TU_PASSWORD@localhost:5432/kapap?schema=public` |
+| `PORT` | Puerto HTTP del backend | `3000` |
+| `FRONTEND_PORT` | Puerto del frontend (referencia) | `5173` |
+| `JWT_SECRET` | Clave secreta para firmar tokens JWT | Cadena aleatoria larga |
+| `JWT_EXPIRES_IN` | Tiempo de expiración del token | `1d` |
+| `FRONTEND_URL` | Origen permitido por CORS | `http://localhost:5173` |
+| `BACKEND_URL` | URL base del backend | `http://localhost:3000` |
+
+#### Frontend (`frontend/.env`)
+**PowerShell (Windows):**
+```powershell
+Copy-Item frontend\.env.example frontend\.env
+```
+**Bash (Linux/macOS/Git Bash):**
+```bash
+cp frontend/.env.example frontend/.env
+```
+
+Valores por defecto:
+```env
+VITE_API_URL="http://localhost:3000/api/v1"
+VITE_PORT=5173
+```
+
+### Paso 4: Instalar Dependencias, Sincronizar Prisma y Poblar Datos (Backend)
 ```bash
 cd backend
 npm install
 npx prisma generate
 npx prisma db push
+```
+> Este proyecto sincroniza el esquema `prisma/schema.prisma` directamente con PostgreSQL mediante `npx prisma db push`.
+
+**Poblado inicial de datos (elige una opción):**
+* **Opción A — Solo administrador limpio:**
+  ```bash
+  npx tsx prisma/seed.ts
+  ```
+  Crea el usuario `jscAdmin` con contraseña `admin123` (rol `ADMIN`).
+* **Opción B — Entorno demo realista completo (26 tablas):**
+  ```bash
+  npm run seed:realistic
+  ```
+  Limpia y puebla datos completos de prueba. Credenciales creadas:
+  * Superusuario: `jscAdmin` / `KAPAP_Admin2026!` (`ADMIN`)
+  * Usuarios de prueba por rol (`carlos_admin`, `andrea_cajera`, `sensei_david`, etc.) / `Clave_Segura123!`
+
+**Iniciar el servidor backend:**
+```bash
 npm run dev
 ```
 > Servidor Backend activo en: `http://localhost:3000`
 
-### Paso 2: Configurar e Iniciar el Frontend
+### Paso 5: Instalar Dependencias e Iniciar el Frontend
+En otra terminal, desde la raíz del proyecto:
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 > Aplicación Frontend disponible en: `http://localhost:5173`
+>
+> Vite incluye proxy automático para `/api` y `/uploads` hacia `http://localhost:3000`, y usa `strictPort: true` (falla si el puerto `5173` ya está ocupado).
 
-### Paso 3: Ejecución de la Suite de Pruebas Automatizadas (7 Capas)
+### Paso 6: Compilación, Lint y Pruebas
 ```bash
-# Suite principal de Backend (L1 a L7 — 82 tests):
-npm --prefix backend test
-
-# Suite de integración Frontend y validadores React 19 (35 tests):
-npm --prefix backend run test:front
-
-# Verificación de compilación TypeScript estricta (0 errores):
+# Compilación TypeScript y bundle de producción:
 npm --prefix backend run build
 npm --prefix frontend run build
+
+# Lint del frontend (oxlint):
+npm --prefix frontend run lint
+
+# Suite principal de Backend (L1 a L7):
+npm --prefix backend test
+
+# Suite de integración Frontend:
+npm --prefix backend run test:front
+
+# Túnel opcional con ngrok (expone el frontend en puerto 5173):
+npm --prefix frontend run tunnel
 ```
+
+### Solución Rápida de Problemas (Troubleshooting)
+* **Error `P1001` / no conecta a PostgreSQL:** Verifica que el servicio de PostgreSQL esté activo, que la base `kapap` exista y que el usuario/contraseña en `DATABASE_URL` sean correctos.
+* **Puerto `3000` o `5173` ocupado:** Cierra el proceso previo o cambia el puerto en `backend/.env` (`PORT`) y `frontend/.env` (`VITE_PORT`, recordando actualizar `FRONTEND_URL` en el backend y el proxy en `frontend/vite.config.ts`). Vite usa `strictPort: true`.
+* **Error de tipos o cliente Prisma desactualizado:** Ejecuta `npx prisma generate` dentro de `backend/`.
+* **Archivos que NO se suben al repositorio:** `.env`, `backend/uploads/` y bases locales están en `.gitignore`. Si necesitas conservar comprobantes subidos o datos reales antes de formatear, respalda `backend/.env`, `backend/uploads/` y genera un `pg_dump` de la base `kapap`.
 
 ---
 

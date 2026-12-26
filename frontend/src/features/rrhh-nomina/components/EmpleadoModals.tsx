@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, Lock, DollarSign, Calendar } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock, Copy, Briefcase, Award } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -8,9 +8,11 @@ import { FieldHint } from '../../../components/FieldHint';
 import { CargoSelector, type CargoItem } from '../../../components/CargoSelector';
 import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
-import { formatNombreInput, formatCedulaInput, formatPhoneInput } from '../../../utils/formatters';
-import type { Empleado } from './StaffTab';
-import { getPagoBadgeLabel } from './StaffTab';
+import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { useToast } from '../../../components/ToastContext';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDate, formatDateTime, getTodayEcuadorString } from '../../../utils/formatters';
+import { fetchApi } from '../../../services/api';
+import { getPagoBadgeLabel, type Empleado } from './StaffTab';
 
 interface EmpleadoModalsProps {
   showEmpleadoModal: boolean;
@@ -42,6 +44,12 @@ interface EmpleadoModalsProps {
   onConfirmDelete: () => void;
   selectedDetail: Empleado | null;
   setSelectedDetail: (val: Empleado | null) => void;
+  empTipoContrato?: string;
+  setEmpTipoContrato?: (val: string) => void;
+  empDuracionMeses?: number;
+  setEmpDuracionMeses?: (val: number) => void;
+  empDisciplinasIds?: number[];
+  setEmpDisciplinasIds?: (val: number[]) => void;
 }
 
 export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
@@ -65,7 +73,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   empHorarios,
   setEmpHorarios,
   cargos,
-  previewPrimerCiclo,
+  previewPrimerCiclo: _previewPrimerCiclo,
   onNavigateParametros,
   onSaveEmpleado,
   showDeleteModal,
@@ -74,7 +82,52 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   onConfirmDelete,
   selectedDetail,
   setSelectedDetail,
+  empTipoContrato,
+  setEmpTipoContrato,
+  empDuracionMeses,
+  setEmpDuracionMeses,
+  empDisciplinasIds,
+  setEmpDisciplinasIds,
 }) => {
+  const toast = useToast();
+
+  const [availableServicios, setAvailableServicios] = React.useState<Array<{ id: number; nombre: string }>>([]);
+  const [localDisciplinasIds, setLocalDisciplinasIds] = React.useState<number[]>([]);
+  const disciplinasIds = empDisciplinasIds ?? localDisciplinasIds;
+  const setDisciplinasIds = setEmpDisciplinasIds ?? setLocalDisciplinasIds;
+
+  React.useEffect(() => {
+    let isMounted = true;
+    fetchApi('/servicios')
+      .then((res: any) => {
+        if (isMounted && res?.data) {
+          setAvailableServicios(res.data.map((s: any) => ({ id: s.id, nombre: s.nombre })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const [localTipoContrato, setLocalTipoContrato] = React.useState('INDEFINIDO');
+  const [localDuracionMeses, setLocalDuracionMeses] = React.useState(3);
+
+  const tipoContrato = empTipoContrato ?? localTipoContrato;
+  const setTipoContrato = setEmpTipoContrato ?? setLocalTipoContrato;
+  const duracionMeses = empDuracionMeses ?? localDuracionMeses;
+  const setDuracionMeses = setEmpDuracionMeses ?? setLocalDuracionMeses;
+
+  const previewVencimientoContrato = React.useMemo(() => {
+    if (tipoContrato !== 'PLAZO_FIJO' || !empFechaInicioLabores) return null;
+    const parts = empFechaInicioLabores.split('-');
+    if (parts.length === 3) {
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1 + duracionMeses, Number(parts[2]));
+      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+    return null;
+  }, [tipoContrato, empFechaInicioLabores, duracionMeses]);
+
   const computeSalario = (cargoNombre: string, frecuencia: string) => {
     if (!cargoNombre) return;
     const matched = cargos.find(
@@ -100,8 +153,34 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
 
   const DIAS_LABORALES_NOMBRES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
+  const todayStr = React.useMemo(() => {
+    return getTodayEcuadorString();
+  }, []);
+
+  const isFechaPasada = !editingEmpleado && Boolean(empFechaInicioLabores) && empFechaInicioLabores < todayStr;
+
+  const freqLetter = React.useMemo(() => {
+    if (!empCargo || !empCargo.trim()) return '';
+    switch (empTipoPago) {
+      case 'QUINCENAL':
+        return ' (Q)';
+      case 'SEMANAL':
+        return ' (S)';
+      case 'POR_HORA':
+        return ' (H)';
+      case 'MENSUAL':
+      default:
+        return ' (M)';
+    }
+  }, [empCargo, empTipoPago]);
+
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Bloqueo estricto de fecha retroactiva para nuevos registros
+    if (!editingEmpleado && empFechaInicioLabores && empFechaInicioLabores < todayStr) {
+      return;
+    }
 
     // Obtener días actualmente visibles en la cuadrícula (mínimo 4: Lun-Jue, o hasta 7)
     const diasVisibles = DIAS_LABORALES_NOMBRES.slice(0, diasHorarioCount);
@@ -221,7 +300,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               </label>
               <div className="input-icon-wrapper">
                 <div className="input-prefix-block">
-                  <Phone size={14} />
+                  <Phone size={16} />
                   <span>+593</span>
                 </div>
                 <input
@@ -252,9 +331,77 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 selectedCargo={empCargo}
                 onSelectCargo={(val) => {
                   setEmpCargo(val);
-                  computeSalario(val, empTipoPago);
+                  setEmpTipoPago('MENSUAL');
+                  computeSalario(val, 'MENSUAL');
                 }}
               />
+              <FieldHint variant="inline">
+                Cargos que inicien con <strong>&quot;Instructor&quot;</strong> son los únicos habilitados para dictar clases en dojo.
+              </FieldHint>
+
+              {/* Selector interactivo de Disciplinas habilitadas si el cargo es docente/instructor */}
+              {(() => {
+                const isInstructor = ['instructor', 'entrenador', 'coach', 'profesor', 'sensei'].some((p) =>
+                  (empCargo || '').toLowerCase().trim().startsWith(p)
+                );
+                if (!isInstructor) return null;
+                return (
+                  <div className="flex-col gap-xs" style={{ marginTop: '4px' }}>
+                    <div className="flex-justify-between items-center">
+                      <label className="fs-sm fw-700 text-secondary">
+                        Disciplinas que puede impartir:
+                      </label>
+                      <span className="fs-xs text-dim">
+                        {disciplinasIds.length} seleccionada(s)
+                      </span>
+                    </div>
+                    {availableServicios.length === 0 ? (
+                      <div className="fs-xs text-dim italic" style={{ padding: '6px 0' }}>
+                        No hay disciplinas registradas en Servicios y Planes.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {availableServicios.map((s) => {
+                          const isSelected = disciplinasIds.includes(s.id);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                if (isSelected) {
+                                  setDisciplinasIds(disciplinasIds.filter((id) => id !== s.id));
+                                } else {
+                                  setDisciplinasIds([...disciplinasIds, s.id]);
+                                }
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '4px 10px',
+                                borderRadius: '16px',
+                                fontSize: '0.8rem',
+                                fontWeight: isSelected ? 700 : 500,
+                                cursor: 'pointer',
+                                transition: 'all 0.15s ease',
+                                background: isSelected ? 'rgba(255, 107, 0, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                                color: isSelected ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                                border: isSelected ? '1px solid var(--color-primary)' : '1px solid rgba(255, 255, 255, 0.12)',
+                              }}
+                            >
+                              <span>{isSelected ? '✓' : '+'}</span>
+                              <span>{s.nombre}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <FieldHint variant="inline">
+                      Selecciona una o más disciplinas deportivas que este instructor está calificado para dictar.
+                    </FieldHint>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="staff-frecuencia-col form-field-z-mid flex-col gap-sm">
@@ -286,14 +433,9 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
             </div>
 
             <div className="staff-sueldo-col flex-col gap-sm">
-              <div className="flex-justify-between flex-align-center">
-                <label className="fs-xl fw-700">
-                  Sueldo: <span className="text-error">*</span>
-                </label>
-                <span className="badge-locked-info">
-                  <Lock size={16} /> Auto
-                </span>
-              </div>
+              <label className="fs-xl fw-700">
+                Sueldo{freqLetter}: <span className="text-error">*</span>
+              </label>
               <div className="input-icon-wrapper input-icon-wrapper--locked">
                 <div className="input-icon"><DollarSign size={18} /></div>
                 <input
@@ -306,6 +448,9 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                   tabIndex={-1}
                 />
               </div>
+              <FieldHint variant="inline">
+                Cálculo automático, según la modalidad de pago.
+              </FieldHint>
             </div>
           </div>
 
@@ -314,16 +459,72 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               <label className="fs-xl fw-700">
                 Fecha de Inicio de Labores: <span className="text-error">*</span>
               </label>
-              <EnterpriseDatePicker value={empFechaInicioLabores} onChange={(d) => setEmpFechaInicioLabores(d)} />
+              <EnterpriseDatePicker
+                value={empFechaInicioLabores}
+                minDate={editingEmpleado ? undefined : todayStr}
+                onChange={(d) => setEmpFechaInicioLabores(d)}
+              />
+              <FieldHint variant="inline" className={isFechaPasada ? 'text-error' : undefined}>
+                {isFechaPasada
+                  ? 'Fecha retroactiva no permitida. Seleccione hoy o una fecha posterior.'
+                  : 'Fecha a partir de hoy (no se permiten fechas retroactivas en nuevos registros).'}
+              </FieldHint>
             </div>
-            {previewPrimerCiclo && (
-              <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
-                <div className="ciclo-preview-badge">
-                  <Calendar size={14} />
-                  <span>Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong></span>
-                </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Tipo de Contrato: <span className="text-error">*</span>
+              </label>
+              <div className="frecuencia-pago-selector-group" role="group">
+                <button
+                  type="button"
+                  className={`frecuencia-pago-btn ${tipoContrato === 'INDEFINIDO' ? 'frecuencia-pago-btn--active' : ''}`}
+                  onClick={() => setTipoContrato('INDEFINIDO')}
+                >
+                  Indefinido
+                </button>
+                <button
+                  type="button"
+                  className={`frecuencia-pago-btn ${tipoContrato === 'PLAZO_FIJO' ? 'frecuencia-pago-btn--active' : ''}`}
+                  onClick={() => setTipoContrato('PLAZO_FIJO')}
+                >
+                  Plazo Fijo
+                </button>
               </div>
-            )}
+
+              {tipoContrato === 'PLAZO_FIJO' ? (
+                <div className="flex-col gap-xs mt-xs">
+                  <span className="fs-xs text-dim fw-600">Duración del contrato:</span>
+                  <div className="flex-row items-center gap-xs">
+                    {[1, 3, 6, 12].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`btn-modal-action-link ${duracionMeses === m ? 'fw-700 text-primary' : 'text-secondary'}`}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '8px',
+                          background: duracionMeses === m ? 'rgba(255, 107, 0, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                          border: duracionMeses === m ? '1px solid var(--color-primary)' : '1px solid rgba(255, 255, 255, 0.08)'
+                        }}
+                        onClick={() => setDuracionMeses(m)}
+                      >
+                        {m} {m === 1 ? 'mes' : 'meses'}
+                      </button>
+                    ))}
+                  </div>
+                  {previewVencimientoContrato && (
+                    <span className="fs-xs text-warning fw-600">
+                      Culmina el: {previewVencimientoContrato} ({duracionMeses} meses)
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <FieldHint variant="inline">
+                  Contrato por tiempo indefinido sin fecha de término fijada.
+                </FieldHint>
+              )}
+            </div>
           </div>
 
           <div className="flex-col gap-sm" style={{ width: '100%' }}>
@@ -398,46 +599,156 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
         }
       />
 
-      {selectedDetail && (
-        <DetailModal
-          isOpen={Boolean(selectedDetail)}
-          onClose={() => setSelectedDetail(null)}
-          title="Detalle del Personal"
-          icon={<UserCheck size={20} />}
-          avatarText={selectedDetail.nombre}
-          heroTitle={selectedDetail.nombre.toUpperCase()}
-          heroSubtitle={selectedDetail.cargo.toUpperCase()}
-          statusBadge={
-            <span className={`detail-status-pill ${selectedDetail.estado !== false ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}>
-              <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
-            </span>
-          }
-          fields={[
-            {
-              label: 'Cédula de Identidad',
-              value: selectedDetail.cedula,
-              icon: <User size={16} />,
-              isMono: true,
-            },
-            {
-              label: 'Modalidad de Pago',
-              value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
-              icon: <CreditCard size={16} />,
-            },
-            {
-              label: 'Teléfono / Celular',
-              value: selectedDetail.telefono || 'No registrado',
-              icon: <Phone size={16} />,
-            },
-            {
-              label: 'Sueldo Base',
-              value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
-              icon: <DollarSign size={16} />,
-              highlight: 'price',
-            },
-          ]}
-        />
-      )}
+      {selectedDetail && (() => {
+        const isDocente = Boolean(
+          selectedDetail.es_instructor ||
+          (selectedDetail.clases_activas_count && selectedDetail.clases_activas_count > 0)
+        );
+
+        const matchedCargo = cargos.find(
+          (c) =>
+            (selectedDetail.cargo_id && c.id === selectedDetail.cargo_id) ||
+            (c.nombre &&
+              selectedDetail.cargo &&
+              c.nombre.trim().toLowerCase() === selectedDetail.cargo.trim().toLowerCase())
+        );
+
+        const cargoDescripcion =
+          selectedDetail.cargo_descripcion ||
+          matchedCargo?.descripcion ||
+          'Sin descripción registrada';
+
+        const handleCopyField = (text: string, label: string) => {
+          if (!text) return;
+          navigator.clipboard.writeText(text);
+          toast.showToast(`${label} copiado al portapapeles`, 'info');
+        };
+
+        return (
+          <DetailModal
+            isOpen={Boolean(selectedDetail)}
+            onClose={() => setSelectedDetail(null)}
+            title="Detalle del Personal"
+            icon={<UserCheck size={20} />}
+            avatarText={selectedDetail.nombre}
+            heroTitle={selectedDetail.nombre.toUpperCase()}
+            heroSubtitle={selectedDetail.cargo.toUpperCase()}
+            statusBadge={
+              <span
+                className={`detail-status-pill ${
+                  selectedDetail.estado !== false
+                    ? 'detail-status-pill--active'
+                    : 'detail-status-pill--inactive'
+                }`}
+              >
+                <span>{selectedDetail.estado !== false ? 'Activo' : 'Inactivo'}</span>
+              </span>
+            }
+            fields={[
+              {
+                label: 'Cédula de Identidad',
+                value: (
+                  <button
+                    type="button"
+                    className="detail-copy-value-btn"
+                    onClick={() => handleCopyField(selectedDetail.cedula, 'Cédula de identidad')}
+                    title="Copiar cédula al portapapeles"
+                  >
+                    <span>{selectedDetail.cedula}</span>
+                    <Copy size={16} className="detail-copy-value-icon" />
+                  </button>
+                ),
+                icon: <User size={16} />,
+                isMono: true,
+              },
+              {
+                label: 'Teléfono / WhatsApp',
+                headerAction: selectedDetail.telefono ? (
+                  <a
+                    href={`https://wa.me/${selectedDetail.telefono.replace('+', '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="detail-header-whatsapp-btn"
+                    title={`Abrir chat directo de WhatsApp (${formatPhone(selectedDetail.telefono)})`}
+                  >
+                    <WhatsAppIcon size={16} />
+                  </a>
+                ) : undefined,
+                value: selectedDetail.telefono ? (
+                  <button
+                    type="button"
+                    className="detail-copy-value-btn"
+                    onClick={() => handleCopyField(formatPhone(selectedDetail.telefono!), 'Número de teléfono')}
+                    title="Copiar número de teléfono al portapapeles"
+                  >
+                    <span>{formatPhone(selectedDetail.telefono)}</span>
+                    <Copy size={16} className="detail-copy-value-icon" />
+                  </button>
+                ) : (
+                  'No registrado'
+                ),
+                icon: <Phone size={16} />,
+              },
+              {
+                label: 'Modalidad de Pago',
+                value: getPagoBadgeLabel(selectedDetail.frecuencia_pago || selectedDetail.tipo_pago),
+                icon: <CreditCard size={16} />,
+              },
+              {
+                label: 'Sueldo Base',
+                value: `$${Number(selectedDetail.salario_base || 0).toFixed(2)}`,
+                icon: <DollarSign size={16} />,
+                highlight: 'price',
+              },
+              {
+                label: 'Tipo de Contrato',
+                value: selectedDetail.tipo_contrato === 'PLAZO_FIJO'
+                  ? `Plazo Fijo (${selectedDetail.duracion_meses || 1}m · Vence: ${selectedDetail.fecha_vencimiento_contrato ? formatDate(selectedDetail.fecha_vencimiento_contrato) : 'N/A'})`
+                  : 'Indefinido',
+                icon: <Briefcase size={16} />,
+              },
+              {
+                label: 'Descripción del Cargo',
+                value: cargoDescripcion,
+                icon: <FileText size={16} />,
+                fullWidth: !isDocente,
+                colSpan: isDocente ? 7 : 10,
+              },
+              ...(isDocente
+                ? [
+                    {
+                      label: 'Disciplinas que Imparte',
+                      value: selectedDetail.disciplinas && selectedDetail.disciplinas.length > 0
+                        ? selectedDetail.disciplinas.map((d) => d.nombre).join(', ')
+                        : 'Sin disciplinas asignadas',
+                      icon: <Award size={16} />,
+                      colSpan: 7 as const,
+                    },
+                    {
+                      label: 'Clases Dictadas',
+                      value: `${selectedDetail.clases_activas_count || 0} clase(s)`,
+                      icon: <Clock size={16} />,
+                      colSpan: 3 as const,
+                      isMono: true,
+                    },
+                  ]
+                : []),
+              {
+                label: 'Fecha de Registro',
+                value: formatDateTime(selectedDetail.fecha_creacion),
+                icon: <Calendar size={16} />,
+                colSpan: 5 as const,
+              },
+              {
+                label: 'Actualización',
+                value: formatDateTime(selectedDetail.fecha_actualizacion || selectedDetail.fecha_creacion),
+                icon: <Clock size={16} />,
+                colSpan: 5 as const,
+              },
+            ]}
+          />
+        );
+      })()}
     </>
   );
 };

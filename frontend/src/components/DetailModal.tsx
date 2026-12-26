@@ -4,10 +4,12 @@ import { Button } from './Button';
 import '../styles/components/DetailModal.css';
 
 export interface DetailCardField {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   icon?: React.ReactNode;
+  headerAction?: React.ReactNode;
   fullWidth?: boolean;
+  colSpan?: 3 | 5 | 7 | 10;
   highlight?: boolean | 'price' | 'success' | 'warning' | 'error';
   isMono?: boolean;
 }
@@ -91,15 +93,30 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               valueClass += ' text-mono';
             }
 
+            const colSpanClass = field.fullWidth || field.colSpan === 10
+              ? 'detail-card-item--full'
+              : field.colSpan === 7
+              ? 'detail-card-item--70'
+              : field.colSpan === 3
+              ? 'detail-card-item--30'
+              : '';
+
             return (
               <div
-                key={`${field.label}-${idx}`}
-                className={`detail-card-item ${field.fullWidth ? 'detail-card-item--full' : ''}`}
+                key={`detail-field-${idx}`}
+                className={`detail-card-item ${colSpanClass}`}
               >
-                <span className="detail-card-label">
-                  {field.icon}
-                  <span>{field.label}</span>
-                </span>
+                <div className="detail-card-header-row">
+                  <span className="detail-card-label">
+                    {field.icon}
+                    <span>{field.label}</span>
+                  </span>
+                  {field.headerAction && (
+                    <div className="detail-card-header-action">
+                      {field.headerAction}
+                    </div>
+                  )}
+                </div>
                 <span className={valueClass}>
                   {field.value !== undefined && field.value !== null && field.value !== '' ? (
                     field.value

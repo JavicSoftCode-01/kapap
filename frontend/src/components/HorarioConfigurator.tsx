@@ -145,10 +145,62 @@ export const HorarioConfigurator: React.FC<Props> = ({
   const [numDias, setNumDias] = useState<number>(() => calculateInitialDias(horarios));
 
   // Estados de Horas Visibles dinámicas: Turno Mañana (AM) y Turno Tarde/Noche (PM)
-  const [horaInicioAM, setHoraInicioAM] = useState<string>('06:00');
-  const [horaFinAM, setHoraFinAM] = useState<string>('08:00');
-  const [horaInicioPM, setHoraInicioPM] = useState<string>('16:00');
-  const [horaFinPM, setHoraFinPM] = useState<string>('22:00');
+  // Por defecto abarca la jornada completa (06:00 - 12:00 AM y 12:00 - 22:00 PM) para visibilidad total de horarios configurados
+  const [horaInicioAM, setHoraInicioAM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let minH = 6;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_entrada) {
+          const [h1] = h.hora_entrada.split(':').map(Number);
+          if (!isNaN(h1) && h1 < minH) minH = h1;
+        }
+      });
+      return `${String(minH).padStart(2, '0')}:00`;
+    }
+    return '06:00';
+  });
+
+  const [horaFinAM, setHoraFinAM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let maxAM = 8;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_salida) {
+          const [h2] = h.hora_salida.split(':').map(Number);
+          if (!isNaN(h2) && h2 <= 12 && h2 > maxAM) maxAM = h2;
+        }
+      });
+      return `${String(maxAM).padStart(2, '0')}:00`;
+    }
+    return '08:00';
+  });
+
+  const [horaInicioPM, setHoraInicioPM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let minPM = 16;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_entrada) {
+          const [h1] = h.hora_entrada.split(':').map(Number);
+          if (!isNaN(h1) && h1 >= 12 && h1 < minPM) minPM = h1;
+        }
+      });
+      return `${String(minPM).padStart(2, '0')}:00`;
+    }
+    return '16:00';
+  });
+
+  const [horaFinPM, setHoraFinPM] = useState<string>(() => {
+    if (Array.isArray(horarios) && horarios.length > 0) {
+      let maxH = 22;
+      horarios.forEach(h => {
+        if (h.activo !== false && h.hora_salida) {
+          const [h2] = h.hora_salida.split(':').map(Number);
+          if (!isNaN(h2) && h2 > maxH) maxH = Math.min(24, h2);
+        }
+      });
+      return `${String(maxH).padStart(2, '0')}:00`;
+    }
+    return '22:00';
+  });
 
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
@@ -218,13 +270,6 @@ export const HorarioConfigurator: React.FC<Props> = ({
     return Array.from(slotsMap.values()).sort((a, b) => a.horaNumero - b.horaNumero);
   }, [horaInicioAM, horaFinAM, horaInicioPM, horaFinPM]);
 
-  // Actualizar días visibles cuando cambien los horarios entrantes
-  useEffect(() => {
-    const needed = calculateInitialDias(horarios);
-    setNumDias(needed);
-    if (onDiasCountChange) onDiasCountChange(needed);
-  }, [horarios, calculateInitialDias, onDiasCountChange]);
-
   const updateNumDias = useCallback(
     (newCount: number) => {
       setNumDias(newCount);
@@ -250,12 +295,13 @@ export const HorarioConfigurator: React.FC<Props> = ({
   );
 
   // Ref para rastrear la última versión emitida y evitar bucles de sobreescritura
-  const lastEmittedJsonRef = useRef<string>('');
+  const lastEmittedJsonRef = useRef<string>(JSON.stringify(horarios || []));
 
   // Sincronizar si cambian los horarios externos (ej: al abrir modal de edición o nuevo personal)
   useEffect(() => {
-    const currentSerialized = JSON.stringify(horarios);
+    const currentSerialized = JSON.stringify(horarios || []);
     if (currentSerialized !== lastEmittedJsonRef.current) {
+      lastEmittedJsonRef.current = currentSerialized;
       setCheckedSlotsByDay(initCheckedFromHorarios(horarios));
 
       const hasActiveDays = Array.isArray(horarios) && horarios.some((h) => h.activo !== false && h.hora_entrada && h.hora_salida);
@@ -268,7 +314,7 @@ export const HorarioConfigurator: React.FC<Props> = ({
         if (onDiasCountChange) onDiasCountChange(4);
       } else {
         const needed = calculateInitialDias(horarios);
-        setNumDias(needed);
+        setNumDias((prev) => Math.max(prev, needed));
         if (onDiasCountChange) onDiasCountChange(needed);
       }
     }

@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
@@ -355,6 +356,162 @@ export const procesarDevolucionVenta = catchAsync(async (req: AuthRequest, res: 
 });
 
 /**
+ * Registrar Reembolso Proporcional de Membresía por Retiro Docente o Causa de Fuerza Mayor
+ * POST /api/v1/devoluciones/reembolso-membresia
+ */
+export const procesarReembolsoMembresia = catchAsync(async (req: AuthRequest, res: Response) => {
+  const usuario_id = req.user?.id || 1;
+  const { membresia_id, metodo_pago_id, motivo, monto_manual } = req.body;
+
+  if (!membresia_id) {
+    return res.status(400).json({ error: 'Debe especificar el ID de la membresía a reembolsar.' });
+  }
+  if (!metodo_pago_id) {
+    return res.status(400).json({ error: 'Debe seleccionar un método de pago para el desembolso.' });
+  }
+
+  // 1. Validar método de pago autorizado para desembolso
+  const metodoPago = await prisma.metodoPago.findUnique({
+    where: { id: Number(metodo_pago_id) },
+  });
+
+  if (!metodoPago || metodoPago.eliminado) {
+    return res.status(404).json({ error: 'Método de pago no encontrado.' });
+  }
+  if (!metodoPago.permite_desembolso) {
+    return res.status(400).json({
+      error: `El método de pago "${metodoPago.nombre}" no está autorizado para realizar desembolsos / devoluciones en caja.`
+    });
+  }
+
+  // 2. Validar caja abierta del usuario
+  const cajaActiva = await prisma.caja.findFirst({
+    where: {
+      usuario_id,
+      fecha_cierre: null,
+      eliminado: false,
+    },
+  });
+
+  if (!cajaActiva) {
+    return res.status(400).json({
+      error: 'No tienes una sesión de caja activa abierta para registrar la salida de dinero por reembolso.',
+    });
+  }
+
+  // 3. Cargar membresía y su venta original
+  const membresia = await prisma.membresia.findUnique({
+    where: { id: Number(membresia_id) },
+    include: {
+      cliente: true,
+      plan: { include: { servicio: true } },
+      horario: { include: { instructor: true } },
+      ventas: {
+        where: { eliminado: false },
+        include: {
+          pagos: true,
+          devoluciones: { where: { eliminado: false } }
+        },
+        orderBy: { fecha_creacion: 'desc' }
+      },
+      devoluciones: { where: { eliminado: false } }
+    }
+  });
+
+  if (!membresia || membresia.eliminado) {
+    return res.status(404).json({ error: 'Membresía no encontrada.' });
+  }
+
+  if (membresia.estado === 'CANCELADA' || membresia.reembolso_ejecutado) {
+    return res.status(400).json({
+      error: `Esta membresía ya fue cancelada o reembolsada previamente ($${Number(membresia.monto_reembolsado || 0).toFixed(2)}).`
+    });
+  }
+
+  const ventaOriginal = membresia.ventas[0];
+  if (!ventaOriginal) {
+    return res.status(400).json({ error: 'No se encontró la venta o pago original asociado a esta membresía.' });
+  }
+
+  const precioPlan = Number(ventaOriginal.total);
+  const now = new Date();
+  const fInicio = new Date(membresia.fecha_inicio);
+  const fFin = membresia.fecha_fin ? new Date(membresia.fecha_fin) : new Date(fInicio.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  // Cálculo proporcional exacto por días calendario
+  const diffTiempoTotal = fFin.getTime() - fInicio.getTime();
+  const diasTotales = Math.max(1, Math.round(diffTiempoTotal / (1000 * 60 * 60 * 24)));
+
+  const diffTiempoRestante = fFin.getTime() - now.getTime();
+  const diasRestantes = Math.max(0, Math.round(diffTiempoRestante / (1000 * 60 * 60 * 24)));
+
+  let montoReembolsoDecimal: number;
+  if (monto_manual !== undefined && Number(monto_manual) >= 0) {
+    montoReembolsoDecimal = Number(Number(monto_manual).toFixed(2));
+  } else {
+    if (diasRestantes <= 0) {
+      montoReembolsoDecimal = 0;
+    } else {
+      montoReembolsoDecimal = Number(((precioPlan / diasTotales) * diasRestantes).toFixed(2));
+    }
+  }
+
+  const montoCentavos = Math.round(montoReembolsoDecimal * 100);
+  const motivoReembolso = String(motivo || 'Reembolso proporcional de membresía por retiro docente / fuerza mayor').trim();
+
+  // 4. Transacción atómica: Devolucion + MovimientoCaja + Update Membresia
+  const resultado = await prisma.$transaction(async (tx) => {
+    const devolucion = await tx.devolucion.create({
+      data: {
+        venta_id: ventaOriginal.id,
+        membresia_id: membresia.id,
+        cantidad_devuelta: 1,
+        monto_reembolsado: montoCentavos,
+        metodo_pago_id: Number(metodo_pago_id),
+        motivo: motivoReembolso,
+        estado_producto: 'REEMBOLSO_SERVICIO',
+        usuario_id,
+      }
+    });
+
+    const movCaja = await tx.movimientoCaja.create({
+      data: {
+        caja_id: cajaActiva.id,
+        tipo: 'SALIDA_DEVOLUCION',
+        monto: new Prisma.Decimal(montoReembolsoDecimal.toFixed(2)),
+        motivo: `Reembolso Membresía #${membresia.id} (${membresia.cliente.nombre} - ${membresia.plan.servicio?.nombre || 'Dojo'}): ${motivoReembolso}`,
+      }
+    });
+
+    const memActualizada = await tx.membresia.update({
+      where: { id: membresia.id },
+      data: {
+        estado: 'CANCELADA',
+        reembolso_ejecutado: true,
+        monto_reembolsado: new Prisma.Decimal(montoReembolsoDecimal.toFixed(2)),
+        fecha_reembolso: now,
+      }
+    });
+
+    return { devolucion, movCaja, memActualizada };
+  });
+
+  res.status(201).json({
+    ok: true,
+    message: `Reembolso de $${montoReembolsoDecimal.toFixed(2)} procesado con éxito y registrado como egreso en la caja registradora #${cajaActiva.id}.`,
+    data: {
+      devolucion_id: resultado.devolucion.id,
+      movimiento_caja_id: resultado.movCaja.id,
+      monto_reembolsado: montoReembolsoDecimal,
+      dias_totales: diasTotales,
+      dias_restantes: diasRestantes,
+      cliente: membresia.cliente.nombre,
+      estado_membresia: resultado.memActualizada.estado,
+    }
+  });
+});
+
+/**
  * Listar todo el historial de devoluciones y reembolsos con paginación y filtros
  * GET /api/v1/devoluciones
  */
@@ -367,16 +524,31 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
   const whereClause: any = { eliminado: false };
 
   if (search) {
-    const isNum = !isNaN(Number(search));
-    whereClause.OR = [
-      ...(isNum ? [{ venta_id: Number(search) }, { id: Number(search) }] : []),
-      { motivo: { contains: search } },
-      { estado_producto: { contains: search } },
-      { venta: { cliente: { nombre: { contains: search } } } },
-      { venta: { cliente: { cedula: { contains: search } } } },
-      { metodo_pago: { nombre: { contains: search } } },
-      { detalle_venta: { producto: { nombre: { contains: search } } } },
-    ];
+    const rawSearch = (search as string || '').trim();
+    const cleanSearch = rawSearch.replace(/^[#№]\s*/, '').trim();
+    const isExplicitTicket = /^([#№]|ticket|tk)\s*\d+$/i.test(rawSearch);
+    const isPureNum = /^\d+$/.test(cleanSearch);
+
+    if (isExplicitTicket) {
+      whereClause.OR = [{ venta_id: Number(cleanSearch) }, { id: Number(cleanSearch) }];
+    } else if (isPureNum) {
+      whereClause.OR = [
+        { venta_id: Number(cleanSearch) },
+        { id: Number(cleanSearch) },
+        ...(cleanSearch.length >= 6
+          ? [{ venta: { cliente: { cedula: { contains: cleanSearch, mode: 'insensitive' } } } }]
+          : [{ venta: { cliente: { cedula: { startsWith: cleanSearch } } } }]),
+      ];
+    } else {
+      whereClause.OR = [
+        { motivo: { contains: rawSearch, mode: 'insensitive' } },
+        { estado_producto: { contains: rawSearch, mode: 'insensitive' } },
+        { venta: { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
+        { venta: { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } } },
+        { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+        { detalle_venta: { producto: { nombre: { contains: rawSearch, mode: 'insensitive' } } } },
+      ];
+    }
   }
 
   // Obtenemos todas las devoluciones para consolidar por venta / lote de auditoría
@@ -439,6 +611,13 @@ export const getAllDevoluciones = catchAsync(async (req: AuthRequest, res: Respo
       detalle_venta: {
         include: {
           producto: { select: { id: true, nombre: true } }
+        }
+      },
+      membresia: {
+        include: {
+          cliente: true,
+          plan: { include: { servicio: true } },
+          horario: { include: { instructor: true } }
         }
       },
       metodo_pago: {

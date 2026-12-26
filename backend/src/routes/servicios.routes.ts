@@ -9,6 +9,11 @@ router.use(authenticate);
 // Override GET to include planes and horarios
 router.get('/', serviciosController.getServicios);
 
+// Traspaso y consulta de alumnos (antes de /:id para evitar colisión de ruta)
+router.post('/traspasar-alumnos', serviciosController.traspasarAlumnos);
+router.get('/docentes/:instructorId/alumnos', serviciosController.getAlumnosPorDocente);
+router.get('/horarios/:horarioId/alumnos', serviciosController.getAlumnosPorHorario);
+
 router.get('/:id', serviciosController.getServicioById);
 router.post('/', serviciosController.createServicio);
 router.put('/:id', serviciosController.updateServicio);

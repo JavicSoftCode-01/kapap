@@ -40,6 +40,7 @@ import {
   formatProductoNombreInput,
   formatCodigoBarrasSkuInput,
   formatLoteInput,
+  getTodayEcuadorString,
 } from '../utils/formatters';
 import {
   validateProductoNombre,
@@ -650,16 +651,6 @@ export const Productos: React.FC = () => {
   };
 
   const columns: Column<Producto>[] = [
-    {
-      key: 'id',
-      header: 'ID',
-      width: '70px',
-      render: (p) => (
-        <span style={{ fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
-          #{p.id}
-        </span>
-      ),
-    },
     {
       key: 'nombre',
       header: 'Producto',
@@ -1330,7 +1321,7 @@ export const Productos: React.FC = () => {
                     value={prodFechaVencimiento}
                     onChange={setProdFechaVencimiento}
                     placeholder="Seleccionar fecha de vencimiento..."
-                    minDate={new Date().toISOString().split('T')[0]}
+                    minDate={getTodayEcuadorString()}
                   />
                   <FieldHint variant="inline">
                     Fecha límite válida (no puede ser anterior a la fecha actual).
@@ -1788,7 +1779,7 @@ export const Productos: React.FC = () => {
                   value={kardexFechaCaducidad}
                   onChange={setKardexFechaCaducidad}
                   placeholder="Seleccionar fecha de caducidad del lote..."
-                  minDate={new Date().toISOString().split('T')[0]}
+                  minDate={getTodayEcuadorString()}
                 />
                 <FieldHint variant="inline">
                   Fecha límite de consumo para productos perecederos.

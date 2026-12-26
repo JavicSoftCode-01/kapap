@@ -94,74 +94,53 @@ export const getAllMetodosPago = catchAsync(async (req: Request, res: Response) 
   const whereClause: any = { eliminado: false };
 
   if (categoria) {
-    const catUpper = categoria.trim().toUpperCase();
-    if (catUpper === 'EFECTIVO' || catUpper.startsWith('EFECTIV')) {
+    const catClean = categoria.trim().replace(/[!]/g, '').toLowerCase();
+    if (catClean.startsWith('efectiv') || catClean === 'cash') {
       whereClause.OR = [
-        { nombre: { startsWith: 'EFECTIV' } },
-        { nombre: { startsWith: 'Efectiv' } },
-        { nombre: { startsWith: 'efectiv' } },
-        { nombre: { startsWith: 'CASH' } },
-        { nombre: { startsWith: 'Cash' } },
+        { nombre: { contains: 'efectiv', mode: 'insensitive' } },
+        { nombre: { contains: 'cash', mode: 'insensitive' } },
       ];
-    } else if (catUpper === 'DEPÓSITO' || catUpper === 'DEPOSITO' || catUpper.startsWith('DEP')) {
-      whereClause.OR = [
-        { nombre: { startsWith: 'DEPÓSIT' } },
-        { nombre: { startsWith: 'DEPOSIT' } },
-        { nombre: { startsWith: 'Depósit' } },
-        { nombre: { startsWith: 'Deposit' } },
-      ];
-    } else if (catUpper === 'TRANSFERENCIA' || catUpper.startsWith('TRANSF')) {
-      whereClause.OR = [
-        { nombre: { startsWith: 'TRANSFERENCIA' } },
-        { nombre: { startsWith: 'Transferencia' } },
-        { nombre: { startsWith: 'transferencia' } },
-      ];
-    } else if (catUpper === 'CHEQUE' || catUpper.startsWith('CHEQ')) {
-      whereClause.OR = [
-        { nombre: { startsWith: 'CHEQUE' } },
-        { nombre: { startsWith: 'Cheque' } },
-        { nombre: { startsWith: 'cheque' } },
-      ];
-    } else if (catUpper === 'VALE' || catUpper.startsWith('VALE')) {
-      whereClause.OR = [
-        { nombre: { startsWith: 'VALE' } },
-        { nombre: { startsWith: 'Vale' } },
-        { nombre: { startsWith: 'vale' } },
-      ];
-    } else if (catUpper === 'PAGARÉ' || catUpper === 'PAGARE' || catUpper.startsWith('PAGAR')) {
-      whereClause.OR = [
-        { nombre: { startsWith: 'PAGARÉ' } },
-        { nombre: { startsWith: 'PAGARE' } },
-        { nombre: { startsWith: 'Pagaré' } },
-        { nombre: { startsWith: 'Pagare' } },
-      ];
-    } else if (catUpper === 'OTRO MEDIO' || catUpper === 'OTRO' || catUpper === 'OTROS') {
-      whereClause.OR = [
-        { nombre: { startsWith: 'OTRO' } },
-        { nombre: { startsWith: 'Otro' } },
-        { nombre: { startsWith: 'OTRA' } },
-        { nombre: { startsWith: 'Otra' } },
-      ];
+    } else if (catClean.startsWith('dep')) {
+      whereClause.nombre = { contains: 'deposit', mode: 'insensitive' };
+    } else if (catClean.startsWith('transf')) {
+      whereClause.nombre = { contains: 'transferencia', mode: 'insensitive' };
+    } else if (catClean.startsWith('tarjet')) {
+      whereClause.nombre = { contains: 'tarjeta', mode: 'insensitive' };
+    } else if (catClean.startsWith('deuna')) {
+      whereClause.nombre = { contains: 'deuna', mode: 'insensitive' };
+    } else if (catClean.startsWith('payphone')) {
+      whereClause.nombre = { contains: 'payphone', mode: 'insensitive' };
+    } else if (catClean.startsWith('cheq')) {
+      whereClause.nombre = { contains: 'cheque', mode: 'insensitive' };
+    } else if (catClean.startsWith('cripto')) {
+      whereClause.nombre = { contains: 'cripto', mode: 'insensitive' };
+    } else if (catClean.startsWith('vale')) {
+      whereClause.nombre = { contains: 'vale', mode: 'insensitive' };
+    } else if (catClean.startsWith('pagar')) {
+      whereClause.nombre = { contains: 'pagar', mode: 'insensitive' };
+    } else if (catClean.startsWith('otro')) {
+      whereClause.nombre = { contains: 'otro', mode: 'insensitive' };
     } else {
-      whereClause.nombre = { startsWith: categoria };
+      whereClause.nombre = { contains: catClean, mode: 'insensitive' };
     }
   }
 
   if (search) {
+    const searchFilter = { nombre: { contains: search, mode: 'insensitive' as const } };
     if (whereClause.nombre) {
       whereClause.AND = [
         { nombre: whereClause.nombre },
-        { nombre: { contains: search } }
+        searchFilter,
       ];
       delete whereClause.nombre;
     } else if (whereClause.OR) {
       whereClause.AND = [
         { OR: whereClause.OR },
-        { nombre: { contains: search } }
+        searchFilter,
       ];
       delete whereClause.OR;
     } else {
-      whereClause.nombre = { contains: search };
+      whereClause.nombre = searchFilter.nombre;
     }
   }
 

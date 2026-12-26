@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Check, Plus, Trash2, Clock, Calendar, AlertCircle } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { getTodayEcuadorString } from '../utils/formatters';
 import '../styles/components/AsistenciaGrid.css';
 
 export interface ExtraHourSlot {
@@ -161,7 +162,7 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     // Si la fecha actual de hoy es previa a la fecha de inicio laboral, abrir directamente en la semana de inicio laboral
     if (fechaInicioLabores) {
       const inicioClean = String(fechaInicioLabores).split('T')[0];
-      const todayClean = new Date().toISOString().split('T')[0];
+      const todayClean = getTodayEcuadorString();
       if (todayClean < inicioClean) {
         const [y, mo, day] = inicioClean.split('-').map(Number);
         d = new Date(y, mo - 1, day);
@@ -199,11 +200,28 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     return String(fechaInicioLabores).split('T')[0];
   }, [fechaInicioLabores]);
 
+  // Fecha local de hoy en formato YYYY-MM-DD
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${mo}-${day}`;
+  }, []);
+
+  // Hora actual local en formato militar 24h "HH:mm" reactiva al temporizador
+  const currentHourStr = useMemo(() => {
+    const d = new Date(now);
+    const h = String(d.getHours()).padStart(2, '0');
+    const m = String(d.getMinutes()).padStart(2, '0');
+    return `${h}:${m}`;
+  }, [now]);
+
   // Si cambia el empleado o su fecha de contratación, ajustar automáticamente a la semana correspondiente
   useEffect(() => {
     if (!fechaInicioLabores) return;
     const inicioClean = String(fechaInicioLabores).split('T')[0];
-    const todayClean = new Date().toISOString().split('T')[0];
+    const todayClean = getTodayEcuadorString();
     let d: Date;
     if (todayClean < inicioClean) {
       const [y, mo, day] = inicioClean.split('-').map(Number);
@@ -400,13 +418,38 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
       }
     });
 
-    setCheckedNormalSlots((prev) => ({ ...prev, ...normalMap }));
-    setExtraHoursByDay((prev) => ({ ...prev, ...extraMap }));
-  }, [existingHistory]);
+    setCheckedNormalSlots((prev) => {
+      const next = { ...prev };
+      Object.entries(normalMap).forEach(([dateKey, slots]) => {
+        if (!dirtyDays[dateKey]) {
+          next[dateKey] = slots;
+        }
+      });
+      return next;
+    });
+
+    setExtraHoursByDay((prev) => {
+      const next = { ...prev };
+      Object.entries(extraMap).forEach(([dateKey, extras]) => {
+        if (!dirtyDays[dateKey]) {
+          next[dateKey] = extras;
+        }
+      });
+      return next;
+    });
+  }, [existingHistory, dirtyDays]);
 
   // Toggle de un slot regular
   const handleToggleNormalSlot = (dateStr: string, slot: string, isBeforeContract: boolean) => {
     if (isBeforeContract) return;
+
+    // Si es la fecha de hoy, bloquear si la hora ya concluyó
+    if (dateStr === todayStr) {
+      const slotSalida = slot.split('-')[1]?.trim() || '';
+      if (slotSalida && slotSalida <= currentHourStr) {
+        return;
+      }
+    }
 
     setCheckedNormalSlots((prev) => {
       const current = prev[dateStr] || [];
@@ -439,22 +482,32 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     const dayTurnos = getTurnosForDia(diaSemanaNum);
 
     const allSlots = dayTurnos.flatMap((t) => t.slots);
+    const isToday = dateStr === todayStr;
+
+    // Si es hoy, las horas elegibles para marcar son exclusivamente las que no hayan concluido
+    const eligibleSlots = isToday
+      ? allSlots.filter((s) => {
+          const slotSalida = s.split('-')[1]?.trim() || '';
+          return slotSalida > currentHourStr;
+        })
+      : allSlots;
+
     const current = checkedNormalSlots[dateStr] || [];
-    const isAllSelected = allSlots.length > 0 && current.length >= allSlots.length;
+    const isAllSelected = eligibleSlots.length > 0 && eligibleSlots.every((s) => current.includes(s));
 
     if (isAllSelected) {
       // PROTECCIÓN: Si ya están todas las horas del día marcadas y vuelve a hacer clic en la cabecera,
       // pedir confirmación antes de desmarcarlas para proteger las horas del trabajador
       const diaIdx = (diaSemanaNum - 1);
       const diaNombre = DIAS_SEMANA[diaIdx] || dateStr;
-      setPendingUncheckDay({ dateStr, diaNombre, horasCount: allSlots.length });
+      setPendingUncheckDay({ dateStr, diaNombre, horasCount: current.length });
       return;
     }
 
-    // Si no estaban todas seleccionadas, marcar todas las horas regulares
+    // Si no estaban todas seleccionadas, marcar las horas elegibles
     setCheckedNormalSlots((prev) => ({
       ...prev,
-      [dateStr]: [...allSlots],
+      [dateStr]: Array.from(new Set([...current, ...eligibleSlots])),
     }));
 
     // Las horas extras NO se tocan ni se eliminan, se mantienen intactas
@@ -613,8 +666,53 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
     if (onAttendanceUpdated) onAttendanceUpdated();
   };
 
-  // Fecha local de hoy sin desfase UTC (Ecuador es UTC-5)
-  const todayStr = toLocalDateStr(new Date());
+  const [isSavingAll, setIsSavingAll] = useState(false);
+
+  const handleSaveAllDirtyDays = async () => {
+    if (!onSaveDay) return;
+    const dirtyDates = Object.keys(dirtyDays).filter((d) => dirtyDays[d]);
+    if (dirtyDates.length === 0) return;
+
+    setIsSavingAll(true);
+    try {
+      for (const dateStr of dirtyDates) {
+        const normal = checkedNormalSlots[dateStr] || [];
+        const extras = (extraHoursByDay[dateStr] || []).filter((e) => e.checked);
+        const totalHoras = normal.length + extras.length;
+
+        const detalles: string[] = [...normal];
+        extras.forEach((e) => {
+          detalles.push(`Hora Extra (${e.entrada} - ${e.salida})`);
+        });
+
+        let minEntrada: string | null = null;
+        let maxSalida: string | null = null;
+
+        if (normal.length > 0) {
+          minEntrada = normal[0].split(' - ')[0];
+          maxSalida = normal[normal.length - 1].split(' - ')[1];
+        }
+        if (extras.length > 0) {
+          if (!minEntrada) minEntrada = extras[0].entrada;
+          maxSalida = extras[extras.length - 1].salida;
+        }
+
+        await onSaveDay({
+          fecha: dateStr,
+          hora_entrada: minEntrada,
+          hora_salida: maxSalida,
+          horas_trabajadas: totalHoras,
+          detalles_horas: detalles,
+        });
+      }
+      setDirtyDays({});
+      if (onAttendanceUpdated) onAttendanceUpdated();
+    } finally {
+      setIsSavingAll(false);
+    }
+  };
+
+  const dirtyDaysCount = Object.values(dirtyDays).filter(Boolean).length;
 
   return (
     <div className="asis-grid-container">
@@ -659,6 +757,18 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
         </div>
 
         <div className="asis-grid-stats">
+          {dirtyDaysCount >= 2 && (
+            <button
+              type="button"
+              className="btn-primary-action btn-sm"
+              onClick={handleSaveAllDirtyDays}
+              disabled={isSavingAll}
+              style={{ padding: '0.35rem 0.85rem', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <Check size={14} />
+              <span>{isSavingAll ? 'Guardando...' : `Guardar Cambios (${dirtyDaysCount})`}</span>
+            </button>
+          )}
           <div className="asis-grid-stat-badge asis-grid-stat-badge--normal" style={{ fontSize: '0.95rem' }}>
             <Clock size={18} />
             <span>Asistidas: <strong>{weekTotals.normales}h</strong></span>
@@ -756,30 +866,44 @@ export const AsistenciaGrid: React.FC<AsistenciaGridProps> = ({
                 <div className="asis-grid-slots-list">
                   {(() => {
                     const dayTurnos = getTurnosForDia(wd.fullDate.getDay() === 0 ? 7 : wd.fullDate.getDay());
-                    return dayTurnos.map((turno, tIdx) => (
-                      <React.Fragment key={turno.id}>
-                        {tIdx > 0 && (
-                          <div className="asis-grid-receso-divider" style={{ fontSize: '0.85rem' }}>
-                            <span>AM / PM</span>
-                          </div>
-                        )}
-                        {turno.slots.map((slot) => {
-                          const isChecked = checkedNormals.includes(slot);
-                          return (
-                            <div
-                              key={slot}
-                              className={`clase-grid-slot-row asis-slot-row-override${isChecked ? ' checked' : ''}`}
-                              onClick={() => handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
-                              title={isChecked ? `Desmarcar ${formatHourSlotLabel(slot)}` : `Marcar ${formatHourSlotLabel(slot)}`}
-                            >
-                              <span className="clase-slot-time-primary">
-                                {formatHourSlotLabel(slot)}
-                              </span>
+                    const allDaySlots: string[] = [];
+                    dayTurnos.forEach(t => allDaySlots.push(...t.slots));
+
+                    return allDaySlots.map((slot, sIdx) => {
+                      const isChecked = checkedNormals.includes(slot);
+                      const slotSalida = slot.split('-')[1]?.trim() || '';
+                      const isSlotPastToday = isToday && Boolean(slotSalida) && slotSalida <= currentHourStr;
+                      const startH = parseInt(slot.split(':')[0], 10);
+                      const prevStartH = sIdx > 0 ? parseInt(allDaySlots[sIdx - 1].split(':')[0], 10) : 0;
+                      const isFirstPMSlot = startH >= 12 && (sIdx === 0 ? false : prevStartH < 12);
+                      const hasPriorAMSlots = sIdx > 0 && parseInt(allDaySlots[0].split(':')[0], 10) < 12;
+
+                      return (
+                        <React.Fragment key={slot}>
+                          {isFirstPMSlot && hasPriorAMSlots && (
+                            <div className="asis-grid-receso-divider" style={{ fontSize: '0.85rem' }} title="Separación de turnos Mañana / Tarde">
+                              <span>AM / PM</span>
                             </div>
-                          );
-                        })}
-                      </React.Fragment>
-                    ));
+                          )}
+                          <div
+                            className={`clase-grid-slot-row asis-slot-row-override${isChecked ? ' checked' : ''}${isSlotPastToday ? ' disabled-slot-past' : ''}`}
+                            onClick={() => !isSlotPastToday && handleToggleNormalSlot(wd.dateStr, slot, isBefore)}
+                            style={isSlotPastToday ? { opacity: 0.35, cursor: 'not-allowed', filter: 'grayscale(1)' } : undefined}
+                            title={
+                              isSlotPastToday
+                                ? `Hora ya concluida hoy (${currentHourStr}). No seleccionable.`
+                                : isChecked
+                                ? `Desmarcar ${formatHourSlotLabel(slot)}`
+                                : `Marcar ${formatHourSlotLabel(slot)}`
+                            }
+                          >
+                            <span className="clase-slot-time-primary">
+                              {formatHourSlotLabel(slot)}
+                            </span>
+                          </div>
+                        </React.Fragment>
+                      );
+                    });
                   })()}
 
                   {/* Filas de Horas Extras Consecutivas */}

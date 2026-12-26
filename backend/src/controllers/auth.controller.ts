@@ -84,11 +84,24 @@ export const getUsuarios = catchAsync(async (req: AuthRequest, res: Response) =>
       username: true,
       rol: true,
       telefono: true,
-      fecha_creacion: true
+      fecha_creacion: true,
+      fecha_actualizacion: true
     },
     orderBy: { fecha_creacion: 'desc' }
   });
-  res.json({ data: usuarios });
+
+  const adminCount = usuarios.filter(u => u.rol === 'ADMIN').length;
+  const recepcionCount = usuarios.filter(u => u.rol === 'RECEPCION').length;
+  const pendienteCount = usuarios.filter(u => u.rol === 'PENDIENTE').length;
+
+  const stats = {
+    total: usuarios.length,
+    admin: adminCount,
+    recepcion: recepcionCount,
+    pendiente: pendienteCount,
+  };
+
+  res.json({ data: usuarios, stats });
 });
 
 export const updateUsuarioRol = catchAsync(async (req: AuthRequest, res: Response) => {
@@ -165,7 +178,7 @@ export const updateUsuario = catchAsync(async (req: AuthRequest, res: Response) 
   const updated = await prisma.usuario.update({
     where: { id },
     data: updateData,
-    select: { id: true, username: true, rol: true, telefono: true }
+    select: { id: true, username: true, rol: true, telefono: true, fecha_creacion: true, fecha_actualizacion: true }
   });
 
   res.json({ data: updated });

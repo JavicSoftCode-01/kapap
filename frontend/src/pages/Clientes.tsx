@@ -18,6 +18,7 @@ import {
   Dumbbell,
   CheckCircle2,
   XCircle,
+  DollarSign,
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { FieldHint } from '../components/FieldHint';
@@ -32,6 +33,7 @@ import { TableSpinnerLoader } from '../components/TableSpinnerLoader';
 import { Pagination } from '../components/Pagination';
 import { TableSegmentedFilters, type FilterStatus, type TabStats } from '../components/TableSegmentedFilters';
 import { Toggle } from '../components/Toggle';
+import { ReembolsoMembresiaModal } from '../features/servicios/components/ReembolsoMembresiaModal';
 import '../styles/features/Clientes.css';
 
 const ITEMS_PER_PAGE = 10;
@@ -62,6 +64,18 @@ interface Membresia {
   horario?: Horario | null;
 }
 
+export interface DevolucionDocente {
+  membresia_id: number;
+  instructor_id: number;
+  instructor_nombre: string;
+  servicio_nombre: string;
+  semanas_no_impartidas: number;
+  dias_restantes?: number;
+  monto_devolucion: number;
+  motivo: string;
+  fecha_cese: string;
+}
+
 interface Cliente {
   id: number;
   nombre: string;
@@ -71,6 +85,7 @@ interface Cliente {
   fecha_creacion?: string;
   fecha_actualizacion?: string;
   membresias?: Membresia[];
+  devolucion_pendiente?: DevolucionDocente | null;
 }
 
 export const Clientes: React.FC = () => {
@@ -85,6 +100,18 @@ export const Clientes: React.FC = () => {
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Reembolso por cese docente / contingencia modal
+  const [showReembolsoModal, setShowReembolsoModal] = useState(false);
+  const [devolucionTarget, setDevolucionTarget] = useState<{
+    membresia_id: number;
+    cliente_nombre: string;
+    servicio_nombre: string;
+    semanas_no_impartidas?: number;
+    dias_restantes?: number;
+    monto_devolucion: number;
+    motivo?: string;
+  } | null>(null);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -267,11 +294,50 @@ export const Clientes: React.FC = () => {
           .join('')
           .toUpperCase();
         return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <div className="cliente-avatar" style={{ width: 32, height: 32, fontSize: '0.8rem', flexShrink: 0 }}>
               {initials}
             </div>
-            <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span style={{ fontWeight: 600 }}>{c.nombre}</span>
+              {c.devolucion_pendiente && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDevolucionTarget({
+                      membresia_id: c.devolucion_pendiente!.membresia_id,
+                      cliente_nombre: c.nombre,
+                      servicio_nombre: c.devolucion_pendiente!.servicio_nombre,
+                      semanas_no_impartidas: c.devolucion_pendiente!.semanas_no_impartidas,
+                      dias_restantes: c.devolucion_pendiente!.dias_restantes,
+                      monto_devolucion: c.devolucion_pendiente!.monto_devolucion,
+                      motivo: c.devolucion_pendiente!.motivo,
+                    });
+                    setShowReembolsoModal(true);
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    color: '#EF4444',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    width: 'fit-content',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                  title={`Docente ${c.devolucion_pendiente.instructor_nombre} retirado. Clic para procesar reembolso de $${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)} en caja`}
+                >
+                  <DollarSign size={12} />
+                  <span>Reembolso Pendiente: ${Number(c.devolucion_pendiente.monto_devolucion).toFixed(2)}</span>
+                </button>
+              )}
+            </div>
           </div>
         );
       },
@@ -591,44 +657,96 @@ export const Clientes: React.FC = () => {
               },
             ]}
             extraContent={
-              selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 ? (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
-                    <Dumbbell size={16} />
-                    <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
-                  </span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    {selectedClienteForDetail.membresias.map((m) => (
-                      <div
-                        key={m.id}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '0.6rem 0.85rem',
-                          background: 'rgba(255,255,255,0.02)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: 'var(--radius-md)',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
-                            {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
-                          </span>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
-                            {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
-                          </span>
-                        </div>
-                        <span
-                          className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
-                          style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+              (selectedClienteForDetail.devolucion_pendiente || (selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0)) ? (
+                <div>
+                {selectedClienteForDetail.devolucion_pendiente && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '0.85rem',
+                      padding: '0.85rem 1rem',
+                      borderRadius: '10px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: '#EF4444',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <AlertCircle size={20} style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.86rem', width: '100%' }}>
+                      <strong style={{ color: '#F87171' }}>Devolución Pendiente por Retiro de Docente</strong>
+                      <span>
+                        El docente titular <strong>{selectedClienteForDetail.devolucion_pendiente.instructor_nombre}</strong> se retiró de la disciplina <strong>{selectedClienteForDetail.devolucion_pendiente.servicio_nombre}</strong>.
+                      </span>
+                      <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                        Corresponde reembolso a favor del alumno de <strong>${Number(selectedClienteForDetail.devolucion_pendiente.monto_devolucion).toFixed(2)}</strong> por {selectedClienteForDetail.devolucion_pendiente.semanas_no_impartidas} semana(s) no dictadas.
+                      </span>
+                      <div style={{ marginTop: '0.4rem' }}>
+                        <Button
+                          variant="danger"
+                          type="button"
+                          onClick={() => {
+                            setDevolucionTarget({
+                              membresia_id: selectedClienteForDetail.devolucion_pendiente!.membresia_id,
+                              cliente_nombre: selectedClienteForDetail.nombre,
+                              servicio_nombre: selectedClienteForDetail.devolucion_pendiente!.servicio_nombre,
+                              semanas_no_impartidas: selectedClienteForDetail.devolucion_pendiente!.semanas_no_impartidas,
+                              dias_restantes: selectedClienteForDetail.devolucion_pendiente!.dias_restantes,
+                              monto_devolucion: selectedClienteForDetail.devolucion_pendiente!.monto_devolucion,
+                              motivo: selectedClienteForDetail.devolucion_pendiente!.motivo,
+                            });
+                            setShowReembolsoModal(true);
+                          }}
                         >
-                          {m.estado}
-                        </span>
+                          <DollarSign size={14} />
+                          <span>Efectuar Reembolso en Caja</span>
+                        </Button>
                       </div>
-                    ))}
+                    </div>
                   </div>
+                )}
+
+                  {selectedClienteForDetail.membresias && selectedClienteForDetail.membresias.length > 0 && (
+                    <div style={{ marginTop: '0.5rem' }}>
+                      <span className="detail-card-label" style={{ marginBottom: '0.5rem' }}>
+                        <Dumbbell size={16} />
+                        <span>Historial de Planes Registrados ({selectedClienteForDetail.membresias.length})</span>
+                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        {selectedClienteForDetail.membresias.map((m) => (
+                          <div
+                            key={m.id}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '0.6rem 0.85rem',
+                              background: 'rgba(255,255,255,0.02)',
+                              border: '1px solid var(--color-border)',
+                              borderRadius: 'var(--radius-md)',
+                              fontSize: '0.85rem',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              <span style={{ fontWeight: 600, color: 'var(--color-text-main)' }}>
+                                {m.plan?.servicio?.nombre || 'Disciplina'} — {m.plan?.tipo_plan || 'Plan'}
+                              </span>
+                              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                                {m.fecha_fin ? `Vence: ${new Date(m.fecha_fin).toLocaleDateString('es-EC')}` : 'Sin fecha fin'}
+                              </span>
+                            </div>
+                            <span
+                              className={`detail-status-pill ${m.estado === 'ACTIVA' ? 'detail-status-pill--active' : 'detail-status-pill--inactive'}`}
+                              style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                            >
+                              {m.estado}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : undefined
             }
@@ -730,6 +848,22 @@ export const Clientes: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* 5. Modal: Reembolso Formal en Caja por Retiro de Docente */}
+      <ReembolsoMembresiaModal
+        isOpen={showReembolsoModal}
+        onClose={() => {
+          setShowReembolsoModal(false);
+          setDevolucionTarget(null);
+        }}
+        onSuccess={() => {
+          setShowReembolsoModal(false);
+          setDevolucionTarget(null);
+          setSelectedClienteForDetail(null);
+          loadData();
+        }}
+        devolucionData={devolucionTarget}
+      />
     </div>
   );
 };

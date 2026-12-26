@@ -25,6 +25,9 @@ export const getServicios = catchAsync(async (req: Request, res: Response) => {
                 nombre: true,
                 cargo: true,
                 telefono: true,
+                estado: true,
+                fecha_cese: true,
+                eliminado: true,
                 horarios: true,
               }
             }
@@ -298,6 +301,24 @@ export const deletePlan = catchAsync(async (req: Request, res: Response) => {
   res.json({ message: 'Plan eliminado correctamente' });
 });
 
+// Función auxiliar de validación estricta de cargo de docencia
+const validarCargoDocente = async (instructorId: number | null | undefined) => {
+  if (!instructorId) return;
+  const emp = await prisma.empleado.findUnique({
+    where: { id: Number(instructorId) },
+    select: { id: true, nombre: true, cargo: true, estado: true, eliminado: true, fecha_cese: true },
+  });
+  if (!emp || emp.eliminado) {
+    throw new Error('El docente seleccionado no existe o fue eliminado.');
+  }
+  const cargoLower = (emp.cargo || '').trim().toLowerCase();
+  if (!cargoLower.startsWith('instructor') && !cargoLower.startsWith('entrenador')) {
+    throw new Error(
+      `El empleado "${emp.nombre}" tiene el cargo "${emp.cargo}". Solo el personal cuyo cargo inicie con "Instructor" o "Entrenador" puede ser asignado a clases de dojo.`
+    );
+  }
+};
+
 export const createHorario = catchAsync(async (req: Request, res: Response) => {
   const { franjas, dias, hora_inicio, hora_fin, cupo_maximo, instructor_id } = req.body;
   const servicioId = Number(req.params.id);
@@ -309,8 +330,23 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
   const cupoNum = Number(cupo_maximo);
   const defaultInstructorId = instructor_id ? Number(instructor_id) : null;
 
+  try {
+    await validarCargoDocente(defaultInstructorId);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+
   // Modo Array: Si se envía un arreglo de franjas desde el Calendario Dinámico
   if (Array.isArray(franjas) && franjas.length > 0) {
+    for (const f of franjas) {
+      const fInst = f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId;
+      try {
+        await validarCargoDocente(fInst);
+      } catch (err: any) {
+        return res.status(400).json({ error: err.message });
+      }
+    }
+
     const nuevosHorarios = await prisma.$transaction(
       franjas.map((f: { dia: string; hora_inicio: string; hora_fin: string; instructor_id?: number | null }) =>
         prisma.horario.create({
@@ -324,7 +360,7 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
           },
           include: {
             instructor: {
-              select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+              select: { id: true, nombre: true, cargo: true, telefono: true, estado: true, fecha_cese: true, eliminado: true, horarios: true }
             }
           }
         })
@@ -353,7 +389,7 @@ export const createHorario = catchAsync(async (req: Request, res: Response) => {
     },
     include: {
       instructor: {
-        select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+        select: { id: true, nombre: true, cargo: true, telefono: true, estado: true, fecha_cese: true, eliminado: true, horarios: true }
       }
     }
   });
@@ -369,7 +405,6 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
     return res.status(404).json({ error: 'Disciplina / servicio no encontrado.' });
   }
 
-  // Si envían cupo_maximo explícito, validar y usar; si no, heredar el cupo del Servicio
   let cupoNum = servicio.cupo_maximo;
   if (cupo_maximo !== undefined && cupo_maximo !== null && cupo_maximo !== '') {
     const parsed = Number(cupo_maximo);
@@ -379,27 +414,85 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
   }
 
   const defaultInstructorId = instructor_id ? Number(instructor_id) : null;
+  try {
+    await validarCargoDocente(defaultInstructorId);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+
   const franjasArray = Array.isArray(franjas) ? franjas : [];
 
-  // Edición Masiva Atómica: Eliminar todos los anteriores y registrar los nuevos
-  await prisma.$transaction(async (tx) => {
-    // 1. Eliminar todos los horarios previos de este servicio
-    await tx.horario.deleteMany({
-      where: { servicio_id: servicioId },
-    });
+  for (const f of franjasArray) {
+    const fInst = f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId;
+    try {
+      await validarCargoDocente(fInst);
+    } catch (err: any) {
+      return res.status(400).json({ error: err.message });
+    }
+  }
 
-    // 2. Crear las nuevas franjas si fueron enviadas
-    if (franjasArray.length > 0) {
-      await tx.horario.createMany({
-        data: franjasArray.map((f: { dia: string; hora_inicio: string; hora_fin: string; instructor_id?: number | null }) => ({
-          servicio_id: servicioId,
-          instructor_id: f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId,
-          dias: f.dia,
-          hora_inicio: f.hora_inicio,
-          hora_fin: f.hora_fin,
-          cupo_maximo: cupoNum,
-        })),
+  // Verificar si hay membresías activas vinculadas
+  const horariosExistentes = await prisma.horario.findMany({
+    where: { servicio_id: servicioId, eliminado: false },
+    include: {
+      membresias: {
+        where: { estado: { in: ['ACTIVO', 'ACTIVA'] }, eliminado: false },
+      },
+    },
+  });
+
+  const totalAlumnosAfectados = horariosExistentes.reduce((acc, h) => acc + h.membresias.length, 0);
+
+  if (franjasArray.length === 0 && totalAlumnosAfectados > 0) {
+    return res.status(400).json({
+      error: `No se pueden eliminar todas las franjas horarias: Existen ${totalAlumnosAfectados} alumno(s) inscritos con membresías activas. Utilice "Traspaso de Alumnos" antes de remover las clases.`,
+    });
+  }
+
+  // Edición Masiva Segura
+  await prisma.$transaction(async (tx) => {
+    // Si no tienen alumnos, eliminamos los horarios antiguos
+    const idsSinAlumnos = horariosExistentes.filter((h) => h.membresias.length === 0).map((h) => h.id);
+    if (idsSinAlumnos.length > 0) {
+      await tx.horario.deleteMany({
+        where: { id: { in: idsSinAlumnos } },
       });
+    }
+
+    // Para los que tienen alumnos, actualizamos sus propiedades con la primera franja o creamos nuevas
+    if (franjasArray.length > 0) {
+      const horariosConAlumnos = horariosExistentes.filter((h) => h.membresias.length > 0);
+
+      for (let i = 0; i < franjasArray.length; i++) {
+        const f = franjasArray[i];
+        const fInst = f.instructor_id !== undefined ? (f.instructor_id ? Number(f.instructor_id) : null) : defaultInstructorId;
+
+        if (i < horariosConAlumnos.length) {
+          // Reutilizar horario existente conservando las membresías vinculadas
+          await tx.horario.update({
+            where: { id: horariosConAlumnos[i].id },
+            data: {
+              dias: f.dia,
+              hora_inicio: f.hora_inicio,
+              hora_fin: f.hora_fin,
+              cupo_maximo: cupoNum,
+              instructor_id: fInst,
+            },
+          });
+        } else {
+          // Crear nuevas franjas adicionales
+          await tx.horario.create({
+            data: {
+              servicio_id: servicioId,
+              dias: f.dia,
+              hora_inicio: f.hora_inicio,
+              hora_fin: f.hora_fin,
+              cupo_maximo: cupoNum,
+              instructor_id: fInst,
+            },
+          });
+        }
+      }
     }
   });
 
@@ -407,7 +500,7 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
     where: { servicio_id: servicioId, eliminado: false },
     include: {
       instructor: {
-        select: { id: true, nombre: true, cargo: true, telefono: true, horarios: true }
+        select: { id: true, nombre: true, cargo: true, telefono: true, estado: true, fecha_cese: true, eliminado: true, horarios: true }
       }
     },
     orderBy: [{ dias: 'asc' }, { hora_inicio: 'asc' }],
@@ -415,14 +508,187 @@ export const updateHorarios = catchAsync(async (req: Request, res: Response) => 
 
   res.json({
     data: updatedHorarios,
-    message: `${updatedHorarios.length} franja(s) horaria(s) actualizada(s) correctamente.`,
+    message: `${updatedHorarios.length} franja(s) horaria(s) procesada(s) correctamente.`,
   });
 });
 
 export const deleteHorario = catchAsync(async (req: Request, res: Response) => {
+  const horarioId = Number(req.params.horarioId);
+  const horario = await prisma.horario.findUnique({
+    where: { id: horarioId },
+    include: {
+      membresias: {
+        where: { estado: { in: ['ACTIVO', 'ACTIVA'] }, eliminado: false },
+      },
+    },
+  });
+
+  if (!horario) {
+    return res.status(404).json({ error: 'Horario no encontrado.' });
+  }
+
+  if (horario.membresias.length > 0) {
+    return res.status(400).json({
+      error: `No es posible eliminar esta clase: Cuenta con ${horario.membresias.length} alumno(s) inscritos con membresía activa. Utilice "Traspaso de Alumnos" para transferirlos a otra clase o gestione su reembolso antes de eliminar el horario.`
+    });
+  }
+
   await prisma.horario.update({
-    where: { id: Number(req.params.horarioId) },
+    where: { id: horarioId },
     data: { eliminado: true },
   });
-  res.json({ message: 'Horario eliminado correctamente' });
+  res.json({ message: 'Horario eliminado correctamente.' });
+});
+
+/**
+ * Traspasar alumnos de una franja/docente a otra clase (individual o masivo)
+ * POST /api/v1/servicios/traspasar-alumnos
+ */
+export const traspasarAlumnos = catchAsync(async (req: Request, res: Response) => {
+  const { horario_origen_id, horario_destino_id, alumno_ids, motivo } = req.body;
+
+  if (!horario_origen_id || !horario_destino_id) {
+    return res.status(400).json({ error: 'Debe especificar el horario de origen y el horario de destino para el traspaso.' });
+  }
+
+  if (Number(horario_origen_id) === Number(horario_destino_id)) {
+    return res.status(400).json({ error: 'El horario de origen y destino no pueden ser el mismo.' });
+  }
+
+  const [origen, destino] = await Promise.all([
+    prisma.horario.findUnique({
+      where: { id: Number(horario_origen_id) },
+      include: {
+        servicio: true,
+        instructor: true,
+      }
+    }),
+    prisma.horario.findUnique({
+      where: { id: Number(horario_destino_id) },
+      include: {
+        servicio: true,
+        instructor: true,
+        membresias: {
+          where: { estado: { in: ['ACTIVO', 'ACTIVA'] }, eliminado: false },
+        }
+      }
+    })
+  ]);
+
+  if (!origen || origen.eliminado) {
+    return res.status(404).json({ error: 'El horario de origen no existe.' });
+  }
+  if (!destino || destino.eliminado || !destino.estado) {
+    return res.status(404).json({ error: 'El horario de destino no existe o está inactivo.' });
+  }
+
+  // Validar docente activo en destino
+  if (!destino.instructor || !destino.instructor.estado || destino.instructor.fecha_cese || destino.instructor.eliminado) {
+    return res.status(400).json({
+      error: `El horario de destino (${destino.dias} ${destino.hora_inicio}-${destino.hora_fin}) no tiene un docente activo disponible.`
+    });
+  }
+
+  const whereMembresias: any = {
+    horario_id: Number(horario_origen_id),
+    estado: { in: ['ACTIVO', 'ACTIVA'] },
+    eliminado: false,
+  };
+
+  if (Array.isArray(alumno_ids) && alumno_ids.length > 0) {
+    whereMembresias.cliente_id = { in: alumno_ids.map(Number) };
+  }
+
+  const membresiasATraspasar = await prisma.membresia.findMany({
+    where: whereMembresias,
+    include: { cliente: true, plan: { include: { servicio: true } } }
+  });
+
+  if (membresiasATraspasar.length === 0) {
+    return res.status(400).json({ error: 'No se encontraron membresías activas para traspasar en este horario.' });
+  }
+
+  // Validar cupo en destino
+  const cupoDestino = destino.cupo_maximo > 0 ? destino.cupo_maximo : (destino.servicio?.cupo_maximo || 30);
+  const inscritosDestino = destino.membresias.length;
+  if (cupoDestino > 0 && inscritosDestino + membresiasATraspasar.length > cupoDestino) {
+    return res.status(400).json({
+      error: `Capacidad insuficiente en el horario de destino. Cupo máximo: ${cupoDestino}, inscritos actuales: ${inscritosDestino}, a traspasar: ${membresiasATraspasar.length}.`
+    });
+  }
+
+  const idsToUpdate = membresiasATraspasar.map(m => m.id);
+  await prisma.membresia.updateMany({
+    where: { id: { in: idsToUpdate } },
+    data: {
+      horario_id: destino.id,
+    }
+  });
+
+  res.json({
+    ok: true,
+    message: `Se traspasaron con éxito ${membresiasATraspasar.length} alumno(s) a la clase de ${destino.servicio?.nombre} (${destino.dias} ${destino.hora_inicio}-${destino.hora_fin} con ${destino.instructor.nombre}).`,
+    total_transferidos: membresiasATraspasar.length,
+    alumnos: membresiasATraspasar.map(m => ({
+      membresia_id: m.id,
+      cliente_id: m.cliente_id,
+      cliente_nombre: m.cliente.nombre,
+      plan_nombre: m.plan.tipo_plan,
+    }))
+  });
+});
+
+/**
+ * Obtener alumnos activos asignados a las clases de un docente específico
+ * GET /api/v1/servicios/docentes/:instructorId/alumnos
+ */
+export const getAlumnosPorDocente = catchAsync(async (req: Request, res: Response) => {
+  const instructorId = Number(req.params.instructorId);
+
+  const horarios = await prisma.horario.findMany({
+    where: { instructor_id: instructorId, eliminado: false },
+    select: { id: true }
+  });
+
+  const horarioIds = horarios.map(h => h.id);
+
+  const membresias = await prisma.membresia.findMany({
+    where: {
+      horario_id: { in: horarioIds },
+      estado: { in: ['ACTIVO', 'ACTIVA'] },
+      eliminado: false,
+    },
+    include: {
+      cliente: true,
+      plan: { include: { servicio: true } },
+      horario: { include: { servicio: true, instructor: true } }
+    },
+    orderBy: { fecha_inicio: 'desc' }
+  });
+
+  res.json({ data: membresias });
+});
+
+/**
+ * Obtener alumnos activos asignados a una franja horaria específica
+ * GET /api/v1/servicios/horarios/:horarioId/alumnos
+ */
+export const getAlumnosPorHorario = catchAsync(async (req: Request, res: Response) => {
+  const horarioId = Number(req.params.horarioId);
+
+  const membresias = await prisma.membresia.findMany({
+    where: {
+      horario_id: horarioId,
+      estado: { in: ['ACTIVO', 'ACTIVA'] },
+      eliminado: false,
+    },
+    include: {
+      cliente: true,
+      plan: { include: { servicio: true } },
+      horario: { include: { instructor: true } }
+    },
+    orderBy: { fecha_inicio: 'desc' }
+  });
+
+  res.json({ data: membresias });
 });

@@ -1,10 +1,10 @@
-// Prisma types re-evaluation
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 import { crudFactory } from '../utils/crudFactory';
 import { normalizeAndValidatePhone } from '../utils/phoneValidator';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
+import { calculateFechaFinContrato } from '../utils/dateUtils';
 
 const empleadoCrud = crudFactory(prisma.empleado);
 
@@ -13,63 +13,150 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
   const page = parseInt(req.query.page as string) || 1;
   const limit = parseInt(req.query.limit as string) || (req.query.page ? 10 : 0);
   const search = ((req.query.search as string) || '').trim();
-  const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || '').trim();
+  const frecuenciaPago = ((req.query.frecuencia_pago as string) || (req.query.tipo_pago as string) || (req.query.frecuencia as string) || '').trim();
+  const tipoPersonal = ((req.query.tipo_personal as string) || (req.query.tipo as string) || '').trim().toLowerCase();
   const status = ((req.query.status as string) || (req.query.estado as string) || 'all').trim().toLowerCase();
 
-  const baseWhere: any = { eliminado: false };
+  const instructorCargoOr = [
+    { cargo: { startsWith: 'Instructor', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Entrenador', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Coach', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Profesor', mode: 'insensitive' as const } },
+    { cargo: { startsWith: 'Sensei', mode: 'insensitive' as const } },
+  ];
+
+  const andConditions: any[] = [];
 
   if (search) {
-    baseWhere.OR = [
-      { nombre: { contains: search } },
-      { cedula: { contains: search } },
-      { cargo: { contains: search } },
-      { frecuencia_pago: { contains: search } },
-    ];
+    andConditions.push({
+      OR: [
+        { nombre: { contains: search, mode: 'insensitive' as const } },
+        { cedula: { contains: search } },
+        { cargo: { contains: search, mode: 'insensitive' as const } },
+        { frecuencia_pago: { contains: search, mode: 'insensitive' as const } },
+      ],
+    });
   }
 
-  if (frecuenciaPago && frecuenciaPago !== 'all') {
-    const upper = frecuenciaPago.toUpperCase();
-    if (upper === 'POR_HORA' || upper === 'HORA') {
-      baseWhere.frecuencia_pago = 'POR_HORA';
-    } else if (upper === 'SEMANAL') {
-      baseWhere.frecuencia_pago = 'SEMANAL';
-    } else if (upper === 'QUINCENAL') {
-      baseWhere.frecuencia_pago = 'QUINCENAL';
-    } else if (upper === 'MENSUAL') {
-      baseWhere.frecuencia_pago = 'MENSUAL';
+  const freqUpper = frecuenciaPago.toUpperCase();
+  if (freqUpper === 'DISCIPLINA' || tipoPersonal === 'disciplina') {
+    andConditions.push({
+      OR: [
+        { clases_asignadas: { some: { eliminado: false, estado: true } } },
+        ...instructorCargoOr,
+      ],
+    });
+  } else if (freqUpper === 'CARGO' || tipoPersonal === 'cargo') {
+    andConditions.push({
+      clases_asignadas: { none: { eliminado: false, estado: true } },
+      NOT: instructorCargoOr,
+    });
+  } else if (freqUpper && freqUpper !== 'ALL') {
+    if (freqUpper === 'POR_HORA' || freqUpper === 'HORA') {
+      andConditions.push({ frecuencia_pago: 'POR_HORA' });
+    } else if (freqUpper === 'SEMANAL') {
+      andConditions.push({ frecuencia_pago: 'SEMANAL' });
+    } else if (freqUpper === 'QUINCENAL') {
+      andConditions.push({ frecuencia_pago: 'QUINCENAL' });
+    } else if (freqUpper === 'MENSUAL') {
+      andConditions.push({ frecuencia_pago: 'MENSUAL' });
     } else {
-      baseWhere.frecuencia_pago = { contains: frecuenciaPago };
+      andConditions.push({ frecuencia_pago: { contains: frecuenciaPago } });
     }
   }
 
-  const whereWithStatus: any = { ...baseWhere };
+  const baseWhere: any = {
+    eliminado: false,
+    ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+  };
+
+  const statusConditions: any[] = andConditions.length > 0 ? [...andConditions] : [];
   if (status === 'active') {
-    whereWithStatus.estado = true;
+    statusConditions.push({ estado: true });
   } else if (status === 'inactive') {
-    whereWithStatus.estado = false;
+    statusConditions.push({ estado: false });
+  } else if (status === 'assigned') {
+    statusConditions.push({ clases_asignadas: { some: { eliminado: false, estado: true } } });
+  } else if (status === 'unassigned') {
+    statusConditions.push({
+      clases_asignadas: { none: { eliminado: false, estado: true } },
+      OR: instructorCargoOr,
+    });
   }
 
-  const [data, total, activeCount, inactiveCount, allFrecuencias]: [any[], number, number, number, any] = await Promise.all([
+  const whereWithStatus: any = {
+    eliminado: false,
+    ...(statusConditions.length > 0 ? { AND: statusConditions } : {}),
+  };
+
+  const [
+    data,
+    total,
+    activeCount,
+    inactiveCount,
+    assignedCount,
+    unassignedCount,
+    allFrecuencias,
+    allCargos,
+    allServicios
+  ] = await Promise.all([
     prisma.empleado.findMany({
       where: whereWithStatus,
       orderBy: { fecha_actualizacion: 'desc' },
-      include: { horarios: true },
+      include: {
+        horarios: true,
+        cargo_rel: true,
+        _count: {
+          select: {
+            clases_asignadas: {
+              where: { eliminado: false, estado: true }
+            }
+          }
+        }
+      },
       ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
     }),
     prisma.empleado.count({ where: whereWithStatus }),
-    prisma.empleado.count({ where: { ...baseWhere, estado: true } }),
-    prisma.empleado.count({ where: { ...baseWhere, estado: false } }),
+    prisma.empleado.count({ where: { eliminado: false, estado: true } }),
+    prisma.empleado.count({ where: { eliminado: false, estado: false } }),
+    prisma.empleado.count({
+      where: {
+        eliminado: false,
+        clases_asignadas: { some: { eliminado: false, estado: true } },
+      },
+    }),
+    prisma.empleado.count({
+      where: {
+        eliminado: false,
+        clases_asignadas: { none: { eliminado: false, estado: true } },
+        OR: instructorCargoOr,
+      },
+    }),
     prisma.$queryRawUnsafe(`
       SELECT frecuencia_pago, COUNT(*)::int as count 
       FROM "Empleado" 
       WHERE eliminado = false 
       GROUP BY frecuencia_pago
-    `)
+    `),
+    prisma.cargo.findMany({ where: { eliminado: false } }),
+    prisma.servicio.findMany({ where: { eliminado: false }, select: { id: true, nombre: true } })
   ]);
 
-  const totalCurrentFilter = activeCount + inactiveCount;
+  const totalAll = activeCount + inactiveCount;
+  const disciplinasCount = assignedCount + unassignedCount;
+  const cargosCount = Math.max(0, totalAll - disciplinasCount);
 
-  // Estadísticas por frecuencia de pago
+  const tabStats = {
+    total: totalAll,
+    active: activeCount,
+    inactive: inactiveCount,
+    assigned: assignedCount,
+    unassigned: unassignedCount,
+    disciplinas: disciplinasCount,
+    cargos: cargosCount,
+  };
+
+  // Estadísticas por frecuencia de pago en orden jerárquico temporal estricto
   const categoryLabels: Record<string, string> = {
     'POR_HORA': 'Por Hora',
     'SEMANAL': 'Semanal',
@@ -77,21 +164,109 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     'MENSUAL': 'Mensual',
   };
   const temporalOrder = ['POR_HORA', 'SEMANAL', 'QUINCENAL', 'MENSUAL'];
-  const orderedCategories: Record<string, number> = {};
-  let totalAll = 0;
-
-  allFrecuencias.forEach((row: any) => {
+  const countsByKey: Record<string, number> = {};
+  (allFrecuencias as any[]).forEach((row: any) => {
     const key = (row.frecuencia_pago || 'MENSUAL').trim().toUpperCase();
     const count = Number(row.count || 0);
-    totalAll += count;
-    const label = categoryLabels[key] || key;
-    orderedCategories[label] = (orderedCategories[label] || 0) + count;
+    countsByKey[key] = (countsByKey[key] || 0) + count;
   });
 
-  const mappedData = data.map((emp) => ({
-    ...emp,
-    tipo_pago: emp.frecuencia_pago || emp.tipo_pago || 'MENSUAL',
-  }));
+  const cards: { id: string; key: string; label: string; count: number }[] = [];
+  temporalOrder.forEach((k) => {
+    if (countsByKey[k] && countsByKey[k] > 0) {
+      cards.push({
+        id: k,
+        key: k,
+        label: categoryLabels[k] || k,
+        count: countsByKey[k]
+      });
+    }
+  });
+
+  // Agregar las dos tarjetas a continuación de Mensual
+  cards.push({
+    id: 'DISCIPLINA',
+    key: 'DISCIPLINA',
+    label: 'Disciplinas',
+    count: disciplinasCount,
+  });
+
+  cards.push({
+    id: 'CARGO',
+    key: 'CARGO',
+    label: 'Cargos',
+    count: cargosCount,
+  });
+
+  const orderedCategories: Record<string, number> = {};
+  cards.forEach(c => {
+    orderedCategories[c.label] = c.count;
+  });
+
+  const cargoDescByName = new Map<string, string>();
+  (allCargos as any[]).forEach((c: any) => {
+    if (c.descripcion && c.nombre) {
+      cargoDescByName.set(c.nombre.toLowerCase().trim(), c.descripcion);
+    }
+  });
+
+  const servicioMap = new Map<number, string>();
+  (allServicios as any[]).forEach((s: any) => {
+    servicioMap.set(s.id, s.nombre);
+  });
+
+  const mappedData = data.map((emp) => {
+    const desc = emp.cargo_rel?.descripcion 
+      || (emp.cargo ? cargoDescByName.get(emp.cargo.toLowerCase().trim()) : null) 
+      || null;
+
+    const disciplinasResolved = (emp.disciplinas_ids || []).map((id: number) => ({
+      id,
+      nombre: servicioMap.get(id) || `Disciplina #${id}`,
+    }));
+
+    let alertaContrato = {
+      estado: 'INDEFINIDO',
+      dias_restantes: null as number | null,
+      mensaje: 'Contrato Indefinido',
+    };
+
+    if (emp.tipo_contrato === 'PLAZO_FIJO' && emp.fecha_vencimiento_contrato) {
+      const nowMs = new Date().getTime();
+      const vencMs = new Date(emp.fecha_vencimiento_contrato).getTime();
+      const diffDays = Math.ceil((vencMs - nowMs) / (1000 * 3600 * 24));
+
+      if (diffDays < 0) {
+        alertaContrato = {
+          estado: 'VENCIDO',
+          dias_restantes: diffDays,
+          mensaje: `Contrato Vencido (${Math.abs(diffDays)}d)`,
+        };
+      } else if (diffDays <= 3) {
+        alertaContrato = {
+          estado: 'POR_VENCER',
+          dias_restantes: diffDays,
+          mensaje: diffDays === 0 ? 'Vence hoy' : `Vence en ${diffDays} día(s)`,
+        };
+      } else {
+        alertaContrato = {
+          estado: 'ACTIVO',
+          dias_restantes: diffDays,
+          mensaje: `Vigente (${diffDays}d)`,
+        };
+      }
+    }
+
+    return {
+      ...emp,
+      tipo_pago: emp.frecuencia_pago || (emp as any).tipo_pago || 'MENSUAL',
+      clases_activas_count: emp._count?.clases_asignadas || 0,
+      es_instructor: (emp._count?.clases_asignadas || 0) > 0 || (emp.disciplinas_ids || []).length > 0,
+      cargo_descripcion: desc,
+      disciplinas: disciplinasResolved,
+      alerta_contrato: alertaContrato,
+    };
+  });
 
   res.json({
     data: mappedData,
@@ -101,20 +276,13 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     totalPages: limit > 0 ? Math.ceil(total / limit) : 1,
     meta: {
       total,
-      tabStats: {
-        total: totalCurrentFilter,
-        active: activeCount,
-        inactive: inactiveCount,
-      }
+      tabStats,
     },
     stats: {
       total: totalAll,
       categorias: orderedCategories,
-      tabStats: {
-        total: totalCurrentFilter,
-        active: activeCount,
-        inactive: inactiveCount,
-      }
+      cards,
+      tabStats,
     },
   });
 });
@@ -137,21 +305,42 @@ const validateFrecuenciaPago = (frecuencia?: string | null): string | null => {
 export const getEmpleadoById = catchAsync(async (req: Request, res: Response) => {
   const data = await prisma.empleado.findUnique({
     where: { id: Number(req.params.id) },
-    include: { horarios: true }
+    include: { horarios: true, cargo_rel: true }
   });
   if (!data || data.eliminado) return res.status(404).json({ error: 'Registro no encontrado' });
+  let cargoDesc = data.cargo_rel?.descripcion;
+  if (!cargoDesc && data.cargo) {
+    const foundCargo = await prisma.cargo.findFirst({
+      where: { nombre: { equals: data.cargo.trim(), mode: 'insensitive' }, eliminado: false }
+    });
+    cargoDesc = foundCargo?.descripcion || null;
+  }
+  let disciplinasResolved: Array<{ id: number; nombre: string }> = [];
+  if (data.disciplinas_ids && data.disciplinas_ids.length > 0) {
+    const servicios = await prisma.servicio.findMany({
+      where: { id: { in: data.disciplinas_ids }, eliminado: false },
+      select: { id: true, nombre: true }
+    });
+    disciplinasResolved = servicios;
+  }
   res.json({
     data: {
       ...data,
       tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
+      cargo_descripcion: cargoDesc,
+      disciplinas: disciplinasResolved,
     },
   });
 });
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios } = req.body;
+  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios, tipo_contrato, duracion_meses, disciplinas_ids } = req.body;
   // Aceptar frecuencia_pago (nuevo) o tipo_pago (retrocompatibilidad)
   const frecuencia = (frecuencia_pago || tipo_pago || '').trim().toUpperCase();
+
+  const cleanDisciplinasIds = Array.isArray(disciplinas_ids)
+    ? disciplinas_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0)
+    : [];
 
   if (!nombre || !cedula || !cargo || !frecuencia || salario_base === undefined) {
     return res.status(400).json({ error: 'Nombre, cédula, cargo, frecuencia de pago y salario son obligatorios.' });
@@ -179,6 +368,18 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     normalizedPhone = phoneValidation.phone;
   }
 
+  const now = new Date();
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(now);
+
+  if (fecha_inicio_labores) {
+    const inputDateStr = String(fecha_inicio_labores).split('T')[0];
+    if (inputDateStr < todayStr) {
+      return res.status(400).json({
+        error: `La fecha de inicio de labores (${inputDateStr}) no puede ser anterior a la fecha actual (${todayStr}).`,
+      });
+    }
+  }
+
   const inicioLaboresDate = fecha_inicio_labores
     ? new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`)
     : new Date();
@@ -191,6 +392,65 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     finalHorarioLaboral = Array.from(turnosSet).sort().join(' / ') || null;
   }
 
+  // Comprobar si ya existe un empleado con esta cédula
+  const existingByCedula = await prisma.empleado.findUnique({
+    where: { cedula: cedula.trim() },
+    include: { horarios: true }
+  });
+
+  if (existingByCedula) {
+    if (!existingByCedula.eliminado) {
+      return res.status(400).json({
+        error: `Ya existe un personal activo registrado con la cédula ${cedula.trim()}.`
+      });
+    }
+
+    // Reincorporación transparente de personal previamente desvinculado (Re-hire)
+    await prisma.horarioEmpleado.deleteMany({
+      where: { empleado_id: existingByCedula.id }
+    });
+
+    const reactivated = await prisma.empleado.update({
+      where: { id: existingByCedula.id },
+      data: {
+        nombre: nombre.trim(),
+        telefono: normalizedPhone,
+        cargo: cargo.trim(),
+        frecuencia_pago: frecuencia,
+        salario_base: Number(salario_base),
+        estado: true,
+        eliminado: false,
+        fecha_inicio_labores: inicioLaboresDate,
+        fecha_cese: null,
+        motivo_cese: null,
+        horario_laboral: finalHorarioLaboral,
+        disciplinas_ids: cleanDisciplinasIds,
+        horarios: horarios && horarios.length > 0 ? {
+          create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
+            dia_semana: Number(h.dia_semana),
+            hora_entrada: h.hora_entrada,
+            hora_salida: h.hora_salida
+          }))
+        } : undefined,
+      },
+      include: { horarios: true }
+    });
+
+    return res.status(201).json({
+      data: {
+        ...reactivated,
+        tipo_pago: reactivated.frecuencia_pago || (reactivated as any).tipo_pago || 'MENSUAL',
+      },
+      message: 'Personal reincorporado exitosamente en catálogo.',
+    });
+  }
+
+  const tipoContrato = (tipo_contrato || 'INDEFINIDO').trim().toUpperCase();
+  const duracionMesesNum = tipoContrato === 'PLAZO_FIJO' && duracion_meses ? Math.max(1, Number(duracion_meses)) : null;
+  const fechaVencimiento = tipoContrato === 'PLAZO_FIJO' && duracionMesesNum
+    ? calculateFechaFinContrato(inicioLaboresDate, duracionMesesNum)
+    : null;
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
@@ -199,8 +459,12 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       cargo: cargo.trim(),
       frecuencia_pago: frecuencia,
       salario_base: Number(salario_base),
+      tipo_contrato: tipoContrato,
+      duracion_meses: duracionMesesNum,
+      fecha_vencimiento_contrato: fechaVencimiento,
       fecha_inicio_labores: inicioLaboresDate,
       horario_laboral: finalHorarioLaboral,
+      disciplinas_ids: cleanDisciplinasIds,
       horarios: horarios && horarios.length > 0 ? {
         create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
           dia_semana: Number(h.dia_semana),
@@ -233,63 +497,61 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
   }
 
   // Protección al trabajador: Validación al intentar inactivar (estado: false)
-  if (estado !== undefined && estado === false && empleado.estado !== false) {
-    // 1. Validar si tiene saldos pendientes por cobrar
-    const pagosPendientes = await prisma.pagoEmpleado.findMany({
-      where: {
-        empleado_id: empleadoId,
-        estado: { in: ['PENDIENTE', 'PARCIAL'] },
-        saldo_pendiente: { gt: 0 }
-      }
-    });
+  let fechaCeseUpdate: Date | null | undefined = undefined;
+  let motivoCeseUpdate: string | null | undefined = undefined;
 
-    if (pagosPendientes.length > 0) {
-      const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
-      return res.status(400).json({
-        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un saldo pendiente por cobrar de $${totalDeuda.toFixed(2)} en nómina. Debe liquidar o saldar sus haberes antes de suspender su estado.`
-      });
-    }
-
-    // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
-    const ultimoPago = await prisma.pagoEmpleado.findFirst({
-      where: { empleado_id: empleadoId },
-      orderBy: { fecha_fin: 'desc' }
-    });
-
-    const asistenciasPendientes = await prisma.asistencia.findMany({
-      where: {
-        empleado_id: empleadoId,
-        ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
-      }
-    });
-
-    if (asistenciasPendientes.length > 0) {
-      return res.status(400).json({
-        error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso que aún no han sido liquidadas. Debe generar y cancelar el pago correspondiente antes de inactivar.`
-      });
-    }
-
-    // 3. Validar si tiene un ciclo laboral activo o haberes en curso sin liquidar/pagar
-    const isPorHora = (empleado.frecuencia_pago || '').toUpperCase() === 'POR_HORA';
-
-    if (!isPorHora) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      if (!ultimoPago) {
-        return res.status(400).json({
-          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un ciclo laboral activo (${empleado.frecuencia_pago}) que aún no ha sido liquidado ni pagado. Debe liquidar sus haberes antes de suspender su estado.`
-        });
-      } else {
-        const lastFinDate = new Date(ultimoPago.fecha_fin);
-        lastFinDate.setHours(0, 0, 0, 0);
-
-        if (today > lastFinDate) {
-          return res.status(400).json({
-            error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un nuevo ciclo laboral en curso posterior al ${lastFinDate.toLocaleDateString('es-ES')} que aún no ha sido liquidado. Debe liquidar sus haberes antes de suspender su estado.`
-          });
+  if (estado !== undefined) {
+    if (estado === false && empleado.estado !== false) {
+      // 1. Validar si tiene comprobantes con saldo pendiente por cobrar en nómina
+      const pagosPendientes = await prisma.pagoEmpleado.findMany({
+        where: {
+          empleado_id: empleadoId,
+          estado: { in: ['PENDIENTE', 'PARCIAL'] },
+          saldo_pendiente: { gt: 0 }
         }
+      });
+
+      if (pagosPendientes.length > 0) {
+        const totalDeuda = pagosPendientes.reduce((acc, p) => acc + Number(p.saldo_pendiente), 0);
+        return res.status(400).json({
+          error: `Protección al trabajador: No es posible inactivar a ${empleado.nombre} porque tiene un comprobante de nómina con saldo pendiente por cobrar de $${totalDeuda.toFixed(2)}. Debe saldar o cancelar dicho pago antes de suspender su estado.`
+        });
       }
+
+      // 2. Validar si es instructor con clases activas en servicios
+      const clasesActivas = await prisma.horario.findMany({
+        where: {
+          instructor_id: empleadoId,
+          eliminado: false,
+          estado: true,
+        },
+        include: {
+          servicio: { select: { nombre: true } },
+          membresias: {
+            where: { estado: { in: ['ACTIVO', 'ACTIVA'] }, eliminado: false },
+          },
+        }
+      });
+
+      if (clasesActivas.length > 0 && !req.body.confirm_clases_afectadas) {
+        const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
+        const totalAlumnos = clasesActivas.reduce((acc, c) => acc + c.membresias.length, 0);
+        return res.status(409).json({
+          requires_confirmation: true,
+          tipo: 'CLASES_ACTIVAS',
+          clases_count: clasesActivas.length,
+          alumnos_count: totalAlumnos,
+          disciplinas,
+          error: `El instructor ${empleado.nombre} tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas} con ${totalAlumnos} alumno(s) inscritos. Al suspenderlo, estas clases quedarán sin instructor disponible para el POS y los alumnos requerirán traspaso a otro horario o reembolso en caja. ¿Deseas confirmar la suspensión de todas formas?`
+        });
+      }
+
+      fechaCeseUpdate = req.body.fecha_cese ? new Date(req.body.fecha_cese) : new Date();
+      motivoCeseUpdate = req.body.motivo_suspension || req.body.motivo || req.body.observacion_suspension || 'SUSPENSION_LABORAL';
+    } else if (estado === true && empleado.estado === false) {
+      // Reactivación de labores
+      fechaCeseUpdate = null;
+      motivoCeseUpdate = null;
     }
   }
 
@@ -299,6 +561,17 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
 
   if (cedula && !validateCedulaEcuador(cedula)) {
     return res.status(400).json({ error: 'Cédula inválida, solo se acepta cédula ecuatoriana.' });
+  }
+
+  if (cedula && cedula.trim() !== empleado.cedula) {
+    const existingWithCedula = await prisma.empleado.findUnique({
+      where: { cedula: cedula.trim() }
+    });
+    if (existingWithCedula && existingWithCedula.id !== empleadoId) {
+      return res.status(400).json({
+        error: `El número de cédula ${cedula.trim()} ya pertenece a otro registro de personal en el sistema.`
+      });
+    }
   }
   
   let normalizedPhone: string | null | undefined = undefined;
@@ -321,6 +594,24 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
     }
   }
 
+  if (fecha_inicio_labores !== undefined && fecha_inicio_labores !== null) {
+    const inputDateStr = String(fecha_inicio_labores).split('T')[0];
+    const prevDateStr = empleado.fecha_inicio_labores
+      ? new Date(empleado.fecha_inicio_labores).toISOString().split('T')[0]
+      : null;
+
+    // Si se modifica la fecha respecto a la histórica original, no permitir fechas pasadas a hoy
+    if (inputDateStr !== prevDateStr) {
+      const now = new Date();
+      const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(now);
+      if (inputDateStr < todayStr) {
+        return res.status(400).json({
+          error: `La nueva fecha de inicio de labores (${inputDateStr}) no puede ser anterior a la fecha actual (${todayStr}).`,
+        });
+      }
+    }
+  }
+
   let finalHorarioLaboralUpdate = horario_laboral !== undefined ? (horario_laboral ? String(horario_laboral).trim() : null) : undefined;
   if (finalHorarioLaboralUpdate === undefined && horarios && Array.isArray(horarios)) {
     const activeBlocks = horarios.filter((h: any) => h.activo !== false && h.hora_entrada && h.hora_salida);
@@ -339,8 +630,25 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(frecuencia ? { frecuencia_pago: frecuencia } : {}),
       ...(salario_base !== undefined ? { salario_base: Number(salario_base) } : {}),
       ...(estado !== undefined ? { estado: Boolean(estado) } : {}),
+      ...(fechaCeseUpdate !== undefined ? { fecha_cese: fechaCeseUpdate } : {}),
+      ...(motivoCeseUpdate !== undefined ? { motivo_cese: motivoCeseUpdate } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
       ...(finalHorarioLaboralUpdate !== undefined ? { horario_laboral: finalHorarioLaboralUpdate } : {}),
+      ...(req.body.disciplinas_ids !== undefined ? {
+        disciplinas_ids: Array.isArray(req.body.disciplinas_ids)
+          ? req.body.disciplinas_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0)
+          : []
+      } : {}),
+      ...(req.body.tipo_contrato !== undefined ? {
+        tipo_contrato: String(req.body.tipo_contrato).trim().toUpperCase(),
+        duracion_meses: String(req.body.tipo_contrato).trim().toUpperCase() === 'PLAZO_FIJO' ? Math.max(1, Number(req.body.duracion_meses || 1)) : null,
+        fecha_vencimiento_contrato: String(req.body.tipo_contrato).trim().toUpperCase() === 'PLAZO_FIJO'
+          ? calculateFechaFinContrato(
+              fecha_inicio_labores ? new Date(fecha_inicio_labores) : empleado.fecha_inicio_labores,
+              Math.max(1, Number(req.body.duracion_meses || 1))
+            )
+          : null,
+      } : {}),
       ...(horarios ? {
         horarios: {
           deleteMany: {},
@@ -385,35 +693,59 @@ export const deleteEmpleado = catchAsync(async (req: Request, res: Response) => 
     });
   }
 
-  // 2. Validar si tiene asistencias o jornadas en curso sin liquidar
-  const ultimoPago = await prisma.pagoEmpleado.findFirst({
-    where: { empleado_id: empleadoId },
-    orderBy: { fecha_fin: 'desc' }
-  });
+  // 2. Validar si tiene saldos pendientes formalmente registrados en nómina
 
-  const asistenciasPendientes = await prisma.asistencia.findMany({
+  // 4. Validar si es instructor con clases activas asignadas
+  const clasesActivas = await prisma.horario.findMany({
     where: {
-      empleado_id: empleadoId,
-      ...(ultimoPago?.fecha_fin ? { fecha: { gt: ultimoPago.fecha_fin } } : {})
-    }
+      instructor_id: empleadoId,
+      eliminado: false,
+      estado: true
+    },
+    include: { servicio: { select: { nombre: true } } }
   });
-
-  if (asistenciasPendientes.length > 0) {
+  if (clasesActivas.length > 0) {
+    const disciplinas = Array.from(new Set(clasesActivas.map(c => c.servicio.nombre))).join(', ');
     return res.status(400).json({
-      error: `Protección al trabajador: No es posible eliminar a ${empleado.nombre} porque tiene ${asistenciasPendientes.length} jornada(s) o asistencia(s) en curso sin liquidar. Debe procesar y cancelar la nómina correspondiente antes de eliminar su registro.`
+      error: `No es posible eliminar al instructor ${empleado.nombre} porque tiene ${clasesActivas.length} horario(s) activo(s) en las disciplinas: ${disciplinas}. Debe reasignar o desvincular sus clases antes de eliminar su registro.`
     });
   }
 
-  // 3. Ejecutar soft-delete
+  // 5. Comprobar historial contable/operativo (asistencias o nóminas)
+  const empCounts = await prisma.empleado.findUnique({
+    where: { id: empleadoId },
+    select: {
+      _count: {
+        select: {
+          asistencias: true,
+          pagos: true,
+        }
+      }
+    }
+  });
+
+  const totalHistorial = (empCounts?._count.asistencias || 0) + (empCounts?._count.pagos || 0);
+
+  if (totalHistorial === 0) {
+    // Hard Delete: Registro sin historial (prueba / error de registro) -> Eliminación física completa
+    await prisma.horarioEmpleado.deleteMany({ where: { empleado_id: empleadoId } });
+    await prisma.empleado.delete({ where: { id: empleadoId } });
+    return res.json({ message: `Empleado "${empleado.nombre}" eliminado definitivamente del sistema`, data: empleado });
+  }
+
+  // Soft Delete: Registro con historial contable previo -> Preservar auditoría
+  const now = new Date();
   await prisma.empleado.update({
     where: { id: empleadoId },
     data: {
       eliminado: true,
-      estado: false
+      estado: false,
+      fecha_cese: now,
+      motivo_cese: 'Desvinculación del catálogo de personal',
     }
   });
 
-  res.json({ message: `Empleado "${empleado.nombre}" eliminado correctamente`, data: empleado });
+  res.json({ message: `Empleado "${empleado.nombre}" desvinculado correctamente`, data: empleado });
 });
 
 // Registrar o Actualizar asistencia diaria (UPSERT por empleado y fecha)
@@ -478,9 +810,10 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
     return res.status(400).json({ error: 'fechas requeridas' });
   }
 
-  const inicio = new Date(String(fecha_inicio));
-  const fin = new Date(String(fecha_fin));
-  fin.setHours(23, 59, 59, 999);
+  const inicioParts = String(fecha_inicio).split('T')[0].split('-').map(Number);
+  const finParts = String(fecha_fin).split('T')[0].split('-').map(Number);
+  const inicio = new Date(inicioParts[0], inicioParts[1] - 1, inicioParts[2], 0, 0, 0);
+  const fin = new Date(finParts[0], finParts[1] - 1, finParts[2], 23, 59, 59, 999);
 
   const empleado = await prisma.empleado.findUnique({
     where: { id: empleadoId },
@@ -489,18 +822,29 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
 
   if (!empleado) return res.status(404).json({ error: 'Empleado no encontrado' });
 
+  // Delimitar el cálculo al cese laboral si el empleado fue suspendido o retirado
+  let effectiveFin = fin;
+  const fechaCeseEmpleado = (empleado as any).fecha_cese as Date | null;
+  if (fechaCeseEmpleado) {
+    const ceseParts = new Date(fechaCeseEmpleado).toISOString().split('T')[0].split('-').map(Number);
+    const ceseDate = new Date(ceseParts[0], ceseParts[1] - 1, ceseParts[2], 23, 59, 59, 999);
+    effectiveFin = new Date(Math.min(fin.getTime(), ceseDate.getTime()));
+  }
+
   // Horas trabajadas reales
   const asistencias = await prisma.asistencia.findMany({
     where: {
       empleado_id: empleadoId,
-      fecha: { gte: inicio, lte: fin }
+      fecha: { gte: inicio, lte: effectiveFin }
     }
   });
 
   const horasTrabajadas = asistencias.reduce((acc, curr) => acc + Number(curr.horas_trabajadas), 0);
 
-  // Horas esperadas
+  // Horas esperadas activas (hasta cese) y horas esperadas del período completo
   let horasEsperadas = 0;
+  let totalHorasPeriodoCompleto = 0;
+
   if (empleado.horarios && empleado.horarios.length > 0) {
     let current = new Date(inicio);
     while (current <= fin) {
@@ -509,44 +853,56 @@ export const calcularNominaProporcional = catchAsync(async (req: Request, res: R
       for (const hor of hors) {
         const [h1, m1] = hor.hora_entrada.split(':').map(Number);
         const [h2, m2] = hor.hora_salida.split(':').map(Number);
-        horasEsperadas += (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+        const duracion = (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
+        totalHorasPeriodoCompleto += duracion;
+        if (current <= effectiveFin) {
+          horasEsperadas += duracion;
+        }
       }
       current.setDate(current.getDate() + 1);
     }
   }
 
   // Fallback si no tiene horarios configurados: estándar semanal de 40h (o proporcional a los días)
-  if (horasEsperadas === 0) {
-    let diasHabiles = 0;
+  if (totalHorasPeriodoCompleto === 0) {
+    let diasHabilesTotal = 0;
+    let diasHabilesActivos = 0;
     let cur = new Date(inicio);
     while (cur <= fin) {
-      if (cur.getDay() !== 0) diasHabiles++;
+      if (cur.getDay() !== 0) {
+        diasHabilesTotal++;
+        if (cur <= effectiveFin) diasHabilesActivos++;
+      }
       cur.setDate(cur.getDate() + 1);
     }
-    // 8 horas por día hábil o 40 horas estándar semanales
-    horasEsperadas = diasHabiles > 0 ? diasHabiles * 8 : 40;
+    totalHorasPeriodoCompleto = diasHabilesTotal > 0 ? diasHabilesTotal * 8 : 40;
+    horasEsperadas = diasHabilesActivos > 0 ? diasHabilesActivos * 8 : totalHorasPeriodoCompleto;
   }
 
-  let tarifaHora = 0;
+  const factorProporcional = totalHorasPeriodoCompleto > 0 ? (horasEsperadas / totalHorasPeriodoCompleto) : 1;
+  const salarioBaseEfectivo = Number((Number(empleado.salario_base) * factorProporcional).toFixed(2));
+  const tarifaHora = totalHorasPeriodoCompleto > 0
+    ? Number((Number(empleado.salario_base) / totalHorasPeriodoCompleto).toFixed(2))
+    : (horasEsperadas > 0 ? Number((Number(empleado.salario_base) / horasEsperadas).toFixed(2)) : 0);
+
   let horasFaltantes = 0;
   let horasExtras = 0;
   let descuentoFaltantes = 0;
   let bonoHorasExtras = 0;
-  let montoCalculado = Number(empleado.salario_base);
+  let montoCalculado = salarioBaseEfectivo;
 
   if (horasEsperadas > 0) {
-    tarifaHora = Number(empleado.salario_base) / horasEsperadas;
     if (horasTrabajadas < horasEsperadas) {
       horasFaltantes = Number((horasEsperadas - horasTrabajadas).toFixed(2));
       descuentoFaltantes = Number((horasFaltantes * tarifaHora).toFixed(2));
-      montoCalculado = Math.max(0, Number((Number(empleado.salario_base) - descuentoFaltantes).toFixed(2)));
+      montoCalculado = Math.max(0, Number((salarioBaseEfectivo - descuentoFaltantes).toFixed(2)));
     } else if (horasTrabajadas > horasEsperadas) {
       horasExtras = Number((horasTrabajadas - horasEsperadas).toFixed(2));
       // Ley laboral Ecuador Art. 55: Recargo del 50% fijo (1.5x tarifa ordinaria)
       bonoHorasExtras = Number((horasExtras * tarifaHora * 1.5).toFixed(2));
-      montoCalculado = Number((Number(empleado.salario_base) + bonoHorasExtras).toFixed(2));
+      montoCalculado = Number((salarioBaseEfectivo + bonoHorasExtras).toFixed(2));
     } else {
-      montoCalculado = Number(Number(empleado.salario_base).toFixed(2));
+      montoCalculado = salarioBaseEfectivo;
     }
   }
 

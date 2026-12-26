@@ -80,7 +80,159 @@
   letter-spacing: -0.01em;
 }
 
-/* ─── Píldora de Conteo Total en la Cabecera de Tabla ─── */
+/* ─── Tarjetas KPI Clickables (Filtros Rápidos) ─── */
+.stat-pill--clickable {
+  cursor: pointer !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  user-select: none;
+}
+
+.stat-pill--clickable:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.stat-pill--active {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 12px rgba(255, 107, 0, 0.25);
+}
+
+.stat-pill--active-amber {
+  border-color: #F59E0B !important;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+/* ─── Segmented Filters de Reportes (Estándar Idéntico a Parámetros RRHH) ─── */
+.table-filter-badge--rose {
+  background: rgba(244, 63, 94, 0.18) !important;
+  color: #F43F5E !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
+}
+
+.table-filter-badge--amber {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #F59E0B !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
+}
+
+.table-filter-badge--emerald {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #10B981 !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
+}
+
+/* Total: contenedor naranja medio translúcido con borde naranja notorio, texto e icono naranja, y círculo de número en naranja puro con texto blanco */
+.table-filter-btn--total-orange {
+  background: rgba(255, 107, 0, 0.12) !important;
+  border: 1px solid rgba(255, 107, 0, 0.45) !important;
+  color: #FF6B00 !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--total-orange:hover {
+  background: rgba(255, 107, 0, 0.18) !important;
+  border-color: rgba(255, 107, 0, 0.6) !important;
+}
+
+.table-filter-btn--total-orange .table-filter-badge--total {
+  background: #FF6B00 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
+}
+
+/* Badge de Total cuando el botón no está en estado activo */
+.table-filter-btn:not(.table-filter-btn--total-orange) .table-filter-badge--total {
+  background: rgba(255, 107, 0, 0.18) !important;
+  color: #FF6B00 !important;
+  font-weight: 800 !important;
+  border-radius: 9999px !important;
+  min-width: 1.35rem !important;
+  height: 1.25rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 0.45rem !important;
+  font-size: 0.775rem !important;
+  line-height: 1 !important;
+}
+
+/* Estados activos cuando se selecciona Dev. Total, Dev. Parcial o Emitidas */
+.table-filter-btn--active-rose {
+  background: rgba(244, 63, 94, 0.12) !important;
+  border: 1px solid rgba(244, 63, 94, 0.45) !important;
+  color: #F43F5E !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--active-rose .table-filter-badge--rose {
+  background: #F43F5E !important;
+  color: #FFFFFF !important;
+}
+
+.table-filter-btn--active-amber {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border: 1px solid rgba(245, 158, 11, 0.45) !important;
+  color: #F59E0B !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--active-amber .table-filter-badge--amber {
+  background: #F59E0B !important;
+  color: #FFFFFF !important;
+}
+
+.table-filter-btn--active-emerald {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  color: #10B981 !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+.table-filter-btn--active-emerald .table-filter-badge--emerald {
+  background: #10B981 !important;
+  color: #FFFFFF !important;
+}
+
 .reportes-filter-pill {
   display: inline-flex;
   align-items: center;

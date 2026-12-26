@@ -11,6 +11,8 @@ export interface Empleado {
   salario_base: number | string;
   estado?: boolean;
   fecha_inicio_labores?: string;
+  fecha_cese?: string | null;
+  motivo_cese?: string | null;
   horario_laboral?: string | null;
   horarios?: HorarioDia[];
   fecha_creacion?: string;
@@ -30,6 +32,7 @@ export interface UsuarioSistema {
   empleado_id?: number | null;
   empleado?: { id: number; nombre: string; cargo: string } | null;
   fecha_creacion?: string;
+  fecha_actualizacion?: string;
 }
 
 export interface DetallePago {

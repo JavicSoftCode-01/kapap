@@ -55,6 +55,9 @@ export class VentasService {
               include: {
                 horarios: {
                   where: { eliminado: false, estado: true },
+                  include: {
+                    instructor: true,
+                  },
                 },
               },
             },
@@ -65,19 +68,20 @@ export class VentasService {
     const planesDBMap = new Map<number, any>();
     planesDB.forEach((p) => planesDBMap.set(p.id, p));
 
-    // Validación de horarios requeridos por disciplina
+    // Validación de horarios requeridos por disciplina y existencia de docente activo
     for (const p of planesDB) {
       const horariosValidos = (p.servicio?.horarios || []).filter(
         (h: any) =>
           Boolean(h.dias && h.dias.trim()) &&
           Boolean(h.hora_inicio && h.hora_inicio.trim()) &&
-          Boolean(h.hora_fin && h.hora_fin.trim())
+          Boolean(h.hora_fin && h.hora_fin.trim()) &&
+          Boolean(h.instructor && h.instructor.estado && !h.instructor.fecha_cese && !h.instructor.eliminado)
       );
 
       if (horariosValidos.length === 0) {
         throw {
           status: 400,
-          message: `La disciplina "${p.servicio?.nombre || 'Servicio'}" no tiene horarios de entrenamiento configurados. Asigne al menos un día y horario en el Catálogo de Servicios antes de vender este plan.`,
+          message: `No es posible vender la membresía: La disciplina "${p.servicio?.nombre || 'Servicio'}" no cuenta con instructores activos disponibles para impartir clases. Asigne un docente en Servicios antes de vender este plan.`,
         };
       }
     }
@@ -179,7 +183,17 @@ export class VentasService {
       if (incomingHorarioIds.length > 0) {
         const incomingHorarios = await prisma.horario.findMany({
           where: { id: { in: incomingHorarioIds } },
+          include: { instructor: true, servicio: true },
         });
+
+        for (const h of incomingHorarios) {
+          if (!h.instructor || !h.instructor.estado || h.instructor.fecha_cese || h.instructor.eliminado) {
+            throw {
+              status: 400,
+              message: `No es posible vender la membresía: La clase seleccionada (${h.servicio?.nombre || 'Disciplina'} - ${h.dias} ${h.hora_inicio}-${h.hora_fin}) no cuenta con un instructor activo disponible. Asigne un docente en Servicios antes de procesar la venta.`,
+            };
+          }
+        }
 
         for (const d of data.detalles) {
           if (!d.horario_id || !d.plan_id) continue;
@@ -434,28 +448,53 @@ export class VentasService {
   static async getVentasList(queryParams: any) {
     const page = parseInt(queryParams.page as string) || 1;
     const limit = parseInt(queryParams.limit as string) || 10;
-    const search = (queryParams.search as string || '').trim();
-    const excluirTotalmenteDevueltas = queryParams.excluir_con_devolucion === 'true' || queryParams.sin_devolucion === 'true';
+    const rawSearch = (queryParams.search as string || '').trim();
+    const cleanSearch = rawSearch.replace(/^[#№]\s*/, '').trim();
+    const isNum = cleanSearch !== '' && !isNaN(Number(cleanSearch));
     const skip = (page - 1) * limit;
+
+    const estadoFiltro = (queryParams.estado_devolucion as string || '').toUpperCase();
+    const excluirTotalmenteDevueltas = queryParams.excluir_con_devolucion === 'true' || queryParams.sin_devolucion === 'true';
 
     const whereClause: any = { eliminado: false };
 
-    if (search) {
-      const isNum = !isNaN(Number(search));
-      whereClause.OR = [
-        ...(isNum ? [{ id: Number(search) }] : []),
-        { cliente: { nombre: { contains: search } } },
-        { cliente: { cedula: { contains: search } } },
-        { tipo_venta: { contains: search } },
-      ];
+    if (rawSearch) {
+      const isExplicitTicket = /^([#№]|ticket|tk)\s*\d+$/i.test(rawSearch);
+      const isPureNum = /^\d+$/.test(cleanSearch);
+
+      if (isExplicitTicket) {
+        whereClause.id = Number(cleanSearch);
+      } else if (isPureNum) {
+        whereClause.OR = [
+          { id: Number(cleanSearch) },
+          ...(cleanSearch.length >= 6
+            ? [{ cliente: { cedula: { contains: cleanSearch, mode: 'insensitive' } } }]
+            : [{ cliente: { cedula: { startsWith: cleanSearch } } }]),
+        ];
+      } else {
+        whereClause.OR = [
+          { cliente: { nombre: { contains: rawSearch, mode: 'insensitive' } } },
+          { cliente: { cedula: { contains: rawSearch, mode: 'insensitive' } } },
+          { tipo_venta: { contains: rawSearch, mode: 'insensitive' } },
+          { pagos: { some: { metodo_pago: { nombre: { contains: rawSearch, mode: 'insensitive' } } } } },
+        ];
+      }
     }
+
+    // Filtros de base de datos directos cuando aplique
+    if (estadoFiltro === 'EMITIDAS' || estadoFiltro === 'NINGUNA') {
+      whereClause.devoluciones = { none: { eliminado: false } };
+    } else if (estadoFiltro === 'CON_DEVOLUCION' || estadoFiltro === 'DEV_TOTAL' || estadoFiltro === 'DEV_PARCIAL') {
+      whereClause.devoluciones = { some: { eliminado: false } };
+    }
+
+    const isCustomGranular = estadoFiltro === 'DEV_TOTAL' || estadoFiltro === 'DEV_PARCIAL';
 
     const [rawVentas, totalCount] = await Promise.all([
       prisma.venta.findMany({
         where: whereClause,
         orderBy: { fecha_creacion: 'desc' },
-        skip,
-        take: limit,
+        ...(isCustomGranular ? {} : { skip, take: limit }),
         include: {
           cliente: true,
           caja: {
@@ -505,7 +544,7 @@ export class VentasService {
           },
         },
       }),
-      prisma.venta.count({ where: whereClause }),
+      isCustomGranular ? Promise.resolve(0) : prisma.venta.count({ where: whereClause }),
     ]);
 
     const processedData = (rawVentas as any[]).map((venta) => {
@@ -544,23 +583,34 @@ export class VentasService {
       };
     });
 
-    const filteredData = excluirTotalmenteDevueltas
-      ? processedData.filter((v) => v.estado_devolucion !== 'TOTAL')
-      : processedData;
+    let finalData = processedData;
+    let finalTotal = totalCount;
+
+    if (estadoFiltro === 'DEV_TOTAL') {
+      const filtered = processedData.filter((v) => v.estado_devolucion === 'TOTAL');
+      finalTotal = filtered.length;
+      finalData = filtered.slice(skip, skip + limit);
+    } else if (estadoFiltro === 'DEV_PARCIAL') {
+      const filtered = processedData.filter((v) => v.estado_devolucion === 'PARCIAL');
+      finalTotal = filtered.length;
+      finalData = filtered.slice(skip, skip + limit);
+    } else if (excluirTotalmenteDevueltas) {
+      finalData = processedData.filter((v) => v.estado_devolucion !== 'TOTAL');
+    }
 
     return {
-      data: filteredData,
+      data: finalData,
       meta: {
-        total: totalCount,
+        total: finalTotal,
         page,
         limit,
-        totalPages: Math.ceil(totalCount / limit) || 1,
+        totalPages: Math.ceil(finalTotal / limit) || 1,
       },
       pagination: {
-        total: totalCount,
+        total: finalTotal,
         page,
         limit,
-        totalPages: Math.ceil(totalCount / limit) || 1,
+        totalPages: Math.ceil(finalTotal / limit) || 1,
       },
     };
   }

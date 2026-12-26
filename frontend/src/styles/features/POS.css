@@ -354,6 +354,32 @@
   box-shadow: none;
 }
 
+.pos-item-card--no-docente {
+  opacity: 0.55;
+  border-color: rgba(239, 68, 68, 0.4);
+  cursor: not-allowed;
+}
+
+.pos-item-card--no-docente:hover {
+  transform: none;
+  border-color: rgba(239, 68, 68, 0.6);
+  box-shadow: none;
+}
+
+.pos-item-no-docente-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.02em;
+}
+
 .pos-item-badge-row {
   display: flex;
   align-items: center;

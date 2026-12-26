@@ -1,5 +1,5 @@
 import React from 'react';
-import { ReceiptText, Clock, AlertCircle, CheckCircle2, Layers } from 'lucide-react';
+import { ReceiptText, Clock, AlertCircle, CheckCircle2, Layers, FileText } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
@@ -44,6 +44,7 @@ export interface PagoEmpleado {
   notas?: string | null;
   fecha_pago?: string | null;
   fecha_creacion: string;
+  fecha_actualizacion?: string;
   empleado?: { id?: number; nombre: string; cargo: string; tipo_pago: string; cedula?: string; telefono?: string | null };
   detalles?: DetallePago[];
   abonos?: AbonoPago[];
@@ -60,6 +61,7 @@ interface NominaTabProps {
   itemsPerPage: number;
   onOpenAbono?: (pago: PagoEmpleado) => void;
   onOpenComprobante: (pago: PagoEmpleado) => void;
+  onOpenRolDePagos?: (pago: PagoEmpleado) => void;
   onRowClick?: (pago: PagoEmpleado) => void;
   renderEmptyState: () => React.ReactNode;
 }
@@ -74,6 +76,7 @@ export const NominaTab: React.FC<NominaTabProps> = ({
   nominaStats,
   itemsPerPage,
   onOpenComprobante,
+  onOpenRolDePagos,
   onRowClick,
   renderEmptyState,
 }) => {
@@ -148,7 +151,7 @@ export const NominaTab: React.FC<NominaTabProps> = ({
     {
       key: 'saldo_pendiente',
       header: 'Saldo Pendiente',
-      width: '12%',
+      width: '10%',
       render: (p) => {
         const sp = Number(p.saldo_pendiente !== undefined && p.saldo_pendiente !== null ? p.saldo_pendiente : (p.estado === 'PENDIENTE' ? p.total : 0));
         return sp > 0 ? (
@@ -163,7 +166,7 @@ export const NominaTab: React.FC<NominaTabProps> = ({
     {
       key: 'estado',
       header: 'Estado',
-      width: '11%',
+      width: '10%',
       render: (p) => {
         const totalNum = Number(p.total) || 0;
         const pagadoNum = Number(p.monto_pagado !== undefined && p.monto_pagado !== null ? p.monto_pagado : (p.estado === 'PAGADO' ? p.total : 0));
@@ -200,6 +203,37 @@ export const NominaTab: React.FC<NominaTabProps> = ({
           </span>
         );
       },
+    },
+    {
+      key: 'id',
+      header: 'Acciones',
+      width: '12%',
+      render: (p) => (
+        <div className="flex-row items-center gap-xs" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="btn-modal-action-link"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '4px 8px',
+              borderRadius: '6px',
+              background: 'rgba(255, 107, 0, 0.12)',
+              color: 'var(--color-primary)',
+              border: '1px solid rgba(255, 107, 0, 0.25)',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+            title="Ver / Imprimir Rol de Pagos oficial (A4) y compartir por WhatsApp"
+            onClick={() => onOpenRolDePagos?.(p)}
+          >
+            <FileText size={14} />
+            <span>Rol A4</span>
+          </button>
+        </div>
+      ),
     },
   ];
 

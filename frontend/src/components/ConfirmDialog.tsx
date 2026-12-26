@@ -13,6 +13,7 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'primary';
+  closeOnOverlayClick?: boolean;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -24,6 +25,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   confirmText = 'Eliminar',
   cancelText = 'Cancelar',
   variant = 'danger',
+  closeOnOverlayClick = false,
 }) => {
   const [isConfirming, setIsConfirming] = useState(false);
 
@@ -64,7 +66,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       icon={<AlertTriangle size={20} className={`confirm-dialog-icon confirm-dialog-icon--${variant}`} />}
       maxWidth="420px"
       footer={footer}
-      closeOnOverlayClick={!isConfirming}
+      closeOnOverlayClick={closeOnOverlayClick && !isConfirming}
     >
       <div className="confirm-dialog-body">
         <div className="confirm-dialog-message">

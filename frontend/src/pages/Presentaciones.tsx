@@ -274,12 +274,6 @@ export const Presentaciones: React.FC = () => {
 
   const columns: Column<Presentacion>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '100px',
-      render: (pr) => <span className="table-td--id">#{pr.id}</span>,
-    },
-    {
       key: 'nombre',
       header: 'Nombre de la Presentación',
       render: (pr) => (

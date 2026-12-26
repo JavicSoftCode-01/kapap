@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { FileText, RotateCcw, Search } from 'lucide-react';
 import { fetchApi } from '../services/api';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/ToastContext';
 import { generateTicketPdf, type TicketItem } from '../utils/generatePdfTicket';
-import { ReportesHeaderBar } from '../features/reportes/components/ReportesHeaderBar';
+import { ReportesHeaderBar, type ReportesEstadoFiltro } from '../features/reportes/components/ReportesHeaderBar';
 import { VentasTab } from '../features/reportes/components/VentasTab';
 import { DevolucionesTab } from '../features/reportes/components/DevolucionesTab';
 import { ReporteModals } from '../features/reportes/components/ReporteModals';
@@ -154,6 +154,16 @@ export interface DevolucionRow {
     precio_unitario: string | number;
     producto?: { id: number; nombre: string } | null;
   } | null;
+  membresia_id?: number | null;
+  membresia?: {
+    id: number;
+    cliente?: Cliente | null;
+    plan?: {
+      id: number;
+      tipo_plan: string;
+      servicio?: { id: number; nombre: string } | null;
+    } | null;
+  } | null;
   metodo_pago?: { id: number; nombre: string } | null;
 }
 
@@ -172,6 +182,8 @@ export const Reportes: React.FC = () => {
   const [ventasPage, setVentasPage] = useState(1);
   const [ventasTotal, setVentasTotal] = useState(0);
   const [ventasSearch, setVentasSearch] = useState('');
+  const [debouncedVentasSearch, setDebouncedVentasSearch] = useState('');
+  const [selectedFilter, setSelectedFilter] = useState<ReportesEstadoFiltro>('TODAS');
 
   // Devoluciones state
   const [devoluciones, setDevoluciones] = useState<DevolucionRow[]>([]);
@@ -179,6 +191,9 @@ export const Reportes: React.FC = () => {
   const [devPage, setDevPage] = useState(1);
   const [devTotal, setDevTotal] = useState(0);
   const [devSearch, setDevSearch] = useState('');
+  const [debouncedDevSearch, setDebouncedDevSearch] = useState('');
+
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Metricas consolidada del backend
   const [metricas, setMetricas] = useState<{
@@ -186,6 +201,8 @@ export const Reportes: React.FC = () => {
     total_devuelto: number;
     ventas_sin_devolucion_count: number;
     ventas_con_devolucion_count: number;
+    ventas_devolucion_parcial_count?: number;
+    ventas_devolucion_total_count?: number;
     devoluciones_count: number;
   } | null>(null);
 
@@ -207,6 +224,8 @@ export const Reportes: React.FC = () => {
           total_devuelto: number;
           ventas_sin_devolucion_count: number;
           ventas_con_devolucion_count: number;
+          ventas_devolucion_parcial_count?: number;
+          ventas_devolucion_total_count?: number;
           devoluciones_count: number;
         };
       }>('/reportes/metricas');
@@ -218,13 +237,16 @@ export const Reportes: React.FC = () => {
     }
   }, []);
 
-  const loadVentas = useCallback(async (page: number, search: string) => {
+  const loadVentas = useCallback(async (page: number, search: string, filterStatus: ReportesEstadoFiltro) => {
     try {
       setVentasLoading(true);
       const params = new URLSearchParams();
       params.append('page', String(page));
       params.append('limit', String(ITEMS_PER_PAGE));
       if (search.trim()) params.append('search', search.trim());
+      if (filterStatus && filterStatus !== 'TODAS') {
+        params.append('estado_devolucion', filterStatus);
+      }
 
       const res = await fetchApi<{
         success?: boolean;
@@ -281,24 +303,65 @@ export const Reportes: React.FC = () => {
     loadMetricas();
   }, [loadMetricas]);
 
-  // Debounce search
+  // Carga de datos inmediata para paginación, filtros o búsqueda estabilizada
   useEffect(() => {
-    const handler = setTimeout(() => loadVentas(ventasPage, ventasSearch), 300);
-    return () => clearTimeout(handler);
-  }, [ventasPage, ventasSearch, loadVentas]);
+    loadVentas(ventasPage, debouncedVentasSearch, selectedFilter);
+  }, [ventasPage, debouncedVentasSearch, selectedFilter, loadVentas]);
 
   useEffect(() => {
-    const handler = setTimeout(() => loadDevoluciones(devPage, devSearch), 300);
-    return () => clearTimeout(handler);
-  }, [devPage, devSearch, loadDevoluciones]);
+    loadDevoluciones(devPage, debouncedDevSearch);
+  }, [devPage, debouncedDevSearch, loadDevoluciones]);
+
+  // Limpieza del temporizador al desmontar
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
 
   /* ─── Handlers ─── */
 
+  const handleSearchChange = (val: string) => {
+    if (activeTab === 'ventas') {
+      setVentasSearch(val);
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = setTimeout(() => {
+        setDebouncedVentasSearch(val);
+        setVentasPage(1);
+      }, 350);
+    } else {
+      setDevSearch(val);
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = setTimeout(() => {
+        setDebouncedDevSearch(val);
+        setDevPage(1);
+      }, 350);
+    }
+  };
+
+  const flushSearchImmediately = () => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    if (activeTab === 'ventas') {
+      if (debouncedVentasSearch !== ventasSearch) {
+        setDebouncedVentasSearch(ventasSearch);
+        setVentasPage(1);
+      }
+    } else {
+      if (debouncedDevSearch !== devSearch) {
+        setDebouncedDevSearch(devSearch);
+        setDevPage(1);
+      }
+    }
+  };
+
   const handleTabChange = (tab: 'ventas' | 'devoluciones') => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     setActiveTab(tab);
     localStorage.setItem('reportes_active_tab', tab);
     setVentasSearch('');
+    setDebouncedVentasSearch('');
     setDevSearch('');
+    setDebouncedDevSearch('');
   };
 
   const handlePrintTicket = (venta: VentaRow) => {
@@ -482,11 +545,16 @@ export const Reportes: React.FC = () => {
     loadMetricas();
     if (activeTab === 'ventas') {
       setVentasPage(1);
-      loadVentas(1, ventasSearch);
+      loadVentas(1, ventasSearch, selectedFilter);
     } else {
       setDevPage(1);
       loadDevoluciones(1, devSearch);
     }
+  };
+
+  const handleSelectFilter = (filter: ReportesEstadoFiltro) => {
+    setSelectedFilter(filter);
+    setVentasPage(1);
   };
 
   const formatDateTime = (dateStr?: string | null): string => {
@@ -518,6 +586,8 @@ export const Reportes: React.FC = () => {
         metricas={metricas}
         onRefresh={handleRefresh}
         isLoading={isLoading}
+        selectedFilter={selectedFilter}
+        onSelectFilter={handleSelectFilter}
       />
 
       {/* Toolbar: buscador + pestañas tipo pastilla */}
@@ -529,19 +599,17 @@ export const Reportes: React.FC = () => {
             className="page-search-input"
             placeholder={
               activeTab === 'ventas'
-                ? 'Buscar por ticket # o nombre del cliente...'
-                : 'Buscar devoluciones por cliente o ticket...'
+                ? 'Buscar factura por N. de ticket o nombre del cliente o cédula...'
+                : 'Buscar devoluciones por N. de ticket o nombre del cliente o cédula...'
             }
             value={activeTab === 'ventas' ? ventasSearch : devSearch}
-            onChange={(e) => {
-              if (activeTab === 'ventas') {
-                setVentasSearch(e.target.value);
-                setVentasPage(1);
-              } else {
-                setDevSearch(e.target.value);
-                setDevPage(1);
+            onChange={(e) => handleSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                flushSearchImmediately();
               }
             }}
+            onBlur={flushSearchImmediately}
           />
         </div>
         <div className="page-filter-pills">
@@ -572,6 +640,9 @@ export const Reportes: React.FC = () => {
           setVentasPage={setVentasPage}
           isLoading={ventasLoading}
           itemsPerPage={ITEMS_PER_PAGE}
+          selectedFilter={selectedFilter}
+          onSelectFilter={handleSelectFilter}
+          metricas={metricas}
           onRowClick={async (row) => {
             if (!row.detalles || row.detalles.length === 0) {
               try {

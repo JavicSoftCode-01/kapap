@@ -5,7 +5,7 @@ import { Pagination } from '../../../components/Pagination';
 import { ActionButtons } from '../../../components/ActionButtons';
 import { RoleSelector } from '../../../components/RoleSelector';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
-import { formatPhone, formatDateTime } from '../../../utils/formatters';
+import { formatPhone } from '../../../utils/formatters';
 
 export interface UsuarioSistema {
   id: number;
@@ -13,6 +13,7 @@ export interface UsuarioSistema {
   rol: string;
   telefono?: string | null;
   fecha_creacion: string;
+  fecha_actualizacion?: string;
 }
 
 interface RolesTabProps {
@@ -50,13 +51,13 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'username',
       header: 'Usuario',
-      width: '20%',
+      width: '22%',
       render: (u) => <span className="cargo-name-text">@{u.username}</span>,
     },
     {
       key: 'telefono',
       header: 'Teléfono',
-      width: '18%',
+      width: '20%',
       render: (u) => (
         <span className="text-mono fs-md">
           {u.telefono ? (
@@ -79,16 +80,16 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'estado',
       header: 'Estado de Acceso',
-      width: '22%',
+      width: '24%',
       render: (u) =>
         u.rol === 'PENDIENTE' ? (
           <div className="flex-align-center gap-sm text-warning">
-            <Clock size={14} />
+            <Clock size={22} />
             <span className="fw-600 fs-md">Pendiente de Aprobación</span>
           </div>
         ) : (
           <div className="flex-align-center gap-sm text-success">
-            <ShieldCheck size={14} />
+            <ShieldCheck size={22} />
             <span className="fw-600 fs-md">Con Acceso Activo</span>
           </div>
         ),
@@ -96,7 +97,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
     {
       key: 'rol',
       header: 'Rol Asignado (Permisos)',
-      width: '20%',
+      width: '24%',
       render: (u) => (
         <div onClick={(e) => e.stopPropagation()}>
           <RoleSelector
@@ -109,22 +110,9 @@ export const RolesTab: React.FC<RolesTabProps> = ({
       ),
     },
     {
-      key: 'fecha_creacion',
-      header: 'Fecha de Registro',
-      width: '14%',
-      align: 'center',
-      render: (u) => (
-        <div className="flex-justify-center">
-          <span className="cargo-date-text" title={formatDateTime(u.fecha_creacion)}>
-            {formatDateTime(u.fecha_creacion)}
-          </span>
-        </div>
-      ),
-    },
-    {
       key: 'acciones',
       header: 'Acciones',
-      width: '6%',
+      width: '20%',
       align: 'right',
       render: (u) => (
         <ActionButtons

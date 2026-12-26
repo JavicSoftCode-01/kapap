@@ -33,6 +33,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatNombreInput, formatDescripcionInput } from '../utils/formatters';
 import { validateNombreCompleto, validateDescripcionTextarea } from '../utils/validators';
 import { AlignLeft } from 'lucide-react';
+import { TraspasoAlumnosModal } from '../features/servicios/components/TraspasoAlumnosModal';
 import '../styles/features/Servicios.css';
 
 const ITEMS_PER_PAGE = 10;
@@ -54,6 +55,8 @@ interface Horario {
     id: number;
     nombre: string;
     cargo?: string | null;
+    estado?: boolean;
+    fecha_cese?: string | null;
     horarios?: Array<{
       dia_semana: number;
       hora_entrada: string;
@@ -71,6 +74,9 @@ interface Instructor {
   id: number;
   nombre: string;
   cargo?: string | null;
+  estado?: boolean;
+  disciplinas_ids?: number[];
+  fecha_cese?: string | null;
   horarios?: Array<{
     dia_semana: number;
     hora_entrada: string;
@@ -116,11 +122,41 @@ export const Servicios: React.FC = () => {
   const [diasHorarioCount, setDiasHorarioCount] = useState<number>(4);
   const [instructores, setInstructores] = useState<Instructor[]>([]);
   const [selectedInstructorId, setSelectedInstructorId] = useState<number | null>(null);
+  const [selectedDocenteFilter, setSelectedDocenteFilter] = useState<number | null>(null);
+  const [showTraspasoModal, setShowTraspasoModal] = useState(false);
+  const [traspasoOrigenHorarioId, setTraspasoOrigenHorarioId] = useState<number | null>(null);
+
+  const esCargoDocente = (cargo?: string | null) => {
+    if (!cargo) return false;
+    const c = cargo.trim().toLowerCase();
+    return c.startsWith('instructor') || c.startsWith('entrenador');
+  };
+
+  const instructoresHabilitados = useMemo(() => {
+    return instructores.filter((i) => esCargoDocente(i.cargo));
+  }, [instructores]);
 
   const selectedInstructor = useMemo(() => {
     if (!selectedInstructorId) return null;
-    return instructores.find((i) => i.id === selectedInstructorId) || null;
-  }, [instructores, selectedInstructorId]);
+    return instructoresHabilitados.find((i) => i.id === selectedInstructorId) || null;
+  }, [instructoresHabilitados, selectedInstructorId]);
+
+  const docentesConClases = useMemo(() => {
+    const map = new Map<number, { id: number; nombre: string; activo: boolean }>();
+    for (const s of data) {
+      for (const h of s.horarios || []) {
+        if (h.instructor) {
+          const activo = h.instructor.estado !== false && !h.instructor.fecha_cese;
+          map.set(h.instructor.id, {
+            id: h.instructor.id,
+            nombre: h.instructor.nombre,
+            activo,
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [data]);
 
   const [confirmSinHorasState, setConfirmSinHorasState] = useState<{
     isOpen: boolean;
@@ -215,6 +251,10 @@ export const Servicios: React.FC = () => {
     return data.filter((s) => {
       if (statusFilter === 'active' && s.estado === false) return false;
       if (statusFilter === 'inactive' && s.estado !== false) return false;
+      if (selectedDocenteFilter) {
+        const matchesDocente = s.horarios?.some((h) => h.instructor_id === selectedDocenteFilter || h.instructor?.id === selectedDocenteFilter);
+        if (!matchesDocente) return false;
+      }
       if (!term) return true;
       return (
         s.nombre.toLowerCase().includes(term) ||
@@ -222,7 +262,7 @@ export const Servicios: React.FC = () => {
         s.planes.some((p) => p.tipo_plan.toLowerCase().includes(term))
       );
     });
-  }, [data, debouncedSearchTerm, statusFilter]);
+  }, [data, debouncedSearchTerm, statusFilter, selectedDocenteFilter]);
 
   const paginatedServicios = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -459,12 +499,6 @@ export const Servicios: React.FC = () => {
 
   const columns: Column<Servicio>[] = [
     {
-      key: 'id',
-      header: 'ID',
-      width: '70px',
-      render: (s) => <span className="servicios-table-td--id">#{s.id}</span>,
-    },
-    {
       key: 'nombre',
       header: 'Disciplina',
       width: '230px',
@@ -553,22 +587,52 @@ export const Servicios: React.FC = () => {
       render: (s) => {
         const count = s.horarios?.length || 0;
         const instructorAsignado = s.horarios?.[0]?.instructor;
+        const isDocenteInactivo = instructorAsignado && (instructorAsignado.estado === false || Boolean(instructorAsignado.fecha_cese));
 
         return (
           <div className="servicios-horario-summary-box">
             {count > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 <span className="servicios-horario-count-text">
                   <strong>{count}</strong> franja{count === 1 ? '' : 's'} programada{count === 1 ? '' : 's'}
                 </span>
                 {instructorAsignado ? (
-                  <span style={{ fontSize: '11px', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span>🥋</span>
-                    <strong style={{ fontWeight: 600 }}>{instructorAsignado.nombre}</strong>
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '11px', color: isDocenteInactivo ? '#f87171' : '#60a5fa', display: 'flex', alignItems: 'center', gap: '3px' }}>
+                      <span>🥋</span>
+                      <strong style={{ fontWeight: 600 }}>{instructorAsignado.nombre}</strong>
+                    </span>
+                    {isDocenteInactivo && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          color: '#ef4444',
+                          background: 'rgba(239, 68, 68, 0.12)',
+                          border: '1px solid rgba(239, 68, 68, 0.3)',
+                          padding: '1px 5px',
+                          borderRadius: '4px',
+                          fontWeight: 700,
+                        }}
+                      >
+                        ⚠️ Cese Docente
+                      </span>
+                    )}
+                  </div>
                 ) : (
-                  <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
-                    Sin instructor asignado
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      color: '#f59e0b',
+                      background: 'rgba(245, 158, 11, 0.12)',
+                      border: '1px solid rgba(245, 158, 11, 0.3)',
+                      padding: '2px 5px',
+                      borderRadius: '4px',
+                      fontWeight: 700,
+                      display: 'inline-block',
+                      width: 'fit-content',
+                    }}
+                  >
+                    ⚠️ Sin Docente Asignado
                   </span>
                 )}
               </div>
@@ -708,9 +772,9 @@ export const Servicios: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Toolbar: Búsqueda */}
-      <div className="page-toolbar-glass">
-        <div className="page-search-box">
+      {/* 2. Toolbar: Búsqueda y Filtro de Docentes */}
+      <div className="page-toolbar-glass" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+        <div className="page-search-box" style={{ flex: 1 }}>
           <Search size={18} className="search-icon" />
           <input
             type="text"
@@ -720,6 +784,37 @@ export const Servicios: React.FC = () => {
             className="page-search-input"
           />
         </div>
+
+        {/* Filtro Select Reutilizable de Docentes al lado derecho del buscador */}
+        <div style={{ minWidth: '240px' }}>
+          <select
+            value={selectedDocenteFilter || ''}
+            onChange={(e) => setSelectedDocenteFilter(e.target.value ? Number(e.target.value) : null)}
+            className="enterprise-input"
+            style={{ fontSize: '0.88rem', padding: '0.55rem 0.85rem' }}
+          >
+            <option value="">👤 Todos los Docentes de Dojo</option>
+            {docentesConClases.map((doc) => (
+              <option key={doc.id} value={doc.id}>
+                {doc.nombre} {!doc.activo ? '⚠️ (Docente Cesado)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Botón Traspasar Alumnos */}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setTraspasoOrigenHorarioId(null);
+            setShowTraspasoModal(true);
+          }}
+          title="Abrir panel de traspaso masivo de alumnos entre clases o instructores"
+          style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
+        >
+          <Users size={16} />
+          <span>🔄 Traspasar Alumnos</span>
+        </Button>
       </div>
 
       {/* 3. Vista Principal: Tabla Directa de Disciplinas, Planes y Horarios */}
@@ -1216,20 +1311,17 @@ export const Servicios: React.FC = () => {
                 onChange={(val) => {
                   setSelectedInstructorId(val ? Number(val) : null);
                 }}
-                options={
-                  selectedInstructorId
-                    ? instructores.map((emp) => ({
-                        value: String(emp.id),
-                        label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
-                      }))
-                    : [
-                        { value: '', label: '— Sin instructor asignado —' },
-                        ...instructores.map((emp) => ({
-                          value: String(emp.id),
-                          label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
-                        })),
-                      ]
-                }
+                options={[
+                  { value: '', label: '— Sin instructor asignado —' },
+                  ...instructoresHabilitados.map((emp) => {
+                    const qualified = targetServicioId && emp.disciplinas_ids && emp.disciplinas_ids.includes(targetServicioId);
+                    const tag = qualified ? ' ★ Especialista' : '';
+                    return {
+                      value: String(emp.id),
+                      label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}${tag}`,
+                    };
+                  }),
+                ]}
               />
             </div>
 
@@ -1309,6 +1401,24 @@ export const Servicios: React.FC = () => {
           })() : null
         }
       />
+
+      {/* 8. Modal de Traspaso Inteligente de Alumnos entre Clases */}
+      {showTraspasoModal && (
+        <TraspasoAlumnosModal
+          isOpen={showTraspasoModal}
+          onClose={() => {
+            setShowTraspasoModal(false);
+            setTraspasoOrigenHorarioId(null);
+          }}
+          onSuccess={() => {
+            setShowTraspasoModal(false);
+            setTraspasoOrigenHorarioId(null);
+            loadData();
+          }}
+          servicios={data}
+          initialHorarioOrigenId={traspasoOrigenHorarioId}
+        />
+      )}
     </div>
   );
 };

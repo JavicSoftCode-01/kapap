@@ -3,7 +3,9 @@ import { RotateCcw, Banknote, Layers } from 'lucide-react';
 import { Table, type Column } from '../../../components/Table';
 import { Pagination } from '../../../components/Pagination';
 import { TableSpinnerLoader } from '../../../components/TableSpinnerLoader';
+import { formatCurrency } from '../../../utils/formatters';
 import type { DevolucionRow } from '../../../pages/Reportes';
+import '../../../styles/components/TableSegmentedFilters.css';
 
 interface DevolucionesTabProps {
   devoluciones: DevolucionRow[];
@@ -41,52 +43,78 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
     },
     {
       key: 'venta_id',
-      header: 'Ticket Origen',
-      width: '11%',
-      render: (row) => <span className="ticket-badge">#{row.venta_id}</span>,
+      header: 'Origen / Ref',
+      width: '12%',
+      render: (row) =>
+        row.venta_id ? (
+          <span className="ticket-badge">Ticket #{row.venta_id}</span>
+        ) : (
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              padding: '0.15rem 0.45rem',
+              borderRadius: '4px',
+              background: 'rgba(56, 189, 248, 0.15)',
+              color: '#38bdf8',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+            }}
+          >
+            Membresía #{row.membresia_id}
+          </span>
+        ),
     },
     {
       key: 'cliente',
-      header: 'Cliente',
+      header: 'Cliente / Alumno',
       width: '18%',
-      render: (row) => (
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            {row.venta?.cliente?.nombre || 'Consumidor Final'}
-          </span>
-          {row.venta?.cliente?.cedula && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              CI: {row.venta.cliente.cedula}
+      render: (row) => {
+        const clienteNombre = row.venta?.cliente?.nombre || row.membresia?.cliente?.nombre || 'Consumidor Final';
+        const clienteCedula = row.venta?.cliente?.cedula || row.membresia?.cliente?.cedula;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
+              {clienteNombre}
             </span>
-          )}
-        </div>
-      ),
+            {clienteCedula && (
+              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                CI: {clienteCedula}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'item',
-      header: 'Cantidad / Ítem',
-      width: '17%',
+      header: 'Concepto / Ítem Reembolsado',
+      width: '20%',
       render: (row) => {
+        const isMembresia = Boolean(row.membresia_id || row.membresia);
         const cant = row.cantidad_devuelta || 1;
         const nombre =
-          row.detalle_venta?.producto?.nombre ||
-          row.items_devueltos?.[0]?.detalle_venta?.producto?.nombre ||
-          (row.venta?.membresia?.plan?.servicio?.nombre
-            ? `${row.venta.membresia.plan.servicio.nombre} - ${row.venta.membresia.plan.tipo_plan}`
-            : 'Producto / Ítem');
+          row.membresia?.plan?.servicio?.nombre
+            ? `${row.membresia.plan.servicio.nombre} (${row.membresia.plan.tipo_plan})`
+            : row.detalle_venta?.producto?.nombre ||
+              row.items_devueltos?.[0]?.detalle_venta?.producto?.nombre ||
+              (row.venta?.membresia?.plan?.servicio?.nombre
+                ? `${row.venta.membresia.plan.servicio.nombre} (${row.venta.membresia.plan.tipo_plan})`
+                : 'Devolución de Caja');
+
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
             <span
               style={{
-                fontSize: '0.72rem',
+                fontSize: '0.7rem',
                 fontWeight: 800,
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: isMembresia ? 'rgba(168, 85, 247, 0.15)' : 'rgba(255, 255, 255, 0.08)',
+                color: isMembresia ? '#c084fc' : '#f8fafc',
+                border: isMembresia ? '1px solid rgba(168, 85, 247, 0.3)' : 'none',
                 padding: '0.15rem 0.35rem',
                 borderRadius: '4px',
-                color: '#f8fafc',
               }}
             >
-              {cant}x
+              {isMembresia ? 'Plan' : `${cant}x`}
             </span>
             <span
               style={{
@@ -98,7 +126,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
                 whiteSpace: 'nowrap',
                 maxWidth: '180px',
               }}
-              title={nombre}
+              title={`${nombre} - ${row.motivo || ''}`}
             >
               {nombre}
             </span>
@@ -113,7 +141,7 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
       render: (row) => (
         <span className="amount-pill amount-pill--red">
           <Banknote size={15} />
-          <span>-${(row.monto_reembolsado / 100).toFixed(2)}</span>
+          <span>-{formatCurrency(row.monto_reembolsado / 100)}</span>
         </span>
       ),
     },
@@ -148,12 +176,16 @@ export const DevolucionesTab: React.FC<DevolucionesTabProps> = ({
           </div>
           <h2 className="reportes-card-title">Auditoría de Reembolsos y Devoluciones</h2>
         </div>
-        <div className="reportes-filter-pill reportes-filter-pill--rose">
-          <Layers size={14} />
-          <span>Total</span>
-          <span className="reportes-filter-pill-badge">
-            {devTotal}
-          </span>
+        <div className="table-segmented-filters">
+          <div
+            className="table-filter-btn table-filter-btn--total-orange"
+            style={{ cursor: 'default' }}
+            title="Total de devoluciones registradas"
+          >
+            <Layers size={15} />
+            <span>Total</span>
+            <span className="table-filter-badge table-filter-badge--total">{devTotal}</span>
+          </div>
         </div>
       </div>
 

@@ -112,3 +112,52 @@ export function calculateFechaFinPlan(fechaInicio: Date, tipoPlan: string, canti
   // Por defecto 1 mes estándar por cada unidad
   return addMonths(fechaInicio, 1 * qty);
 }
+
+/**
+ * Calcula el ciclo de nómina continuo de fecha a fecha según la modalidad pactada:
+ * - SEMANAL: 7 días continuos (inicio + 6 días).
+ * - QUINCENAL: 15 días continuos (inicio + 14 días).
+ * - MENSUAL: 1 mes continuo (inicio + 1 mes calendario - 1 día).
+ * - POR_HORA: 15 días continuos como corte estándar por defecto.
+ */
+export function calculateCicloNomina(
+  fechaInicio: Date,
+  frecuencia: string
+): { fechaInicio: Date; fechaFin: Date; dias: number } {
+  const freq = (frecuencia || 'MENSUAL').toUpperCase().trim();
+  const inicio = parseCalendarDate(fechaInicio) || new Date(fechaInicio);
+
+  if (freq === 'SEMANAL') {
+    const fin = addDays(inicio, 6);
+    return { fechaInicio: inicio, fechaFin: fin, dias: 7 };
+  }
+
+  if (freq === 'QUINCENAL') {
+    const fin = addDays(inicio, 14);
+    return { fechaInicio: inicio, fechaFin: fin, dias: 15 };
+  }
+
+  if (freq === 'POR_HORA') {
+    const fin = addDays(inicio, 14);
+    return { fechaInicio: inicio, fechaFin: fin, dias: 15 };
+  }
+
+  // MENSUAL: Exactamente 1 mes continuo (ej: 19 de Octubre al 18 de Noviembre)
+  const finMes = addDays(addMonths(inicio, 1), -1);
+  const diffTime = finMes.getTime() - inicio.getTime();
+  const dias = Math.max(1, Math.round(diffTime / (1000 * 3600 * 24)) + 1);
+  return { fechaInicio: inicio, fechaFin: finMes, dias };
+}
+
+/**
+ * Calcula la fecha de vencimiento de un contrato laboral a plazo fijo
+ * sumando exactamente la cantidad de meses pactados (1, 3, 6, 12 meses).
+ */
+export function calculateFechaFinContrato(
+  fechaInicio: Date,
+  duracionMeses: number
+): Date {
+  const inicio = parseCalendarDate(fechaInicio) || new Date(fechaInicio);
+  return addMonths(inicio, Math.max(1, duracionMeses));
+}
+

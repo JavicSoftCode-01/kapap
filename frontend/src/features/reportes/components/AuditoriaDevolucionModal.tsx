@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
+import { formatCurrency } from '../../../utils/formatters';
 import type { DevolucionRow, VentaRow } from '../../../pages/Reportes';
 import '../../../styles/features/AuditoriaDevolucionModal.css';
 
@@ -198,7 +199,7 @@ export const AuditoriaDevolucionModal: React.FC<AuditoriaDevolucionModalProps> =
             </div>
 
             <div className="auditoria-financial-amount">
-              ${montoReembolsado.toFixed(2)}
+              {formatCurrency(montoReembolsado)}
             </div>
           </div>
         </div>
