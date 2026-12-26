@@ -49,7 +49,7 @@ export const DisciplinasTab: React.FC<DisciplinasTabProps> = ({
   const columns: Column<CargoItem>[] = [
     {
       key: 'nombre',
-      header: 'Disciplina / Cargo',
+      header: 'Cargo Laboral',
       width: '20%',
       render: (c) => (
         <div className="cargo-name-wrapper">

@@ -22,12 +22,22 @@ export interface Empleado {
   salario_base: number | string;
   estado?: boolean;
   fecha_inicio_labores?: string;
+  tipo_contrato?: string;
+  duracion_meses?: number | null;
+  fecha_vencimiento_contrato?: string | null;
+  alerta_contrato?: {
+    estado: 'INDEFINIDO' | 'ACTIVO' | 'POR_VENCER' | 'VENCIDO';
+    dias_restantes: number | null;
+    mensaje: string;
+  };
   fecha_cese?: string | null;
   motivo_cese?: string | null;
   horario_laboral?: string | null;
   horarios?: HorarioDia[];
   fecha_creacion?: string;
   fecha_actualizacion?: string;
+  disciplinas_ids?: number[];
+  disciplinas?: Array<{ id: number; nombre: string }>;
   clases_activas_count?: number;
   es_instructor?: boolean;
   _count?: {
@@ -140,6 +150,42 @@ export const StaffTab: React.FC<StaffTabProps> = ({
                 <span>CI: {e.cedula}</span>
                 <Copy size={13} className="cedula-copy-icon" />
               </button>
+              {e.alerta_contrato && e.alerta_contrato.estado !== 'INDEFINIDO' && (
+                <span
+                  title={e.alerta_contrato.mensaje}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    padding: '1px 6px',
+                    borderRadius: '8px',
+                    marginTop: '2px',
+                    width: 'fit-content',
+                    background: e.alerta_contrato.estado === 'VENCIDO'
+                      ? 'rgba(239, 68, 68, 0.15)'
+                      : e.alerta_contrato.estado === 'POR_VENCER'
+                      ? 'rgba(245, 158, 11, 0.18)'
+                      : 'rgba(56, 189, 248, 0.12)',
+                    color: e.alerta_contrato.estado === 'VENCIDO'
+                      ? '#ef4444'
+                      : e.alerta_contrato.estado === 'POR_VENCER'
+                      ? '#f59e0b'
+                      : '#38bdf8',
+                    border: `1px solid ${
+                      e.alerta_contrato.estado === 'VENCIDO'
+                        ? 'rgba(239, 68, 68, 0.35)'
+                        : e.alerta_contrato.estado === 'POR_VENCER'
+                        ? 'rgba(245, 158, 11, 0.35)'
+                        : 'rgba(56, 189, 248, 0.25)'
+                    }`,
+                  }}
+                >
+                  <Clock size={11} />
+                  <span>{e.alerta_contrato.mensaje}</span>
+                </span>
+              )}
             </div>
           </div>
         );
@@ -147,15 +193,36 @@ export const StaffTab: React.FC<StaffTabProps> = ({
     },
     {
       key: 'cargo',
-      header: 'Disciplina / Cargo',
+      header: 'Cargo / Disciplinas',
       width: '21%',
       render: (e) => {
         const hasClasses = Boolean(e.es_instructor || (e.clases_activas_count && e.clases_activas_count > 0));
+        const hasDisciplinas = Boolean(e.disciplinas && e.disciplinas.length > 0);
         return (
           <div className="flex-col gap-xs">
             <span className="cargo-desc-text text-uppercase" title={e.cargo}>
               {e.cargo}
             </span>
+            {hasDisciplinas && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px', marginTop: '2px' }}>
+                {e.disciplinas!.map((d) => (
+                  <span
+                    key={d.id}
+                    style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      padding: '1px 5px',
+                      borderRadius: '6px',
+                      background: 'rgba(56, 189, 248, 0.12)',
+                      color: 'var(--color-primary)',
+                      border: '1px solid rgba(56, 189, 248, 0.25)',
+                    }}
+                  >
+                    {d.nombre}
+                  </span>
+                ))}
+              </div>
+            )}
             {hasClasses && (
               <span
                 style={{
@@ -174,7 +241,7 @@ export const StaffTab: React.FC<StaffTabProps> = ({
                 title={`Dicta ${e.clases_activas_count} clase(s) en servicios`}
               >
                 <Award size={16} />
-                <span>({e.clases_activas_count} clases)</span>
+                <span>({e.clases_activas_count || 0} clases)</span>
               </span>
             )}
           </div>

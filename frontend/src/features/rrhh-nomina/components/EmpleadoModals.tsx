@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock, Copy } from 'lucide-react';
+import { UserPlus, UserCheck, User, CreditCard, Phone, DollarSign, Calendar, FileText, Clock, Copy, Briefcase, Award } from 'lucide-react';
 import { Modal } from '../../../components/Modal';
 import { DetailModal } from '../../../components/DetailModal';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
@@ -10,7 +10,8 @@ import { EnterpriseDatePicker } from '../../../components/EnterpriseDatePicker';
 import { HorarioConfigurator, type HorarioDia } from '../../../components/HorarioConfigurator';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useToast } from '../../../components/ToastContext';
-import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDateTime, getTodayEcuadorString } from '../../../utils/formatters';
+import { formatNombreInput, formatCedulaInput, formatPhoneInput, formatPhone, formatDate, formatDateTime, getTodayEcuadorString } from '../../../utils/formatters';
+import { fetchApi } from '../../../services/api';
 import { getPagoBadgeLabel, type Empleado } from './StaffTab';
 
 interface EmpleadoModalsProps {
@@ -43,6 +44,12 @@ interface EmpleadoModalsProps {
   onConfirmDelete: () => void;
   selectedDetail: Empleado | null;
   setSelectedDetail: (val: Empleado | null) => void;
+  empTipoContrato?: string;
+  setEmpTipoContrato?: (val: string) => void;
+  empDuracionMeses?: number;
+  setEmpDuracionMeses?: (val: number) => void;
+  empDisciplinasIds?: number[];
+  setEmpDisciplinasIds?: (val: number[]) => void;
 }
 
 export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
@@ -66,7 +73,7 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   empHorarios,
   setEmpHorarios,
   cargos,
-  previewPrimerCiclo,
+  previewPrimerCiclo: _previewPrimerCiclo,
   onNavigateParametros,
   onSaveEmpleado,
   showDeleteModal,
@@ -75,8 +82,51 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
   onConfirmDelete,
   selectedDetail,
   setSelectedDetail,
+  empTipoContrato,
+  setEmpTipoContrato,
+  empDuracionMeses,
+  setEmpDuracionMeses,
+  empDisciplinasIds,
+  setEmpDisciplinasIds,
 }) => {
   const toast = useToast();
+
+  const [availableServicios, setAvailableServicios] = React.useState<Array<{ id: number; nombre: string }>>([]);
+  const [localDisciplinasIds, setLocalDisciplinasIds] = React.useState<number[]>([]);
+  const disciplinasIds = empDisciplinasIds ?? localDisciplinasIds;
+  const setDisciplinasIds = setEmpDisciplinasIds ?? setLocalDisciplinasIds;
+
+  React.useEffect(() => {
+    let isMounted = true;
+    fetchApi('/servicios')
+      .then((res: any) => {
+        if (isMounted && res?.data) {
+          setAvailableServicios(res.data.map((s: any) => ({ id: s.id, nombre: s.nombre })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const [localTipoContrato, setLocalTipoContrato] = React.useState('INDEFINIDO');
+  const [localDuracionMeses, setLocalDuracionMeses] = React.useState(3);
+
+  const tipoContrato = empTipoContrato ?? localTipoContrato;
+  const setTipoContrato = setEmpTipoContrato ?? setLocalTipoContrato;
+  const duracionMeses = empDuracionMeses ?? localDuracionMeses;
+  const setDuracionMeses = setEmpDuracionMeses ?? setLocalDuracionMeses;
+
+  const previewVencimientoContrato = React.useMemo(() => {
+    if (tipoContrato !== 'PLAZO_FIJO' || !empFechaInicioLabores) return null;
+    const parts = empFechaInicioLabores.split('-');
+    if (parts.length === 3) {
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1 + duracionMeses, Number(parts[2]));
+      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+    return null;
+  }, [tipoContrato, empFechaInicioLabores, duracionMeses]);
 
   const computeSalario = (cargoNombre: string, frecuencia: string) => {
     if (!cargoNombre) return;
@@ -288,6 +338,70 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               <FieldHint variant="inline">
                 Cargos que inicien con <strong>&quot;Instructor&quot;</strong> son los únicos habilitados para dictar clases en dojo.
               </FieldHint>
+
+              {/* Selector interactivo de Disciplinas habilitadas si el cargo es docente/instructor */}
+              {(() => {
+                const isInstructor = ['instructor', 'entrenador', 'coach', 'profesor', 'sensei'].some((p) =>
+                  (empCargo || '').toLowerCase().trim().startsWith(p)
+                );
+                if (!isInstructor) return null;
+                return (
+                  <div className="flex-col gap-xs" style={{ marginTop: '4px' }}>
+                    <div className="flex-justify-between items-center">
+                      <label className="fs-sm fw-700 text-secondary">
+                        Disciplinas que puede impartir:
+                      </label>
+                      <span className="fs-xs text-dim">
+                        {disciplinasIds.length} seleccionada(s)
+                      </span>
+                    </div>
+                    {availableServicios.length === 0 ? (
+                      <div className="fs-xs text-dim italic" style={{ padding: '6px 0' }}>
+                        No hay disciplinas registradas en Servicios y Planes.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {availableServicios.map((s) => {
+                          const isSelected = disciplinasIds.includes(s.id);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => {
+                                if (isSelected) {
+                                  setDisciplinasIds(disciplinasIds.filter((id) => id !== s.id));
+                                } else {
+                                  setDisciplinasIds([...disciplinasIds, s.id]);
+                                }
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '4px 10px',
+                                borderRadius: '16px',
+                                fontSize: '0.8rem',
+                                fontWeight: isSelected ? 700 : 500,
+                                cursor: 'pointer',
+                                transition: 'all 0.15s ease',
+                                background: isSelected ? 'rgba(255, 107, 0, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                                color: isSelected ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                                border: isSelected ? '1px solid var(--color-primary)' : '1px solid rgba(255, 255, 255, 0.12)',
+                              }}
+                            >
+                              <span>{isSelected ? '✓' : '+'}</span>
+                              <span>{s.nombre}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <FieldHint variant="inline">
+                      Selecciona una o más disciplinas deportivas que este instructor está calificado para dictar.
+                    </FieldHint>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="staff-frecuencia-col form-field-z-mid flex-col gap-sm">
@@ -356,14 +470,61 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                   : 'Fecha a partir de hoy (no se permiten fechas retroactivas en nuevos registros).'}
               </FieldHint>
             </div>
-            {previewPrimerCiclo && (
-              <div className="flex-col gap-sm" style={{ justifyContent: 'flex-end', paddingTop: '2rem' }}>
-                <div className="ciclo-preview-badge">
-                  <Calendar size={16} />
-                  <span>Primer ciclo de nómina: <strong>{previewPrimerCiclo}</strong></span>
-                </div>
+
+            <div className="flex-col gap-sm">
+              <label className="fs-xl fw-700">
+                Tipo de Contrato: <span className="text-error">*</span>
+              </label>
+              <div className="frecuencia-pago-selector-group" role="group">
+                <button
+                  type="button"
+                  className={`frecuencia-pago-btn ${tipoContrato === 'INDEFINIDO' ? 'frecuencia-pago-btn--active' : ''}`}
+                  onClick={() => setTipoContrato('INDEFINIDO')}
+                >
+                  Indefinido
+                </button>
+                <button
+                  type="button"
+                  className={`frecuencia-pago-btn ${tipoContrato === 'PLAZO_FIJO' ? 'frecuencia-pago-btn--active' : ''}`}
+                  onClick={() => setTipoContrato('PLAZO_FIJO')}
+                >
+                  Plazo Fijo
+                </button>
               </div>
-            )}
+
+              {tipoContrato === 'PLAZO_FIJO' ? (
+                <div className="flex-col gap-xs mt-xs">
+                  <span className="fs-xs text-dim fw-600">Duración del contrato:</span>
+                  <div className="flex-row items-center gap-xs">
+                    {[1, 3, 6, 12].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`btn-modal-action-link ${duracionMeses === m ? 'fw-700 text-primary' : 'text-secondary'}`}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '8px',
+                          background: duracionMeses === m ? 'rgba(255, 107, 0, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                          border: duracionMeses === m ? '1px solid var(--color-primary)' : '1px solid rgba(255, 255, 255, 0.08)'
+                        }}
+                        onClick={() => setDuracionMeses(m)}
+                      >
+                        {m} {m === 1 ? 'mes' : 'meses'}
+                      </button>
+                    ))}
+                  </div>
+                  {previewVencimientoContrato && (
+                    <span className="fs-xs text-warning fw-600">
+                      Culmina el: {previewVencimientoContrato} ({duracionMeses} meses)
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <FieldHint variant="inline">
+                  Contrato por tiempo indefinido sin fecha de término fijada.
+                </FieldHint>
+              )}
+            </div>
           </div>
 
           <div className="flex-col gap-sm" style={{ width: '100%' }}>
@@ -540,7 +701,14 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
                 highlight: 'price',
               },
               {
-                label: 'Descripción Disciplina / Cargo',
+                label: 'Tipo de Contrato',
+                value: selectedDetail.tipo_contrato === 'PLAZO_FIJO'
+                  ? `Plazo Fijo (${selectedDetail.duracion_meses || 1}m · Vence: ${selectedDetail.fecha_vencimiento_contrato ? formatDate(selectedDetail.fecha_vencimiento_contrato) : 'N/A'})`
+                  : 'Indefinido',
+                icon: <Briefcase size={16} />,
+              },
+              {
+                label: 'Descripción del Cargo',
                 value: cargoDescripcion,
                 icon: <FileText size={16} />,
                 fullWidth: !isDocente,
@@ -549,8 +717,16 @@ export const EmpleadoModals: React.FC<EmpleadoModalsProps> = ({
               ...(isDocente
                 ? [
                     {
-                      label: 'Horas de',
-                      value: "Clases " + selectedDetail.clases_activas_count || 0,
+                      label: 'Disciplinas que Imparte',
+                      value: selectedDetail.disciplinas && selectedDetail.disciplinas.length > 0
+                        ? selectedDetail.disciplinas.map((d) => d.nombre).join(', ')
+                        : 'Sin disciplinas asignadas',
+                      icon: <Award size={16} />,
+                      colSpan: 7 as const,
+                    },
+                    {
+                      label: 'Clases Dictadas',
+                      value: `${selectedDetail.clases_activas_count || 0} clase(s)`,
                       icon: <Clock size={16} />,
                       colSpan: 3 as const,
                       isMono: true,

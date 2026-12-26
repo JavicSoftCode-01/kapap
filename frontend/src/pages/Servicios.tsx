@@ -75,6 +75,7 @@ interface Instructor {
   nombre: string;
   cargo?: string | null;
   estado?: boolean;
+  disciplinas_ids?: number[];
   fecha_cese?: string | null;
   horarios?: Array<{
     dia_semana: number;
@@ -1310,20 +1311,17 @@ export const Servicios: React.FC = () => {
                 onChange={(val) => {
                   setSelectedInstructorId(val ? Number(val) : null);
                 }}
-                options={
-                  selectedInstructorId
-                    ? instructores.map((emp) => ({
-                        value: String(emp.id),
-                        label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
-                      }))
-                    : [
-                        { value: '', label: '— Sin instructor asignado —' },
-                        ...instructoresHabilitados.map((emp) => ({
-                          value: String(emp.id),
-                          label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}`,
-                        })),
-                      ]
-                }
+                options={[
+                  { value: '', label: '— Sin instructor asignado —' },
+                  ...instructoresHabilitados.map((emp) => {
+                    const qualified = targetServicioId && emp.disciplinas_ids && emp.disciplinas_ids.includes(targetServicioId);
+                    const tag = qualified ? ' ★ Especialista' : '';
+                    return {
+                      value: String(emp.id),
+                      label: `${emp.nombre}${emp.cargo ? ` (${emp.cargo})` : ''}${tag}`,
+                    };
+                  }),
+                ]}
               />
             </div>
 

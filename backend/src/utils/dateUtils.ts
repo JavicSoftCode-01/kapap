@@ -148,3 +148,16 @@ export function calculateCicloNomina(
   const dias = Math.max(1, Math.round(diffTime / (1000 * 3600 * 24)) + 1);
   return { fechaInicio: inicio, fechaFin: finMes, dias };
 }
+
+/**
+ * Calcula la fecha de vencimiento de un contrato laboral a plazo fijo
+ * sumando exactamente la cantidad de meses pactados (1, 3, 6, 12 meses).
+ */
+export function calculateFechaFinContrato(
+  fechaInicio: Date,
+  duracionMeses: number
+): Date {
+  const inicio = parseCalendarDate(fechaInicio) || new Date(fechaInicio);
+  return addMonths(inicio, Math.max(1, duracionMeses));
+}
+

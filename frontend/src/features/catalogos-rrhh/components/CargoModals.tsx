@@ -51,7 +51,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
       <Modal
         isOpen={showCargoModal}
         onClose={() => setShowCargoModal(false)}
-        title={editingCargo ? 'Editar Disciplina / Cargo' : 'Nueva Disciplina / Cargo'}
+        title={editingCargo ? 'Editar Cargo Laboral' : 'Nuevo Cargo Laboral'}
         icon={<Award size={20} />}
         footer={
           <>
@@ -67,7 +67,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
         <form id="cargoForm" onSubmit={onSubmitCargo} className="flex-col gap-xl">
           <div className="flex-col gap-sm">
             <label className="fs-xl fw-700">
-              Nombre del Cargo / Disciplina: <span className="text-error">*</span>
+              Nombre del Cargo Laboral: <span className="text-error">*</span>
             </label>
             <div className="input-icon-wrapper">
               <div className="input-icon"><Award size={18} /></div>
@@ -76,7 +76,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
                 className="enterprise-input input-with-icon"
                 value={cargoNombre}
                 onChange={(e) => setCargoNombre(formatNombreInput(e.target.value))}
-                placeholder="Ej. Instructor Boxeo, Entrenador Personal, Recepción..."
+                placeholder="Ej. Instructor, Entrenador, Recepcionista, Limpieza..."
                 required
                 minLength={3}
                 maxLength={40}
@@ -84,7 +84,7 @@ export const CargoModals: React.FC<CargoModalsProps> = ({
               />
             </div>
             <FieldHint variant="inline">
-              Nombre oficial del cargo o disciplina. Empezar cada registros con la palabra apropiada (Ej: "Instructor de Boxeo", "Instructor Personal" -<br></br> "Cargo Recepcionista", "Cargo Limpieza".)
+              Define el puesto de trabajo en RRHH (Ej: &quot;Instructor&quot;, &quot;Entrenador&quot;, &quot;Cajero&quot;, &quot;Limpieza&quot;). Los cargos con prefijo <strong>Instructor/Entrenador</strong> se habilitan para dictar clases deportivas.
             </FieldHint>
           </div>
 

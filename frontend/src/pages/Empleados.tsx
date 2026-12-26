@@ -15,6 +15,7 @@ import { EmpleadoModals } from '../features/rrhh-nomina/components/EmpleadoModal
 import { UsuarioModals } from '../features/rrhh-nomina/components/UsuarioModals';
 import { AsistenciaModal } from '../features/rrhh-nomina/components/AsistenciaModal';
 import { PagoModals } from '../features/rrhh-nomina/components/PagoModals';
+import { RolDePagosModal } from '../features/rrhh-nomina/components/RolDePagosModal';
 import { DesactivacionEmpleadoModal } from '../features/rrhh-nomina/components/DesactivacionEmpleadoModal';
 import type { CargoItem } from '../components/CargoSelector';
 import type { HorarioDia } from '../components/HorarioConfigurator';
@@ -82,6 +83,9 @@ export const Empleados: React.FC = () => {
   const [empFechaInicioLabores, setEmpFechaInicioLabores] = useState(() => getTodayEcuadorString());
 
   const [empHorarios, setEmpHorarios] = useState<HorarioDia[]>([]);
+  const [empTipoContrato, setEmpTipoContrato] = useState('INDEFINIDO');
+  const [empDuracionMeses, setEmpDuracionMeses] = useState<number>(3);
+  const [empDisciplinasIds, setEmpDisciplinasIds] = useState<number[]>([]);
   const [showDeleteEmpModal, setShowDeleteEmpModal] = useState(false);
   const [empToDelete, setEmpToDelete] = useState<Empleado | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<Empleado | null>(null);
@@ -115,6 +119,8 @@ export const Empleados: React.FC = () => {
   const [abonoReferencia, setAbonoReferencia] = useState('');
   const [showComprobanteModal, setShowComprobanteModal] = useState(false);
   const [selectedPagoComprobante, setSelectedPagoComprobante] = useState<PagoEmpleado | null>(null);
+  const [showRolDePagosModal, setShowRolDePagosModal] = useState(false);
+  const [selectedPagoRol, setSelectedPagoRol] = useState<PagoEmpleado | null>(null);
 
   // Estados Usuario
   const [showUserModal, setShowUserModal] = useState(false);
@@ -222,6 +228,9 @@ export const Empleados: React.FC = () => {
     setEmpSalarioBase('0.00');
     setEmpFechaInicioLabores(getTodayEcuadorString());
     setEmpHorarios([]);
+    setEmpTipoContrato('INDEFINIDO');
+    setEmpDuracionMeses(3);
+    setEmpDisciplinasIds([]);
     setShowEmpleadoModal(true);
   };
 
@@ -242,7 +251,10 @@ export const Empleados: React.FC = () => {
         tipo_pago: empTipoPago,
         salario_base: Number(empSalarioBase) || 0,
         fecha_inicio_labores: empFechaInicioLabores,
+        tipo_contrato: empTipoContrato,
+        duracion_meses: empTipoContrato === 'PLAZO_FIJO' ? empDuracionMeses : null,
         horario_laboral: horarioLaboralStr,
+        disciplinas_ids: empDisciplinasIds,
         horarios: empHorarios,
       };
       if (editingEmpleado) await fetchApi(`/empleados/${editingEmpleado.id}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -258,6 +270,9 @@ export const Empleados: React.FC = () => {
       setEmpSalarioBase('0.00');
       setEmpFechaInicioLabores(getTodayEcuadorString());
       setEmpHorarios([]);
+      setEmpTipoContrato('INDEFINIDO');
+      setEmpDuracionMeses(3);
+      setEmpDisciplinasIds([]);
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Error al guardar personal', 'error');
@@ -654,6 +669,9 @@ export const Empleados: React.FC = () => {
                 : getTodayEcuadorString()
             );
             setEmpHorarios(emp.horarios || []);
+            setEmpTipoContrato(emp.tipo_contrato || 'INDEFINIDO');
+            setEmpDuracionMeses(emp.duracion_meses || 3);
+            setEmpDisciplinasIds(emp.disciplinas_ids || (emp.disciplinas ? emp.disciplinas.map((d) => d.id) : []));
             setShowEmpleadoModal(true);
           }}
           onDelete={(emp) => { setEmpToDelete(emp); setShowDeleteEmpModal(true); }}
@@ -782,6 +800,7 @@ export const Empleados: React.FC = () => {
           itemsPerPage={ITEMS_PER_PAGE}
           onOpenAbono={(p) => { setTargetPagoAbono(p); setAbonoMonto(String(p.saldo_pendiente || '0.00')); setShowAbonoModal(true); }}
           onOpenComprobante={(p) => { setSelectedPagoComprobante(p); setShowComprobanteModal(true); }}
+          onOpenRolDePagos={(p) => { setSelectedPagoRol(p); setShowRolDePagosModal(true); }}
           renderEmptyState={() => {
             const isFiltered = Boolean(searchTerm.trim()) || nominaFilter !== 'all';
             let title = 'No hay pagos de nómina registrados';
@@ -851,6 +870,12 @@ export const Empleados: React.FC = () => {
         setEmpSalarioBase={setEmpSalarioBase}
         empFechaInicioLabores={empFechaInicioLabores}
         setEmpFechaInicioLabores={setEmpFechaInicioLabores}
+        empTipoContrato={empTipoContrato}
+        setEmpTipoContrato={setEmpTipoContrato}
+        empDuracionMeses={empDuracionMeses}
+        setEmpDuracionMeses={setEmpDuracionMeses}
+        empDisciplinasIds={empDisciplinasIds}
+        setEmpDisciplinasIds={setEmpDisciplinasIds}
         empHorarios={empHorarios}
         setEmpHorarios={setEmpHorarios}
         cargos={cargos}
@@ -937,6 +962,13 @@ export const Empleados: React.FC = () => {
         setShowComprobanteModal={setShowComprobanteModal}
         selectedPagoComprobante={selectedPagoComprobante}
         setSelectedPagoComprobante={setSelectedPagoComprobante}
+        onOpenRolDePagos={(p) => { setSelectedPagoRol(p); setShowRolDePagosModal(true); }}
+      />
+
+      <RolDePagosModal
+        isOpen={showRolDePagosModal}
+        onClose={() => setShowRolDePagosModal(false)}
+        pago={selectedPagoRol}
       />
 
       <DesactivacionEmpleadoModal

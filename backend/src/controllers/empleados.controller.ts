@@ -1,10 +1,10 @@
-// Prisma types re-evaluation
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync';
 import prisma from '../db';
 import { crudFactory } from '../utils/crudFactory';
 import { normalizeAndValidatePhone } from '../utils/phoneValidator';
 import { validateNombreCompleto, validateCedulaEcuador } from '../utils/validators';
+import { calculateFechaFinContrato } from '../utils/dateUtils';
 
 const empleadoCrud = crudFactory(prisma.empleado);
 
@@ -97,7 +97,8 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     assignedCount,
     unassignedCount,
     allFrecuencias,
-    allCargos
+    allCargos,
+    allServicios
   ] = await Promise.all([
     prisma.empleado.findMany({
       where: whereWithStatus,
@@ -137,7 +138,8 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
       WHERE eliminado = false 
       GROUP BY frecuencia_pago
     `),
-    prisma.cargo.findMany({ where: { eliminado: false } })
+    prisma.cargo.findMany({ where: { eliminado: false } }),
+    prisma.servicio.findMany({ where: { eliminado: false }, select: { id: true, nombre: true } })
   ]);
 
   const totalAll = activeCount + inactiveCount;
@@ -208,17 +210,61 @@ export const getEmpleados = catchAsync(async (req: Request, res: Response) => {
     }
   });
 
+  const servicioMap = new Map<number, string>();
+  (allServicios as any[]).forEach((s: any) => {
+    servicioMap.set(s.id, s.nombre);
+  });
+
   const mappedData = data.map((emp) => {
     const desc = emp.cargo_rel?.descripcion 
       || (emp.cargo ? cargoDescByName.get(emp.cargo.toLowerCase().trim()) : null) 
       || null;
 
+    const disciplinasResolved = (emp.disciplinas_ids || []).map((id: number) => ({
+      id,
+      nombre: servicioMap.get(id) || `Disciplina #${id}`,
+    }));
+
+    let alertaContrato = {
+      estado: 'INDEFINIDO',
+      dias_restantes: null as number | null,
+      mensaje: 'Contrato Indefinido',
+    };
+
+    if (emp.tipo_contrato === 'PLAZO_FIJO' && emp.fecha_vencimiento_contrato) {
+      const nowMs = new Date().getTime();
+      const vencMs = new Date(emp.fecha_vencimiento_contrato).getTime();
+      const diffDays = Math.ceil((vencMs - nowMs) / (1000 * 3600 * 24));
+
+      if (diffDays < 0) {
+        alertaContrato = {
+          estado: 'VENCIDO',
+          dias_restantes: diffDays,
+          mensaje: `Contrato Vencido (${Math.abs(diffDays)}d)`,
+        };
+      } else if (diffDays <= 3) {
+        alertaContrato = {
+          estado: 'POR_VENCER',
+          dias_restantes: diffDays,
+          mensaje: diffDays === 0 ? 'Vence hoy' : `Vence en ${diffDays} día(s)`,
+        };
+      } else {
+        alertaContrato = {
+          estado: 'ACTIVO',
+          dias_restantes: diffDays,
+          mensaje: `Vigente (${diffDays}d)`,
+        };
+      }
+    }
+
     return {
       ...emp,
       tipo_pago: emp.frecuencia_pago || (emp as any).tipo_pago || 'MENSUAL',
       clases_activas_count: emp._count?.clases_asignadas || 0,
-      es_instructor: (emp._count?.clases_asignadas || 0) > 0,
+      es_instructor: (emp._count?.clases_asignadas || 0) > 0 || (emp.disciplinas_ids || []).length > 0,
       cargo_descripcion: desc,
+      disciplinas: disciplinasResolved,
+      alerta_contrato: alertaContrato,
     };
   });
 
@@ -269,19 +315,32 @@ export const getEmpleadoById = catchAsync(async (req: Request, res: Response) =>
     });
     cargoDesc = foundCargo?.descripcion || null;
   }
+  let disciplinasResolved: Array<{ id: number; nombre: string }> = [];
+  if (data.disciplinas_ids && data.disciplinas_ids.length > 0) {
+    const servicios = await prisma.servicio.findMany({
+      where: { id: { in: data.disciplinas_ids }, eliminado: false },
+      select: { id: true, nombre: true }
+    });
+    disciplinasResolved = servicios;
+  }
   res.json({
     data: {
       ...data,
       tipo_pago: data.frecuencia_pago || (data as any).tipo_pago || 'MENSUAL',
       cargo_descripcion: cargoDesc,
+      disciplinas: disciplinasResolved,
     },
   });
 });
 
 export const createEmpleado = catchAsync(async (req: Request, res: Response) => {
-  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios } = req.body;
+  const { nombre, cedula, telefono, cargo, frecuencia_pago, tipo_pago, salario_base, fecha_inicio_labores, horario_laboral, horarios, tipo_contrato, duracion_meses, disciplinas_ids } = req.body;
   // Aceptar frecuencia_pago (nuevo) o tipo_pago (retrocompatibilidad)
   const frecuencia = (frecuencia_pago || tipo_pago || '').trim().toUpperCase();
+
+  const cleanDisciplinasIds = Array.isArray(disciplinas_ids)
+    ? disciplinas_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0)
+    : [];
 
   if (!nombre || !cedula || !cargo || !frecuencia || salario_base === undefined) {
     return res.status(400).json({ error: 'Nombre, cédula, cargo, frecuencia de pago y salario son obligatorios.' });
@@ -365,6 +424,7 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
         fecha_cese: null,
         motivo_cese: null,
         horario_laboral: finalHorarioLaboral,
+        disciplinas_ids: cleanDisciplinasIds,
         horarios: horarios && horarios.length > 0 ? {
           create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
             dia_semana: Number(h.dia_semana),
@@ -385,6 +445,12 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
     });
   }
 
+  const tipoContrato = (tipo_contrato || 'INDEFINIDO').trim().toUpperCase();
+  const duracionMesesNum = tipoContrato === 'PLAZO_FIJO' && duracion_meses ? Math.max(1, Number(duracion_meses)) : null;
+  const fechaVencimiento = tipoContrato === 'PLAZO_FIJO' && duracionMesesNum
+    ? calculateFechaFinContrato(inicioLaboresDate, duracionMesesNum)
+    : null;
+
   const data = await prisma.empleado.create({
     data: {
       nombre: nombre.trim(),
@@ -393,8 +459,12 @@ export const createEmpleado = catchAsync(async (req: Request, res: Response) => 
       cargo: cargo.trim(),
       frecuencia_pago: frecuencia,
       salario_base: Number(salario_base),
+      tipo_contrato: tipoContrato,
+      duracion_meses: duracionMesesNum,
+      fecha_vencimiento_contrato: fechaVencimiento,
       fecha_inicio_labores: inicioLaboresDate,
       horario_laboral: finalHorarioLaboral,
+      disciplinas_ids: cleanDisciplinasIds,
       horarios: horarios && horarios.length > 0 ? {
         create: horarios.filter((h: any) => h.activo !== false).map((h: any) => ({
           dia_semana: Number(h.dia_semana),
@@ -564,6 +634,21 @@ export const updateEmpleado = catchAsync(async (req: Request, res: Response) => 
       ...(motivoCeseUpdate !== undefined ? { motivo_cese: motivoCeseUpdate } : {}),
       ...(fecha_inicio_labores !== undefined ? { fecha_inicio_labores: new Date(`${String(fecha_inicio_labores).split('T')[0]}T12:00:00Z`) } : {}),
       ...(finalHorarioLaboralUpdate !== undefined ? { horario_laboral: finalHorarioLaboralUpdate } : {}),
+      ...(req.body.disciplinas_ids !== undefined ? {
+        disciplinas_ids: Array.isArray(req.body.disciplinas_ids)
+          ? req.body.disciplinas_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id) && id > 0)
+          : []
+      } : {}),
+      ...(req.body.tipo_contrato !== undefined ? {
+        tipo_contrato: String(req.body.tipo_contrato).trim().toUpperCase(),
+        duracion_meses: String(req.body.tipo_contrato).trim().toUpperCase() === 'PLAZO_FIJO' ? Math.max(1, Number(req.body.duracion_meses || 1)) : null,
+        fecha_vencimiento_contrato: String(req.body.tipo_contrato).trim().toUpperCase() === 'PLAZO_FIJO'
+          ? calculateFechaFinContrato(
+              fecha_inicio_labores ? new Date(fecha_inicio_labores) : empleado.fecha_inicio_labores,
+              Math.max(1, Number(req.body.duracion_meses || 1))
+            )
+          : null,
+      } : {}),
       ...(horarios ? {
         horarios: {
           deleteMany: {},
