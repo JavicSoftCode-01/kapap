@@ -70,6 +70,8 @@ interface HorarioServicio {
     nombre: string;
     cargo?: string | null;
     telefono?: string | null;
+    estado?: boolean;
+    fecha_cese?: string | null;
   } | null;
 }
 

@@ -684,7 +684,6 @@ export const Clientes: React.FC = () => {
                       </span>
                       <div style={{ marginTop: '0.4rem' }}>
                         <Button
-                          size="sm"
                           variant="danger"
                           type="button"
                           onClick={() => {

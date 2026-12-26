@@ -3,17 +3,7 @@ import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
 import { useToast } from '../../../components/ToastContext';
 import { fetchApi } from '../../../services/api';
-import { 
-  Users, 
-  ArrowRight, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Clock, 
-  UserCheck, 
-  Sparkles,
-  Calendar,
-  Layers
-} from 'lucide-react';
+import { Users, ArrowRight, Sparkles } from 'lucide-react';
 import '../../../styles/features/Servicios.css';
 
 interface AlumnoMembresia {
@@ -82,7 +72,6 @@ export const TraspasoAlumnosModal: React.FC<TraspasoAlumnosModalProps> = ({
   onSuccess,
   servicios,
   initialHorarioOrigenId,
-  initialDocenteOrigenId,
 }) => {
   const { showToast } = useToast();
 

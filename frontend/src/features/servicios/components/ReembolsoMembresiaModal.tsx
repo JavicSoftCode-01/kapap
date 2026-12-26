@@ -3,7 +3,7 @@ import { Modal } from '../../../components/Modal';
 import { Button } from '../../../components/Button';
 import { useToast } from '../../../components/ToastContext';
 import { fetchApi } from '../../../services/api';
-import { DollarSign, AlertCircle, CreditCard, Calendar, CheckCircle2 } from 'lucide-react';
+import { DollarSign, AlertCircle } from 'lucide-react';
 import '../../../styles/features/Servicios.css';
 
 interface ReembolsoMembresiaModalProps {
